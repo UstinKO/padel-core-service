@@ -30,6 +30,12 @@ final class QualificationSchedule {
         return new Check(safe, repeat, safe ? List.of() : state.outstanding());
     }
 
+    static Check remaining(List<Team> teams, List<Meeting> meetings) {
+        var state = new State(teams, meetings);
+        boolean safe = QualificationCompletion.complete(state.ids, state.remaining, state.used).isPresent();
+        return new Check(safe, false, safe ? List.of() : state.outstanding());
+    }
+
     static List<Suggestion> suggest(List<Team> teams, List<Meeting> meetings) {
         var state = new State(teams, meetings);
         var ready = teams.stream().filter(Team::ready).filter(t -> state.degree(t.id()) > 0)

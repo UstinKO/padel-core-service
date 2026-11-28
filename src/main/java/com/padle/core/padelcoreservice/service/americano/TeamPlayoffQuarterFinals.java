@@ -45,7 +45,8 @@ final class TeamPlayoffQuarterFinals {
                 if (rank <= 4 && !id.equals(other)) separated.computeIfAbsent(id, ignored -> new HashSet<>()).add(other);
             });
         });
-        var proof = PlayoffContinuation.safe(sources, fixed, separated) ? separated : opponents;
+        boolean unresolved = sources.stream().anyMatch(slot -> slot.size() > 1);
+        var proof = unresolved && PlayoffContinuation.safe(sources, fixed, separated) ? separated : opponents;
         var used = fixed.stream().flatMap(p -> java.util.stream.Stream.of(p.first(), p.second())).collect(Collectors.toSet());
         var ready = sources.stream().filter(s -> s.size() == 1).map(s -> s.get(0))
                 .filter(id -> !used.contains(id)).toList();
@@ -66,7 +67,7 @@ final class TeamPlayoffQuarterFinals {
                 if (!choices.contains(pair)) choices.add(pair);
             }
         }
-        if (sources.stream().anyMatch(slot -> slot.size() > 1)) {
+        if (unresolved) {
             choices.sort(Comparator.comparingInt((QualificationCompletion.Pair p) ->
                             virtualSeed.get(p.first()) <= 4 && virtualSeed.get(p.second()) <= 4 ? 1 : 0)
                     .thenComparingInt(p -> Math.abs(virtualSeed.get(p.first()) + virtualSeed.get(p.second()) - 9)));
@@ -137,9 +138,10 @@ final class TeamPlayoffQuarterFinals {
 
     private List<List<Long>> slots(long tournamentId) {
         var first = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.ROUND_OF_16);
-        if (first.isEmpty()) return List.of();
         var ranked = teams.findPlayoffRankingByTournamentId(tournamentId).stream()
                 .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
+        if (first.isEmpty()) return ranked.size() == 8
+                ? ranked.stream().map(team -> List.of(team.getId())).toList() : List.of();
         var result = new ArrayList<List<Long>>();
         ranked.stream().limit(PlayoffFormat.directToQuarterFinal(ranked.size())).forEach(t -> result.add(List.of(t.getId())));
         for (var match : first) {

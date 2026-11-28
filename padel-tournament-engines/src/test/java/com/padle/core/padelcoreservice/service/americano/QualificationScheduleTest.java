@@ -27,6 +27,9 @@ class QualificationScheduleTest {
         meetings.add(new QualificationSchedule.Meeting(5, 7));
         assertThat(check(teams, meetings, 6, 8).safe()).isFalse();
         assertThat(check(teams, meetings, 9, 10).repeat()).isTrue();
+        meetings.add(new QualificationSchedule.Meeting(6, 8));
+        assertThat(QualificationSchedule.remaining(teams, meetings).safe()).isFalse();
+        assertThat(QualificationSchedule.remaining(teams, meetings).stranded()).containsExactly(9L, 10L);
     }
 
     @Test
