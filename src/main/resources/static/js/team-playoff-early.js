@@ -28,7 +28,7 @@
         parent.appendChild(element);
     }
 
-    function matchCard(match, courts, selectedCourt, override = false, semifinal = false) {
+    function matchCard(match, courts, selectedCourt, override = false, semifinal = false, consequences = []) {
         const card = document.createElement('div');
         card.className = 'early-suggestion';
         card.dataset.match = [match.first.id, match.second.id].sort().join(':');
@@ -46,6 +46,10 @@
         card.append(names);
         if (!semifinal) bodyText(card, override ? text.override : text.safe);
 
+        if (window.teamPlayoffSchedule?.priority) {
+            courts = [];
+            bodyText(card, window.teamPlayoffSchedule.key('qualification_priority'));
+        }
         const form = document.createElement('form');
         const court = document.createElement('select');
         court.className = 'form-control';
@@ -61,6 +65,10 @@
             event.preventDefault();
             button.disabled = true;
             try {
+                const approval = override ? await window.teamPlayoffSchedule.exception(
+                    window.teamPlayoffSchedule.key('playoff_remainder'), consequences.map(pair =>
+                        teamLabel(pair.first) + ' — ' + teamLabel(pair.second))) : {};
+                if (!approval) return;
                 const response = await conductFetch(text.url, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
@@ -68,7 +76,8 @@
                         firstId: match.first.id,
                         secondId: match.second.id,
                         court: court.value ? Number(court.value) : null,
-                        approvedOverride: override
+                        approvedOverride: override,
+                        overrideReason: approval.overrideReason
                     })
                 });
                 const result = await response.json();
@@ -134,10 +143,10 @@
             const status = checkedCurrentPair ? state.manualStatus : null;
             const manualFirst = state.readyTeams.find(team => String(team.id) === first.value);
             const manualSecond = state.readyTeams.find(team => String(team.id) === second.value);
-            if (status === 'override' && manualFirst && manualSecond) {
+            if (['override', 'remainder', 'rematch'].includes(status) && manualFirst && manualSecond) {
                 const previousCourt = manualResult.querySelector('select')?.value;
                 manualResult.replaceChildren(matchCard({first: manualFirst, second: manualSecond},
-                    state.freeCourts, previousCourt, true));
+                    state.freeCourts, previousCourt, true, state.semifinal, state.consequences || []));
             } else {
                 manualResult.textContent = status ? (status === 'results' ? waiting : status === 'safe' && state.semifinal ? text.ready : text[status]) : '';
             }
