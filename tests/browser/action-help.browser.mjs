@@ -260,10 +260,24 @@ try {
             await explanation(s,'score',page.locator(`#pmatch-${id}`));
             await score(page,id,true); saved++; continue;
         }
-        const queuedCards=page.locator('#queueList .match-card');
-        if (await queuedCards.count()) {
-            const id=Number((await queuedCards.first().getAttribute('id')).replace('queue-match-',''));
-            await navClick(page,page.locator(`[onclick="assignCourtFromQueue(${id})"]`)); continue;
+        // Очередь загружается отдельно от HTML. Пустой DOM до ответа не означает завершение турнира.
+        const boardResponse=await s.context.request.get(new URL(`/tournaments/team-playoff/api/${account.event}/court-board`,base).href);
+        assert.equal(boardResponse.status(),200);
+        const board=await boardResponse.json();
+        const queued=board.queue.find(match=>match.playoffStage);
+        if (queued) {
+            const button=page.locator(`#queue-match-${queued.id} [onclick="assignCourtFromQueue(${queued.id})"]`);
+            await button.waitFor({state:'visible'});
+            const assigned=page.waitForResponse(response=>response.request().method()==='POST'
+                && new URL(response.url()).pathname.endsWith(`/matches/${queued.id}/assign-court`));
+            await button.click();
+            const response=await assigned;
+            assert.equal(response.status(),200);
+            assert.equal((await response.json()).success,true,'Матч из очереди назначен на свободный корт');
+            // Старый пульт перезагружает страницу, новый обновляет доску; проверяем сохранённое состояние.
+            await page.reload();
+            await page.locator(`#pg1-${queued.id}`).waitFor({state:'visible'});
+            continue;
         }
         break;
     }

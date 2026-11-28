@@ -59,9 +59,9 @@ export async function jsonPost(user, path, data, headers = {}) {
 
 export async function successful(user, path, data, headers) {
   const response = await jsonPost(user, path, data, headers);
-  assert.equal(response.status(), 200, 'API должно ответить 200');
-  const body = await response.json();
-  assert.equal(body.success, true, `Операция отклонена: ${body.message}`);
+  const body = response.headers()['content-type']?.includes('json') ? await response.json() : {};
+  assert.equal(response.status(), 200, `${path}: ${body.message || 'API должно ответить 200'}`);
+  assert.equal(body.success, true, `${path}: операция отклонена: ${body.message}`);
   await setTimeout(150);
   return { response, body };
 }
