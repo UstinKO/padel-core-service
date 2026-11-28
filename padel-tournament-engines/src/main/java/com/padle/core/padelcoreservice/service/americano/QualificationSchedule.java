@@ -71,9 +71,9 @@ final class QualificationSchedule {
             long longest = choices.stream().mapToLong(p -> Math.max(byId.get(p.first()).waitSeconds(),
                     byId.get(p.second()).waitSeconds())).max().orElse(0);
             var chosen = choices.stream().min(Comparator
-                    .comparingInt((Suggestion p) -> p.firstMatch() ? 0 : p.extra() ? 1 : 2)
-                    .thenComparingInt(p -> Math.max(byId.get(p.first()).waitSeconds(),
+                    .comparingInt((Suggestion p) -> Math.max(byId.get(p.first()).waitSeconds(),
                             byId.get(p.second()).waitSeconds()) >= longest - COMPARABLE_WAIT_SECONDS ? 0 : 1)
+                    .thenComparingInt(p -> p.firstMatch() ? 0 : p.extra() ? 1 : 2)
                     .thenComparingInt(p -> p.mixed() ? 1 : 0)
                     .thenComparingInt(p -> -losers(p, byId))
                     .thenComparingLong(p -> -Math.min(byId.get(p.first()).waitSeconds(), byId.get(p.second()).waitSeconds()))
@@ -97,6 +97,7 @@ final class QualificationSchedule {
         private final int[] remaining;
         private final Set<QualificationCompletion.Pair> used = new HashSet<>();
         private final List<Meeting> meetings;
+        private final Map<List<Long>, Integer> mixedCosts = new HashMap<>();
 
         State(List<Team> teams, List<Meeting> meetings) {
             ids = teams.stream().map(Team::id).toList();
@@ -106,6 +107,7 @@ final class QualificationSchedule {
         }
 
         void add(Meeting pair) {
+            mixedCosts.clear();
             int first = ids.indexOf(pair.first());
             int second = ids.indexOf(pair.second());
             if (first >= 0) remaining[first]--;
@@ -121,10 +123,10 @@ final class QualificationSchedule {
         boolean preservesMixedMinimum(Meeting pair, List<Team> teams) {
             var labels = teams.stream().collect(java.util.stream.Collectors.toMap(Team::id,
                     t -> Boolean.TRUE.equals(t.firstWon())));
-            int before = minimumMixed(outstanding(), labels, new HashMap<>());
+            int before = minimumMixed(outstanding(), labels, mixedCosts);
             var rest = outstanding().stream().filter(id -> id != pair.first() && id != pair.second()).toList();
             return (labels.get(pair.first()).equals(labels.get(pair.second())) ? 0 : 1)
-                    + minimumMixed(rest, labels, new HashMap<>()) == before;
+                    + minimumMixed(rest, labels, mixedCosts) == before;
         }
 
         private int minimumMixed(List<Long> rest, Map<Long, Boolean> labels, Map<List<Long>, Integer> memo) {

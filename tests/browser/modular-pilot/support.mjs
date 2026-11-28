@@ -129,10 +129,19 @@ export function normalized(live) {
 
 export async function finish(user, scenario, { button = false } = {}) {
   const stages = [];
-  for (let pass = 0; pass < 8; pass++) {
+  for (let pass = 0; pass < 64; pass++) {
     const live = await snapshot(user, scenario.tournamentId);
     const current = ready(live);
     if (!current.length) {
+      const queued = live.queue.find(match => match.stage !== null);
+      const draft = playoff(live).find(match => !match.completed && match.status === 'PENDING'
+        && match.first.number && match.second.number);
+      if (queued || draft) {
+        const next = queued || draft;
+        if (!queued) await successful(user, `/tournaments/team-playoff/api/matches/${next.id}/confirm-pair`, {});
+        await successful(user, `/tournaments/team-playoff/api/matches/${next.id}/assign-court`, { courtNumber: 1 });
+        continue;
+      }
       assert.equal(live.metadata.phase, 'FINISHED', 'Турнир дошёл до чемпиона');
       return { stages, final: normalized(live) };
     }
@@ -145,7 +154,29 @@ export async function finish(user, scenario, { button = false } = {}) {
       else await score(user, scenario, current[i]);
     }
   }
-  throw new Error('Турнир не завершился за восемь стадий');
+  throw new Error('Турнир не завершился за 64 операции');
+}
+
+export function assertGlobalQuarterfinals(live, initial, count) {
+  assert.equal(live.metadata.phase, 'FINISHED');
+  const games = playoff(live);
+  assert.equal(games.length, count - 1);
+  assert.ok(games.every(match => match.completed));
+  const quarters = games.filter(match => match.stage === 'QUARTER_FINAL');
+  assert.equal(quarters.length, 4);
+  const participants = quarters.flatMap(match => [match.first.number, match.second.number]);
+  assert.equal(new Set(participants).size, 8, 'Восемь разных четвертьфиналистов');
+  const byes = initial.ranking.slice(0, 16 - count).map(team => team.teamNumber);
+  const playIn = games.filter(match => match.stage === 'ROUND_OF_16');
+  for (const match of playIn) {
+    assert.ok(!byes.includes(match.first.number) && !byes.includes(match.second.number));
+  }
+  const expected = [...byes, ...playIn.map(match => match.firstWinner ? match.first.number : match.second.number)];
+  assert.deepEqual([...participants].sort((a,b) => a-b), expected.sort((a,b) => a-b), 'Прямой проход и победители 1/8 сохранены');
+  const pair = match => [match.first.number, match.second.number].sort((a,b) => a-b).join(':');
+  const history = new Set(matches(live).filter(match => match.phase === 'QUALIFICATION').map(pair));
+  assert.ok(quarters.every(match => !history.has(pair(match))), 'В четвертьфиналах нет повторов квалификации');
+  assert.equal(live.ranking.filter(team => team.tournamentStatus === 'CHAMPION').length, 1);
 }
 
 export async function evidence(user, name) {

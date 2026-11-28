@@ -541,12 +541,9 @@ public class TeamPlayoffService {
             validateQualificationPriority(tournamentId);
             quarterFinals.validateConfirmation(match);
             validateConfiguredCourt(tournamentId, courtNumber);
-            var first = getActiveTeam(match.getTeam1Id());
-            var second = getActiveTeam(match.getTeam2Id());
-            if (!isAttended(first) || !isAttended(second)) {
-                throw new InvalidStateException("team_playoff.early.manual.teams");
-            }
+            validateParticipantsReady(match);
         }
+        validateParticipantsReady(match);
         validateCourtFree(tournamentId, courtNumber);
 
         match.setPairingConfirmed(true);
@@ -758,6 +755,7 @@ public class TeamPlayoffService {
         String status = manual == null ? null
                 : !eligibleManual ? "teams"
                 : result.manualBye() ? "bye"
+                : !result.exhaustive() ? reason
                 : previousMeeting(fixtures, manual) ? "rematch"
                 : result.manualRemainderUnsafe() ? "remainder"
                 : result.stable().contains(manual) ? "safe"
@@ -999,7 +997,8 @@ public class TeamPlayoffService {
             }
             var match = newRoundOf16Match(round, teams.get(pair.team1Id()), teams.get(pair.team2Id()),
                     reuse ? nextNumber++ : matches.size() + 1);
-            if (reuse) {
+            if (!reuse) match.setPairingConfirmed(true);
+            if (reuse || match.getMatchNumber() > getConfiguredCourts(round.getTournament().getId())) {
                 queuePlayoffMatch(match);
             } else {
                 match.setStatus(AmericanoRoundStatus.IN_PROGRESS);
@@ -1613,6 +1612,12 @@ public class TeamPlayoffService {
                 .flatMap(p -> Stream.of(p.first().number().longValue(), p.second().number().longValue())).distinct().sorted().toList());
     }
 
+    void validateParticipantsReady(AmericanoMatch match) {
+        if (!isAttended(getActiveTeam(match.getTeam1Id())) || !isAttended(getActiveTeam(match.getTeam2Id()))) {
+            throw new InvalidStateException("team_playoff.early.manual.teams");
+        }
+    }
+
     void validatePlayoffStart(AmericanoMatch match) {
         validateQualificationPriority(match.getTournament().getId());
         quarterFinals.validateConfirmation(match);
@@ -1621,7 +1626,8 @@ public class TeamPlayoffService {
     public void validateQualificationPriority(long tournamentId) {
         if (!isQualificationDone(tournamentId) && (!suggestSecondRoundPairings(tournamentId).isEmpty()
                 || matchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
-                    .anyMatch(m -> m.getPlayoffStage() == null && m.isQueued()))) {
+                    .anyMatch(m -> m.getPlayoffStage() == null && m.isQueued()
+                            && isAttended(getActiveTeam(m.getTeam1Id())) && isAttended(getActiveTeam(m.getTeam2Id()))))) {
             throw new InvalidStateException("team_playoff.schedule.qualification_priority");
         }
     }
@@ -1707,6 +1713,11 @@ public class TeamPlayoffService {
         }
         if (match.isQueued()) {
             throw new InvalidStateException("team_playoff.early.use_queue");
+        }
+        if (match.getPlayoffStage() != null && !Boolean.TRUE.equals(match.getPlayoffPlayStarted())) {
+            validatePlayoffStart(match);
+            match.setPairingConfirmed(true);
+            if (match.getStatus() == AmericanoRoundStatus.PENDING) match.setStatus(AmericanoRoundStatus.IN_PROGRESS);
         }
         boolean occupiedByAnother = matchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId)
                 .stream()
@@ -2197,6 +2208,7 @@ public class TeamPlayoffService {
                 ? seedRoundOf16(tournament.getId(), settled)
                 : settled.isEmpty() ? List.of() : seedPlayoffPairs(tournament.getId(), settled);
         int totalSlots = seeded.size() / 2;
+        int availableCourts = getConfiguredCourts(tournament.getId());
 
         AmericanoRound round = AmericanoRound.builder()
                 .tournament(tournament)
@@ -2229,8 +2241,9 @@ public class TeamPlayoffService {
                     .team2Player1(t2.getPlayer1())
                     .team2Player2(t2.getPlayer2())
                     .isDoubles(true)
-                    .status(AmericanoRoundStatus.IN_PROGRESS)
-                    .courtNumber(i + 1)
+                    .status(i < availableCourts ? AmericanoRoundStatus.IN_PROGRESS : AmericanoRoundStatus.QUEUED)
+                    .courtNumber(i < availableCourts ? i + 1 : null)
+                    .pairingConfirmed(true)
                     .playoffStage(stage)
                     .note(t1.getDisplayName() + " vs " + t2.getDisplayName())
                     .build());
