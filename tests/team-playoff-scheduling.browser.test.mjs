@@ -37,6 +37,10 @@ test('ожидание и подтверждение исключений RU/ES/
                 await page.evaluate(() => { window.answer = window.teamPlayoffSchedule.approval(6, 8); });
                 await page.locator('dialog').waitFor();
                 assert.match(await page.locator('dialog').textContent(), /9, 10/);
+                assert.equal(await page.locator('dialog').evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.left >= 0 && box.right <= innerWidth;
+                }), true);
                 await page.getByRole('button', { name: copy.confirm, exact: true }).click();
                 assert.equal(await page.locator('dialog').isVisible(), true);
                 await page.locator('textarea').fill('Осознанное исключение организатора');

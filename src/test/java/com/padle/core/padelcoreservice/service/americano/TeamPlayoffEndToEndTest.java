@@ -144,6 +144,24 @@ class TeamPlayoffEndToEndTest {
         assertThat(playoffService.isQualificationDone(tournament)).isTrue();
         assertEachTeamPlayedExactlyTwoQualMatches(tournament, teams);
         assertNoRematchesWithinQualification(tournament);
+        playoffService.initPlayoff(tournament);
+        var active = playoffService.getActiveMatches(tournament);
+        assertThat(active).hasSizeLessThanOrEqualTo(courts);
+        assertThat(active).allMatch(m -> m.getCourtNumber() != null && m.getCourtNumber() >= 1 && m.getCourtNumber() <= courts);
+        assertThat(active.stream().map(AmericanoMatch::getCourtNumber).distinct().count()).isEqualTo(active.size());
+    }
+
+    @Test
+    void noShowDoesNotRemainInTheQuarterfinalWinnerSources() {
+        long tournament = createTournament(11);
+        var teams = createTeams(tournament, 11);
+        playoffService.markNoShow(teams.get(10).getId());
+        runQualification(tournament, teams.subList(0, 10));
+        playoffService.initPlayoff(tournament);
+        playThroughPlayoff(tournament);
+        assertThat(playoffService.getPlayoffMatches(tournament)).allMatch(m ->
+                !teams.get(10).getId().equals(m.getTeam1Id()) && !teams.get(10).getId().equals(m.getTeam2Id()));
+        assertThat(tournamentRepository.findById(tournament).orElseThrow().getEstado()).isEqualTo(TournamentStatus.FINALIZADO);
     }
 
     @Test
@@ -606,7 +624,7 @@ class TeamPlayoffEndToEndTest {
         if (anyRematch) {
             boolean warned = logAppender.list.stream()
                     .anyMatch(event -> event.getLevel().toString().equals("WARN")
-                            && (event.getFormattedMessage().contains("revancha") || event.getFormattedMessage().contains("already played") || event.getFormattedMessage().contains("rematch")));
+                            && (event.getFormattedMessage().contains("revancha") || event.getFormattedMessage().contains("already played") || event.getFormattedMessage().contains("rematch") || event.getFormattedMessage().contains("повтор")));
             assertThat(warned)
                     .as("a rematch occurred in the playoff bracket without a corresponding WARN log")
                     .isTrue();

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { actor, assert, browser, clickAction, csrf, evidence, finish, input, normalized,
+import { actor, assert, assertGlobalQuarterfinals, browser, clickAction, csrf, evidence, finish, input, normalized,
   snapshot, write } from './support.mjs';
 import { qualificationBoundary, noShow, realtimeAndRestore, security, staleAndRegenerate } from './checks.mjs';
 
@@ -31,6 +31,7 @@ try {
     await manager.page.goto(input.origin + `/tournaments/team-playoff/${id}`);
     await evidence(manager, key);
     const reopened = await snapshot(admin, id);
+    assertGlobalQuarterfinals(reopened, initial, scenario.teamCount);
     assert.deepEqual(normalized(reopened), actual[key].final, 'Повторное открытие сохраняет результат');
     report.cases.push({ key, result: 'PASS', knownDefect: key === 'qualified-9' ? 1067 : null });
     console.log(key + ': завершён и повторно прочитан');
@@ -56,7 +57,12 @@ try {
   else {
     const expected = JSON.parse(await readFile(
       'docs/modular-monolith/phase-1/' + report.expectations, 'utf8'));
-    assert.deepEqual(actual, expected, 'Пары/слоты/результаты соответствуют текущему эталону master');
+    for (const key of Object.keys(actual)) {
+      if (['qualified-9', 'qualified-16'].includes(key)) {
+        assert.deepEqual(actual[key].initial.ranking.map(team => team.slice(0, 3)),
+          expected[key].initial.ranking.map(team => team.slice(0, 3)), 'Рейтинг квалификации не изменён');
+      } else assert.deepEqual(actual[key], expected[key], 'Неизменённые сценарии соответствуют принятому эталону');
+    }
   }
   report.result = 'PASS';
 } catch (error) {

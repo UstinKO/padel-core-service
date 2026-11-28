@@ -16,8 +16,9 @@
 
     function update(data, courts = [], queue = []) {
         const previousPriority = window.teamPlayoffSchedule.priority;
+        const absent = new Set((data?.teams || []).filter(team => team.reason === 'not_arrived').map(team => Number(team.teamId)));
         window.teamPlayoffSchedule.priority = courts.some(court => !court.occupied && court.suggestedNextMatch)
-            || queue.some(match => !match.playoffStage);
+            || queue.some(match => !match.playoffStage && !absent.has(Number(match.team1Id)) && !absent.has(Number(match.team2Id)));
         if (previousPriority !== window.teamPlayoffSchedule.priority) window.teamPlayoffEarly?.refresh();
         snapshot = data;
         receivedAt = performance.now();
@@ -91,10 +92,12 @@
             confirmLabel.append(confirm, document.createTextNode(key('confirm_exception')));
             const cancel = document.createElement('button');
             cancel.type = 'button';
+            cancel.className = 'btn btn-outline';
             cancel.textContent = key('cancel');
             cancel.addEventListener('click', () => dialog.close());
             const save = document.createElement('button');
             save.type = 'submit';
+            save.className = 'btn btn-primary';
             save.textContent = key('confirm');
             form.append(label, confirmLabel, cancel, save);
             dialog.append(title, warning, consequence, form);

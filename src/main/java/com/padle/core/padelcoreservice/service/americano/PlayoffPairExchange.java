@@ -141,10 +141,13 @@ public class PlayoffPairExchange {
 
     private void recordScore(AmericanoMatch match, Score score) {
         if (score == null) return;
+        boolean wasCompleted = match.isCompleted();
+        var firstCompletion = match.getCompletedAt();
         match.setPlayoffPlayStarted(true);
         match.setTeam1Games(score.firstGames());
         match.setTeam2Games(score.secondGames());
         match.complete(score.firstGames() > score.secondGames() ? 1 : 0, score.secondGames() > score.firstGames() ? 1 : 0);
+        if (wasCompleted) match.setCompletedAt(firstCompletion);
     }
 
     @Transactional

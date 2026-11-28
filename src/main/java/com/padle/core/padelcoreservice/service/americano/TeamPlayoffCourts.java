@@ -63,6 +63,7 @@ public class TeamPlayoffCourts {
             source.setStartedAt(null);
             source.setPairingConfirmed(true);
         } else {
+            if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) playoff.validateParticipantsReady(source);
             if (!source.isCompleted() && source.getPlayoffStage() != null) {
                 playoff.validatePlayoffStart(source);
             }
@@ -91,9 +92,11 @@ public class TeamPlayoffCourts {
         source.setPairingConfirmed(true);
         source.setCourtNumber(change.courtNumber());
         if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) {
-            source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
-            // Назначение корта сохраняет возможность отдельно отметить фактическое начало.
-            source.setPlayoffPlayStarted(false);
+            if (source.getPlayoffStage() == null) source.start();
+            else {
+                source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
+                source.setPlayoffPlayStarted(false);
+            }
         }
     }
 

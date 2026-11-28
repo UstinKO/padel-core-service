@@ -148,8 +148,8 @@ public class AmericanoMatch {
     public void complete(int team1Score, int team2Score) {
         this.team1Score = team1Score;
         this.team2Score = team2Score;
-        if (!isCompleted() && this.completedAt == null) this.completedAt = LocalDateTime.now();
         this.status = AmericanoRoundStatus.COMPLETED;
+        this.completedAt = LocalDateTime.now();
     }
 
     public boolean isCompleted() {

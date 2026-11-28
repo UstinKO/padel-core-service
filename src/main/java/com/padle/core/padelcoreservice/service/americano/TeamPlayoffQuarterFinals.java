@@ -4,6 +4,7 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
 import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
 import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
+import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
 import com.padle.core.padelcoreservice.model.enums.PlayoffStage;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
@@ -32,10 +33,24 @@ final class TeamPlayoffQuarterFinals {
         if (quarters.size() != 4 || sources.size() != 8) return;
         var fixed = locked(quarters);
         var opponents = proofHistory(tournamentId, quarters);
+        var virtualSeed = new HashMap<Long, Integer>();
+        for (int i = 0; i < sources.size(); i++) {
+            int position = i + 1;
+            sources.get(i).forEach(id -> virtualSeed.put(id, position));
+        }
+        var separated = new HashMap<Long, Set<Long>>();
+        opponents.forEach((id, rivals) -> separated.put(id, new HashSet<>(rivals)));
+        virtualSeed.forEach((id, position) -> {
+            if (position <= 4) virtualSeed.forEach((other, rank) -> {
+                if (rank <= 4 && !id.equals(other)) separated.computeIfAbsent(id, ignored -> new HashSet<>()).add(other);
+            });
+        });
+        var proof = PlayoffContinuation.safe(sources, fixed, separated) ? separated : opponents;
         var used = fixed.stream().flatMap(p -> java.util.stream.Stream.of(p.first(), p.second())).collect(Collectors.toSet());
         var ready = sources.stream().filter(s -> s.size() == 1).map(s -> s.get(0))
                 .filter(id -> !used.contains(id)).toList();
-        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId);
+        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId).stream()
+                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
         var seed = new HashMap<Long, Integer>();
         for (int i = 0; i < ranked.size(); i++) seed.put(ranked.get(i).getId(), i + 1);
         var candidates = ready.stream().map(id -> new PlayoffMatchingEngine.Candidate(id, seed.get(id),
@@ -51,13 +66,18 @@ final class TeamPlayoffQuarterFinals {
                 if (!choices.contains(pair)) choices.add(pair);
             }
         }
+        if (sources.stream().anyMatch(slot -> slot.size() > 1)) {
+            choices.sort(Comparator.comparingInt((QualificationCompletion.Pair p) ->
+                            virtualSeed.get(p.first()) <= 4 && virtualSeed.get(p.second()) <= 4 ? 1 : 0)
+                    .thenComparingInt(p -> Math.abs(virtualSeed.get(p.first()) + virtualSeed.get(p.second()) - 9)));
+        }
         var selected = new ArrayList<QualificationCompletion.Pair>();
         for (var pair : choices) {
             if (used.contains(pair.first()) || used.contains(pair.second())) continue;
             var test = new HashSet<>(fixed);
             test.addAll(selected);
             test.add(pair);
-            if (!PlayoffContinuation.safe(sources, test, opponents)) continue;
+            if (!PlayoffContinuation.safe(sources, test, proof)) continue;
             selected.add(pair);
             used.add(pair.first());
             used.add(pair.second());
@@ -118,7 +138,8 @@ final class TeamPlayoffQuarterFinals {
     private List<List<Long>> slots(long tournamentId) {
         var first = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.ROUND_OF_16);
         if (first.isEmpty()) return List.of();
-        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId);
+        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId).stream()
+                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
         var result = new ArrayList<List<Long>>();
         ranked.stream().limit(PlayoffFormat.directToQuarterFinal(ranked.size())).forEach(t -> result.add(List.of(t.getId())));
         for (var match : first) {
