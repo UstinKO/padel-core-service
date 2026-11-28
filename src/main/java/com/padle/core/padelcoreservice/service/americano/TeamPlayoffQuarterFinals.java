@@ -31,7 +31,7 @@ final class TeamPlayoffQuarterFinals {
         var sources = slots(tournamentId);
         if (quarters.size() != 4 || sources.size() != 8) return;
         var fixed = locked(quarters);
-        var opponents = opponents(tournamentId);
+        var opponents = proofHistory(tournamentId, quarters);
         var used = fixed.stream().flatMap(p -> java.util.stream.Stream.of(p.first(), p.second())).collect(Collectors.toSet());
         var ready = sources.stream().filter(s -> s.size() == 1).map(s -> s.get(0))
                 .filter(id -> !used.contains(id)).toList();
@@ -61,6 +61,11 @@ final class TeamPlayoffQuarterFinals {
             selected.add(pair);
             used.add(pair.first());
             used.add(pair.second());
+        }
+        if (sources.stream().allMatch(slot -> slot.size() == 1)) {
+            var remaining = candidates.stream().filter(c -> !used.contains(c.teamId())).toList();
+            engine.match(remaining, opponents, PlayoffMatchingEngine.PriorityOrder.REMATCH_FIRST).pairings()
+                    .forEach(p -> selected.add(QualificationCompletion.Pair.of(p.team1Id(), p.team2Id())));
         }
         var drafts = quarters.stream().filter(m -> !isLocked(m)).sorted(Comparator.comparing(AmericanoMatch::getMatchNumber)).toList();
         var byId = ranked.stream().collect(Collectors.toMap(AmericanoTeam::getId, t -> t));
@@ -93,7 +98,7 @@ final class TeamPlayoffQuarterFinals {
         if (slots(tournamentId).isEmpty()) return;
         var fixed = locked(quarters);
         fixed.add(QualificationCompletion.Pair.of(proposed.getTeam1Id(), proposed.getTeam2Id()));
-        if (!PlayoffContinuation.safe(slots(tournamentId), fixed, opponents(tournamentId))
+        if (!PlayoffContinuation.safe(slots(tournamentId), fixed, proofHistory(tournamentId, quarters))
                 && (proposed.getPairingOverrideReason() == null || proposed.getPairingOverrideReason().isBlank())) {
             throw new InvalidStateException("team_playoff.schedule.playoff_remainder");
         }
@@ -102,11 +107,12 @@ final class TeamPlayoffQuarterFinals {
     boolean safeChanges(long tournamentId, Set<Long> replaced, Set<QualificationCompletion.Pair> proposed) {
         var sources = slots(tournamentId);
         if (sources.isEmpty()) return true;
-        var current = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL).stream()
+        var quarters = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL);
+        var current = quarters.stream()
                 .filter(m -> !replaced.contains(m.getId())).toList();
         var fixed = locked(current);
         fixed.addAll(proposed);
-        return PlayoffContinuation.safe(sources, fixed, opponents(tournamentId));
+        return PlayoffContinuation.safe(sources, fixed, proofHistory(tournamentId, quarters));
     }
 
     private List<List<Long>> slots(long tournamentId) {
@@ -121,6 +127,17 @@ final class TeamPlayoffQuarterFinals {
                     : List.of(match.getTeam1Id(), match.getTeam2Id()));
         }
         return result;
+    }
+
+    private Map<Long, Set<Long>> proofHistory(long tournamentId, List<AmericanoMatch> quarters) {
+        var history = opponents(tournamentId);
+        quarters.stream().filter(this::isLocked)
+                .filter(m -> m.getPairingOverrideReason() != null && !m.getPairingOverrideReason().isBlank())
+                .filter(m -> m.getTeam1Id() != null && m.getTeam2Id() != null).forEach(m -> {
+                    history.getOrDefault(m.getTeam1Id(), new HashSet<>()).remove(m.getTeam2Id());
+                    history.getOrDefault(m.getTeam2Id(), new HashSet<>()).remove(m.getTeam1Id());
+                });
+        return history;
     }
 
     private Map<Long, Set<Long>> opponents(long tournamentId) {
@@ -156,7 +173,7 @@ final class TeamPlayoffQuarterFinals {
         match.setCourtNumber(null);
         match.setStartedAt(null);
         match.setPlayoffPlayStarted(false);
-        match.setStatus(AmericanoRoundStatus.QUEUED);
+        match.setStatus(AmericanoRoundStatus.PENDING);
     }
 
     private void clear(AmericanoMatch match) {

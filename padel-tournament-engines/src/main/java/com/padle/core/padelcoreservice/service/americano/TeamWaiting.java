@@ -21,6 +21,10 @@ final class TeamWaiting {
             var next = matches.stream().filter(m -> m.id() != previous.id() && m.started() != null
                             && !m.started().isBefore(previous.completed()))
                     .map(Interval::started).min(Comparator.naturalOrder());
+            boolean unknownStart = matches.stream().anyMatch(m -> m.id() != previous.id() && m.started() == null
+                    && m.completed() != null && m.completed().isAfter(previous.completed())
+                    && (next.isEmpty() || !m.completed().isAfter(next.orElseThrow())));
+            if (unknownStart) continue;
             long seconds = Math.max(0, Duration.between(previous.completed(), next.orElse(now)).getSeconds());
             maximum = Math.max(maximum, seconds);
             total += seconds;

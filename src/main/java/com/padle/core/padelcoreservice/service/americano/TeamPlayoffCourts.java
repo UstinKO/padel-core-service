@@ -90,7 +90,7 @@ public class TeamPlayoffCourts {
         }
         source.setPairingConfirmed(true);
         source.setCourtNumber(change.courtNumber());
-        if (source.isQueued()) {
+        if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) {
             source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
             // Назначение корта сохраняет возможность отдельно отметить фактическое начало.
             source.setPlayoffPlayStarted(false);

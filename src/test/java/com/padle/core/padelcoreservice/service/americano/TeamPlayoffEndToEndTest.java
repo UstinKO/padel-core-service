@@ -262,8 +262,13 @@ class TeamPlayoffEndToEndTest {
         Long tournamentId = createTournament(teamCount);
         List<AmericanoTeam> teams = createTeams(tournamentId, teamCount);
 
-        runQualification(tournamentId, teams);
-
+        if (teamCount == 2) {
+            for (int match = 0; match < 2; match++) {
+                var fixture = playoffService.createQualificationMatch(tournamentId, teams.get(0).getId(), teams.get(1).getId(),
+                        1, true, "В двухкомандной квалификации повтор неизбежен и подтверждён вручную");
+                playoffService.submitQualResult(fixture.getId(), 6, 2);
+            }
+        } else runQualification(tournamentId, teams);
         assertEachTeamPlayedExactlyTwoQualMatches(tournamentId, teams);
     }
 
@@ -275,7 +280,7 @@ class TeamPlayoffEndToEndTest {
         var original = playoffService.getPlayoffMatches(tournament).stream().map(BracketMatch::of).toList();
         playoffService.regeneratePlayoff(tournament);
         var playIn = playoffService.getPlayoffMatches(tournament).stream()
-                .filter(match -> match.getNextMatchId() != null).findFirst().orElseThrow();
+                .filter(match -> match.getPlayoffStage() == PlayoffStage.ROUND_OF_16).findFirst().orElseThrow();
         playoffService.submitPlayoffResult(playIn.getId(), 6, 3);
 
         Owner owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
@@ -307,7 +312,7 @@ class TeamPlayoffEndToEndTest {
                 .filter(option -> option.block() == null && !option.encounters().isEmpty())
                 .findFirst().orElseThrow();
         assertThat(selected.confirmNotStarted()).isTrue();
-        var command = new PlayoffPairExchange.Request(sourceSlot, selected.matchId(), selected.slot(), true, true);
+        var command = new PlayoffPairExchange.Request(sourceSlot, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         var oldQualification = matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
                 .stream().map(BracketMatch::of).toList();
         var saved = exchange.exchange(sourceId, command);
@@ -329,6 +334,10 @@ class TeamPlayoffEndToEndTest {
 
         var qf = matchRepository.findByTournamentIdAndPlayoffStage(tournament, PlayoffStage.QUARTER_FINAL);
         for (var match : qf) {
+            if (match.getCourtNumber() == null) {
+                playoffService.confirmPlayoffPair(match.getId(), true, "Явное исключение сценария ручной перестановки");
+                playoffService.assignCourtToQueuedMatch(match.getId(), 1);
+            }
             playoffService.submitPlayoffResultForPair(match.getId(), 6, 4, match.getTeam1Id(), match.getTeam2Id());
         }
         assertThat(matchRepository.findByTournamentIdAndPlayoffStage(tournament, PlayoffStage.SEMI_FINAL))
@@ -351,7 +360,7 @@ class TeamPlayoffEndToEndTest {
         var selected = exchange.options(completed.getId(), 1, true).candidates().stream()
                 .filter(option -> option.matchId().equals(started.getId()) && option.block() == null)
                 .findFirst().orElseThrow();
-        var command = new PlayoffPairExchange.Request(1, selected.matchId(), selected.slot(), true, true);
+        var command = new PlayoffPairExchange.Request(1, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         assertThatThrownBy(() -> exchange.correct(completed.getId(),
                 new PlayoffPairExchange.Correction(command, true, null, null)))
                 .isInstanceOf(InvalidStateException.class).hasMessageEndingWith(".correct_score");
@@ -542,7 +551,7 @@ class TeamPlayoffEndToEndTest {
         var playInIds = playInMatches.stream().flatMap(m -> Stream.of(m.getTeam1Id(), m.getTeam2Id())).collect(Collectors.toSet());
         var expectedDirect = playoffService.getQualRanking(tournamentId).getRanking().stream()
                 .limit(PlayoffFormat.directToQuarterFinal(teamCount)).map(AmericanoTeamDto::getId).collect(Collectors.toSet());
-        assertThat(playInIds).doesNotContainAnyElementsOf(expectedDirect);
+        assertThat(playInIds.stream().anyMatch(expectedDirect::contains)).isFalse();
         assertThat(playInIds.size() + expectedDirect.size()).isEqualTo(teamCount);
     }
 
@@ -550,6 +559,12 @@ class TeamPlayoffEndToEndTest {
     private void playThroughPlayoff(Long tournamentId) {
         int guard = 0;
         while (guard++ < 20) {
+            for (var draft : playoffService.getPlayoffMatches(tournamentId)) {
+                if (draft.getStatus() == com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus.PENDING
+                        && draft.getTeam1Id() != null && draft.getTeam2Id() != null) {
+                    playoffService.confirmPlayoffPair(draft.getId(), false, null);
+                }
+            }
             for (var queued : playoffService.getQueue(tournamentId)) {
                 var occupied = playoffService.getActiveMatches(tournamentId).stream().map(AmericanoMatch::getCourtNumber).collect(Collectors.toSet());
                 var free = java.util.stream.IntStream.rangeClosed(1, playoffService.getConfiguredCourts(tournamentId))
@@ -591,7 +606,7 @@ class TeamPlayoffEndToEndTest {
         if (anyRematch) {
             boolean warned = logAppender.list.stream()
                     .anyMatch(event -> event.getLevel().toString().equals("WARN")
-                            && (event.getFormattedMessage().contains("revancha") || event.getFormattedMessage().contains("already played")));
+                            && (event.getFormattedMessage().contains("revancha") || event.getFormattedMessage().contains("already played") || event.getFormattedMessage().contains("rematch")));
             assertThat(warned)
                     .as("a rematch occurred in the playoff bracket without a corresponding WARN log")
                     .isTrue();

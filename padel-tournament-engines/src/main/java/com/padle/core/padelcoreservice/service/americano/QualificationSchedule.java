@@ -54,6 +54,11 @@ final class QualificationSchedule {
                     if (!initial && !extra && (firstDegree != 1 || secondDegree != 1)) continue;
                     if (mixed && (state.untouched() > 0 || teams.stream()
                             .anyMatch(t -> state.degree(t.id()) == 1 && t.firstWon() == null))) continue;
+                    boolean lastLosersForExtra = state.untouched() == 1
+                            && Boolean.FALSE.equals(first.firstWon()) && Boolean.FALSE.equals(second.firstWon())
+                            && teams.stream().filter(t -> state.degree(t.id()) == 1 && Boolean.FALSE.equals(t.firstWon())).count() == 2
+                            && teams.stream().noneMatch(t -> state.degree(t.id()) == 1 && t.firstWon() == null);
+                    if (lastLosersForExtra) continue;
                     var meeting = new Meeting(first.id(), second.id());
                     if (!check(teams, state.meetings, meeting).safe()) continue;
                     if (state.untouched() == 0 && teams.stream().noneMatch(t -> state.degree(t.id()) == 1 && t.firstWon() == null)

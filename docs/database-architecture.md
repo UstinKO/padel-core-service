@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.95
+> **Версия схемы:** v1.97
 
 Общий вход Telegram: v1.93 добавляет `player_telegram_onboarding`: UUID, уникальный user_id, равный ему chat_id, уникальный SHA-256 token_hash, expires_at, nullable player_id FK, locale и completed. Один запрос на Telegram, срок 10 минут; истёкшие удаляются при выдаче нового. Кандидат фиксируется POST сайта, связь — только callback исходного Telegram. Прежняя транзакционная блокировка связей сериализует завершение, персональные ссылки, /stop и WhatsApp.
 > **Миграции:** Liquibase (YAML), файлы в `padel-persistence/src/main/resources/db/changelog/versions/`
@@ -670,6 +670,10 @@ tournaments_db
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | — |
 
 ---
+
+В v1.97 добавлены `pairing_confirmed` BOOLEAN NOT NULL DEFAULT FALSE (явно закреплённый состав) и `pairing_override_reason` VARCHAR(500) (причина ручного исключения). Автоматические рекомендации не закрепляются. Существующие queued/completed/started встречи сохраняются закреплёнными.
+
+`team_playoff_first_completion`: `match_id` BIGINT PK, `tournament_id` BIGINT FK tournaments_db ON DELETE CASCADE, `completed_at` TIMESTAMP NOT NULL. Триггер americano_matches_db сохраняет первое достоверное время и восстанавливает его при повторной вставке снимка истории; удаление матча не уничтожает реестр. Исторический NULL не заменяется временем исправления счёта.
 
 ### `americano_players_db`
 

@@ -478,7 +478,11 @@ public class TeamPlayoffViewController {
 
     public record QualRequest(Long team1Id, Long team2Id, Integer courtNumber,
                               boolean approvedOverride, String overrideReason) {}
-    public record MatchSaved(boolean success, AmericanoMatchDto match, String message) {}
+    public record MatchSaved(boolean success, AmericanoMatchDto match, String message, String code) {
+        public MatchSaved(boolean success, AmericanoMatchDto match, String message) {
+            this(success, match, message, null);
+        }
+    }
     public record PairConfirmation(boolean approvedOverride, String overrideReason) {}
 
     @GetMapping("/api/{tournamentId}/qual-safety")
@@ -505,7 +509,7 @@ public class TeamPlayoffViewController {
                     request.courtNumber(), request.approvedOverride(), request.overrideReason());
             return ResponseEntity.ok(new MatchSaved(true, playoffService.toMatchDto(match), null));
         } catch (InvalidStateException e) {
-            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage())));
+            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage()), e.getMessage()));
         }
     }
 
@@ -523,7 +527,7 @@ public class TeamPlayoffViewController {
                     request.approvedOverride(), request.overrideReason());
             return ResponseEntity.ok(new MatchSaved(true, playoffService.toMatchDto(match), null));
         } catch (InvalidStateException e) {
-            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage())));
+            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage()), e.getMessage()));
         }
     }
 
@@ -537,7 +541,7 @@ public class TeamPlayoffViewController {
             var match = playoffService.confirmPlayoffPair(matchId, request.approvedOverride(), request.overrideReason());
             return ResponseEntity.ok(new MatchSaved(true, playoffService.toMatchDto(match), null));
         } catch (InvalidStateException e) {
-            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage())));
+            return ResponseEntity.status(409).body(new MatchSaved(false, null, localMessage(e.getMessage()), e.getMessage()));
         }
     }
 

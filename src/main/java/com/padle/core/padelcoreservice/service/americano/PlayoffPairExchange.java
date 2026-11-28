@@ -320,6 +320,7 @@ public class PlayoffPairExchange {
         match.setTeam2Player2(second.getPlayer2());
         match.setNote(first.getDisplayName() + " vs " + second.getDisplayName());
         match.setPlayoffPairChanged(true);
+        if (match.getStatus() == AmericanoRoundStatus.PENDING) match.setStatus(AmericanoRoundStatus.QUEUED);
     }
 
     private void notifyUpdated(AmericanoMatch... changed) {

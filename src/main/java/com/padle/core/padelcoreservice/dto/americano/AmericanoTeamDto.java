@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import com.padle.core.application.identity.PlayingSide;
 
@@ -14,9 +15,13 @@ import lombok.AllArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AmericanoTeamDto {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long waitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     private long maximumWaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     private long totalWaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private java.time.LocalDateTime waitingSince;
 
 

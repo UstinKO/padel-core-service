@@ -66,6 +66,7 @@ class QualificationScheduleTest {
         var ended = new HashMap<Long, Integer>();
         var arrival = new HashMap<Long, Integer>();
         for (long id = 1; id <= count; id++) arrival.put(id, scenario % 4 == 0 ? 0 : random.nextInt(21));
+        if (count % 2 == 1 && scenario % 7 == 0) arrival.put((long) count, 100);
         int now = 0;
         for (int step = 0; step < 500; step++) {
             final int tick = now;

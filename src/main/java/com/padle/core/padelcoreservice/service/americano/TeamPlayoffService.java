@@ -848,6 +848,9 @@ public class TeamPlayoffService {
             if (previous.isPresent()) return previous.get();
         }
 
+        if (approvedOverride && (overrideReason == null || overrideReason.isBlank() || overrideReason.length() > 500)) {
+            throw new InvalidStateException("team_playoff.schedule.override_reason");
+        }
         EarlyPlayoff state = earlyPlayoff(tournamentId, firstId, secondId);
         if (!state.available() || !("safe".equals(state.manualStatus())
                 || (approvedOverride && ("override".equals(state.manualStatus()) || "remainder".equals(state.manualStatus()) || "rematch".equals(state.manualStatus()))
@@ -1569,7 +1572,7 @@ public class TeamPlayoffService {
         var state = qualificationScheduling.snapshot(tournamentId, null);
         var recommendations = QualificationSchedule.suggest(state.inputs(), state.meetings());
         var selected = recommendations.stream().flatMap(p -> Stream.of(p.first(), p.second())).collect(Collectors.toSet());
-        var waits = state.inputs().stream().map(team -> {
+        var waits = state.inputs().stream().filter(team -> state.waiting().containsKey(team.id())).map(team -> {
             var wait = state.waiting().get(team.id());
             var entity = state.teams().stream().filter(t -> t.getId() == team.id()).findFirst().orElseThrow();
             String reason = !isAttended(entity) ? "not_arrived" : !team.ready() ? "unavailable"
@@ -1640,6 +1643,10 @@ public class TeamPlayoffService {
         }
         quarterFinals.validateConfirmation(match);
         match.setPairingConfirmed(true);
+        if (match.getStatus() == AmericanoRoundStatus.PENDING) {
+            match.setStatus(AmericanoRoundStatus.QUEUED);
+            match.setCourtNumber(null);
+        }
         return matchRepository.save(match);
     }
 
@@ -1876,6 +1883,9 @@ public class TeamPlayoffService {
     }
 
     private void validateTeamAvailableForQualification(Long tournamentId, AmericanoTeam team) {
+        if (!tournamentId.equals(team.getTournament().getId())) {
+            throw new InvalidStateException("team_playoff.schedule.invalid");
+        }
         if (!isAttended(team)) {
             throw new InvalidStateException(
                     "El equipo " + team.getDisplayName() + " no está marcado como presente");
@@ -1973,6 +1983,7 @@ public class TeamPlayoffService {
      * а по тому, что каждая активная команда сыграла ровно 2 квалификационных матча.
      */
     private void tryAutoCompleteQualification(Long tournamentId) {
+        if (qualificationScheduling.hasPendingRoster(tournamentId)) return;
         List<AmericanoTeam> activeTeams = teamRepository.findByTournamentIdAndStatus(
                 tournamentId, AmericanoPlayerStatus.ACTIVE);
         if (activeTeams.isEmpty()) return;
@@ -2504,6 +2515,7 @@ public class TeamPlayoffService {
     }
 
     public boolean isQualificationDone(Long tournamentId) {
+        if (qualificationScheduling.hasPendingRoster(tournamentId)) return false;
         List<AmericanoRound> quals = roundRepository.findByTournamentIdAndPhase(
                 tournamentId, TournamentPhase.QUALIFICATION);
         if (quals.isEmpty()) return false;
