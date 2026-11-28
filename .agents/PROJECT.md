@@ -761,3 +761,7 @@ Telegram-пилот: `telegram.players.pilot-enabled=true` по умолчани
 ### Короткая помощь индивидуальных турниров
 
 LFPT-1487: общий action-help используется на этапах King of Court и индивидуального Americano, с отдельными локализованными текстами. Подсказки не меняют серверный допуск, права, оплату или алгоритмы. Спецификация — specs/features/LFPT-1487-individual-action-help.md; сопровождение — docs/organizer-action-help.md.
+
+### Помощь истории проведения
+
+`fragments/conduct-history.html` и `admin/tournaments/conduct-history.html` используют девять тем общего action-help; узкая вёрстка — `conduct-history-help.css`. Серверные восстановление, права и снимки не меняются. `ConductHistoryActionHelpTest` проверяет HTML/доступ, `ConductHistoryHelpBrowserTest` — четыре роли, три языка, 1440/390/320, черновики и отсутствие записи от помощи на отдельной PostgreSQL; включён в browser-marketing. [Сопровождение и запуск](../docs/organizer-action-help.md).

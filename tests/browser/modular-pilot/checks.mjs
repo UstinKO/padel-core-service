@@ -110,10 +110,10 @@ export async function realtimeAndRestore(admin, manager, scenario) {
   const reactMarker = await react.page.evaluate(() => window.restorePageMarker = crypto.randomUUID());
   await manager.page.goto(input.origin + previous);
   const restore = manager.page.locator('form[action$="/restore"]');
-  await expect(restore.locator('button')).toBeVisible();
+  await expect(restore.locator('button[type=submit]')).toBeVisible();
   const response = manager.page.waitForResponse(item => item.request().method() === 'POST'
     && new URL(item.url()).pathname.endsWith('/restore'));
-  await restore.locator('button').click();
+  await restore.locator('button[type=submit]').click();
   assert.equal((await response).status(), 302);
   const restored = await snapshot(admin, id);
   assert.deepEqual(normalized(restored), normalized(before), 'История восстанавливает сетку и результат');
