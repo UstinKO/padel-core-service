@@ -935,7 +935,8 @@ public class TeamPlayoffService {
 
     private AmericanoRound createRoundOf16(Tournament tournament, int number, int matchCount, String note) {
         return roundRepository.save(AmericanoRound.builder().tournament(tournament).roundNumber(number)
-                .status(AmericanoRoundStatus.IN_PROGRESS).pointsPerMatch(1).isDoubles(true).courts(matchCount)
+                .status(AmericanoRoundStatus.IN_PROGRESS).pointsPerMatch(1).isDoubles(true)
+                .courts(Math.min(matchCount, getConfiguredCourts(tournament.getId())))
                 .phase(TournamentPhase.PLAYOFF).note(note).build());
     }
 
@@ -1565,21 +1566,24 @@ public class TeamPlayoffService {
 
     public record TeamWait(long teamId, int number, Long currentSeconds, long maximumSeconds, long totalSeconds,
                            LocalDateTime since, String reason) {}
-    public record SchedulingState(LocalDateTime serverTime, List<TeamWait> teams) {}
+    public record SchedulingState(LocalDateTime serverTime, List<TeamWait> teams, boolean completable, List<Long> affectedTeams) {}
 
     public SchedulingState qualificationSchedulingState(long tournamentId) {
         var state = qualificationScheduling.snapshot(tournamentId, null);
         var recommendations = QualificationSchedule.suggest(state.inputs(), state.meetings());
+        var remaining = QualificationSchedule.remaining(state.inputs(), state.meetings());
         var selected = recommendations.stream().flatMap(p -> Stream.of(p.first(), p.second())).collect(Collectors.toSet());
         var waits = state.inputs().stream().filter(team -> state.waiting().containsKey(team.id())).map(team -> {
             var wait = state.waiting().get(team.id());
             var entity = state.teams().stream().filter(t -> t.getId() == team.id()).findFirst().orElseThrow();
             String reason = !isAttended(entity) ? "not_arrived" : !team.ready() ? "unavailable"
-                    : selected.contains(team.id()) ? "recommended" : "preserve_remainder";
+                    : !remaining.safe() ? "manual_required" : selected.contains(team.id()) ? "recommended" : "preserve_remainder";
             return new TeamWait(team.id(), team.number(), wait.currentSeconds(), wait.maximumSeconds(),
                     wait.totalSeconds(), wait.since(), reason);
         }).toList();
-        return new SchedulingState(LocalDateTime.now(), waits);
+        var affected = state.inputs().stream().filter(team -> remaining.stranded().contains(team.id()))
+                .map(team -> (long) team.number()).sorted().toList();
+        return new SchedulingState(LocalDateTime.now(), waits, remaining.safe(), affected);
     }
 
     public record PairSafety(boolean safe, List<Long> affectedTeams) {}
@@ -2216,7 +2220,7 @@ public class TeamPlayoffService {
                 .status(AmericanoRoundStatus.IN_PROGRESS)
                 .pointsPerMatch(1)
                 .isDoubles(true)
-                .courts(totalSlots)
+                .courts(Math.min(totalSlots, availableCourts))
                 .phase(TournamentPhase.PLAYOFF)
                 .note(stage.name())
                 .build();

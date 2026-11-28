@@ -29,7 +29,9 @@
         "team_playoff.schedule.draft": "Рекомендация: состав ещё не закреплён",
         "team_playoff.schedule.locked": "Состав подтверждён",
         "team_playoff.schedule.confirm_pair": "Закрепить состав",
-        "team_playoff.schedule.future_warning": "Эта перестановка может оставить повторные встречи в остальной сетке."
+        "team_playoff.schedule.future_warning": "Эта перестановка может оставить повторные встречи в остальной сетке.",
+        "team_playoff.schedule.manual_required": "С учётом закреплённых встреч оставшуюся квалификацию нельзя завершить без повторов. Требуется решение организатора. Команды: {0}.",
+        "team_playoff.schedule.reason_manual_required": "Требуется решение организатора о ручном исключении."
     },
     "es": {
         "team_playoff.schedule.repeat": "Estos equipos ya se enfrentaron. Para hacer una excepción, confirma la repetición e indica el motivo.",
@@ -60,7 +62,9 @@
         "team_playoff.schedule.draft": "Recomendación: pareja todavía no fijada",
         "team_playoff.schedule.locked": "Pareja confirmada",
         "team_playoff.schedule.confirm_pair": "Fijar pareja",
-        "team_playoff.schedule.future_warning": "Este cambio puede dejar cruces repetidos en el resto del cuadro."
+        "team_playoff.schedule.future_warning": "Este cambio puede dejar cruces repetidos en el resto del cuadro.",
+        "team_playoff.schedule.manual_required": "Con los cruces ya fijados no se puede completar la clasificación sin repetir rivales. Se necesita una decisión del organizador. Equipos: {0}.",
+        "team_playoff.schedule.reason_manual_required": "Se necesita una decisión del organizador sobre una excepción manual."
     },
     "en": {
         "team_playoff.schedule.repeat": "These teams have already met. Confirm the rematch and provide a reason to make an exception.",
@@ -91,7 +95,9 @@
         "team_playoff.schedule.draft": "Recommendation: pair is not fixed yet",
         "team_playoff.schedule.locked": "Pair confirmed",
         "team_playoff.schedule.confirm_pair": "Fix pair",
-        "team_playoff.schedule.future_warning": "This exchange may force rematches in the remaining bracket."
+        "team_playoff.schedule.future_warning": "This exchange may force rematches in the remaining bracket.",
+        "team_playoff.schedule.manual_required": "The remaining qualification cannot be completed without rematches while keeping the fixed matches. An organizer decision is required. Teams: {0}.",
+        "team_playoff.schedule.reason_manual_required": "An organizer decision on a manual exception is required."
     }
 };
     Object.assign(window.APP_MESSAGES ||= {}, messages[document.documentElement.lang] || messages.es);

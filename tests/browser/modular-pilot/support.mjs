@@ -127,8 +127,27 @@ export function normalized(live) {
   };
 }
 
+async function confirmDraft(user, scenario, match) {
+  await user.page.goto(input.origin + adminPath(scenario.tournamentId));
+  const modern = await user.page.locator('script[src$="team-playoff-scheduling.js"]').count();
+  if (modern) {
+    const confirm = user.page.locator(`button[onclick^="window.teamPlayoffSchedule.confirmDraft(${match.id},"]`);
+    await expect(confirm).toBeVisible();
+    const saved = user.page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname.endsWith(`/matches/${match.id}/confirm-pair`));
+    await Promise.all([user.page.waitForNavigation({ waitUntil: 'domcontentloaded' }), confirm.click()]);
+    assert.equal((await saved).status(), 200);
+    assert.equal((await (await saved).json()).success, true);
+    console.log('Черновик четвертьфинала подтверждён кнопкой пульта');
+  } else {
+    await successful(user, `/tournaments/team-playoff/api/matches/${match.id}/confirm-pair`, {});
+  }
+  await user.page.goto('about:blank');
+}
+
 export async function finish(user, scenario, { button = false } = {}) {
   const stages = [];
+  let draftButtonChecked = false;
   for (let pass = 0; pass < 64; pass++) {
     const live = await snapshot(user, scenario.tournamentId);
     const current = ready(live);
@@ -138,7 +157,12 @@ export async function finish(user, scenario, { button = false } = {}) {
         && match.first.number && match.second.number);
       if (queued || draft) {
         const next = queued || draft;
-        if (!queued) await successful(user, `/tournaments/team-playoff/api/matches/${next.id}/confirm-pair`, {});
+        if (!queued) {
+          if (button && !draftButtonChecked) {
+            await confirmDraft(user, scenario, next);
+            draftButtonChecked = true;
+          } else await successful(user, `/tournaments/team-playoff/api/matches/${next.id}/confirm-pair`, {});
+        }
         await successful(user, `/tournaments/team-playoff/api/matches/${next.id}/assign-court`, { courtNumber: 1 });
         continue;
       }

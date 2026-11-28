@@ -26,6 +26,14 @@
         if (!box || !data) return;
         const wasOpen = box.querySelector('details')?.open || false;
         box.replaceChildren();
+        if (data.completable === false) {
+            const warning = document.createElement('p');
+            warning.className = 'alert alert-warning';
+            warning.dataset.schedulingWarning = '';
+            warning.setAttribute('role', 'alert');
+            warning.textContent = key('manual_required').replace('{0}', (data.affectedTeams || []).join(', '));
+            box.append(warning);
+        }
         const details = document.createElement('details');
         details.open = wasOpen;
         const summary = document.createElement('summary');

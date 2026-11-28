@@ -33,6 +33,8 @@ test('ожидание и подтверждение исключений RU/ES/
                 await page.clock.fastForward(60000);
                 assert.match(await page.locator('[data-team-wait="1"] [data-wait-timer]').textContent(), /11/);
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                await page.evaluate(() => window.teamPlayoffSchedule.update({ teams: [], completable: false, affectedTeams: [9,10] }));
+                assert.match(await page.locator('[data-scheduling-warning]').textContent(), /9, 10/);
                 await page.locator('#opener').focus();
                 await page.evaluate(() => { window.answer = window.teamPlayoffSchedule.approval(6, 8); });
                 await page.locator('dialog').waitFor();
