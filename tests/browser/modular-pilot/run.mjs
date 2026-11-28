@@ -38,7 +38,9 @@ try {
   }
   const roster = input.fixtures.scenarios.find(item => item.key === 'roster-8');
   actual.qualificationBoundary = await qualificationBoundary(admin, manager, roster);
+  const boundaryInitial = await snapshot(admin, roster.tournamentId);
   actual.qualificationBoundary.finished = await finish(manager, roster);
+  assertGlobalQuarterfinals(await snapshot(admin, roster.tournamentId), boundaryInitial, roster.teamCount);
   report.qualificationBoundary = { blockedBeforeQualification: true, directPostUnchanged: true,
     invalidScoreNotSent: true, missingCsrfRejected: { status: 302, destination: '/error/403' }, noStartAfterRefusal: true,
     startWithoutNavigation: true, allTeamsSeededAfterQualification: true, finished: true };
@@ -58,7 +60,11 @@ try {
     const expected = JSON.parse(await readFile(
       'docs/modular-monolith/phase-1/' + report.expectations, 'utf8'));
     for (const key of Object.keys(actual)) {
-      if (['qualified-9', 'qualified-16'].includes(key)) {
+      if (key === 'qualificationBoundary') {
+        // Старый эталон дважды сводил одних соперников. Новый сценарий проверен выше
+        // независимыми инвариантами допуска, восьми участников и полного прохождения без повторов.
+        continue;
+      } else if (['qualified-9', 'qualified-16'].includes(key)) {
         assert.deepEqual(actual[key].initial.ranking.map(team => team.slice(0, 3)),
           expected[key].initial.ranking.map(team => team.slice(0, 3)), 'Рейтинг квалификации не изменён');
       } else assert.deepEqual(actual[key], expected[key], 'Неизменённые сценарии соответствуют принятому эталону');
