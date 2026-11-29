@@ -16,7 +16,8 @@ class AccountDestinationTest {
     @ParameterizedTest
     @ValueSource(strings={"/admin/tournaments/42/payments", "/admin/tournaments/king-of-court/9",
             "/tournaments/americano/admin/42", "/tournaments/team-playoff/admin/42",
-            "/tournaments/team-americano/admin/42", "/admin/tournaments/42/conduct-history"})
+            "/tournaments/team-americano/admin/42", "/admin/tournaments/42/conduct-history",
+            "/tournaments/team-playoff/admin/42?lang=ru", "/tournaments/americano/admin/42?lang=es#round-2"})
     void returnsToManagementPagesWithoutOpeningExternalRedirects(String value) {
         assertThat(AccountDestination.sessionManagementPage(value)).contains(value);
         assertThat(AccountDestination.sessionManagementPage("//evil.test/admin/42")).isEmpty();

@@ -67,8 +67,6 @@ server:
         secure: true
 
 app:
-  security:
-    persistent-web-sessions: true
   base-url: ${APP_BASE_URL}
   participation:
     response-email:
@@ -84,6 +82,7 @@ app:
     from: ${EMAIL_FROM}
     sender-name: ${EMAIL_SENDER_NAME}
   security:
+    persistent-web-sessions: true
     registration:
       max-attempts-per-hour: 5  # Лимит попыток регистрации с одного IP
       block-duration-minutes: 60  # Блокировка IP на час при превышении

@@ -20,8 +20,11 @@ public final class AccountDestination {
     }
 
     public static Optional<String> sessionManagementPage(String path) {
-        return safe(path).filter(value -> value.startsWith("/admin/") || value.equals("/admin")
-                || value.matches("/tournaments/(?:team-playoff|team-americano|americano)/admin/[1-9][0-9]*(?:/preview)?"));
+        return safe(path).filter(value -> {
+            var localPath = URI.create(value).getPath();
+            return localPath.startsWith("/admin/") || localPath.equals("/admin")
+                    || localPath.matches("/tournaments/(?:team-playoff|team-americano|americano)/admin/[1-9][0-9]*(?:/preview)?");
+        });
     }
 
     public static Optional<String> safe(String value) {
