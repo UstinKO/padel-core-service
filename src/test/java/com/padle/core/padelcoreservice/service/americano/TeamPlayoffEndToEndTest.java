@@ -297,6 +297,7 @@ class TeamPlayoffEndToEndTest {
         long tournament = createTournament(10);
         runQualification(tournament, createTeams(tournament, 10));
         playoffService.initPlayoff(tournament);
+        cancelUnplayedCourts(tournament);
         var original = playoffService.getPlayoffMatches(tournament).stream().map(BracketMatch::of).toList();
         playoffService.regeneratePlayoff(tournament);
         var playIn = playoffService.getPlayoffMatches(tournament).stream()
@@ -323,6 +324,7 @@ class TeamPlayoffEndToEndTest {
         var playIn = playoffService.getPlayoffMatches(tournament).stream()
                 .filter(m -> m.getPlayoffStage() == PlayoffStage.ROUND_OF_16).findFirst().orElseThrow();
         playoffService.submitPlayoffResult(playIn.getId(), 6, 3);
+        cancelUnplayedCourts(tournament);
         Long sourceId = playIn.getNextMatchId();
         int sourceSlot = playIn.getNextMatchSlot();
         var source = matchRepository.findById(sourceId).orElseThrow();
@@ -331,7 +333,7 @@ class TeamPlayoffEndToEndTest {
         var selected = preview.candidates().stream()
                 .filter(option -> option.block() == null && !option.encounters().isEmpty())
                 .findFirst().orElseThrow();
-        assertThat(selected.confirmNotStarted()).isTrue();
+        assertThat(selected.confirmNotStarted()).isFalse();
         var command = new PlayoffPairExchange.Request(sourceSlot, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         var oldQualification = matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
                 .stream().map(BracketMatch::of).toList();
@@ -466,6 +468,14 @@ class TeamPlayoffEndToEndTest {
         event.setHoraInicio(LocalTime.of(23, 0));
         tournamentRepository.saveAndFlush(event);
         assertThat(event.getTeamWaitingPlannedStart()).isEqualTo(scheduled);
+    }
+
+    private void cancelUnplayedCourts(long tournament) {
+        playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> !match.isCompleted() && match.getCourtNumber() != null
+                        && match.getTeam1Id() != null && match.getTeam2Id() != null)
+                .forEach(match -> courts.change(match.getId(),
+                        new TeamPlayoffCourts.Change(courts.options(match.getId()).version(), null, null, true)));
     }
 
     private Long createTournament(int teamCount) {

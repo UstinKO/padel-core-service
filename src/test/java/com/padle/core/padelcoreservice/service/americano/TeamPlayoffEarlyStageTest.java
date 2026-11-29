@@ -134,8 +134,11 @@ class TeamPlayoffEarlyStageTest {
                 new TeamPlayoffCourts.Change(current.version(), 6, null, true)))
                 .hasMessage("admin.playoff.courts.invalid");
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(current.version(), null, null, true)))
-                .hasMessage("admin.playoff.courts.queue_unavailable");
+                new TeamPlayoffCourts.Change(current.version(), null, null, false)))
+                .hasMessage("admin.playoff.courts.confirm");
+        courts.change(first.getId(), new TeamPlayoffCourts.Change(current.version(), null, null, true));
+        assertThat(first.getStartedAt()).isNull();
+        assertThat(first.isQueued()).isTrue();
 
         var queuedVersion = courts.options(second.getId()).version();
         courts.change(second.getId(), new TeamPlayoffCourts.Change(queuedVersion, 4, null, false));

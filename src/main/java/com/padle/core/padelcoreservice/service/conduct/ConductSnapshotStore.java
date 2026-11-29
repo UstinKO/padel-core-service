@@ -195,7 +195,7 @@ class ConductSnapshotStore {
 
     void restore(long tournamentId, TournamentType type, String snapshot) {
         List<SnapshotTable> tables = tables(type);
-        if (type == TournamentType.AMERICANO_TEAMS) validateStartedMatches(tournamentId, snapshot);
+        if (type == TournamentType.AMERICANO_TEAMS) cancelUnplayedAssignments(tournamentId, snapshot);
         String youtube = null;
         if (type == TournamentType.KING_OF_COURT) {
             youtube = jdbc.sql("""
@@ -226,22 +226,17 @@ class ConductSnapshotStore {
                 """).param("snapshot", snapshot).param("id", tournamentId).update();
     }
 
-    private void validateStartedMatches(long tournamentId, String snapshot) {
-        boolean conflicts = jdbc.sql("""
-                SELECT EXISTS (
-                  SELECT 1 FROM americano_matches_db m JOIN team_playoff_start_time t ON t.match_id = m.id
-                  LEFT JOIN LATERAL (
-                    SELECT item FROM jsonb_array_elements(CAST(:snapshot AS jsonb)->'americano_matches_db') item
-                    WHERE (item->>'id')::bigint = m.id
-                  ) saved ON TRUE
-                  WHERE m.tournament_id = :id AND (
-                    (t.started_at IS NOT NULL AND (saved.item IS NULL OR saved.item->>'started_at' IS NULL
-                      OR (saved.item->>'team1_id')::bigint IS DISTINCT FROM m.team1_id
-                      OR (saved.item->>'team2_id')::bigint IS DISTINCT FROM m.team2_id))
-                    OR (t.started_at IS NULL AND saved.item->>'started_at' IS NOT NULL))
-                )
-                """).param("id", tournamentId).param("snapshot", snapshot).query(Boolean.class).single();
-        if (conflicts) throw new com.padle.core.padelcoreservice.exception.InvalidStateException("conduct.history.qualification_dependency");
+    private void cancelUnplayedAssignments(long tournamentId, String snapshot) {
+        jdbc.sql("""
+                UPDATE team_playoff_start_time t SET started_at = NULL
+                WHERE t.tournament_id = :id AND t.started_at IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM team_playoff_first_completion c WHERE c.match_id = t.match_id)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(CAST(:snapshot AS jsonb)->'americano_matches_db') item
+                    WHERE (item->>'id')::bigint = t.match_id AND item->>'court_number' IS NOT NULL
+                      AND item->>'status' = 'IN_PROGRESS' AND item->>'started_at' IS NOT NULL
+                  )
+                """).param("id", tournamentId).param("snapshot", snapshot).update();
     }
 
     private List<SnapshotTable> tables(TournamentType type) {
