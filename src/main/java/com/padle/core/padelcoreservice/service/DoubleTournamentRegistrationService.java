@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.padelcoreservice.annotation.Counted;
 import com.padle.core.padelcoreservice.annotation.Timed;
@@ -14,25 +16,23 @@ import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
-import com.padle.core.padelcoreservice.model.Club;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.model.enums.RegistrationStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
 import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository;
 import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
-import com.padle.core.padelcoreservice.dto.CancellationHistory.*;
+import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,7 +73,7 @@ public class DoubleTournamentRegistrationService {
     private final PairReplacementNoticeService replacementNotices;
     private final MessageSource messageSource;
     private final TournamentService tournamentService;
-    private final ClubRepository clubRepository;
+    private final InternalClubReadPort clubReads;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${app.base-url:http://localhost:8080}")
@@ -252,6 +252,8 @@ public class DoubleTournamentRegistrationService {
 
     private void checkPartnerLevel(TournamentType type, Nivel category, PlayerPadel partner) {
         switch (TournamentLevelPolicy.evaluate(type, category, partner.getNivelJugador()).verdict()) {
+            case INVALID_CATEGORY -> throw new TournamentRegistrationException(
+                    messageSource.getMessage("tournament.register.category_required", null, LocaleContextHolder.getLocale()));
             case LEVEL_REQUIRED -> throw new PairRegistrationException(PairRegistrationException.Reason.PARTNER_LEVEL_REQUIRED);
             case LEVEL_MISMATCH -> throw new PairRegistrationException(PairRegistrationException.Reason.PARTNER_LEVEL_MISMATCH);
             case ALLOWED -> { }
@@ -892,7 +894,7 @@ public class DoubleTournamentRegistrationService {
         if (clubId == null) {
             return "";
         }
-        return clubRepository.findById(clubId).map(Club::getNombre).orElse("");
+        return clubReads.findById(clubId).map(ClubDetails::name).orElse("");
     }
 
     // ── Соло-регистрация на парный турнир ────────────────────────────────────
@@ -950,7 +952,7 @@ public class DoubleTournamentRegistrationService {
                 player.getTelegramUsername(),
                 tournament.getNombre(),
                 dateStr,
-                null, // clubName — при необходимости подтянуть через ClubRepository
+                null, // Для этого уведомления имя клуба не используется
                 dto.getSoloType(),
                 adminUrl
         );
@@ -1095,22 +1097,7 @@ public class DoubleTournamentRegistrationService {
     public List<LookingForPartnerDto> getLookingForPartnerPlayers(Long tournamentId) {
         return registrationRepository.findLookingForPartnerByTournamentId(tournamentId)
                 .stream()
-                .map(reg -> LookingForPartnerDto.builder()
-                        .registrationId(reg.getId())
-                        .playerId(reg.getPlayer().getId())
-                        .playerName(reg.getPlayer().getNombreCompleto())
-                        .nivel(reg.getPlayer().getNivelJugador() != null
-                                ? reg.getPlayer().getNivelJugador().name()
-                                : null)
-                        .shareContacts(reg.getShareContacts())
-                        .telegramUsername(Boolean.TRUE.equals(reg.getShareContacts())
-                                ? reg.getPlayer().getTelegramUsername()
-                                : null)
-                        .telefono(Boolean.TRUE.equals(reg.getShareContacts())
-                                ? reg.getPlayer().getTelefono()
-                                : null)
-                        .build())
-                .collect(Collectors.toList());
+                .map(registrationMapper::toLookingDto).toList();
     }
 
     // ── Предложить пару (Variant A) ────────────────────────────────────────────

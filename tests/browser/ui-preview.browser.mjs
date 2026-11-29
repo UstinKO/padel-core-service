@@ -49,6 +49,11 @@ try {
     require(booking.status() === 200, 'Карточка React недоступна синтетическому игроку');
     const profile = await playerPage.goto(origin + '/preview/perfil');
     require(profile.status() === 200, 'Профиль React недоступен синтетическому игроку');
+    for (const path of ['/preview/torneo/0', '/preview/torneo/not-an-id', '/preview/torneo/1/edit', '/preview/admin']) {
+      require((await player.request.get(origin + path)).status() === 403, 'Игроку открыт соседний preview-маршрут: ' + path);
+    }
+    require((await player.request.post(origin + '/preview/perfil', {headers: await csrf(player)})).status() === 403,
+      'Разрешение чтения preview допускает запись');
     const cabinet = await playerPage.goto(origin + '/preview/players/dashboard');
     require(cabinet.status() === 200, 'Кабинет React недоступен синтетическому игроку');
     await playerPage.getByRole('heading', {name: /Мои мероприятия|Mis eventos|My events/}).waitFor();

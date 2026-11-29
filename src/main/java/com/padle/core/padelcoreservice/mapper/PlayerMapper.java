@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerPadel;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -21,6 +21,7 @@ public interface PlayerMapper {
     @Mapping(target = "oauth2User", ignore = true)
     @Mapping(target = "provider", ignore = true)
     @Mapping(target = "passwordChangedAt", ignore = true)
+    @Mapping(target = "playingSidePromptAfter", ignore = true)
     PlayerPadel registroRequestToEntity(RegistroRequestDto request);
 
     @Mapping(target = "nombreCompleto", expression = "java(player.getNombreCompleto())")

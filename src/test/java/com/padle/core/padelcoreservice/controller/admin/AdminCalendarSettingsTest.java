@@ -1,15 +1,15 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
-import com.padle.core.padelcoreservice.model.Club;
+import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +66,7 @@ class AdminCalendarSettingsTest {
                 .fechaInicio(LocalDate.of(2030, 12, 15)).horaInicio(LocalTime.of(18, 30)).duracion("4 horas")
                 .durationMinutes(90).generoFormato(GenderFormat.MASCULINO).categoriaNivel(Nivel.C7)
                 .tipo(TournamentType.KING_OF_COURT).modalidad(Modalidad.INDIVIDUAL).cupoMax(16)
-                .precio(BigDecimal.ZERO).contactoOrganizador("test-only").build());
+                .precio(BigDecimal.ZERO).contactoOrganizador("+5491123456789").build());
     }
 
     @Test
@@ -134,7 +134,7 @@ class AdminCalendarSettingsTest {
                 .param("duracion", "4 horas").param("durationMinutes", "105").param("timeZone", "Europe/Madrid")
                 .param("generoFormato", "MASCULINO").param("categoriaNivel", "C7").param("tipo", event.getTipo().name())
                 .param("modalidad", "INDIVIDUAL").param("cupoMax", "16").param("precio", "0")
-                .param("moneda", "ARS").param("estado", "REGISTRO_ABIERTO").param("contactoOrganizador", "test-only");
+                .param("moneda", "ARS").param("estado", "REGISTRO_ABIERTO").param("contactoOrganizador", "+5491123456789");
     }
 
     @Test

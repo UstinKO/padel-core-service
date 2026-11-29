@@ -33,10 +33,17 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
+      - name: Сверить канонический клубный OpenAPI
+        run: python3 .github/bin/sync-public-club-contract.py
+
       - name: Check frontend
         run: pnpm --dir frontend check
+      - name: Проверить публичный и административный календарь
+        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs
       - name: Install Chromium
         run: pnpm --dir frontend exec playwright install chromium
+      - name: Проверить ожидание и ручные исключения Team Playoff
+        run: node --test tests/team-playoff-scheduling.browser.test.mjs
       - name: Check preview in desktop and mobile browsers
         run: pnpm --dir frontend test:e2e
 
@@ -98,6 +105,21 @@ jobs:
               print('::error title=Test failure cause::' + escaped)
           PYCODE
 
+      - name: Проверить генерацию Java DTO из OpenAPI
+        run: python3 automation/openapi-probe/verify.py
+
+      - name: Сохранить результаты пробы OpenAPI
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-dto-probe
+          path: |
+            target/openapi-probe-evidence/
+            automation/openapi-probe/target/input-sha256.json
+            automation/openapi-probe/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Check agent instructions and pipeline automation
         run: |
           python3 -m unittest discover -s .github/bin -p 'test_*.py'
@@ -106,9 +128,22 @@ jobs:
           python3 -m unittest discover -s automation/codex-worker -p 'test_*.py'
           python3 -m unittest discover -s automation/ui-preview -p 'test_*.py'
           python3 -m unittest discover -s automation/releases -p 'test_*.py'
+          python3 -m unittest discover -s automation/swarm -p 'test_*.py'
 
       - name: Check extracted engine artifact
         run: python3 .github/bin/check-engine-artifact.py
+
+      - name: Проверить библиотеку application в конечном jar
+        run: python3 .github/bin/check-application-artifact.py
+
+      - name: Проверить persistence и единственное дерево Liquibase
+        run: python3 .github/bin/check-persistence-artifact.py
+
+      - name: Проверить контракт и детерминизм генерации
+        run: |
+          python3 .github/bin/check-contract-artifact.py
+          python3 .github/bin/verify-club-generation.py
+          python3 -m unittest discover -s .github/bin -p test_contract_artifact.py
 
       - name: Check immutable release package
         run: |
@@ -128,8 +163,15 @@ jobs:
           # Разделяем независимые наборы по штатному AUTH-лимиту 10 входов в минуту.
           sleep 60
           python3 automation/ui-preview/playoff-pilot.py run --rehearse
+          python3 automation/ui-preview/playoff-pilot.py extended
+          # Круговой read-срез: отдельные синтетические данные и собственный AUTH-интервал.
+          sleep 60
+          python3 automation/ui-preview/round-robin-acceptance.py run
+          python3 automation/ui-preview/round-robin-write-http.py
+          python3 automation/ui-preview/round-robin-acceptance.py capture
           python3 automation/ui-preview/preview.py stop
           python3 automation/ui-preview/preview.py up
+          python3 automation/ui-preview/round-robin-acceptance.py compare
 
       - name: Modular pilot evidence
         if: always()
@@ -138,9 +180,15 @@ jobs:
           name: modular-pilot-qa
           path: |
             target/modular-pilot/report.json
+            target/modular-pilot/extended-report.json
+            target/modular-pilot/expo-smoke.json
             target/modular-pilot/rollback.json
             target/modular-pilot/jwt-smoke.json
             target/release-rehearsal/report.json
+            target/round-robin-acceptance/browser.json
+            target/round-robin-acceptance/read-only-browser.json
+            target/round-robin-acceptance/read-only.json
+            target/round-robin-acceptance/write-http.json
           if-no-files-found: ignore
           retention-days: 3
 
@@ -152,12 +200,12 @@ jobs:
           fi
 
   browser-marketing:
-    needs: build
+    needs: frontend
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
       options: --ipc=host
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:15
@@ -172,10 +220,22 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
+      signup-postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: padel_signup_browser_qa
+          POSTGRES_USER: epadel_user
+          POSTGRES_PASSWORD: test
+        options: >-
+          --health-cmd="pg_isready -U epadel_user -d padel_signup_browser_qa"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     env:
       SPRING_PROFILES_ACTIVE: test
       PLAYWRIGHT_MODULE_PATH: /tmp/padel-browser-qa/node_modules/playwright/index.mjs
       BROWSER_QA_DB_HOST: postgres
+      REGISTRATION_BROWSER_QA_DB_URL: jdbc:postgresql://signup-postgres:5432/padel_signup_browser_qa
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -190,7 +250,9 @@ jobs:
       - name: Install isolated browser tools
         run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
       - name: Check real browsers against isolated test server
-        run: ./mvnw -Dbrowser.qa=true -Dtest=RegistrationSourceBrowserTest test
+        run: |
+          ./mvnw -Dbrowser.qa=true -Dtest=AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
+          node --test tests/tournament-publication-link.browser.mjs
       - name: Report browser failure
         if: failure()
         run: |
@@ -222,5 +284,25 @@ jobs:
           path: |
             target/browser-qa/report.json
             target/browser-qa/*.png
+            target/telegram-browser-qa/*.json
+            target/telegram-browser-qa/*.log
+            target/telegram-browser-qa/*.png
+            target/telegram-connections-qa/*
+            target/telegram-message-preview-qa/*.json
+            target/telegram-message-preview-qa/*.log
+            target/telegram-message-preview-qa/*.png
+            target/telegram-onboarding-qa/*.json
+            target/telegram-onboarding-qa/*.log
+            target/telegram-onboarding-qa/*.png
+            target/telegram-join-qa/*.json
+            target/telegram-join-qa/*.log
+            target/telegram-join-qa/*.png
+            target/all-levels-qa/*
+            target/guest-merge-browser-qa/*
+            target/individual-ranking-qa/*
+            target/action-help-qa/*
+            target/individual-action-help-qa/*
+            target/admin-section-help-qa/*
+            target/conduct-history-help-qa/*
           if-no-files-found: ignore
           retention-days: 3

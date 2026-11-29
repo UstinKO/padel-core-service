@@ -5,7 +5,7 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
 import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
@@ -61,7 +61,12 @@ public class TeamPlayoffCourts {
             source.setCourtNumber(null);
             source.setStatus(AmericanoRoundStatus.QUEUED);
             source.setStartedAt(null);
+            source.setPairingConfirmed(true);
         } else {
+            if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) playoff.validateParticipantsReady(source);
+            if (!source.isCompleted() && source.getPlayoffStage() != null) {
+                playoff.validatePlayoffStart(source);
+            }
             if (!source.isCompleted() && (source.getTeam1Id() == null || source.getTeam2Id() == null)) {
                 throw invalid("unavailable");
             }
@@ -84,11 +89,14 @@ public class TeamPlayoffCourts {
                 swap(source, change, occupants);
             }
         }
+        source.setPairingConfirmed(true);
         source.setCourtNumber(change.courtNumber());
-        if (source.isQueued()) {
-            source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
-            // Назначение корта сохраняет возможность отдельно отметить фактическое начало.
-            source.setPlayoffPlayStarted(false);
+        if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) {
+            if (source.getPlayoffStage() == null) source.start();
+            else {
+                source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
+                source.setPlayoffPlayStarted(false);
+            }
         }
     }
 
