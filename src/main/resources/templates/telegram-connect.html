@@ -34,7 +34,7 @@
         <a class="btn btn-outline" href="/login?destination=%2Ftelegram%2Fconnect" data-login hidden th:text="#{telegram.connect.login}"></a>
     </div>
     <p data-status role="status" aria-live="polite" tabindex="-1"></p>
-    <a href="/players/perfil" th:text="#{telegram.connect.profile}"></a>
+    <a th:href="@{/perfil}" th:text="#{telegram.connect.profile}"></a>
     <noscript><p th:text="#{telegram.connect.noScript}"></p></noscript>
 </main>
 </body>
