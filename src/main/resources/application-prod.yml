@@ -67,6 +67,8 @@ server:
         secure: true
 
 app:
+  security:
+    persistent-web-sessions: true
   base-url: ${APP_BASE_URL}
   participation:
     response-email:
