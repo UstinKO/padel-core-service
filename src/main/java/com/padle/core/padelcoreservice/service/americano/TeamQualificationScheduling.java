@@ -99,11 +99,12 @@ public final class TeamQualificationScheduling {
     static TeamWaiting.Waiting waiting(AmericanoTeam team, List<AmericanoMatch> all, LocalDateTime now) {
         long teamId = team.getId();
         var intervals = all.stream().filter(m -> contains(m, teamId)).map(m -> {
-            boolean lost = m.getCompletedAt() != null && m.getPlayoffStage() != null && m.getTeam1Games() != null && m.getTeam2Games() != null
+            boolean lost = (m.isCompleted() || m.getCompletedAt() != null) && m.getPlayoffStage() != null && m.getTeam1Games() != null && m.getTeam2Games() != null
                     && (m.getTeam1Id().equals(teamId) != m.isTeam1Winner());
             boolean terminal = lost || m.getPlayoffStage() == PlayoffStage.FINAL;
             return new TeamWaiting.Interval(m.getId(), m.getStartedAt(), m.getCompletedAt(), terminal,
-                    m.getPlayoffStage() == null ? "QUALIFICATION" : m.getPlayoffStage().name());
+                    m.getPlayoffStage() == null ? "QUALIFICATION" : m.getPlayoffStage().name(),
+                    m.isCompleted() || m.getCompletedAt() != null);
         }).toList();
         var tournament = team.getTournament();
         var scheduled = tournament.getTeamWaitingPlannedStart();
