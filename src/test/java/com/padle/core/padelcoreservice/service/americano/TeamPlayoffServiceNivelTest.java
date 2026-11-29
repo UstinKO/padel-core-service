@@ -1,19 +1,22 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.PlayerService;
+import com.padle.core.padelcoreservice.service.SoloRosterTeams;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+import com.padle.core.padelcoreservice.mapper.TeamPlayingSideMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -26,6 +29,7 @@ import static org.mockito.Mockito.mock;
 class TeamPlayoffServiceNivelTest {
 
     private final TeamPlayoffService service = new TeamPlayoffService(
+            Mappers.getMapper(TeamPlayingSideMapper.class),
             mock(TournamentRepository.class),
             mock(AmericanoTeamRepository.class),
             mock(AmericanoRoundRepository.class),
@@ -34,7 +38,10 @@ class TeamPlayoffServiceNivelTest {
             mock(PlayerService.class),
             mock(TournamentRegistrationRepository.class),
             mock(WebSocketService.class),
-            mock(PlayoffMatchingEngine.class)
+            mock(PlayoffMatchingEngine.class),
+            mock(SoloRosterTeams.class),
+            mock(TeamQualificationScheduling.class),
+            mock(TeamPlayoffQuarterFinals.class)
     );
 
     @Test

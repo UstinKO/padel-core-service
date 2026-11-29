@@ -1,14 +1,14 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.model.Club;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -49,7 +49,7 @@ class NivelPersistenceTest {
     @ParameterizedTest
     @EnumSource(value = Nivel.class, names = {
             // nuevas parejas adyacentes masculinas
-            "C9_C8", "C8_C7", "C6_C5", "C5_C4",
+            "C9_C8", "C8_C7", "C6_C5", "C5_C4", "C3", "C4_C3",
             // nuevos individuales y pareja femeninos
             "D5", "D4", "D9_D8", "D7_D6", "D6_D5", "D5_D4",
             // nuevo rango mixto

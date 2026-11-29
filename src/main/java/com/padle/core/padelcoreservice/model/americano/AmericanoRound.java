@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.model.americano;
 
-import com.padle.core.padelcoreservice.model.Tournament;
+import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
 import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
 import jakarta.persistence.*;
@@ -58,6 +58,10 @@ public class AmericanoRound {
     @Enumerated(EnumType.STRING)
     @Column(name = "phase", length = 20)
     private TournamentPhase phase;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scoring_mode", length = 16)
+    private com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode scoringMode;
 
     @OneToMany(mappedBy = "round", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("courtNumber ASC")

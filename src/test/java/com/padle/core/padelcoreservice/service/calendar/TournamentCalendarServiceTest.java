@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +60,15 @@ class TournamentCalendarServiceTest {
         assertThat(event.description()).contains(event.url(), "15").doesNotContain("private", "/admin/", "подтверждено");
         verify(tournaments).getActiveTournamentById(42L);
         verifyNoMoreInteractions(tournaments);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ru", "es", "en"})
+    void newRangeIsReadableInEveryCalendarExport(String language) {
+        tournament.setCategoriaNivel("C4_C3");
+        assertThat(service.getEvent(42L, Locale.forLanguageTag(language)).title()).contains("C4/C3");
+        tournament.setCategoriaNivel("C3");
+        assertThat(service.getEvent(42L, Locale.forLanguageTag(language)).title()).contains("C3");
     }
 
     @ParameterizedTest

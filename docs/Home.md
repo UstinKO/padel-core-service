@@ -4,7 +4,11 @@ Spring Boot монолит для управления падель-турнир
 
 ---
 
+Контракт: [контакт организатора мероприятия](endpoints/organizer-contact.md).
+
 ## Документация
+
+[Короткая помощь организатору](organizer-action-help.md): подсказки парных и индивидуальных турниров, административного календаря и управления игроками.
 
 Переход среды разработки на Codex: [правила, запуск и активация конвейера](codex-migration.md).
 Точка входа для агента — корневой `AGENTS.md`, подробные правила — `.agents/`.
@@ -15,17 +19,22 @@ Spring Boot монолит для управления падель-турнир
 | [Организация бэклога](../.agents/ISSUE_ORGANIZATION.md) | Выбор Milestone при создании задачи, новый раздел при необходимости; [закреплённый индекс #1055](https://github.com/UstinKO/padel-core-service/issues/1055) |
 | [Архитектура базы данных](database-architecture) | Все 21 таблица, столбцы, типы, enum-справочники, ERD, история миграций |
 | [Доменный обзор](domain-overview) | 10 доменов, каждый HTTP-эндпоинт с описанием, анализ для декомпозиции в микросервисы |
+| [Публичный календарь](endpoints/public-calendar.md) | Полный месяц, общий каталог, безопасные личные статусы и общие фильтры |
+| [Клубные аккаунты](endpoints/club-accounts.md) | Собственные мероприятия, несколько площадок и назначение доступа |
 | [Auth Flow](auth-flow) | Form Login, JWT, Google OAuth2, rate limiting, защита регистрации |
 | [Пилот рейтинга Elo](rating-pilot) | Ограничение доступа, проверенная история, автоматический пересчёт и тестовый откат |
 | [Архитектура приложения](architecture) | Слои, AOP observability, Prometheus/Loki/Grafana, Docker, CI/CD |
-| [Многомодульный монолит](modular-monolith/README.md) | Семь целевых модулей и ADR; рабочий reactor #1049 и перенос PlayoffMatchingEngine #1050, итоговая ручная приёмка #1045; приложение работоспособно после каждой задачи |
+| [Многомодульный монолит](modular-monolith/README.md) | Рабочие модули, текущая фаза хранения и целевой граф. [Где менять код и тесты](../.agents/PROJECT.md#размещение-исходников) |
 | [Инфраструктурная безопасность](infrastructure-security) | Nginx, CrowdSec, UFW, Docker port isolation, SSL, runbook инцидентов. **Приватный документ — не в репозитории** (детали защиты сервера) |
+| [Swarm на одной ВМ](swarm/README.md) | Инвентаризация 19.11.2026, схемы, ADR, ресурсы, риски и порядок #1207–#1218 |
+| [Проведение турнира при отказе двух провайдеров](microservices/README.md) | Автономное судейство, сохранность счёта, Elo и смета. [Смета на 500 пользователей одного веб-приложения](microservices/customer-capacity.md) · [Карта сервисов и схемы взаимодействия](microservices/architecture-map.md) · [Шлюз и скорость ответа](microservices/gateway-and-services.md) · [Границы сервисов по коду и нагрузке](microservices/service-boundaries.md) · [Пять сервисов, базы и протоколы связи](microservices/data-and-contracts.md) · [Аудит пилота](microservices/pilot-readiness.md) · [Испытания команды](microservices/pilot-checks.md) · [Согласование с заказчиком](microservices/customer-agreement.md) |
 | [Исторический план микросервисов](microservices-migration-plan) | Справочный материал связей и рисков; текущий план — многомодульный монолит, Swarm исследуется отдельно |
 | [Дизайн-токены as-is](design-tokens-as-is) | Аудит текущих цветов/типографики/отступов из 14 CSS-файлов перед переносом фронтенда на React |
 | [Архетипы экранов](screen-archetypes) | 56 Thymeleaf-шаблонов сгруппированы в 13 layout-архетипов для захвата в Figma |
 | [Переход на React](frontend-react/README) | **Актуально (2026-09-28):** ADR, поэтапный план, контракт текущего UI (экраны, API, сквозные механизмы, находки) |
 | [Сетка нового дизайна](frontend-react/design-grid) | Демо-страницы нового дизайна от заказчика (2026-10-26) ↔ текущие маршруты и шаблоны; экраны без макета |
 | [План переноса фронтенда](frontend-migration-plan) | *Заменён [frontend-react/](frontend-react/README) — исторический, июль 2026* |
+| [Сообщения игрокам в Telegram](telegram-message-preview-interface.md) | Выбор получателей, предпросмотр, подтверждённая отправка и история; [серверный контракт](endpoints/player-telegram.md), [порядок общего ручного выпуска](telegram-manual-rollout.md), действующие подключение, участие и чеки |
 | [Telegram → AI-конвейер](telegram-ai-pipeline) | Как работает Telegram-вход в `/develop-feature` (relay → роутина), runbook восстановления после отключения роутины (истёкшая подписка). **Приватный документ — не в репозитории** (доступы к серверу, идентификаторы роутины) |
 | [Клиент 1Padel.App](../mobile-app/README.md) | Expo/React Native: исходники `mobile-app/`, веб-сборка на `/app/` (`static/app/`), какие API сервера использует |
 | [Аварийный режим турнира](emergency-mode-analysis) | **Анализ (2026-10-23), ждёт ответов заказчика:** офлайн-проведение Team Playoff при недоступном сервере, непрерывные бэкапы, этапы и открытые вопросы |
@@ -41,6 +50,7 @@ Spring Boot монолит для управления падель-турнир
 | Изменение в коде | Что обновить |
 |------------------|--------------|
 | Новый, изменённый или удалённый HTTP-эндпоинт | Таблица домена в [domain-overview](domain-overview); подробности — в `endpoints/<файл>.md`, если эндпоинт там описан; таблицы URL в `.agents/PROJECT.md` |
+| Перенос кода в другой модуль | [Карта исходников](../.agents/PROJECT.md#размещение-исходников) и документ текущего среза [фазы хранения](modular-monolith/phase-6/README.md) |
 | Liquibase-миграция, поле entity, значение enum | [database-architecture](database-architecture): колонка, enum, «История миграций», версия схемы в шапке; «Текущая версия» в [architecture](architecture) и в `.agents/PROJECT.md` |
 | `SecurityConfig`, `@PreAuthorize`, фильтры, JWT | [auth-flow](auth-flow), строка «Аутентификация» в `endpoints/*.md` |
 | Email-шаблон | Таблица шаблонов в [domain-overview](domain-overview) § Notifications и в `.agents/PROJECT.md` |
@@ -104,8 +114,8 @@ SITE_KEY, SECRET_KEY
 
 | Тип | Таблица | Роли |
 |-----|---------|------|
-| `PlayerPadel` | `player_padel_db` | `ROLE_PLAYER` |
-| `Owner` | `owners_db` | `ROLE_OWNER`, `ROLE_ORGANIZER`, `ROLE_SUPER_ADMIN` |
+| `PlayerPrincipal` (сессия), `PlayerPadel` в `padel-persistence` | `player_padel_db` | `ROLE_PLAYER` |
+| `Owner` (сессия), `OwnerEntity` (хранение) | `owners_db` | `ROLE_SUPER_ADMIN`, `ROLE_ORGANIZER`, `ROLE_ADMIN`, `ROLE_CLUB_ADMIN` |
 
 ---
 
@@ -134,3 +144,13 @@ SITE_KEY, SECRET_KEY
 - [Выпуск и восстановление UI v2](ui-v2-release.md) — артефакт, проверки, снимки и rollback.
 - [Закрытый тестовый контур UI v2](ui-v2-preview.md) — локальный запуск, синтетический seed, изоляция, проверка и отключение.
 - [Диагностика и reset preview](endpoints/ui-preview.md) — контракт только для SUPER_ADMIN закрытого контура.
+
+## Аналитика аудитории
+
+[Разделение служебного и тестового трафика](analytics-traffic.md) — обезличенные признаки MVC-страниц и границы чистого периода GA4.
+
+Объединение выбранных профилей: [контракт, конфликты и аудит](guest-profile-merge.md).
+
+- [Универсальный экспорт результатов](endpoints/tournament-results-export.md) — Excel / CSV одного мероприятия, только SUPER_ADMIN, контакты по явному выбору.
+
+- [Экспорт результатов в админке](results-export-interface.md) — выбор Excel / CSV и отдельный режим телефонов.

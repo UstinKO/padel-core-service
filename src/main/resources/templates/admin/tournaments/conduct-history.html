@@ -6,19 +6,26 @@
     <title th:text="#{conduct.history.title}">Historial del torneo</title>
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <link rel="stylesheet" th:href="@{/css/conduct-history-help.css}">
 </head>
 <body>
 <header th:replace="~{fragments/admin-header :: header(#{conduct.history.title})}"></header>
-<main class="admin-main">
+<main class="admin-main conduct-history-page">
     <div class="container">
         <div class="admin-header">
-            <h1 class="admin-title" th:text="#{conduct.history.title}">Historial del torneo</h1>
-            <p th:text="${tournament.nombre}"></p>
+            <div class="conduct-help-heading">
+                <h1 class="admin-title" th:text="#{conduct.history.title}">Historial del torneo</h1>
+                <button th:replace="~{fragments/action-help :: help('history-open')}"></button>
+            </div>
+            <p th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}"></p>
             <a class="btn btn-secondary" th:href="@{/admin/tournaments/{id}(id=${tournament.id})}"
                th:text="#{admin.koc.btn.back}">Volver al torneo</a>
         </div>
         <p th:if="${conductMessage}" class="alert alert-success" role="status" th:text="#{${conductMessage}}"></p>
-        <p th:if="${conductError}" class="alert alert-danger" role="alert" th:text="#{${conductError}}"></p>
+        <div th:if="${conductError}" class="alert alert-danger" role="alert">
+            <span th:text="#{${conductError}}"></span>
+            <th:block th:if="${conductError == 'conduct.history.stale'}"><button th:replace="~{fragments/action-help :: help('history-stale')}"></button></th:block>
+        </div>
 
         <section class="admin-card" th:if="${preview != null}">
             <div class="admin-card-header">
@@ -40,16 +47,21 @@
                     <p th:if="${swap.rematchConfirmed}" th:text="#{admin.playoff.swap.rematch_confirmed}"></p>
                 </div>
                 <p th:text="#{conduct.history.restore_effect}"></p>
-                <details th:if="${!laterVersions.isEmpty()}">
-                    <summary th:text="#{conduct.history.later(${laterVersions.size()})}"></summary>
-                    <ul>
-                        <li th:each="item : ${laterVersions}">
-                            <span th:replace="~{fragments/conduct-history :: versionSummary(${item})}"></span>
-                        </li>
-                    </ul>
-                </details>
-                <p th:if="${preview.registrationsChanged()}" class="alert alert-warning" role="alert"
-                   th:text="#{conduct.history.roster_changed}"></p>
+                <div th:if="${!laterVersions.isEmpty()}" class="conduct-help-later">
+                    <details>
+                        <summary th:text="#{conduct.history.later(${laterVersions.size()})}"></summary>
+                        <ul>
+                            <li th:each="item : ${laterVersions}">
+                                <span th:replace="~{fragments/conduct-history :: versionSummary(${item})}"></span>
+                            </li>
+                        </ul>
+                    </details>
+                    <button th:replace="~{fragments/action-help :: help('history-later')}"></button>
+                </div>
+                <div th:if="${preview.registrationsChanged()}" class="alert alert-warning" role="alert">
+                    <span th:text="#{conduct.history.roster_changed}"></span>
+                    <button th:replace="~{fragments/action-help :: help('history-roster')}"></button>
+                </div>
                 <ul th:if="${preview.registrationsChanged()}">
                     <li th:each="difference : ${preview.registrationDifferences}">
                         <strong th:text="${difference.playerName + ' #' + difference.registrationId}"></strong>
@@ -59,15 +71,20 @@
                               th:text="#{conduct.history.registration_status_change(${difference.oldStatus ?: '—'}, ${difference.currentStatus ?: '—'})}"></span>
                     </li>
                 </ul>
-                <p th:if="${preview.activeRosterChanged}" class="alert alert-warning" role="alert"
-                   th:text="#{conduct.history.active_roster_changed}"></p>
-                <p th:if="${preview.cancelled}" class="alert alert-warning" role="alert"
-                   th:text="#{conduct.history.cancelled}"></p>
+                <div th:if="${preview.activeRosterChanged}" class="alert alert-warning" role="alert">
+                    <span th:text="#{conduct.history.active_roster_changed}"></span>
+                    <button th:replace="~{fragments/action-help :: help('history-active-roster')}"></button>
+                </div>
+                <div th:if="${preview.cancelled}" class="alert alert-warning" role="alert">
+                    <span th:text="#{conduct.history.cancelled}"></span>
+                    <button th:replace="~{fragments/action-help :: help('history-cancelled')}"></button>
+                </div>
                 <div th:replace="~{fragments/conduct-history :: saveStatus}"></div>
                 <form th:unless="${preview.registrationsChanged() or preview.cancelled}" method="post"
                       th:action="@{/admin/tournaments/{id}/conduct-history/{version}/restore(id=${tournament.id},version=${preview.version.id})}">
                     <input type="hidden" name="expectedVersion" th:value="${preview.latestVersion}">
                     <button class="btn btn-warning" type="submit" th:text="#{conduct.history.restore}">Restaurar</button>
+                    <button th:replace="~{fragments/action-help :: help('history-restore')}"></button>
                 </form>
                 <a th:href="@{/admin/tournaments/{id}/conduct-history(id=${tournament.id})}"
                    th:text="#{conduct.history.cancel}">Cancelar</a>
@@ -80,11 +97,14 @@
                 <ol th:unless="${versions.isEmpty()}" class="admin-list">
                     <li class="admin-list-item" th:each="item : ${versions}">
                         <span th:replace="~{fragments/conduct-history :: versionSummary(${item})}"></span>
-                        <a class="btn btn-outline"
-                           th:href="@{/admin/tournaments/{id}/conduct-history(id=${tournament.id},version=${item.id})}"
-                           th:text="${item.action.name() == 'CHECKPOINT_RESET_ROUND'} ? #{conduct.history.before_reset} : #{conduct.history.review}">
-                            Ver versión
-                        </a>
+                        <div class="conduct-help-action">
+                            <a class="btn btn-outline"
+                               th:href="@{/admin/tournaments/{id}/conduct-history(id=${tournament.id},version=${item.id})}"
+                               th:text="${item.action.name() == 'CHECKPOINT_RESET_ROUND'} ? #{conduct.history.before_reset} : #{conduct.history.review}">
+                                Ver versión
+                            </a>
+                            <button th:replace="~{fragments/action-help :: help(${item.action.name() == 'CHECKPOINT_RESET_ROUND' ? 'history-checkpoint' : 'history-version'})}"></button>
+                        </div>
                     </li>
                 </ol>
             </div>

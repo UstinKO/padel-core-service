@@ -4,6 +4,7 @@
 <div th:fragment="link(tournamentId)" class="admin-actions">
     <a class="btn btn-outline" th:href="@{/admin/tournaments/{id}/conduct-history(id=${tournamentId})}"
        th:text="#{conduct.history.title}">Historial del torneo</a>
+    <button th:replace="~{fragments/action-help :: help('history-open')}"></button>
 </div>
 <div th:fragment="saveStatus" id="conduct-save-status" role="status" aria-live="polite"
      th:data-saving="#{conduct.save.pending}" th:data-saved="#{conduct.save.done}" th:data-error="#{conduct.save.error}"
