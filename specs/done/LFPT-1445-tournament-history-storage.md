@@ -1,7 +1,7 @@
 # LFPT-1445: Feature многомодульный монолит, фаза 6 — выделить хранение турниров и историю проведения
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1445](https://github.com/UstinKO/padel-core-service/issues/1445). Техническая постановка по утверждённой фазе 6. Родитель [#1051](https://github.com/UstinKO/padel-core-service/issues/1051).
