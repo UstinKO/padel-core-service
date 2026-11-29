@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 test('ожидание и подтверждение исключений RU/ES/EN на телефоне и компьютере', async t => {
     const browser = await chromium.launch();
     try {
-        for (const lang of ['ru', 'es', 'en']) for (const width of [390, 1280]) {
+        for (const lang of ['ru', 'es', 'en']) for (const width of [320, 390, 1280]) {
             await t.test(`${lang}/${width}`, async () => {
                 const context = await browser.newContext({ viewport: { width, height: 844 }, locale: lang });
                 const page = await context.newPage();
@@ -17,7 +17,7 @@ test('ожидание и подтверждение исключений RU/ES/
                 let safe = false;
                 await page.route('http://schedule.test/**', route => route.request().url().includes('qual-safety')
                     ? route.fulfill({ json: { safe, reason: 'remainder', affectedTeams: [9, 10] } })
-                    : route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><button id="opener">Open</button><div id="schedulingWaits"></div><script>const TOURNAMENT_ID=1;window.APP_MESSAGES={};function showToast(){}function refreshCourtBoard(){}</script></body></html>` }));
+                    : route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><button id="opener">Open</button><div style="padding-inline:1rem"><div id="schedulingWaits" style="margin-inline:1.5rem"></div></div><script>const TOURNAMENT_ID=1;window.APP_MESSAGES={};function showToast(){}function refreshCourtBoard(){}</script></body></html>` }));
                 await page.goto('http://schedule.test/fixture');
                 for (const name of ['i18n/t.js', 'team-playoff-scheduling-messages.js', 'team-playoff-scheduling.js']) {
                     await page.addScriptTag({ path: root + 'src/main/resources/static/js/' + name });
