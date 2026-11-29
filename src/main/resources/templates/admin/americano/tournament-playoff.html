@@ -553,13 +553,14 @@
                     </table>
                 </div>
 
+                <div id="schedulingWaits" style="margin:.75rem 1.5rem"></div>
+
                 <!-- Доска кортов: статус каждого корта в реальном времени (T2/T3) -->
                 <details style="border-bottom:1px solid #e2e8f0">
                     <summary style="padding:1rem 1.5rem;cursor:pointer;font-weight:600">
                         <i class="fas fa-border-all" style="color:#FF6B35"></i>
                         <span th:text="#{admin.playoff.board.title}">Tablero de canchas</span>
                     </summary>
-                    <div id="schedulingWaits" style="margin-block:.75rem"></div>
                     <div id="courtBoardGrid" class="court-board-grid"></div>
                 </details>
 
