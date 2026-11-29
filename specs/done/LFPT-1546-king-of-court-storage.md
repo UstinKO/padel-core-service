@@ -1,7 +1,7 @@
 # LFPT-1546: Feature многомодульный монолит, фаза 6 — перенести хранение King of Court
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1546](https://github.com/UstinKO/padel-core-service/issues/1546), рабочий срез [#1445](https://github.com/UstinKO/padel-core-service/issues/1445). Использует базовые типы из [#1444](https://github.com/UstinKO/padel-core-service/issues/1444).
