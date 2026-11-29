@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
@@ -47,7 +49,7 @@ public class TeamPlayoffCourts {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.COURT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.COURT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch change(Long matchId, Change change) {
         var source = requireMatch(matchId);
         long tournamentId = source.getTournament().getId();

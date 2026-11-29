@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
@@ -88,7 +90,7 @@ public class TeamPlayoffService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.MATCH_PARTICIPANT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.MATCH_PARTICIPANT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch linkHistoricalParticipant(Long matchId, int side, String expectedName, Long playerId,
                                                   String firstName, String lastName) {
         AmericanoMatch match = getHistoricalMatch(matchId);
@@ -171,7 +173,7 @@ public class TeamPlayoffService {
      * которая читает только {@code TournamentRegistration}.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public AmericanoTeam addTeam(Long tournamentId, TeamPlayoffAddTeamRequest req) {
         Tournament tournament = tournamentRepository.lockById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found: " + tournamentId));
@@ -278,7 +280,7 @@ public class TeamPlayoffService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROSTER, subject = ConductChange.Subject.AMERICANO_TEAM)
+    @ConductChange(value = ConductAction.ROSTER, subject = ConductSubject.AMERICANO_TEAM)
     public AmericanoTeam updateTeam(Long teamId, TeamPlayoffTeamRequest req) {
         AmericanoTeam team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found: " + teamId));
@@ -321,7 +323,7 @@ public class TeamPlayoffService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROSTER, subject = ConductChange.Subject.AMERICANO_TEAM)
+    @ConductChange(value = ConductAction.ROSTER, subject = ConductSubject.AMERICANO_TEAM)
     public void removeTeam(Long teamId) {
         AmericanoTeam team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found: " + teamId));
@@ -347,7 +349,7 @@ public class TeamPlayoffService {
      * задним числом команду, которая уже могла повлиять на результат соперника.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROSTER, subject = ConductChange.Subject.AMERICANO_TEAM)
+    @ConductChange(value = ConductAction.ROSTER, subject = ConductSubject.AMERICANO_TEAM)
     public AmericanoTeam markNoShow(Long teamId) {
         AmericanoTeam team = getActiveTeam(teamId);
         protectEarlyQualification(team.getTournament().getId());
@@ -365,7 +367,7 @@ public class TeamPlayoffService {
 
     /** Отменяет {@link #markNoShow} — команда снова становится активной. */
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROSTER, subject = ConductChange.Subject.AMERICANO_TEAM)
+    @ConductChange(value = ConductAction.ROSTER, subject = ConductSubject.AMERICANO_TEAM)
     public AmericanoTeam cancelNoShow(Long teamId) {
         AmericanoTeam team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found: " + teamId));
@@ -424,7 +426,7 @@ public class TeamPlayoffService {
      * Идемпотентна — повторный вызов не ошибка, а no-op на уже созданном раунде.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.QUALIFICATION)
+    @ConductChange(ConductAction.QUALIFICATION)
     public AmericanoRound initQualification(Long tournamentId, int courts) {
         if (roundRepository.existsByTournamentIdAndPhaseIsNull(tournamentId)) {
             throw new InvalidStateException("round_robin.error.format");
@@ -455,13 +457,13 @@ public class TeamPlayoffService {
      * Корт и соперников выбирает координатор; система только проверяет базовую доступность.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.CREATE_MATCH)
+    @ConductChange(ConductAction.CREATE_MATCH)
     public AmericanoMatch createQualificationMatch(Long tournamentId, Long team1Id, Long team2Id, int courtNumber) {
         return createQualificationMatch(tournamentId, team1Id, team2Id, courtNumber, false, null);
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.CREATE_MATCH)
+    @ConductChange(ConductAction.CREATE_MATCH)
     public AmericanoMatch createQualificationMatch(Long tournamentId, Long team1Id, Long team2Id, int courtNumber, boolean approvedOverride, String overrideReason) {
         Tournament tournament = getTournament(tournamentId);
         validateTournamentType(tournament);
@@ -499,13 +501,13 @@ public class TeamPlayoffService {
      * Порядок очереди — по {@code createdAt}, см. {@link #getQueue}.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.QUEUE_MATCH)
+    @ConductChange(ConductAction.QUEUE_MATCH)
     public AmericanoMatch queueQualificationMatch(Long tournamentId, Long team1Id, Long team2Id) {
         return queueQualificationMatch(tournamentId, team1Id, team2Id, false, null);
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.QUEUE_MATCH)
+    @ConductChange(ConductAction.QUEUE_MATCH)
     public AmericanoMatch queueQualificationMatch(Long tournamentId, Long team1Id, Long team2Id, boolean approvedOverride, String overrideReason) {
         Tournament tournament = getTournament(tournamentId);
         validateTournamentType(tournament);
@@ -541,7 +543,7 @@ public class TeamPlayoffService {
      * вывести матч из очереди ожидания.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.COURT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.COURT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch assignCourtToQueuedMatch(Long matchId, int courtNumber) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
@@ -576,7 +578,7 @@ public class TeamPlayoffService {
      * пары. Только пока матч в статусе {@code QUEUED}.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.REMOVE_MATCH, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.REMOVE_MATCH, subject = ConductSubject.AMERICANO_MATCH)
     public void removeFromQueue(Long matchId) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
@@ -637,7 +639,7 @@ public class TeamPlayoffService {
      * Обновляет статистику сетов/геймов обеих команд.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch submitQualResult(Long matchId, int team1Games, int team2Games) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
@@ -825,20 +827,20 @@ public class TeamPlayoffService {
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.PLAYOFF)
+    @ConductChange(ConductAction.PLAYOFF)
     public AmericanoMatch confirmEarlyPlayoff(Long tournamentId, Long firstId, Long secondId, Integer court) {
         return confirmEarlyPlayoff(tournamentId, firstId, secondId, court, false);
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.PLAYOFF)
+    @ConductChange(ConductAction.PLAYOFF)
     public AmericanoMatch confirmEarlyPlayoff(Long tournamentId, Long firstId, Long secondId, Integer court,
                                              boolean approvedOverride) {
         return confirmEarlyPlayoff(tournamentId, firstId, secondId, court, approvedOverride, null);
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.PLAYOFF)
+    @ConductChange(ConductAction.PLAYOFF)
     public AmericanoMatch confirmEarlyPlayoff(Long tournamentId, Long firstId, Long secondId, Integer court,
                                              boolean approvedOverride, String overrideReason) {
         if (firstId == null || secondId == null || firstId.equals(secondId)) {
@@ -1055,7 +1057,7 @@ public class TeamPlayoffService {
      * Берёт топ N команд (N = наибольшая степень 2, не превышающая число команд).
      */
     @Transactional
-    @ConductChange(ConductChange.Action.PLAYOFF)
+    @ConductChange(ConductAction.PLAYOFF)
     public void initPlayoff(Long tournamentId) {
         Tournament tournament = getTournament(tournamentId);
         validateTournamentType(tournament);
@@ -1103,7 +1105,7 @@ public class TeamPlayoffService {
      * плей-офф не завершён — иначе пришлось бы стирать реально сыгранный результат.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.REGENERATE_PLAYOFF)
+    @ConductChange(ConductAction.REGENERATE_PLAYOFF)
     public void regeneratePlayoff(Long tournamentId) {
         Tournament tournament = getTournament(tournamentId);
         validateTournamentType(tournament);
@@ -1271,13 +1273,13 @@ public class TeamPlayoffService {
      * Сохраняет результат плей-офф матча и заполняет следующий раунд.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch submitPlayoffResult(Long matchId, int team1Games, int team2Games) {
         return savePlayoffResult(requireMatch(matchId), team1Games, team2Games);
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch submitPlayoffResultForPair(Long matchId, int team1Games, int team2Games,
                                                      Long expectedTeam1, Long expectedTeam2) {
         AmericanoMatch match = requireMatch(matchId);
@@ -1662,7 +1664,7 @@ public class TeamPlayoffService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.MATCH_TEAMS, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.MATCH_TEAMS, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch confirmPlayoffPair(Long matchId, boolean approvedOverride, String reason) {
         var match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
@@ -1728,7 +1730,7 @@ public class TeamPlayoffService {
      * корт вручную, автоматическое назначение остаётся лишь рекомендацией.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.COURT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.COURT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch changeMatchCourt(Long matchId, int newCourtNumber) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
@@ -1768,13 +1770,13 @@ public class TeamPlayoffService {
      * автоматические рекомендации не должны ограничивать координатора.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.MATCH_TEAMS, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.MATCH_TEAMS, subject = ConductSubject.AMERICANO_MATCH)
     public MatchTeamChangeResult changeMatchTeam(Long matchId, int slot, Long newTeamId) {
         return changeMatchTeam(matchId, slot, newTeamId, false, null);
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.MATCH_TEAMS, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.MATCH_TEAMS, subject = ConductSubject.AMERICANO_MATCH)
     public MatchTeamChangeResult changeMatchTeam(Long matchId, int slot, Long newTeamId,
                                                 boolean approvedOverride, String overrideReason) {
         if (slot != 1 && slot != 2) {
@@ -2591,7 +2593,7 @@ public class TeamPlayoffService {
      * Пропускает пары, которые уже зарегистрированы как команда (по player1).
      */
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public int importFromRegistrations(Long tournamentId) {
         protectEarlyQualification(tournamentId);
         Tournament tournament = getTournament(tournamentId);
@@ -2674,7 +2676,7 @@ public class TeamPlayoffService {
      * импорта, оплата и присутствие переносятся в AmericanoTeam как есть, а не сбрасываются.
      */
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public AmericanoTeam addTeamFromRegistration(Long tournamentId, Long registrationId,
                                                   boolean hasPaid, boolean attended) {
         protectEarlyQualification(tournamentId);
