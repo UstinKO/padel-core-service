@@ -307,9 +307,9 @@ public class TeamPlayoffService {
         if (req.getAttended() != null) {
             boolean previouslyAttended = Boolean.TRUE.equals(team.getAttended());
             boolean hasStarted = matchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(team.getTournament().getId())
-                    .stream().anyMatch(m -> m.getStartedAt() != null
+                    .stream().anyMatch(m -> (m.getStartedAt() != null || m.getCompletedAt() != null || m.isCompleted())
                             && (Objects.equals(team.getId(), m.getTeam1Id()) || Objects.equals(team.getId(), m.getTeam2Id())));
-            if (!previouslyAttended && req.getAttended() && team.getReadyAt() == null) team.setReadyAt(LocalDateTime.now());
+            if (!previouslyAttended && req.getAttended() && !hasStarted && team.getReadyAt() == null) team.setReadyAt(LocalDateTime.now());
             if (!req.getAttended() && !hasStarted) team.setReadyAt(null);
             team.setAttended(req.getAttended());
         }

@@ -493,6 +493,25 @@ class TeamPlayoffEndToEndTest {
         });
     }
 
+    @Test
+    void changingPresenceAfterFirstGameDoesNotInventHistoricalArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        teams.get(0).setReadyAt(null);
+        teamRepository.saveAndFlush(teams.get(0));
+        playoffService.createQualificationMatch(tournament, teams.get(0).getId(), teams.get(1).getId(), 1);
+        var change = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        change.setAttended(false);
+        playoffService.updateTeam(teams.get(0).getId(), change);
+        change.setAttended(true);
+        playoffService.updateTeam(teams.get(0).getId(), change);
+        assertThat(teams.get(0).getReadyAt()).isNull();
+        var wait = playoffService.qualificationSchedulingState(tournament).teams().stream()
+                .filter(team -> team.teamId() == teams.get(0).getId()).findFirst().orElseThrow();
+        assertThat(wait.firstSeconds()).isNull();
+        assertThat(wait.complete()).isFalse();
+    }
+
     private Long createTournament(int teamCount) {
         String suffix = "T17-" + teamCount + "-" + UUID.randomUUID();
 
