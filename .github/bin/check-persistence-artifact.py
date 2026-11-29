@@ -42,7 +42,17 @@ KING_OF_COURT_CLASSES = KING_OF_COURT_ENTITIES | {
     for name in (*KING_OF_COURT_REPOSITORIES, 'JpaKingOfCourtInstances',
                  'KingOfCourtInstanceMapper', 'KingOfCourtInstanceMapperImpl')
 }
-REQUIRED = CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES | {
+AMERICANO = PERSISTENCE + 'conduct/americano/'
+AMERICANO_MODELS = ('AmericanoMatch', 'AmericanoPlayer', 'AmericanoRound', 'AmericanoTeam')
+AMERICANO_ENTITIES = {AMERICANO + name + '.class' for name in AMERICANO_MODELS}
+ROUND_ROBIN_OPERATIONS = ('Read', 'Position', 'Finish')
+ROUND_ROBIN_MAPPERS = ('RoundRobinReadModelMapper', 'RoundRobinPositionMapper', 'RoundRobinFinishMapper')
+AMERICANO_CLASSES = AMERICANO_ENTITIES | {
+    AMERICANO + name + 'Repository.class' for name in AMERICANO_MODELS
+} | {AMERICANO + 'JpaRoundRobin' + op + 'Adapter.class' for op in ROUND_ROBIN_OPERATIONS} | {
+    AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
+}
+REQUIRED = CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES | AMERICANO_CLASSES | {
     PERSISTENCE + 'PersistenceConfiguration.class'
 }
 LEGACY = 'com/padle/core/padelcoreservice/'
@@ -60,6 +70,10 @@ LEGACY_STORAGE = {
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
     LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
 }
+LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
+LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
+LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
+LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
 FORBIDDEN = (
@@ -89,7 +103,7 @@ def check_library(library, source):
         raise ValueError('Persistence должна быть обычной библиотекой без повторов записей')
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
-    for entity in KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES | {PERSISTENCE + 'identity/PlayerPadel.class'}:
+    for entity in AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES | {PERSISTENCE + 'identity/PlayerPadel.class'}:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
     for name in names:

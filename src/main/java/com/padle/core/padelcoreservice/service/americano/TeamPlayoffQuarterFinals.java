@@ -1,13 +1,13 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
-import com.padle.core.padelcoreservice.model.enums.PlayoffStage;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.PlayoffStage;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

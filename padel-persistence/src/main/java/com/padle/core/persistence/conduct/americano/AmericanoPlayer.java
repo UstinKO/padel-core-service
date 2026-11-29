@@ -1,8 +1,8 @@
-package com.padle.core.padelcoreservice.model.americano;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;

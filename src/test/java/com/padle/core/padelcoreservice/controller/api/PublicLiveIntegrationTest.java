@@ -1,5 +1,12 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -15,7 +22,6 @@ import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRound;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.americano.*;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
@@ -28,7 +34,6 @@ import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import com.padle.core.padelcoreservice.service.*;
 import com.padle.core.padelcoreservice.service.americano.*;
 import jakarta.persistence.EntityManager;

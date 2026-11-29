@@ -1,17 +1,23 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.registration.RegistrationSource;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+
 import com.padle.core.padelcoreservice.exception.SoloRosterException;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.padelcoreservice.repository.MatchRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import java.util.*;

@@ -1,14 +1,14 @@
 package com.padle.core.padelcoreservice.preview;
 
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Accounts;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Scenario;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Stage;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;

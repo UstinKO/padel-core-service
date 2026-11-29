@@ -1,17 +1,11 @@
-package com.padle.core.padelcoreservice.adapter.roundrobin;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinPosition;
 import com.padle.core.application.roundrobin.RoundRobinPositionInput;
 import com.padle.core.application.roundrobin.RoundRobinPositionInput.PositionMatch;
 import com.padle.core.application.roundrobin.RoundRobinPositionPort;
 import com.padle.core.application.roundrobin.RoundRobinReadSet.ScoringMode;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPositionMapper;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
-import com.padle.core.padelcoreservice.service.americano.RoundRobinRules;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class LegacyRoundRobinPositionAdapter implements RoundRobinPositionPort {
+public class JpaRoundRobinPositionAdapter implements RoundRobinPositionPort {
     private final AmericanoRoundRepository rounds;
     private final AmericanoTeamRepository teams;
     private final AmericanoMatchRepository matches;
@@ -29,7 +23,7 @@ public class LegacyRoundRobinPositionAdapter implements RoundRobinPositionPort {
     @Override
     public RoundRobinPositionInput load(Long tournamentId) {
         var mode = mapper.toMode(rounds.findByTournamentIdOrderByRoundNumberAsc(tournamentId).stream()
-                .filter(round -> round.getPhase() == null).findFirst().map(RoundRobinRules::mode)
+                .filter(round -> round.getPhase() == null).findFirst().map(AmericanoRound::getScoringMode)
                 .orElse(RoundRobinScoringMode.POINTS));
         var loadedTeams = teams.findByTournamentId(tournamentId);
         var loadedMatches = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId);

@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -8,7 +13,7 @@ import com.padle.core.application.roundrobin.RoundRobinReadPort;
 import com.padle.core.application.roundrobin.RoundRobinRankingQuery;
 import com.padle.core.application.roundrobin.RoundRobinRankingComposer;
 import com.padle.core.application.roundrobin.RoundRobinNotFound;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinReadAdapter;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinReadAdapter;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinRankingMapper;
@@ -25,7 +30,6 @@ import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -62,7 +66,7 @@ class RoundRobinApplicationIntegrationTest {
     @Autowired TeamAmericanoService service;
     @Autowired RoundRobinRankingQuery query;
     @Autowired RoundRobinReadPort port;
-    @Autowired LegacyRoundRobinReadAdapter adapter;
+    @Autowired JpaRoundRobinReadAdapter adapter;
     @Autowired RoundRobinRankingMapper mapper;
     @Autowired EntityManager entities;
     @Autowired ClubRepository clubs;

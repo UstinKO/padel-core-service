@@ -1,13 +1,16 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinStandingDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinFinalOrderMapper;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPointsStandingsMapper;
-import com.padle.core.padelcoreservice.model.americano.*;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import java.util.*;
 import java.util.stream.IntStream;
 import org.mapstruct.factory.Mappers;

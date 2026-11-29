@@ -2,16 +2,16 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinPosition;
 import com.padle.core.application.roundrobin.RoundRobinReadSet.ScoringMode;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinPositionAdapter;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPositionMapper;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinPositionAdapter;
+import com.padle.core.persistence.conduct.americano.RoundRobinPositionMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,16 +30,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class LegacyRoundRobinPositionAdapterTest {
+class JpaRoundRobinPositionAdapterTest {
     @Mock AmericanoRoundRepository rounds;
     @Mock AmericanoTeamRepository teams;
     @Mock AmericanoMatchRepository matches;
     @Mock EntityManager entities;
-    private LegacyRoundRobinPositionAdapter adapter;
+    private JpaRoundRobinPositionAdapter adapter;
 
     @BeforeEach
     void connectTheActualMapper() {
-        adapter = new LegacyRoundRobinPositionAdapter(rounds, teams, matches,
+        adapter = new JpaRoundRobinPositionAdapter(rounds, teams, matches,
                 Mappers.getMapper(RoundRobinPositionMapper.class), entities);
     }
 

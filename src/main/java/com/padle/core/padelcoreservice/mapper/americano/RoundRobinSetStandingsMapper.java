@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.mapper.americano;
 
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinStandings;
 import org.mapstruct.Context;

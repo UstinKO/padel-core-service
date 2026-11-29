@@ -1,16 +1,10 @@
-package com.padle.core.padelcoreservice.adapter.roundrobin;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinReadPort;
 import com.padle.core.application.roundrobin.RoundRobinReadSet;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinReadModelMapper;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class LegacyRoundRobinReadAdapter implements RoundRobinReadPort {
+public class JpaRoundRobinReadAdapter implements RoundRobinReadPort {
     private final TournamentRepository tournaments;
     private final AmericanoTeamRepository teams;
     private final AmericanoRoundRepository rounds;

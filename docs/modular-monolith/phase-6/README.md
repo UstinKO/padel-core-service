@@ -80,4 +80,4 @@ Milestone — [Многомодульный монолит — архитект�
 
 [#1444](registration-payment-storage.md) переносит JPA заявок и оплат, журналы и outbox по сверенным связям.
 
-[#1546](king-of-court-storage.md) переносит первую отдельную группу проведения по #1445. Americano, bracket и общие снимки и история описаны в [порядке срезов](../../../specs/features/LFPT-1445-tournament-history-storage.md#порядок-рабочих-срезов).
+[#1546](king-of-court-storage.md) переносит первую отдельную группу проведения по #1445. [#1548](americano-storage.md) переносит группу Americano и адаптеры кругового турнира. Bracket, общие снимки и история описаны в [порядке срезов](../../../specs/features/LFPT-1445-tournament-history-storage.md#порядок-рабочих-срезов).
