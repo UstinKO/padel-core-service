@@ -58,6 +58,9 @@
         .team-sub{display:inline;font:inherit;color:inherit}
         .team-name,.pair-names .p1{font-weight:400}
         .stage-details>summary{cursor:pointer;padding:.55rem 0;font-weight:600}
+        .playoff-help-stage{position:relative;min-width:0}
+        .playoff-help-stage>details>summary{min-height:44px;box-sizing:border-box;padding-right:3.5rem;overflow-wrap:anywhere}
+        .playoff-help-stage>.action-help{position:absolute;right:0;top:0}
         .vs-block{display:flex;flex-direction:column;align-items:center;gap:.3rem}
         .vs-badge{background:#FF6B35;color:#fff;font-weight:700;font-size:.8rem;padding:.25rem .45rem;border-radius:6px}
         .score-form{display:flex;align-items:center;gap:.35rem}
@@ -104,6 +107,18 @@
             #qualRoundContent .match-header{padding:.4rem .75rem;font-size:.78rem}
             #qualRoundContent .match-body{padding:.6rem .75rem;gap:.4rem}
             #qualRoundContent .team-name{font-size:.82rem}
+        }
+        @media (max-width: 640px) {
+            .playoff-help-stage #qualRoundContent{padding:.75rem 0}
+            .match-body{grid-template-columns:repeat(2,minmax(0,1fr))}
+            .match-body>.team-left{grid-column:1;grid-row:1;min-width:0}
+            .match-body>.team-right{grid-column:2;grid-row:1;min-width:0}
+            .match-body>.vs-block{grid-column:1 / -1;grid-row:2}
+            .match-body .team-name{overflow-wrap:anywhere}
+            .section-header{flex-wrap:wrap;gap:.5rem}
+            .section-header>form{display:inline-flex!important;align-items:center;gap:.25rem;max-width:100%;min-width:0}
+            .section-header>form>.btn{flex:1;min-width:0;white-space:normal}
+            .section-header>form>.action-help{flex-shrink:0}
         }
         .tbd{color:#94a3b8;font-style:italic}
         .early-suggestions,.early-fields{display:flex;flex-wrap:wrap;gap:.65rem;margin:.6rem 0}
@@ -584,7 +599,7 @@
                 <div style="border-bottom:1px solid #e2e8f0">
                     <h4 style="margin:1rem 1.5rem 0;font-size:.9rem;color:#1e293b">
                         <i class="fas fa-clock" style="color:#FF6B35"></i>
-                        <span th:text="#{admin.playoff.queue.title}">Partidos en cola</span>
+                        <span th:text="#{admin.playoff.queue.title}">Partidos en cola</span><button th:replace="~{fragments/action-help :: help('queue')}"></button>
                     </h4>
                     <div id="queueList" style="padding:.75rem 1.5rem;display:flex;flex-direction:column;gap:.6rem"></div>
                 </div>
@@ -636,7 +651,9 @@
                 </section>
 
                 <!-- Раунды квалификации -->
-                <details id="qualificationMatches" class="stage-details round-content" th:if="${not #lists.isEmpty(qualRounds)}"
+                <div class="round-content" th:if="${not #lists.isEmpty(qualRounds)}">
+                <div class="playoff-help-stage">
+                <details id="qualificationMatches" class="stage-details"
                          th:open="${ranking == null or not ranking.finished}">
                     <summary th:text="#{team_playoff.early.qualification_matches}"></summary>
                     <div class="rounds-tabs" id="qualTabs">
@@ -674,7 +691,7 @@
                                         <button type="button" class="icon-btn"
                                                 th:attr="data-court-match=${match.id},aria-label=#{admin.playoff.courts.title}" th:title="#{admin.playoff.courts.title}">
                                             <i class="fas fa-exchange-alt"></i>
-                                        </button><button th:replace="~{fragments/action-help :: help('court')}"></button>
+                                        </button>
                                     </span>
                                 </div>
 
@@ -725,7 +742,7 @@
                                                    min="0" max="6" value="4" placeholder="B">
                                             <button class="save-btn"
                                                     th:attr="data-match-id=${match.id},data-tid=${tournament.id}"
-                                                    onclick="submitQualScore(this)">OK</button><button th:replace="~{fragments/action-help :: help('score')}"></button>
+                                                    onclick="submitQualScore(this)">OK</button>
                                         </div>
                                     </div>
 
@@ -754,6 +771,9 @@
                         </div>
                     </div>
                 </details>
+                <button th:replace="~{fragments/action-help :: help('qualification-stage')}"></button>
+                </div>
+                </div>
 
                 <div id="playoffStartSection">
                 <!-- Инициализация плей-офф: квалификация полностью завершена -->
@@ -812,13 +832,13 @@
                             onclick="return confirm(t('admin.playoff.confirm.regenerate'))">
                         <i class="fas fa-sync-alt"></i>
                         <span th:text="#{admin.playoff.btn.regenerate}">Reformar Playoff</span>
-                    </button>
+                    </button><button th:replace="~{fragments/action-help :: help('regenerate-playoff')}"></button>
                 </form>
             </div>
 
             <div class="round-content">
-                <details class="stage-details" th:each="round : ${playoffRounds}"
-                         th:open="${round.status.name() == 'IN_PROGRESS'}">
+                <div class="playoff-help-stage" th:each="round : ${playoffRounds}">
+                <details class="stage-details" th:open="${round.status.name() == 'IN_PROGRESS'}">
                     <summary>
                         <span class="playoff-stage-label" th:text="#{${'team_playoff.stage.' + #strings.toLowerCase(round.note)}}">SEMI_FINAL</span>
                         <span class="info-pill" th:text="${round.status}">EN CURSO</span>
@@ -835,7 +855,7 @@
                                 <button type="button" class="icon-btn"
                                         th:attr="data-court-match=${match.id},aria-label=#{admin.playoff.courts.title}" th:title="#{admin.playoff.courts.title}">
                                     <i class="fas fa-exchange-alt"></i>
-                                </button><button th:replace="~{fragments/action-help :: help('court')}"></button>
+                                </button>
                             </span>
                             <span th:if="${match.playoffStage != null}" class="playoff-stage-label"
                                   th:text="#{${'team_playoff.stage.' + #strings.toLowerCase(match.playoffStage)}}">SEMI_FINAL</span>
@@ -868,11 +888,11 @@
                                         th:attr="data-swap-match=${match.id},data-swap-slot=1"
                                         th:title="#{admin.playoff.swap.title}" th:aria-label="#{admin.playoff.swap.title}">
                                     <i class="fas fa-exchange-alt" aria-hidden="true"></i>
-                                </button><button th:replace="~{fragments/action-help :: help('swap')}"></button>
+                                </button>
                                 <button th:if="${(match.isCompleted or match.playoffPlayStarted == true) and match.team1Player1Name != null and match.team2Player1Name != null}"
                                         type="button" class="btn btn-outline btn-sm"
                                         th:attr="data-swap-match=${match.id},data-swap-slot=1,data-correction='true'"
-                                        th:text="#{admin.playoff.swap.correct}"></button><button th:replace="~{fragments/action-help :: help('swap')}"></button>
+                                        th:text="#{admin.playoff.swap.correct}"></button>
                             </div>
 
                             <div class="vs-block">
@@ -898,7 +918,7 @@
                                            min="0" max="7" value="4">
                                     <button class="save-btn"
                                             th:attr="data-match-id=${match.id},data-tid=${tournament.id}"
-                                            onclick="submitPlayoffScore(this)">OK</button><button th:replace="~{fragments/action-help :: help('score')}"></button>
+                                            onclick="submitPlayoffScore(this)">OK</button>
                                 </div>
                                 <span th:if="${not match.isCompleted and (match.team1Player1Name == null or match.team2Player1Name == null)}"
                                       class="tbd" th:text="#{admin.playoff.tbd}">Esperando...</span>
@@ -918,15 +938,17 @@
                                         th:attr="data-swap-match=${match.id},data-swap-slot=2"
                                         th:title="#{admin.playoff.swap.title}" th:aria-label="#{admin.playoff.swap.title}">
                                     <i class="fas fa-exchange-alt" aria-hidden="true"></i>
-                                </button><button th:replace="~{fragments/action-help :: help('swap')}"></button>
+                                </button>
                                 <button th:if="${(match.isCompleted or match.playoffPlayStarted == true) and match.team1Player1Name != null and match.team2Player1Name != null}"
                                         type="button" class="btn btn-outline btn-sm"
                                         th:attr="data-swap-match=${match.id},data-swap-slot=2,data-correction='true'"
-                                        th:text="#{admin.playoff.swap.correct}"></button><button th:replace="~{fragments/action-help :: help('swap')}"></button>
+                                        th:text="#{admin.playoff.swap.correct}"></button>
                             </div>
                         </div>
                     </div>
                 </details>
+                <button th:replace="~{fragments/action-help :: help('playoff-stage')}"></button>
+                </div>
             </div>
         </div>
         </div>
@@ -934,7 +956,10 @@
     </div>
     <dialog id="playoff-exchange" class="playoff-exchange" aria-labelledby="playoff-exchange-title"
             th:attr="data-version=${conductVersion}">
-        <h2 id="playoff-exchange-title" th:text="#{admin.playoff.swap.title}"></h2>
+        <div class="action-help-heading">
+            <h2 id="playoff-exchange-title" th:text="#{admin.playoff.swap.title}"></h2>
+            <button th:replace="~{fragments/action-help :: help('swap')}"></button>
+        </div>
         <p data-exchange-status role="status"></p>
         <label data-exchange-select hidden>
             <span th:text="#{admin.playoff.swap.choose}"></span>
@@ -1431,7 +1456,7 @@
                             <button type="button" class="save-btn" onclick="submitTeamChange(${m.id}, 1)">OK</button>
                         </div>`}
                     </div>
-                    <div class="vs-block"><span class="vs-badge">VS</span>${document.querySelector('[data-help-copy="swap"]')?.innerHTML || ''}</div>
+                    <div class="vs-block"><span class="vs-badge">VS</span></div>
                     <div class="team-right">
                         <div class="team-name">${m.team2Number ? '<strong>№' + m.team2Number + '</strong> ' : ''}${queueText(m.team2Player1Name || 'TBD')}${m.team2Player2Name ? ' / ' + queueText(m.team2Player2Name) : ''}</div>
                         ${m.playoffStage ? `<button type="button" class="icon-btn"
@@ -1460,7 +1485,7 @@
                     <button type="button" class="btn btn-primary btn-sm" ${freeCourts.length && (!m.playoffStage || !window.teamPlayoffSchedule.priority) ? '' : 'disabled'}
                             onclick="assignCourtFromQueue(${m.id})" title="${freeCourts.length ? '' : MSG_QUEUE_NO_COURTS}">
                         <i class="fas fa-play"></i> ${MSG_QUEUE_ASSIGN}
-                    </button>${document.querySelector('[data-help-copy="court"]')?.innerHTML || ''}
+                    </button>
                     ${m.playoffStage ? '' : `<button type="button" class="btn btn-outline btn-sm" onclick="removeFromQueueAction(${m.id})">
                         <i class="fas fa-times"></i> ${MSG_QUEUE_REMOVE}
                     </button>`}
@@ -1586,7 +1611,7 @@
             <span class="vs-badge">VS</span>
             <input type="number" class="score-inp" id="qg2-${matchId}" value="${g2}" min="0" max="6">
             <button class="save-btn" data-match-id="${matchId}" data-tid="${TOURNAMENT_ID}"
-                    onclick="submitQualScore(this)">OK</button>${document.querySelector('[data-help-copy="score"]')?.innerHTML || ''}
+                    onclick="submitQualScore(this)">OK</button>
         </div>`;
     }
 
@@ -1676,7 +1701,7 @@
             <span class="vs-badge">VS</span>
             <input type="number" class="score-inp" id="pg2-${matchId}" value="${g2}" min="0" max="7">
             <button class="save-btn" data-match-id="${matchId}" data-tid="${TOURNAMENT_ID}"
-                    onclick="submitPlayoffScore(this)">OK</button>${document.querySelector('[data-help-copy="score"]')?.innerHTML || ''}
+                    onclick="submitPlayoffScore(this)">OK</button>
         </div>`;
     }
 
@@ -1738,6 +1763,6 @@
 </script>
 <script th:src="@{/js/share-panel.js}"></script>
 <script defer th:src="@{/js/team-playoff-early.js}"></script>
-<div id="playoff-action-help-copies" hidden><span data-help-copy="score"><button th:replace="~{fragments/action-help :: help('score')}"></button></span><span data-help-copy="swap"><button th:replace="~{fragments/action-help :: help('swap')}"></button></span><span data-help-copy="court"><button th:replace="~{fragments/action-help :: help('court')}"></button></span></div>
+
 </body>
 </html>
