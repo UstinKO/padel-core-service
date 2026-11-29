@@ -12,6 +12,7 @@ const checks = [], errors = [];
 const browser = await chromium.launch();
 const endpoint = '/api/players/me/telegram/onboarding';
 const title = {ru:'Подключение Telegram',es:'Conectar Telegram',en:'Connect Telegram'};
+const profileLabel = {ru:'Открыть свой профиль',es:'Abrir mi perfil',en:'Open my profile'};
 let page;
 async function context(scenario) {
     const context = await browser.newContext({locale:scenario.language,viewport:{width:scenario.width,height:950}});
@@ -26,6 +27,12 @@ async function login(email,destination='/telegram/connect') {
     const banner=page.locator('#cookieConsentBanner');
     if (await banner.isVisible()) await banner.locator('.cookie-btn-reject').click();
     await Promise.all([page.waitForURL(url => url.pathname === destination),page.locator('form.auth-form button[type=submit]').click()]);
+}
+async function followProfile(language,destination) {
+    await Promise.all([
+        page.waitForURL(url => url.pathname === destination),
+        page.getByRole('link',{name:profileLabel[language],exact:true}).click()
+    ]);
 }
 async function enter(scenario) {
     await page.goto(scenario.url);
@@ -71,6 +78,16 @@ try {
         assert.equal(thirdPartyRequests,1);
         checks.push('CSP блокирует вставленный сторонний скрипт; контроль без CSP выполняется, собственный JS работает');
         await ctx.close();
+        for (const scenario of fixture.scenarios) {
+            const guest = await context(scenario);
+            const response = await page.goto(fixture.baseUrl+'/telegram/connect?lang='+scenario.language);
+            assert.equal(response.status(),200);
+            assert.equal(response.headers()['cache-control'],'no-store, no-transform');
+            await followProfile(scenario.language,'/login');
+            assert.equal(await page.locator('#username').isVisible(),true);
+            checks.push(scenario.language+' '+scenario.width+': ссылка профиля для гостя открывает вход вместо 404');
+            await guest.close();
+        }
     }
     for (const scenario of fixture.scenarios) {
         const ctx = await context(scenario);
@@ -112,7 +129,11 @@ try {
         assert.equal(requests.some(url=>url.includes(secret)),false);
         assert.equal((await page.request.get(fixture.baseUrl+'/telegram/connect')).headers()['referrer-policy'],'no-referrer');
         await page.screenshot({path:output+'/'+scenario.language+'-'+scenario.width+'-'+phase+'.png',fullPage:true});
-        checks.push(scenario.language+' '+scenario.width+': '+phase+', locale switch preserves request, clean login destination, one explicit confirmation');
+        await followProfile(scenario.language,'/perfil');
+        assert.equal(await page.locator('#email').inputValue(),scenario.email);
+        await page.screenshot({path:output+'/'+scenario.language+'-'+scenario.width+'-'+phase+'-profile.png',fullPage:true});
+        assert.equal(mutations,phase==='pending'?1:0);
+        checks.push(scenario.language+' '+scenario.width+': '+phase+', locale switch preserves request, clean login destination, one explicit confirmation, ссылка открывает собственный профиль');
         await ctx.close();
     }
     if (phase==='pending') {
@@ -161,8 +182,10 @@ try {
         assert.equal(await page.locator('[data-message-text]').inputValue(),'');
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
         await page.screenshot({path:output+'/admin-invitation-390.png',fullPage:true});
+        await page.goto(fixture.baseUrl+'/telegram/connect?lang=ru');
+        await followProfile('ru','/admin');
         await admin.close();
-        checks.push('Admin shared invitation: no personal token, clipboard denial fallback, campaign remains empty');
+        checks.push('Admin shared invitation: no personal token, clipboard denial fallback, campaign remains empty; ссылка профиля сохраняет переход в /admin');
     }
     assert.deepEqual(errors,[]);
     await writeFile(output+'/'+phase+'-report.json',JSON.stringify({passed:true,checks},null,2));
