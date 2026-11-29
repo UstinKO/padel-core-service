@@ -162,6 +162,7 @@
         .badge-not-attended{display:inline-flex;align-items:center;gap:.25rem;font-size:.68rem;font-weight:600;
             color:#b45309;background:#fef3c7;border-radius:8px;padding:.1rem .4rem;margin-left:.35rem;white-space:nowrap}
     </style>
+    <link rel="stylesheet" th:href="@{/css/team-playoff-scheduling.css}">
 </head>
 <body>
 <header th:replace="~{fragments/admin-header :: header(#{admin.playoff.title})}"></header>
@@ -542,6 +543,7 @@
                         <i class="fas fa-border-all" style="color:#FF6B35"></i>
                         <span th:text="#{admin.playoff.board.title}">Tablero de canchas</span>
                     </summary>
+                    <div id="schedulingWaits" style="margin-block:.75rem"></div>
                     <div id="courtBoardGrid" class="court-board-grid"></div>
                 </details>
 
@@ -841,6 +843,10 @@
 
                         <div class="playoff-start-state"
                              th:if="${not match.isCompleted and match.team1Player1Name != null and match.team2Player1Name != null}">
+                            <button th:if="${match.status.name() == 'PENDING' and not match.pairingConfirmed}"
+                                    type="button" class="btn btn-outline btn-sm"
+                                    th:onclick="'window.teamPlayoffSchedule.confirmDraft(' + ${match.id} + ',' + ${match.team1Number} + ',' + ${match.team2Number} + ')'"
+                                    th:text="#{team_playoff.schedule.confirm_pair}"></button>
                             <span th:if="${match.playoffPlayStarted == true}" class="info-pill"
                                   th:text="#{admin.playoff.swap.started}"></span>
                             <button th:unless="${match.playoffPlayStarted == true}" type="button" class="btn btn-outline btn-sm"
@@ -947,11 +953,16 @@
             <h3 th:text="#{admin.playoff.swap.proposed}"></h3>
             <ul data-exchange-pairs></ul>
             <div data-exchange-rematch hidden>
-                <p th:text="#{admin.playoff.swap.rematch_warning}"></p>
+                <p th:text="#{team_playoff.schedule.future_warning}"></p>
                 <ul data-exchange-encounters></ul>
+                <p data-scheduling-consequences></p>
+                <label data-scheduling-reason hidden>
+                    <span th:text="#{team_playoff.schedule.override_reason}"></span>
+                    <textarea maxlength="500" required></textarea>
+                </label>
                 <label>
                     <input type="checkbox" data-confirm-rematch>
-                    <span th:text="#{admin.playoff.swap.confirm_rematch}"></span>
+                    <span th:text="#{team_playoff.schedule.confirm_exception}"></span>
                 </label>
             </div>
             <label data-exchange-legacy hidden>
@@ -1055,6 +1066,8 @@
 </main>
 
 <script th:src="@{/js/csrf.js}"></script>
+<script th:src="@{/js/team-playoff-scheduling-messages.js}"></script>
+<script th:src="@{/js/team-playoff-scheduling.js}"></script>
 <script th:src="@{/js/tournament-conduct.js}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
@@ -1195,6 +1208,7 @@
     }
 
     function renderCourtBoard(data) {
+        window.teamPlayoffSchedule.update(data.scheduling, data.courts, data.queue);
         const newMatch = document.getElementById('qualificationNewMatch');
         if (newMatch) newMatch.hidden = data.qualificationFinished === true;
         const qualificationMatches = document.getElementById('qualificationMatches');
@@ -1272,6 +1286,8 @@
                 ${s
                     ? `<div style="font-size:.78rem;color:#64748b">${s.firstMatch ? MSG_FIRST_MATCH : MSG_SUGGESTED}:${s.priority ? ` <span style="color:#b45309;font-weight:700">⚡ ${MSG_PRIORITY}</span>` : ''}</div>
                        <div style="font-size:.82rem;margin:.2rem 0">${s.team1.displayName} — ${s.team2.displayName}</div>
+                       <div style="font-size:.78rem">${window.teamPlayoffSchedule.waitPair(s.team1.waitingSeconds, s.team2.waitingSeconds)}</div>
+                       ${s.mixed ? `<div style="font-size:.78rem">${window.teamPlayoffSchedule.key('mixed')}</div>` : ''}
                        <button type="button" class="btn-sm" style="background:#dbeafe;color:#1e3a8a"
                                onclick="useSuggestion(${s.team1.id}, ${s.team2.id}, ${c.courtNumber})">${MSG_USE}</button>`
                     : `<div class="tbd" style="font-size:.78rem">${MSG_NO_SUGGESTION}</div>`}
@@ -1318,7 +1334,7 @@
         if (courtSel) courtSel.value = courtNumber;
     }
 
-    function createQualMatch() {
+    async function createQualMatch() {
         const team1Id = document.getElementById('newMatchTeam1')?.value;
         const team2Id = document.getElementById('newMatchTeam2')?.value;
         const courtNumber = document.getElementById('newMatchCourt')?.value;
@@ -1327,13 +1343,16 @@
         if (team1Id === team2Id) { alert('Selecciona dos equipos diferentes.'); return; }
         if (!courtNumber) { alert(MSG_NO_COURTS); return; }
 
+        const approval = await window.teamPlayoffSchedule.approval(team1Id, team2Id);
+        if (!approval) return;
         conductFetch('/tournaments/team-playoff/api/' + TOURNAMENT_ID + '/qual-matches', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 team1Id: Number(team1Id),
                 team2Id: Number(team2Id),
-                courtNumber: Number(courtNumber)
+                courtNumber: Number(courtNumber),
+                ...approval
             })
         })
             .then(r => r.json())
@@ -1348,17 +1367,19 @@
     }
 
     // Как createQualMatch(), но без корта — матч встаёт в очередь ожидания.
-    function addToQueue() {
+    async function addToQueue() {
         const team1Id = document.getElementById('newMatchTeam1')?.value;
         const team2Id = document.getElementById('newMatchTeam2')?.value;
 
         if (!team1Id || !team2Id) { alert(MSG_NO_TEAMS); return; }
         if (team1Id === team2Id) { alert('Selecciona dos equipos diferentes.'); return; }
 
+        const approval = await window.teamPlayoffSchedule.approval(team1Id, team2Id);
+        if (!approval) return;
         conductFetch('/tournaments/team-playoff/api/' + TOURNAMENT_ID + '/qual-matches/queue', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({team1Id: Number(team1Id), team2Id: Number(team2Id)})
+            body: JSON.stringify({team1Id: Number(team1Id), team2Id: Number(team2Id), ...approval})
         })
             .then(r => r.json())
             .then(data => {
@@ -1393,7 +1414,7 @@
             <div class="match-card" id="queue-match-${m.id}" data-playoff="${Boolean(m.playoffStage)}" style="margin:0">
                 <div class="match-header">
                     <span class="info-pill">#${m.queuePosition} · ${STAGE_LABELS[m.playoffStage] || MSG_QUAL_STAGE}</span>
-                    <span style="font-size:.75rem;color:#94a3b8">${MSG_QUEUE_WAITING.replace('{0}', m.waitingMinutes)}</span>
+                    <span style="font-size:.75rem;color:#94a3b8">${window.teamPlayoffSchedule.waitPair(m.team1WaitingSeconds, m.team2WaitingSeconds)}</span>
                 </div>
                 <div class="match-body">
                     <div class="team-left">
@@ -1426,6 +1447,9 @@
                         </div>`}
                     </div>
                 </div>
+                ${m.playoffStage ? `<p style="font-size:.8rem">${window.teamPlayoffSchedule.key(m.pairingConfirmed ? 'locked' : 'draft')}</p>` : ''}
+                ${m.playoffStage && !m.pairingConfirmed ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.teamPlayoffSchedule.confirmDraft(${m.id}, ${m.team1Number}, ${m.team2Number})">${window.teamPlayoffSchedule.key('confirm_pair')}</button>` : ''}
+                ${m.playoffStage && window.teamPlayoffSchedule.priority ? `<p>${window.teamPlayoffSchedule.key('qualification_priority')}</p>` : ''}
                 <div style="display:flex;gap:.5rem;align-items:center;margin-top:.5rem;flex-wrap:wrap">
                     <button type="button" class="btn btn-outline btn-sm" data-court-match="${m.id}">${MSG_COURT_EDIT}</button>
                     <select id="queue-court-${m.id}" class="form-control" style="width:auto">
@@ -1433,7 +1457,7 @@
                             ? freeCourts.map(c => `<option value="${c}">Cancha ${c}</option>`).join('')
                             : `<option value="">—</option>`}
                     </select>
-                    <button type="button" class="btn btn-primary btn-sm" ${freeCourts.length ? '' : 'disabled'}
+                    <button type="button" class="btn btn-primary btn-sm" ${freeCourts.length && (!m.playoffStage || !window.teamPlayoffSchedule.priority) ? '' : 'disabled'}
                             onclick="assignCourtFromQueue(${m.id})" title="${freeCourts.length ? '' : MSG_QUEUE_NO_COURTS}">
                         <i class="fas fa-play"></i> ${MSG_QUEUE_ASSIGN}
                     </button>${document.querySelector('[data-help-copy="court"]')?.innerHTML || ''}
@@ -1675,15 +1699,29 @@
         }
     }
 
-    function submitTeamChange(matchId, slot) {
+    async function submitTeamChange(matchId, slot) {
         const box = document.getElementById('team-edit-' + matchId + '-' + slot);
         const teamId = box?.querySelector('select')?.value;
         if (!teamId) return;
 
+        let approval;
+        try {
+            const response = await fetch('/tournaments/team-playoff/api/' + TOURNAMENT_ID + '/court-board', {cache: 'no-store'});
+            if (!response.ok) throw new Error();
+            const board = await response.json();
+            const matches = [...(board.queue || []), ...(board.courts || []).map(court => court.currentMatch).filter(Boolean)];
+            const match = matches.find(value => Number(value.id) === Number(matchId));
+            if (!match) throw new Error();
+            approval = await window.teamPlayoffSchedule.approval(teamId, slot === 1 ? match.team2Id : match.team1Id, matchId);
+            if (!approval) return;
+        } catch {
+            showToast(window.teamPlayoffSchedule.key('error'));
+            return;
+        }
         conductFetch('/tournaments/team-playoff/api/matches/' + matchId + '/team', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({slot: slot, teamId: Number(teamId)})
+            body: JSON.stringify({slot: slot, teamId: Number(teamId), ...approval})
         })
             .then(r => r.json())
             .then(data => {

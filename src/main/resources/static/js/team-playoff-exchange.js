@@ -14,6 +14,8 @@
     const preview = find('[data-exchange-preview]');
     const rematch = find('[data-exchange-rematch]');
     const legacy = find('[data-exchange-legacy]');
+    const reasonLabel = find('[data-scheduling-reason]');
+    const overrideReason = reasonLabel.querySelector('textarea');
     const confirmRematch = find('[data-confirm-rematch]');
     const confirmNotStarted = find('[data-confirm-not-started]');
     const correction = find('[data-exchange-correction]');
@@ -58,7 +60,7 @@
     function updateSave() {
         const chosen = choice();
         save.disabled = pending || !chosen || (!legacy.hidden && !confirmNotStarted.checked)
-            || (!rematch.hidden && !confirmRematch.checked)
+            || (!rematch.hidden && (!confirmRematch.checked || !overrideReason.value.trim()))
             || (!correction.hidden && (!confirmCorrection.checked
                 || correctFields.some(field => !field.hidden && !validScore(field))));
     }
@@ -96,7 +98,11 @@
         preview.hidden = !chosen;
         confirmNotStarted.checked = false;
         confirmRematch.checked = false;
-        rematch.hidden = !chosen?.encounters.length;
+        rematch.hidden = !chosen || (!chosen.encounters.length && chosen.safety?.safe !== false);
+        reasonLabel.hidden = rematch.hidden;
+        overrideReason.value = '';
+        find('[data-scheduling-consequences]').textContent = chosen?.safety?.safe === false
+            ? window.teamPlayoffSchedule.key('affected').replace('{0}', chosen.safety.affectedTeams.join(', ')) : '';
         legacy.hidden = !chosen?.confirmNotStarted;
         showCorrection(chosen);
         if (chosen) {
@@ -169,7 +175,8 @@
         updateSave();
         try {
             const exchange = {slot: operation.slot, otherMatchId: chosen.matchId, otherSlot: chosen.slot,
-                confirmNotStarted: confirmNotStarted.checked, confirmRematch: confirmRematch.checked};
+                confirmNotStarted: confirmNotStarted.checked, confirmRematch: confirmRematch.checked,
+                overrideReason: overrideReason.value.trim()};
             const route = operation.correction ? '/correct-pair' : '/swap-team';
             const body = operation.correction ? {exchange, confirmCorrection: confirmCorrection.checked,
                 firstScore: readScore(correctFields[0]), secondScore: readScore(correctFields[1])} : exchange;
@@ -211,6 +218,7 @@
 
     select.addEventListener('change', showChoice);
     confirmRematch.addEventListener('change', updateSave);
+    overrideReason.addEventListener('input', updateSave);
     confirmNotStarted.addEventListener('change', updateSave);
     confirmCorrection.addEventListener('change', updateSave);
     correction.addEventListener('input', updateSave);
