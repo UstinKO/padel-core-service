@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;

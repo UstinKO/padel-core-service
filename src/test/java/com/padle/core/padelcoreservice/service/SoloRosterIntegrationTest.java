@@ -1,5 +1,13 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -15,7 +23,6 @@ import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.americano.*;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.PaymentMethod;
 import com.padle.core.application.registration.PaymentStatus;
@@ -28,7 +35,6 @@ import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;

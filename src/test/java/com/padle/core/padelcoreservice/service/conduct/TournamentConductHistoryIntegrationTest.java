@@ -16,7 +16,7 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -28,7 +28,7 @@ import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
@@ -56,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -267,6 +268,31 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(history.list(event, owner)).extracting(TournamentConductHistory.Version::action)
                 .contains(ConductChange.Action.RESET_ROUND, ConductChange.Action.CHECKPOINT_RESTORE,
                         ConductChange.Action.FINISH, ConductChange.Action.RESTART, ConductChange.Action.RESTORE);
+    }
+
+    @Test
+    void kingResultHistoryAndNotificationsRollBackTogether() {
+        long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
+        registerFourPlayers(event);
+        long king = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var before = kingOfCourt.getCurrentState(king);
+        long revision = history.revision(event);
+
+        TestTransaction.start();
+        score(king, 12, 9);
+        assertThat(history.revision(event)).isGreaterThan(revision);
+        assertThat(kingOfCourt.getCurrentState(king).getCourts().get(0).getResult()).isNotNull();
+        verifyNoInteractions(broker);
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison().isEqualTo(before);
+        assertThat(history.revision(event)).isEqualTo(revision);
+        verifyNoInteractions(broker);
     }
 
     @Test

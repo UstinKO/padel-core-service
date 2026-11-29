@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper.americano;
 
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinStandings;
 import java.util.List;

@@ -64,7 +64,7 @@ class ApplicationArtifactTest(unittest.TestCase):
         names = [artifact.ENGINE_PREFIX + 'RoundRobinRules',
                  artifact.ENGINE_PREFIX + 'RoundRobinPointsStandingsEngineBackdoor',
                  artifact.ENGINE_PREFIX + 'RoundRobinSetStandingsEngine$Meetings',
-                 'com/padle/core/padelcoreservice/model/americano/AmericanoTeam',
+                 'com/padle/core/persistence/conduct/americano/AmericanoTeam',
                  'com/padle/core/padelcoreservice/dto/americano/AmericanoTeamDto']
         for name in names:
             for reference in [name, '[L' + name + ';', 'Ljava/util/List<L' + name + ';>;']:

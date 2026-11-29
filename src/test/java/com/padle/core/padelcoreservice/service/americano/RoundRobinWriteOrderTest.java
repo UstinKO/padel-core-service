@@ -4,29 +4,29 @@ import com.padle.core.application.roundrobin.RoundRobinFinishCommand;
 import com.padle.core.application.roundrobin.RoundRobinNotFound;
 import com.padle.core.application.roundrobin.RoundRobinPositionCommand;
 import com.padle.core.application.roundrobin.RoundRobinRankingQuery;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinFinishAdapter;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinPositionAdapter;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinReadAdapter;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinFinishAdapter;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinPositionAdapter;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinReadAdapter;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinRankingMapper;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinFinishMapper;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPositionMapper;
+import com.padle.core.persistence.conduct.americano.RoundRobinFinishMapper;
+import com.padle.core.persistence.conduct.americano.RoundRobinPositionMapper;
 import jakarta.persistence.EntityManager;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -53,7 +53,7 @@ import static org.mockito.Mockito.mock;
 class RoundRobinWriteOrderTest {
     private static final Long ID = 42L;
     @Mock RoundRobinRankingQuery query;
-    @Mock LegacyRoundRobinReadAdapter read;
+    @Mock JpaRoundRobinReadAdapter read;
     @Mock RoundRobinRankingMapper mapper;
     @Mock TournamentRepository tournaments;
     @Mock TournamentRegistrationRepository registrations;
@@ -79,10 +79,10 @@ class RoundRobinWriteOrderTest {
             }
             return Answers.RETURNS_DEFAULTS.answer(invocation);
         });
-        var adapter = new LegacyRoundRobinPositionAdapter(rounds, teams, matches,
+        var adapter = new JpaRoundRobinPositionAdapter(rounds, teams, matches,
                 Mappers.getMapper(RoundRobinPositionMapper.class), entities);
         var positions = new RoundRobinPositionCommand(adapter);
-        var finish = new LegacyRoundRobinFinishAdapter(tournaments, rounds, teams,
+        var finish = new JpaRoundRobinFinishAdapter(tournaments, rounds, teams,
                 Mappers.getMapper(RoundRobinFinishMapper.class), entities);
         var finishCommand = new RoundRobinFinishCommand(finish, positions, query);
         service = new TeamAmericanoService(query, positions, finishCommand, read, mapper,

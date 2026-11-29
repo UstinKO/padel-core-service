@@ -5,6 +5,8 @@
 
 ---
 
+Реализации портов чтения таблицы, записи позиций и завершения турнира находятся в `padel-persistence`. [Хранение Americano](../modular-monolith/phase-6/americano-storage.md)
+
 ## Форматы
 
 | Тип | Описание |

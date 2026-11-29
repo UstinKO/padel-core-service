@@ -2,8 +2,8 @@ package com.padle.core.padelcoreservice.config;
 
 import com.padle.core.padelcoreservice.controller.view.KingOfCourtViewController;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
