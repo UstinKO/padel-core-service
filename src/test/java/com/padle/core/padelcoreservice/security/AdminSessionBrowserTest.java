@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("session-browser-qa")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
     "server.address=127.0.0.1", "app.security.persistent-web-sessions=true", "app.scheduling.enabled=false",
+    "spring.datasource.url=jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:${BROWSER_QA_DB_PORT:5432}/${BROWSER_QA_DB_NAME:padel_browser_qa}",
+    "spring.datasource.username=epadel_user", "spring.datasource.password=test",
     "app.security.whitelisted-ips=127.0.0.1", "recaptcha.enabled=false", "telegram.enabled=false",
     "telegram.players.enabled=false", "app.analytics.ga4-id=", "app.analytics.clarity-id=", "app.analytics.meta.enabled=false",
     "spring.mail.username=qa@example.test", "spring.mail.password=qa-only",

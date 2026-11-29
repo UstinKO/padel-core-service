@@ -6,6 +6,7 @@
     const login = banner.querySelector('[data-admin-session-login]');
     login.href = '/login?expired=true&destination=' + encodeURIComponent(location.pathname + location.search + location.hash);
     window.adminDraftKey = key => ownerId ? 'padel_owner_' + ownerId + ':' + key : null;
+    if (banner.dataset.monitorEnabled !== 'true') return;
 
     const fetchOriginal = window.fetch.bind(window);
     let expired = false;
@@ -73,6 +74,7 @@
             if (!sameOrigin) return response;
             if (response.status === 401 || (response.redirected && new URL(response.url).pathname === '/login')) requireLogin();
             else if (response.status === 403) checkSession();
+            else if (expired && response.ok && !mutation) return checkSession().then(() => response);
             return response;
         });
     };

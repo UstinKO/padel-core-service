@@ -4,10 +4,10 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../src/main/resources/static/js/admin-session.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-function fixture(initialReplies=[]) {
+function fixture(initialReplies=[], monitor=true) {
     const calls=[], events={}, actions={}, replies=[...initialReplies];
     const link={href:''};
-    const banner={hidden:true,style:{},dataset:{ownerId:'7',message:'Session ended'},querySelector:()=>link};
+    const banner={hidden:true,style:{},dataset:{ownerId:'7',monitorEnabled:String(monitor),message:'Session ended'},querySelector:()=>link};
     const response = (authenticated=true,id=7) => new Response(JSON.stringify({authenticated,userType:'OWNER',id}), {status:200});
     const document={hidden:false,readyState:'complete',querySelector:selector=>selector==='[data-admin-session]'?banner:null,addEventListener:(name,fn)=>{events[name]=fn;}};
     const window={fetch:async (input,init={})=>{
@@ -68,4 +68,32 @@ test('focus during an in-flight check triggers a fresh check afterwards',async()
     const ongoing=f.actions.focus();
     release(f.response());await ongoing;await tick();
     assert.equal(f.calls.length,2);assert.equal(f.banner.hidden,false);
+});
+
+test('disabled session policy preserves draft scope without adding requests or fetch interception',async()=>{
+    const f=fixture([],false);await tick();
+    assert.equal(f.calls.length,0);
+    assert.equal(f.window.adminDraftKey('match42'),'padel_owner_7:match42');
+    f.replies.push(new Response('{}',{status:401}));
+    await f.window.fetch('/api/admin/audience');
+    assert.equal(f.banner.hidden,true);
+    assert.equal(f.calls.length,1);
+});
+
+test('successful read after renewed login verifies the owner and unlocks only a new explicit action',async()=>{
+    const f=fixture();await tick();
+    f.replies.push(new Response('{}',{status:401}));await f.window.fetch('/api/admin/history');
+    assert.equal(f.banner.hidden,false);
+    f.replies.push(new Response('{}',{status:200}),f.response());
+    assert.equal((await f.window.fetch('/api/admin/audience')).status,200);
+    assert.equal(f.banner.hidden,true);
+    assert.equal(f.calls.filter(x=>x.method==='POST').length,0);
+    await f.window.fetch('/api/admin/preview',{method:'POST'});
+    assert.equal(f.calls.filter(x=>x.method==='POST').length,1);
+    f.replies.push(f.response(true,8));await f.actions.focus();
+    f.replies.push(new Response('{}',{status:200}),f.response(true,8));
+    await f.window.fetch('/api/admin/audience');
+    assert.equal(f.banner.hidden,false);
+    assert.equal((await f.window.fetch('/api/admin/preview',{method:'POST'})).status,401);
+    assert.equal(f.calls.filter(x=>x.method==='POST').length,1);
 });
