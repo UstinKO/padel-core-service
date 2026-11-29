@@ -24,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -267,8 +268,9 @@ public class DoubleTournamentRegistrationController {
     @PostMapping("/accept-pair")
     public ResponseEntity<?> acceptPairProposal(@RequestParam String token) {
         try {
-            doubleRegistrationService.acceptPairProposal(token);
-            return ResponseEntity.ok(Map.of("success", true, "message", "¡Pareja confirmada!"));
+            var registration = doubleRegistrationService.acceptPairProposal(token);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+                    "success", true, "message", "¡Pareja confirmada!", "status", registration.getStatus()));
         } catch (TournamentRegistrationException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         } catch (Exception e) {

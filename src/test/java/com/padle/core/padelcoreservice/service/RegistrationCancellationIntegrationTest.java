@@ -656,9 +656,10 @@ class RegistrationCancellationIntegrationTest {
         assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
     }
 
-    @Test
-    void acceptingPairProposalInFullTournamentLeavesBothInReserve() {
-        var tournament = tournament(1);
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void acceptingPairProposalReturnsActualStatusWithoutChangingCapacity(int capacity) throws Exception {
+        var tournament = tournament(capacity);
         tournament.setModalidad(Modalidad.DOBLES);
         pair(registration(tournament, RegistrationStatus.CONFIRMED),
                 registration(tournament, RegistrationStatus.CONFIRMED));
@@ -670,12 +671,21 @@ class RegistrationCancellationIntegrationTest {
         target.setPairProposerRegId(proposer.getId());
         registrations.flush();
 
-        assertThat(doubles.acceptPairProposal(token).getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
-        assertThat(proposer.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        var expected = capacity == 1 ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
+        mvc.perform(post("/api/tournaments/double/accept-pair").param("token", token).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.status").value(expected.name()));
+        assertThat(target.getStatus()).isEqualTo(expected);
+        assertThat(proposer.getStatus()).isEqualTo(expected);
         assertThat(proposer.getWaitlistPosition()).isEqualTo(target.getWaitlistPosition());
         assertThat(target.getPartnerRegistrationToken()).isNull();
-        assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
-        verify(notifications).sendPairRegistrationEmails(proposer, target);
+        assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(capacity);
+        if (capacity == 1) {
+            verify(notifications).sendPairRegistrationEmails(proposer, target);
+        }
     }
 
     @Test

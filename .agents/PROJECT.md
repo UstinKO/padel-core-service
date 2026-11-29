@@ -424,7 +424,7 @@ Both implement `UserDetails` and live in separate tables:
 - **Web UI**: form login → Spring session cookie. При успехе: admin → `/admin`, player → `/players/dashboard`.
 - **API**: `JwtAuthenticationFilter` извлекает Bearer-токен и устанавливает `SecurityContext`. `JwtService` выпускает access (24h) и refresh (7d) токены с claims: `userId`, `fullName`, `role`, `tokenType`.
 - **React web**: использует ту же form-login/remember-me сессию и CSRF cookie; состояние читает
-  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`.
+  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`; в изолированном профиле `preview` игроку разрешены GET/HEAD точных адресов кабинета, профиля и карточки турнира. В обычных профилях это исключение не действует.
 - **Google OAuth2**: `CustomOAuth2UserService` создаёт/обновляет `PlayerPadel` при первом входе; `OAuth2AuthenticationSuccessHandler` выпускает JWT и делает redirect.
 - **Rate limiting**: `RateLimitFilter` (Bucket4j + Guava cache) блокирует IP, превышающие порог попыток регистрации.
 
