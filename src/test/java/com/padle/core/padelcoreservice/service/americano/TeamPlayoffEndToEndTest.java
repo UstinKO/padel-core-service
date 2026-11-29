@@ -478,6 +478,21 @@ class TeamPlayoffEndToEndTest {
                         new TeamPlayoffCourts.Change(courts.options(match.getId()).version(), null, null, true)));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {9, 10, 11, 12, 13, 14, 15})
+    void quarterFinalDraftsDoNotStartBeforeGlobalPairingAndCourtAssignment(int count) {
+        long tournament = createTournament(count);
+        runQualification(tournament, createTeams(tournament, count));
+        playoffService.initPlayoff(tournament);
+        var quarters = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getPlayoffStage() == PlayoffStage.QUARTER_FINAL).toList();
+        assertThat(quarters).hasSize(4).allSatisfy(match -> {
+            assertThat(match.getCourtNumber()).isNull();
+            assertThat(match.getStartedAt()).isNull();
+            assertThat(match.getPlayoffPlayStarted()).isNotEqualTo(true);
+        });
+    }
+
     private Long createTournament(int teamCount) {
         String suffix = "T17-" + teamCount + "-" + UUID.randomUUID();
 
