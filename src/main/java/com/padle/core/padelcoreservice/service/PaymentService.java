@@ -30,6 +30,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -436,6 +437,7 @@ public class PaymentService {
                                           Long updatedBy) {
         log.info("Saving payment management data for tournament: {}", tournamentId);
         tournamentRepository.lockById(tournamentId);
+        var presenceChanges = new HashSet<Long>();
 
         for (PaymentUpdateDto dto : updates) {
             TournamentRegistration registration = registrationRepository
@@ -446,6 +448,9 @@ public class PaymentService {
                 throw new ResourceNotFoundException("Registration not found: " + dto.getRegistrationId());
             }
             resolveExistingPayment(dto, registration);
+            boolean wasPresent = dto.isPartnerRow() ? Boolean.TRUE.equals(registration.getPartnerAttended())
+                    : Boolean.TRUE.equals(registration.getAttended());
+            if (wasPresent != dto.isAttended()) presenceChanges.add(registration.getId());
 
             // Посещение и подтверждение участия — для основной строки.
             // Партнёр, зарегистрированный в БД, всегда приходит в этом же updates своей
@@ -563,7 +568,7 @@ public class PaymentService {
 
         }
         // Обновляем готовность команд после сохранения всех индивидуальных строк.
-        teamPlayoffService.syncPaymentStatusForTournament(tournamentId);
+        teamPlayoffService.syncPaymentStatusForTournament(tournamentId, presenceChanges);
     }
 
     static boolean isOwnPayment(Payment payment, TournamentRegistration registration) {

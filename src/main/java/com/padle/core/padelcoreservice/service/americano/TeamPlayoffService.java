@@ -2663,6 +2663,11 @@ public class TeamPlayoffService {
         soloRosterTeams.refresh(tournamentId);
     }
 
+    @Transactional
+    public void syncPaymentStatusForTournament(Long tournamentId, Set<Long> presenceChanges) {
+        soloRosterTeams.refresh(tournamentId, presenceChanges);
+    }
+
     /**
      * Точечный аналог {@link #importFromRegistrations} для одной пары: координатор отмечает
      * оплату/присутствие на странице оплат и нажимает «Добавить команду». В отличие от массового
@@ -2727,7 +2732,7 @@ public class TeamPlayoffService {
         int nextNum = resolveTeamNumberFromRegistration(tournament.getId(), mainReg);
         boolean recordedInRegistrations = Boolean.TRUE.equals(mainReg.getAttended()) && (partnerReg == null
                 ? Boolean.TRUE.equals(mainReg.getPartnerAttended()) : Boolean.TRUE.equals(partnerReg.getAttended()));
-        LocalDateTime ready = !attended ? null : recordedInRegistrations ? mainReg.pairReadyAt(partnerReg) : LocalDateTime.now();
+        LocalDateTime ready = recordedInRegistrations ? mainReg.pairReadyAt(partnerReg) : attended ? LocalDateTime.now() : null;
 
         return AmericanoTeam.builder()
                 .tournament(tournament)

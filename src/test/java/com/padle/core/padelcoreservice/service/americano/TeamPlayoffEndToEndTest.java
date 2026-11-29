@@ -97,6 +97,10 @@ class TeamPlayoffEndToEndTest {
     @Autowired
     private TeamPlayoffCourts courts;
     @Autowired
+    private com.padle.core.padelcoreservice.service.PaymentService paymentService;
+    @Autowired
+    private com.padle.core.persistence.tournament.TournamentRegistrationRepository registrationRepository;
+    @Autowired
     private PlayoffPairExchange exchange;
     @Autowired
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
@@ -510,6 +514,64 @@ class TeamPlayoffEndToEndTest {
                 .filter(team -> team.teamId() == teams.get(0).getId()).findFirst().orElseThrow();
         assertThat(wait.firstSeconds()).isNull();
         assertThat(wait.complete()).isFalse();
+    }
+
+    @Test
+    void paymentSaveAndAnotherTeamsAttendanceDoNotResetManuallyConfirmedArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        var first = teams.get(0);
+        var arrived = first.getReadyAt();
+        var rows = registrationRepository.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournament);
+        var firstRow = rows.stream().filter(row -> row.getPlayer().getId().equals(first.getPlayer1().getId()))
+                .findFirst().orElseThrow();
+        var secondRow = rows.stream().filter(row -> row.getPlayer().getId().equals(teams.get(1).getPlayer1().getId()))
+                .findFirst().orElseThrow();
+        var moneyOnly = new com.padle.core.padelcoreservice.dto.PaymentUpdateDto();
+        moneyOnly.setRegistrationId(firstRow.getId());
+        moneyOnly.setAttended(Boolean.TRUE.equals(firstRow.getAttended()));
+        moneyOnly.setNotes("Правка оплаты без изменения присутствия");
+        var anotherArrival = new com.padle.core.padelcoreservice.dto.PaymentUpdateDto();
+        anotherArrival.setRegistrationId(secondRow.getId());
+        anotherArrival.setAttended(true);
+        paymentService.savePaymentManagementData(tournament, List.of(moneyOnly, anotherArrival), 90001L);
+        teamRepository.flush();
+        var saved = teamRepository.findById(first.getId()).orElseThrow();
+        assertThat(saved.getAttended()).isTrue();
+        assertThat(saved.getReadyAt()).isCloseTo(arrived,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(saved.getHasPaid()).isFalse();
+        assertThat(playoffService.createQualificationMatch(tournament, first.getId(), teams.get(2).getId(), 1)
+                .getStartedAt()).isNotNull();
+    }
+
+    @Test
+    void bulkImportKeepsKnownArrivalEvenBeforeConductPresenceIsConfirmed() {
+        long tournament = createTournament(8);
+        var oldTeams = createTeams(tournament, 8);
+        var firstPlayer = oldTeams.get(0).getPlayer1().getId();
+        var partnerPlayer = oldTeams.get(0).getPlayer2().getId();
+        var rows = registrationRepository.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournament);
+        var first = rows.stream().filter(row -> row.getPlayer().getId().equals(firstPlayer)).findFirst().orElseThrow();
+        var partner = rows.stream().filter(row -> row.getPlayer().getId().equals(partnerPlayer)).findFirst().orElseThrow();
+        first.setAttended(true);
+        partner.setAttended(true);
+        registrationRepository.saveAndFlush(first);
+        registrationRepository.saveAndFlush(partner);
+        var readyAt = first.pairReadyAt(partner);
+        teamRepository.deleteAll(oldTeams);
+        teamRepository.flush();
+        playoffService.importFromRegistrations(tournament);
+        var imported = teamRepository.findByTournamentId(tournament).stream()
+                .filter(team -> team.getPlayer1().getId().equals(firstPlayer)).findFirst().orElseThrow();
+        assertThat(imported.getAttended()).isFalse();
+        assertThat(imported.getReadyAt()).isCloseTo(readyAt,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        var presence = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        presence.setAttended(true);
+        playoffService.updateTeam(imported.getId(), presence);
+        assertThat(imported.getReadyAt()).isCloseTo(readyAt,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
     }
 
     private Long createTournament(int teamCount) {
