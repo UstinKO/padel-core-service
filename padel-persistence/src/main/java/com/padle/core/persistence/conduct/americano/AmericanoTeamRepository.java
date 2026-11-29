@@ -1,7 +1,6 @@
-package com.padle.core.padelcoreservice.repository.americano;
+package com.padle.core.persistence.conduct.americano;
 
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;

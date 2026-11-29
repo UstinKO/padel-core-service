@@ -9,7 +9,7 @@ import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange.Action;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;

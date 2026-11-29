@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.model.enums;
+package com.padle.core.application.conduct.americano;
 
 public enum PlayoffStage {
     ROUND_OF_16,

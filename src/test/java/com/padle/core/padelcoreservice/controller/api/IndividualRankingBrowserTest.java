@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;

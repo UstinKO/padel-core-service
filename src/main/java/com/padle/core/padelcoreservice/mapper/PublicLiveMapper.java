@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.mapper;
 import com.padle.core.padelcoreservice.dto.*;
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.*;
 import com.padle.core.padelcoreservice.dto.americano.*;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.application.tournament.Nivel;
 import org.mapstruct.*;
 import java.util.List;

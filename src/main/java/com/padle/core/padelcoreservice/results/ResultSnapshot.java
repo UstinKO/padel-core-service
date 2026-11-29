@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.results;
 
 import com.padle.core.application.tournament.AmericanoFinalOrder;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;

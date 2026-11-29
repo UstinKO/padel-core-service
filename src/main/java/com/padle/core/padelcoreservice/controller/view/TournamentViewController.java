@@ -8,7 +8,7 @@ import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentType;

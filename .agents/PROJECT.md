@@ -39,7 +39,7 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 **Документация `docs/`** (в репозитории с LFPT-0602) — контекст приложения для конвейера и людей: [docs/Home.md](../docs/Home.md) — оглавление; архитектура и деплой (`architecture.md`), БД (`database-architecture.md`), домены и все эндпоинты (`domain-overview.md`, `endpoints/`), аутентификация (`auth-flow.md`), i18n (`i18n/`), переход на React (`frontend-react/`), автономный конвейер (`pipeline-autonomy.md`). Перед задачей в незнакомой области — прочитать соответствующий раздел, но источник истины по бизнес-логике — `specs/MASTER.md`, по поведению — код: если документ расходится с кодом, верить коду и поправить документ в том же PR. Пометки `[SECURITY — закрыто/актуально на <дата>]` и `[закрыто, сверено с кодом <дата>]` в `docs/endpoints/*` — результат сверки с кодом на указанную дату. **Документация обновляется в том же PR, что и код** — карта «что изменил → какой документ» в [docs/Home.md § Как поддерживать актуальность](../docs/Home.md#как-поддерживать-актуальность); механические расхождения (версия схемы, колонки, enum, эндпоинты, классы) проверяет `python3 .github/bin/docs-drift.py`, сверено до 0 на 2026-10-16 (LFPT-0615). `docs/infrastructure-security.md` и `docs/telegram-ai-pipeline.md` — приватные (в `.gitignore`), в облачном клоне их нет и не должно быть; IP сервера, доверенные IP, SSH-доступы и идентификаторы роутины в `docs/` и любые публичные файлы не писать.
 
-**Многомодульный монолит.** Фазы 1–5 приняты. В [фазе 6 / #1051](../docs/modular-monolith/phase-6/README.md) клубы, учётные записи, турнир, регистрации, оплаты и связанные журналы уже получили владельцев в `padel-persistence`. В [#1445](https://github.com/UstinKO/padel-core-service/issues/1445) выделена [группа King of Court](../docs/modular-monolith/phase-6/king-of-court-storage.md). Следующие срезы охватывают Americano, bracket и общую историю. Один Spring Boot JAR, текущая PostgreSQL, один комплект Liquibase и один persistence context. [Целевая схема](../docs/modular-monolith/target-architecture.md) описывает также будущие `padel-web` и `padel-integrations`.
+**Многомодульный монолит.** Фазы 1–5 приняты. В [фазе 6 / #1051](../docs/modular-monolith/phase-6/README.md) клубы, учётные записи, турнир, регистрации, оплаты и связанные журналы уже получили владельцев в `padel-persistence`. В [#1445](https://github.com/UstinKO/padel-core-service/issues/1445) выделена [группа King of Court](../docs/modular-monolith/phase-6/king-of-court-storage.md). Раунды, матчи, команды, игроки Americano и три адаптера кругового турнира находятся в [группе Americano](../docs/modular-monolith/phase-6/americano-storage.md). Следующие срезы охватывают bracket и общую историю. Один Spring Boot JAR, текущая PostgreSQL, один комплект Liquibase и один persistence context. [Целевая схема](../docs/modular-monolith/target-architecture.md) описывает также будущие `padel-web` и `padel-integrations`.
 
 ---
 
@@ -51,7 +51,7 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 | Область | Где работать сейчас |
 |---|---|
-| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику |
+| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира |
 | Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `registration`, `roundrobin`, `tournament`. Здесь определяются контракты для выделенных сценариев, например `PlayerProfiles`, `PairSettlements`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
 | Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
@@ -478,12 +478,10 @@ service/
 model/
 ├── Owner и формат чтения старых сессий PlayerPadel
 ├── Match, Ranking
-├── americano/ → AmericanoRound, AmericanoMatch, AmericanoPlayer, AmericanoTeam
 └── enums/ → MatchStatus, OwnerRole, …
 
 repository/
-├── MatchRepository, RankingRepository
-└── americano/ → AmericanoRound/Match/Player/TeamRepository
+└── MatchRepository, RankingRepository
 ```
 
 `padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)

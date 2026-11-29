@@ -9,9 +9,9 @@ import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepos
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;

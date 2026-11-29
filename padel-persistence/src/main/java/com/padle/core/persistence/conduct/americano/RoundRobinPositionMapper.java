@@ -1,12 +1,10 @@
-package com.padle.core.padelcoreservice.mapper.americano;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinPosition;
 import com.padle.core.application.roundrobin.RoundRobinPositionInput.PositionMatch;
 import com.padle.core.application.roundrobin.RoundRobinPositionInput.PositionTeam;
 import com.padle.core.application.roundrobin.RoundRobinReadSet.ScoringMode;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Context;
 import org.mapstruct.Mapper;

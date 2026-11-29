@@ -1,8 +1,8 @@
-package com.padle.core.padelcoreservice.model.americano;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -61,7 +61,7 @@ public class AmericanoRound {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "scoring_mode", length = 16)
-    private com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode scoringMode;
+    private com.padle.core.application.conduct.americano.RoundRobinScoringMode scoringMode;
 
     @OneToMany(mappedBy = "round", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("courtNumber ASC")

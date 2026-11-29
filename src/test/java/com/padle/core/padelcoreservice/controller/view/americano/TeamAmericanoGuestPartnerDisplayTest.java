@@ -23,7 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

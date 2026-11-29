@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;

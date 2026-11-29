@@ -1,13 +1,10 @@
-package com.padle.core.padelcoreservice.adapter.roundrobin;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinFinishEvent;
 import com.padle.core.application.roundrobin.RoundRobinFinishPort;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinFinishMapper;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class LegacyRoundRobinFinishAdapter implements RoundRobinFinishPort {
+public class JpaRoundRobinFinishAdapter implements RoundRobinFinishPort {
     private final TournamentRepository tournaments;
     private final AmericanoRoundRepository rounds;
     private final AmericanoTeamRepository teams;

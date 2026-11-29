@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.mapper.americano;
+package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinFinishEvent;
 import com.padle.core.persistence.tournament.Tournament;
