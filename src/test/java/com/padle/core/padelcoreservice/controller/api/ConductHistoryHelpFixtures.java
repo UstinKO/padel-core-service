@@ -11,7 +11,7 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange.Action;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -62,8 +62,8 @@ class ConductHistoryHelpFixtures {
         kings.saveMatchResult(state.getCurrentRoundId(), 1, winners, losers, 12, 9, true);
         kings.resetRound(state.getCurrentRoundId());
         var versions = history.list(event.getId(), owner);
-        long checkpoint = versions.stream().filter(v -> v.action() == Action.CHECKPOINT_RESET_ROUND).findFirst().orElseThrow().id();
-        long baseline = versions.stream().filter(v -> v.action() == Action.BASELINE).findFirst().orElseThrow().id();
+        long checkpoint = versions.stream().filter(v -> v.action() == ConductAction.CHECKPOINT_RESET_ROUND).findFirst().orElseThrow().id();
+        long baseline = versions.stream().filter(v -> v.action() == ConductAction.BASELINE).findFirst().orElseThrow().id();
         return new Event(event.getId(), checkpoint, baseline, history.revision(event.getId()), king.getId());
     }
 }

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductVersions.Version;
+import com.padle.core.application.conduct.history.ConductAction;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -28,7 +30,6 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -303,14 +304,14 @@ class TeamPlayoffEndToEndTest {
 
         Owner owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
         long beforeRegenerate = history.list(tournament, owner).stream()
-                .filter(version -> version.action() == ConductChange.Action.CHECKPOINT_REGENERATE_PLAYOFF)
+                .filter(version -> version.action() == ConductAction.CHECKPOINT_REGENERATE_PLAYOFF)
                 .findFirst().orElseThrow().id();
         history.restore(tournament, beforeRegenerate, history.revision(tournament), owner);
 
         assertThat(playoffService.getPlayoffMatches(tournament)).map(BracketMatch::of)
                 .containsExactlyInAnyOrderElementsOf(original);
-        assertThat(history.list(tournament, owner)).extracting(TournamentConductHistory.Version::action)
-                .contains(ConductChange.Action.REGENERATE_PLAYOFF, ConductChange.Action.CHECKPOINT_RESTORE);
+        assertThat(history.list(tournament, owner)).extracting(Version::action)
+                .contains(ConductAction.REGENERATE_PLAYOFF, ConductAction.CHECKPOINT_RESTORE);
     }
 
     @Test
@@ -345,10 +346,10 @@ class TeamPlayoffEndToEndTest {
                 .map(BracketMatch::of).containsExactlyElementsOf(oldQualification);
         var owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
         var latest = history.list(tournament, owner).get(0);
-        assertThat(latest.action()).isEqualTo(ConductChange.Action.PLAYOFF_SWAP);
+        assertThat(latest.action()).isEqualTo(ConductAction.PLAYOFF_SWAP);
         assertThat(history.preview(tournament, latest.id(), owner).playoffSwap()).isEqualTo(saved);
-        assertThat(history.list(tournament, owner)).extracting(TournamentConductHistory.Version::action)
-                .contains(ConductChange.Action.CHECKPOINT_PLAYOFF_SWAP);
+        assertThat(history.list(tournament, owner)).extracting(Version::action)
+                .contains(ConductAction.CHECKPOINT_PLAYOFF_SWAP);
 
         var qf = matchRepository.findByTournamentIdAndPlayoffStage(tournament, PlayoffStage.QUARTER_FINAL);
         for (var match : qf) {
@@ -391,7 +392,7 @@ class TeamPlayoffEndToEndTest {
         assertThat(started.isCompleted()).isTrue();
         var owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
         var latest = history.list(tournament, owner).get(0);
-        assertThat(latest.action()).isEqualTo(ConductChange.Action.PLAYOFF_PAIR_CORRECTED);
+        assertThat(latest.action()).isEqualTo(ConductAction.PLAYOFF_PAIR_CORRECTED);
         assertThat(history.preview(tournament, latest.id(), owner).playoffSwap()).isEqualTo(saved);
         assertThatThrownBy(() -> playoffService.submitPlayoffResultForPair(completed.getId(), 3, 6,
                 saved.firstBefore().first().id(), saved.firstBefore().second().id()))

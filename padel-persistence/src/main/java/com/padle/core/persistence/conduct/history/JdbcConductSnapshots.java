@@ -1,19 +1,21 @@
-package com.padle.core.padelcoreservice.service.conduct;
+package com.padle.core.persistence.conduct.history;
 
-import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.application.conduct.history.ConductSnapshots;
+import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange.Subject;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
-/** Serializes only the relational tables that describe the running competition. */
+/** Сохраняет и восстанавливает строки таблиц текущего проведения. */
 @Repository
 @RequiredArgsConstructor
-class ConductSnapshotStore {
+public class JdbcConductSnapshots implements ConductSnapshots {
 
     private static final String KING = "tournament_king_of_court_db";
     private static final String KING_ROUND = "king_of_court_round_db";
@@ -41,16 +43,23 @@ class ConductSnapshotStore {
             new SnapshotTable("americano_matches_db", "tournament_id = :id"));
 
     private final JdbcClient jdbc;
+    private final EntityManager entityManager;
 
-    TournamentType lockTournament(long tournamentId) {
-        return jdbc.sql("SELECT tipo FROM tournaments_db WHERE id = :id FOR UPDATE")
-                .param("id", tournamentId).query(TournamentType.class).optional()
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+    @Override
+    public void flushPendingChanges() {
+        entityManager.flush();
     }
 
-    Target target(Subject subject, long id) {
-        if (subject == Subject.TOURNAMENT) {
-            return new Target(id, null, null, null);
+    @Override
+    public Optional<TournamentType> lockTournament(long tournamentId) {
+        return jdbc.sql("SELECT tipo FROM tournaments_db WHERE id = :id FOR UPDATE")
+                .param("id", tournamentId).query(TournamentType.class).optional();
+    }
+
+    @Override
+    public Optional<Target> findTarget(ConductSubject subject, long id) {
+        if (subject == ConductSubject.TOURNAMENT) {
+            return Optional.of(new Target(id, null, null, null));
         }
         String query = switch (subject) {
             case KING -> """
@@ -85,11 +94,11 @@ class ConductSnapshotStore {
         };
         return jdbc.sql(query).param("id", id).query((rs, n) -> new Target(
                 rs.getLong("tournament_id"), rs.getObject("round_number", Integer.class),
-                rs.getObject("court_number", Integer.class), rs.getString("stage"))).optional()
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament action target not found"));
+                rs.getObject("court_number", Integer.class), rs.getString("stage"))).optional();
     }
 
-    Target position(long tournamentId, TournamentType type) {
+    @Override
+    public Target position(long tournamentId, TournamentType type) {
         if (type == TournamentType.KING_OF_COURT) {
             return jdbc.sql("""
                     SELECT current_round FROM tournament_king_of_court_db WHERE tournament_id = :id
@@ -108,7 +117,8 @@ class ConductSnapshotStore {
                 .optional().orElse(new Target(tournamentId, null, null, null));
     }
 
-    String capture(long tournamentId, TournamentType type) {
+    @Override
+    public String capture(long tournamentId, TournamentType type) {
         String fields = tables(type).stream().map(SnapshotTable::snapshotExpression)
                 .collect(Collectors.joining(", "));
         return jdbc.sql("""
@@ -117,7 +127,8 @@ class ConductSnapshotStore {
                 """.formatted(fields)).param("id", tournamentId).query(String.class).single();
     }
 
-    String registrations(long tournamentId) {
+    @Override
+    public String registrations(long tournamentId) {
         return jdbc.sql("""
                 SELECT CAST(COALESCE(jsonb_agg(jsonb_build_array(id, player_id, status, partner_id,
                        main_player_id, is_active) ORDER BY id), '[]'::jsonb) AS text)
@@ -125,17 +136,20 @@ class ConductSnapshotStore {
                 """).param("id", tournamentId).query(String.class).single();
     }
 
-    String canonicalRegistrations(String snapshot) {
+    private String canonicalRegistrations(String snapshot) {
         return jdbc.sql("SELECT CAST(guest_claim_registration_snapshot(CAST(:snapshot AS jsonb)) AS text)")
                 .param("snapshot", snapshot).query(String.class).single();
     }
 
-    String canonicalSnapshot(String snapshot) {
+    private String canonicalSnapshot(String snapshot) {
         return jdbc.sql("SELECT CAST(guest_claim_conduct_snapshot(CAST(:snapshot AS jsonb)) AS text)")
                 .param("snapshot", snapshot).query(String.class).single();
     }
 
-    List<TournamentConductHistory.RegistrationDifference> registrationDifferences(String before, String current) {
+    @Override
+    public List<RegistrationDifference> registrationDifferences(long tournamentId, String recordedRegistrations) {
+        String before = canonicalRegistrations(recordedRegistrations);
+        String current = registrations(tournamentId);
         return jdbc.sql("""
                 SELECT CAST(COALESCE(b.item, c.item)->>0 AS bigint) AS registration_id,
                        concat_ws(' ', p.nombre, p.apellido) AS player_name,
@@ -145,12 +159,23 @@ class ConductSnapshotStore {
                 LEFT JOIN player_padel_db p ON p.id = CAST(COALESCE(b.item, c.item)->>1 AS bigint)
                 WHERE b.item IS DISTINCT FROM c.item ORDER BY registration_id
                 """).param("before", before).param("current", current)
-                .query((rs, n) -> new TournamentConductHistory.RegistrationDifference(rs.getLong("registration_id"),
+                .query((rs, n) -> new RegistrationDifference(rs.getLong("registration_id"),
                         rs.getString("player_name"), rs.getString("old_status"), rs.getString("current_status")))
                 .list();
     }
 
-    String activeRoster(String snapshot, TournamentType type) {
+    @Override
+    public boolean registrationsChanged(long tournamentId, String recordedRegistrations) {
+        return !canonicalRegistrations(recordedRegistrations).equals(registrations(tournamentId));
+    }
+
+    @Override
+    public boolean activeRosterChanged(long tournamentId, TournamentType type, String recordedSnapshot) {
+        return !activeRoster(canonicalSnapshot(recordedSnapshot), type)
+                .equals(activeRoster(capture(tournamentId, type), type));
+    }
+
+    private String activeRoster(String snapshot, TournamentType type) {
         String roster = switch (type) {
             case KING_OF_COURT -> "'king_of_court_player_stats_db'";
             case AMERICANO, AMERICANO_TEAMS -> "'americano_players_db'";
@@ -167,22 +192,26 @@ class ConductSnapshotStore {
                 """.formatted(roster)).param("snapshot", snapshot).query(String.class).single();
     }
 
-    TournamentType type(long tournamentId) {
+    @Override
+    public TournamentType type(long tournamentId) {
         return jdbc.sql("SELECT tipo FROM tournaments_db WHERE id = :id")
                 .param("id", tournamentId).query(TournamentType.class).single();
     }
 
-    boolean cancelled(long tournamentId) {
+    @Override
+    public boolean cancelled(long tournamentId) {
         return jdbc.sql("SELECT estado = 'CANCELADO' FROM tournaments_db WHERE id = :id")
                 .param("id", tournamentId).query(Boolean.class).single();
     }
 
-    void lockRegistrations(long tournamentId) {
+    @Override
+    public void lockRegistrations(long tournamentId) {
         jdbc.sql("SELECT id FROM tournament_registrations_db WHERE tournament_id = :id ORDER BY id FOR SHARE")
                 .param("id", tournamentId).query(Long.class).list();
     }
 
-    void keepTeamDetails(long tournamentId) {
+    @Override
+    public void keepTeamDetails(long tournamentId) {
         jdbc.sql("""
                 INSERT INTO tournament_conduct_team_details
                     (team_id, tournament_id, player1_id, has_paid, admin_comment, player2_phone)
@@ -193,7 +222,9 @@ class ConductSnapshotStore {
                 """).param("id", tournamentId).update();
     }
 
-    void restore(long tournamentId, TournamentType type, String snapshot) {
+    @Override
+    public void restore(long tournamentId, TournamentType type, String recordedSnapshot) {
+        String snapshot = canonicalSnapshot(recordedSnapshot);
         List<SnapshotTable> tables = tables(type);
         String youtube = null;
         if (type == TournamentType.KING_OF_COURT) {
@@ -223,6 +254,7 @@ class ConductSnapshotStore {
                 WHERE id = :id AND estado <> 'CANCELADO'
                   AND (estado = 'FINALIZADO' OR CAST(:snapshot AS jsonb)->>'status' = 'FINALIZADO')
                 """).param("snapshot", snapshot).param("id", tournamentId).update();
+        entityManager.clear();
     }
 
     private List<SnapshotTable> tables(TournamentType type) {
@@ -233,8 +265,6 @@ class ConductSnapshotStore {
             default -> throw new IllegalArgumentException("Unsupported tournament format");
         };
     }
-
-    record Target(long tournamentId, Integer roundNumber, Integer courtNumber, String stage) {}
 
     private record SnapshotTable(String name, String scope, String order, String... excluded) {
         private SnapshotTable(String name, String scope) {
