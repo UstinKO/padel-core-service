@@ -90,6 +90,14 @@ public class SoloRosterTeams {
     }
 
     public void refresh(long tournamentId) {
+        refresh(tournamentId, Set.of(), true);
+    }
+
+    public void refresh(long tournamentId, Set<Long> presenceChanges) {
+        refresh(tournamentId, presenceChanges, false);
+    }
+
+    private void refresh(long tournamentId, Set<Long> presenceChanges, boolean allPresence) {
         var rows = registrations.findByTournamentId(tournamentId).stream().filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .collect(Collectors.toMap(row -> row.getPlayer().getId(), row -> row));
         var money = payments.findByTournamentId(tournamentId).stream()
@@ -98,16 +106,18 @@ public class SoloRosterTeams {
             var first = Optional.ofNullable(rows.get(team.getPlayer1().getId()));
             var second = team.getPlayer2() == null ? Optional.<TournamentRegistration>empty()
                     : Optional.ofNullable(rows.get(team.getPlayer2().getId()));
+            boolean updatePresence = allPresence || Stream.of(first, second).flatMap(Optional::stream)
+                    .anyMatch(row -> presenceChanges.contains(row.getId()));
             if (first.isPresent() && team.getPlayer2() == null && team.getPlayer2Name() != null
                     && !team.getPlayer2Name().isBlank()) {
                 var row = first.orElseThrow();
-                syncAttendance(team, Boolean.TRUE.equals(row.getAttended()) && Boolean.TRUE.equals(row.getPartnerAttended()), row.pairReadyAt(null));
+                if (updatePresence) syncAttendance(team, Boolean.TRUE.equals(row.getAttended()) && Boolean.TRUE.equals(row.getPartnerAttended()), row.pairReadyAt(null));
                 team.setHasPaid(paid(row, money.getOrDefault(row.getId(), List.of()))
                         && guestPaid(row, money.getOrDefault(row.getId(), List.of())));
                 continue;
             }
             if (first.isEmpty() || second.isEmpty()) {
-                syncAttendance(team, false, null);
+                if (updatePresence) syncAttendance(team, false, null);
                 team.setHasPaid(false);
                 continue;
             }
@@ -116,7 +126,7 @@ public class SoloRosterTeams {
             boolean samePair = Boolean.TRUE.equals(a.getIsDoubleRegistration()) && Boolean.TRUE.equals(b.getIsDoubleRegistration())
                     && Objects.equals(a.getPairBookingId(), b.getPairBookingId())
                     && a.getPartner() != null && a.getPartner().getId().equals(b.getPlayer().getId());
-            syncAttendance(team, samePair && Boolean.TRUE.equals(a.getAttended()) && Boolean.TRUE.equals(b.getAttended()), a.pairReadyAt(b));
+            if (updatePresence) syncAttendance(team, samePair && Boolean.TRUE.equals(a.getAttended()) && Boolean.TRUE.equals(b.getAttended()), a.pairReadyAt(b));
             team.setHasPaid(samePair && paid(a, money.getOrDefault(a.getId(), List.of()))
                     && paid(b, money.getOrDefault(b.getId(), List.of())));
         }
