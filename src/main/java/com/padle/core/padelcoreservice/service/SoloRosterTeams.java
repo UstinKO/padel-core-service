@@ -124,9 +124,9 @@ public class SoloRosterTeams {
 
     private void syncAttendance(AmericanoTeam team, boolean attended, java.time.LocalDateTime readyAt) {
         boolean started = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(team.getTournament().getId()).stream()
-                .anyMatch(match -> match.getStartedAt() != null && (Objects.equals(match.getTeam1Id(), team.getId())
+                .anyMatch(match -> (match.getStartedAt() != null || match.getCompletedAt() != null || match.isCompleted()) && (Objects.equals(match.getTeam1Id(), team.getId())
                         || Objects.equals(match.getTeam2Id(), team.getId())));
-        if (!Boolean.TRUE.equals(team.getAttended()) && attended && team.getReadyAt() == null) team.setReadyAt(readyAt);
+        if (!Boolean.TRUE.equals(team.getAttended()) && attended && !started && team.getReadyAt() == null) team.setReadyAt(readyAt);
         if (!attended && !started) team.setReadyAt(null);
         team.setAttended(attended);
     }
