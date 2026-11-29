@@ -4,7 +4,7 @@ import java.util.Objects;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
@@ -34,7 +34,7 @@ public class TournamentAccessService {
 
     private final TournamentRepository tournamentRepository;
     private final ClubAccountService clubAccounts;
-    private final MatchRepository matchRepository;
+    private final BracketMatchLookup bracketMatches;
     private final TournamentKingOfCourtRepository kingRepository;
     private final KingOfCourtRoundRepository kingRoundRepository;
     private final KingOfCourtMatchResultRepository kingResultRepository;
@@ -70,9 +70,8 @@ public class TournamentAccessService {
 
     /** Bracket-матч (Match) — хранит tournamentId напрямую. */
     public void assertCanManageMatch(Owner owner, Long matchId) {
-        Long tournamentId = matchRepository.findById(matchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId))
-                .getTournamentId();
+        Long tournamentId = bracketMatches.findTournamentId(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
         assertCanManageTournament(owner, tournamentId);
     }
 

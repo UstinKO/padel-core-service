@@ -1,7 +1,7 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.conduct.bracket;
 
-import com.padle.core.padelcoreservice.model.Match;
-import com.padle.core.padelcoreservice.model.enums.MatchStatus;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
+import com.padle.core.application.conduct.bracket.MatchStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface MatchRepository extends JpaRepository<Match, Long> {
+public interface MatchRepository extends JpaRepository<Match, Long>, BracketMatchLookup {
+
+    @Override
+    @Query("select m.tournamentId from Match m where m.id = :matchId")
+    Optional<Long> findTournamentId(@Param("matchId") Long matchId);
 
     List<Match> findByTournamentId(Long tournamentId);
 

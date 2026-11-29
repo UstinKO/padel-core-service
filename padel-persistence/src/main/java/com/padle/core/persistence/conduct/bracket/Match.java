@@ -1,7 +1,7 @@
-package com.padle.core.padelcoreservice.model;
+package com.padle.core.persistence.conduct.bracket;
 
-import com.padle.core.padelcoreservice.model.enums.MatchStatus;
-import com.padle.core.padelcoreservice.model.enums.MatchType;
+import com.padle.core.application.conduct.bracket.MatchStatus;
+import com.padle.core.application.conduct.bracket.MatchType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
