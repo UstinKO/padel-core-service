@@ -42,12 +42,13 @@ final class TeamWaiting {
             boolean unknownStart = finished.stream().anyMatch(m -> m.id() != previous.id() && m.started() == null
                     && m.completed().isAfter(previous.completed())
                     && (next.isEmpty() || !m.completed().isAfter(next.orElseThrow().started())));
+            boolean unknownEnd = next.isEmpty() && !context.eligible() && context.finishedAt() == null;
             var until = next.map(Interval::started).orElse(horizon);
             boolean current = next.isEmpty() && !unknownStart && context.eligible() && context.finishedAt() == null;
             pauses.add(new Pause(previous.id(), next.map(Interval::id).orElse(null), previous.stage(),
                     next.map(Interval::stage).orElse("NEXT"), previous.completed(),
-                    current || unknownStart ? null : until,
-                    unknownStart ? null : seconds(previous.completed(), until), current));
+                    current || unknownStart || unknownEnd ? null : until,
+                    unknownStart || unknownEnd ? null : seconds(previous.completed(), until), current));
         }
         var current = pauses.stream().filter(Pause::current).reduce((a, b) -> b);
         long total = pauses.stream().map(Pause::seconds).filter(Objects::nonNull).mapToLong(Long::longValue).sum();
@@ -71,7 +72,7 @@ final class TeamWaiting {
         boolean current = first.isEmpty() && !unknownFirst && since != null && !now.isBefore(since)
                 && context.attended() && context.eligible() && context.finishedAt() == null;
         var until = first.map(Interval::started).orElse(context.finishedAt());
-        Long duration = since == null || unknownFirst ? null
+        Long duration = since == null || unknownFirst || (first.isEmpty() && !context.eligible() && context.finishedAt() == null) ? null
                 : until != null ? Long.valueOf(seconds(since, until)) : current ? Long.valueOf(seconds(since, now)) : null;
         return new Pause(null, first.map(Interval::id).orElse(null), "ARRIVAL",
                 first.map(Interval::stage).orElse("QUALIFICATION"), since, until, duration, current);

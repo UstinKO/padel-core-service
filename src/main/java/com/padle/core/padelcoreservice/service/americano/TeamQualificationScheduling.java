@@ -113,7 +113,7 @@ public final class TeamQualificationScheduling {
         if (closed && ended == null) ended = intervals.stream().map(TeamWaiting.Interval::completed)
                 .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(now);
         boolean eligible = team.getStatus() == AmericanoPlayerStatus.ACTIVE && !closed;
-        if (!eligible && ended == null) ended = team.getUpdatedAt();
+        if (!eligible && ended == null) ended = team.getWaitingStoppedAt();
         return TeamWaiting.calculate(new TeamWaiting.Context(team.getReadyAt(), scheduled, ended,
                 Boolean.TRUE.equals(team.getAttended()), eligible), intervals, now);
     }

@@ -92,4 +92,14 @@ class TeamWaitingTest {
         assertThat(eliminated.currentSeconds()).isNull();
         assertThat(eliminated.state()).isEqualTo("finished");
     }
+    @Test
+    void missingHistoricalWithdrawalTimeDoesNotCreateAnEverGrowingPause() {
+        var context = new TeamWaiting.Context(base, base, null, true, false);
+        var first = new TeamWaiting.Interval(1, base.plusMinutes(5), base.plusMinutes(20), false);
+        var wait = TeamWaiting.calculate(context, List.of(first), base.plusHours(2));
+        assertThat(wait.totalSeconds()).isEqualTo(300);
+        assertThat(wait.complete()).isFalse();
+        assertThat(wait.intervals().get(1).seconds()).isNull();
+        assertThat(TeamWaiting.calculate(context, List.of(first), base.plusHours(3))).isEqualTo(wait);
+    }
 }
