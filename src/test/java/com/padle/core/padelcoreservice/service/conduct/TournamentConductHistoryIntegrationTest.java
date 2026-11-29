@@ -327,7 +327,7 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
         var first = addTeam(event);
         var second = addTeam(event);
-        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId());
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         long queued = version(event, ConductChange.Action.QUEUE_MATCH);
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
@@ -354,7 +354,7 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
         var first = addTeam(event);
         var second = addTeam(event);
-        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId());
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         long queued = version(event, ConductChange.Action.QUEUE_MATCH);
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
@@ -378,7 +378,7 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
         var first = addTeam(event);
         var second = addTeam(event);
-        playoff.queueQualificationMatch(event, first.getId(), second.getId());
+        playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         restore(event, version(event, ConductChange.Action.QUEUE_MATCH));
         verifyNoInteractions(broker);
 

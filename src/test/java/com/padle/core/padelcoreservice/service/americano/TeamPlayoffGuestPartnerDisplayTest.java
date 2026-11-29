@@ -95,7 +95,7 @@ class TeamPlayoffGuestPartnerDisplayTest {
         AmericanoTeam fullTeam = playoffService.addTeam(tournamentId, fullTeamReq);
 
         AmericanoMatch match = playoffService.createQualificationMatch(
-                tournamentId, guestTeam.getId(), fullTeam.getId(), 1);
+                tournamentId, guestTeam.getId(), fullTeam.getId(), 1, true, "Двухкомандный сценарий проверки очереди и истории");
 
         AmericanoMatchDto dto = playoffService.toMatchDto(match);
 

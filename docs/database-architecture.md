@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.96
+> **Версия схемы:** v1.97
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -672,6 +672,11 @@ tournaments_db
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | — |
 
 ---
+
+В v1.97 добавлены `pairing_confirmed` BOOLEAN NOT NULL DEFAULT FALSE (явно закреплённый состав) и `pairing_override_reason` VARCHAR(500) (причина ручного исключения). Автоматические рекомендации не закрепляются. Существующие queued/completed/started встречи сохраняются закреплёнными.
+
+`team_playoff_first_completion`: `match_id` BIGINT PK, `tournament_id` BIGINT FK tournaments_db ON DELETE CASCADE, `completed_at` TIMESTAMP NOT NULL. Триггер americano_matches_db сохраняет первое достоверное время и восстанавливает его при повторной вставке снимка истории; удаление матча не уничтожает реестр. Исторический NULL не заменяется временем исправления счёта.
+
 
 ### `americano_players_db`
 

@@ -69,7 +69,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t2 = createTeam(tournamentId);
         AmericanoTeam t3 = createTeam(tournamentId);
 
-        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         assertThat(queued.getCourtNumber()).isNull();
         assertThat(queued.getStatus()).isEqualTo(AmericanoRoundStatus.QUEUED);
@@ -89,9 +89,9 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t2 = createTeam(tournamentId);
         AmericanoTeam t3 = createTeam(tournamentId);
 
-        playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
-        assertThatThrownBy(() -> playoffService.queueQualificationMatch(tournamentId, t1.getId(), t3.getId()))
+        assertThatThrownBy(() -> playoffService.queueQualificationMatch(tournamentId, t1.getId(), t3.getId(), true, "Двухкомандный сценарий проверки очереди и истории"))
                 .isInstanceOf(InvalidStateException.class);
     }
 
@@ -103,9 +103,9 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t3 = createTeam(tournamentId);
         AmericanoTeam t4 = createTeam(tournamentId);
 
-        AmericanoMatch first = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        AmericanoMatch first = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         Thread.sleep(20);
-        AmericanoMatch second = playoffService.queueQualificationMatch(tournamentId, t3.getId(), t4.getId());
+        AmericanoMatch second = playoffService.queueQualificationMatch(tournamentId, t3.getId(), t4.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         List<AmericanoMatchDto> queue = playoffService.getQueue(tournamentId);
 
@@ -125,7 +125,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t3 = createTeam(tournamentId);
         AmericanoTeam t4 = createTeam(tournamentId);
 
-        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         AmericanoMatch assigned = playoffService.assignCourtToQueuedMatch(queued.getId(), 3);
 
@@ -135,7 +135,7 @@ class TeamPlayoffQueueTest {
         assertThat(playoffService.getQueue(tournamentId)).isEmpty();
 
         // Корт 3 теперь занят этим матчем — обычное создание нового матча на том же корте должно упасть.
-        assertThatThrownBy(() -> playoffService.createQualificationMatch(tournamentId, t3.getId(), t4.getId(), 3))
+        assertThatThrownBy(() -> playoffService.createQualificationMatch(tournamentId, t3.getId(), t4.getId(), 3, true, "Двухкомандный сценарий проверки очереди и истории"))
                 .isInstanceOf(InvalidStateException.class);
     }
 
@@ -147,8 +147,8 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t3 = createTeam(tournamentId);
         AmericanoTeam t4 = createTeam(tournamentId);
 
-        playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1);
-        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t3.getId(), t4.getId());
+        playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1, true, "Двухкомандный сценарий проверки очереди и истории");
+        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t3.getId(), t4.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         assertThatThrownBy(() -> playoffService.assignCourtToQueuedMatch(queued.getId(), 1))
                 .isInstanceOf(InvalidStateException.class);
@@ -164,7 +164,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t1 = createTeam(tournamentId);
         AmericanoTeam t2 = createTeam(tournamentId);
 
-        AmericanoMatch inProgress = playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1);
+        AmericanoMatch inProgress = playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1, true, "Двухкомандный сценарий проверки очереди и истории");
 
         assertThatThrownBy(() -> playoffService.assignCourtToQueuedMatch(inProgress.getId(), 2))
                 .isInstanceOf(InvalidStateException.class);
@@ -176,7 +176,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t1 = createTeam(tournamentId);
         AmericanoTeam t2 = createTeam(tournamentId);
 
-        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         playoffService.removeFromQueue(queued.getId());
 
@@ -192,7 +192,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t1 = createTeam(tournamentId);
         AmericanoTeam t2 = createTeam(tournamentId);
 
-        AmericanoMatch inProgress = playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1);
+        AmericanoMatch inProgress = playoffService.createQualificationMatch(tournamentId, t1.getId(), t2.getId(), 1, true, "Двухкомандный сценарий проверки очереди и истории");
 
         assertThatThrownBy(() -> playoffService.removeFromQueue(inProgress.getId()))
                 .isInstanceOf(InvalidStateException.class);
@@ -206,7 +206,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t2 = createTeam(tournamentId);
         AmericanoTeam t3 = createTeam(tournamentId);
 
-        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        AmericanoMatch queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         TeamPlayoffService.MatchTeamChangeResult result =
                 playoffService.changeMatchTeam(queued.getId(), 1, t3.getId());
@@ -226,7 +226,7 @@ class TeamPlayoffQueueTest {
         AmericanoTeam t1 = createTeam(tournamentId);
         AmericanoTeam t2 = createTeam(tournamentId);
 
-        playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId());
+        playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
         List<AmericanoTeamDto> ranking = playoffService.getQualRanking(tournamentId).getRanking();
         AmericanoTeamDto dto1 = ranking.stream().filter(t -> t.getId().equals(t1.getId())).findFirst().orElseThrow();

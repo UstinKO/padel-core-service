@@ -203,9 +203,9 @@ try {
       assert.equal((await ranking(id)).finalRanking[0].teamNumber, 5);
       await admin.goto(input.origin + version);
       const restore = admin.locator('form[action$="/restore"]');
-      await expect(restore.locator('button')).toBeVisible();
+      await expect(restore.locator('button[type=submit]')).toBeVisible();
       const response = admin.waitForResponse(item => item.request().method() === 'POST' && new URL(item.url()).pathname.endsWith('/restore'));
-      await Promise.all([admin.waitForNavigation({ waitUntil: 'domcontentloaded' }), restore.locator('button').click()]);
+      await Promise.all([admin.waitForNavigation({ waitUntil: 'domcontentloaded' }), restore.locator('button[type=submit]').click()]);
       assert.equal((await response).status(), 302);
       assert.deepEqual(await ranking(id), beforeCorrection);
       await admin.goto(input.origin + adminPath(id));

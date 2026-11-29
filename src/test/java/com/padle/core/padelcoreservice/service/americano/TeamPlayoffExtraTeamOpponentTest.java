@@ -76,8 +76,7 @@ class TeamPlayoffExtraTeamOpponentTest {
         assertThat(forLoser.get().getId()).isEqualTo(extra.getId());
 
         Optional<AmericanoTeamDto> forWinner = playoffService.suggestSecondRoundOpponent(tournamentId, winner.getId());
-        assertThat(forWinner).isPresent();
-        assertThat(forWinner.get().getId()).isNotEqualTo(extra.getId());
+        assertThat(forWinner).isEmpty();
     }
 
     @Test

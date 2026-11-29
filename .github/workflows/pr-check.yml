@@ -42,6 +42,8 @@ jobs:
         run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs
       - name: Install Chromium
         run: pnpm --dir frontend exec playwright install chromium
+      - name: Проверить ожидание и ручные исключения Team Playoff
+        run: node --test tests/team-playoff-scheduling.browser.test.mjs
       - name: Check preview in desktop and mobile browsers
         run: pnpm --dir frontend test:e2e
 
@@ -249,7 +251,7 @@ jobs:
         run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
       - name: Check real browsers against isolated test server
         run: |
-          ./mvnw -Dbrowser.qa=true -Dtest=AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
+          ./mvnw -Dbrowser.qa=true -Dtest=AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
           node --test tests/tournament-publication-link.browser.mjs
       - name: Report browser failure
         if: failure()
@@ -301,5 +303,6 @@ jobs:
             target/action-help-qa/*
             target/individual-action-help-qa/*
             target/admin-section-help-qa/*
+            target/conduct-history-help-qa/*
           if-no-files-found: ignore
           retention-days: 3
