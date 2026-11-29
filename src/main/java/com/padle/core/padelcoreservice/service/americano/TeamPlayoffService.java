@@ -1177,15 +1177,14 @@ public class TeamPlayoffService {
             int seedB = crossing[i][1];
             AmericanoTeam a = slotTeam[seedA];
             AmericanoTeam b = slotTeam[seedB];
-            boolean bothKnown = a != null && b != null;
 
             AmericanoMatch match = AmericanoMatch.builder()
                     .round(qfRound)
                     .tournament(tournament)
                     .matchNumber(i + 1)
                     .isDoubles(true)
-                    .status(bothKnown ? AmericanoRoundStatus.IN_PROGRESS : AmericanoRoundStatus.PENDING)
-                    .courtNumber(i + 1)
+                    .status(AmericanoRoundStatus.PENDING)
+                    .courtNumber(null)
                     .playoffStage(PlayoffStage.QUARTER_FINAL)
                     .note((a != null ? a.getDisplayName() : "TBD — Ganador 1/8")
                             + " vs " + (b != null ? b.getDisplayName() : "TBD — Ganador 1/8"))
