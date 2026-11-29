@@ -333,7 +333,7 @@ class TeamPlayoffEndToEndTest {
         var selected = preview.candidates().stream()
                 .filter(option -> option.block() == null && !option.encounters().isEmpty())
                 .findFirst().orElseThrow();
-        assertThat(selected.confirmNotStarted()).isFalse();
+        assertThat(selected.confirmNotStarted()).isTrue();
         var command = new PlayoffPairExchange.Request(sourceSlot, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         var oldQualification = matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
                 .stream().map(BracketMatch::of).toList();

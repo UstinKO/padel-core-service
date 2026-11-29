@@ -149,6 +149,7 @@ class TeamPlayoffEarlyStageTest {
         assertThat(second.isQueued()).isTrue();
         assertThat(second.getCourtNumber()).isNull();
 
+        playoffService.assignCourtToQueuedMatch(first.getId(), 1);
         playoffService.submitPlayoffResult(first.getId(), 6, 4);
         courts.change(first.getId(), new TeamPlayoffCourts.Change(courts.options(first.getId()).version(),
                 2, null, true));
