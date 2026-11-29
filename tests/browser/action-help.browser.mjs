@@ -73,6 +73,14 @@ async function stageHelp(s, topic, scope=s.page) {
         if (width<=640) {
             const team=await card.locator('.team-left').boundingBox();
             assert.ok(team.width>=85,`Имена не сжаты полем счёта: экран ${width}, колонка ${team.width}`);
+            for (const column of await card.locator('.team-left, .team-right').all()) {
+                const columnBox=await column.boundingBox();
+                for (const button of await column.locator('button.btn:visible').all()) {
+                    const buttonBox=await button.boundingBox();
+                    assert.ok(buttonBox.x>=columnBox.x-1 && buttonBox.x+buttonBox.width<=columnBox.x+columnBox.width+1,'Кнопка остаётся в колонке своей команды');
+                    assert.equal(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Текст кнопки не выходит за её границы');
+                }
+            }
         }
     }
 }
@@ -323,12 +331,15 @@ try {
             assert.equal(await page.locator(`#pg2-${id}`).inputValue(),'3');
             await score(page,id,true);
             if (saved===0) {
+                await go(page,conduct(account.event),'ru');
                 await page.locator(`#pmatch-${id} [onclick="showPlayoffEdit(this)"]`).click();
                 await page.locator(`#pg2-${id}`).fill('2');
                 for (const width of [1440,390,320]) {
                     await page.setViewportSize({width,height:1100});
                     await stageHelp(s,'playoff-stage',stage);
                     assert.equal(await page.locator(`#pg2-${id}`).inputValue(),'2');
+                    await page.locator(`#pmatch-${id}`).scrollIntoViewIfNeeded();
+                    await page.screenshot({path:resolve(output,`corrected-buttons-${width}.png`)});
                 }
                 await score(page,id,true);
                 const qualification=page.locator('#qualificationMatches');
