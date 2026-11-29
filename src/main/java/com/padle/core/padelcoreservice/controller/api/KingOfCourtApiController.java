@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.*;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;

@@ -1,6 +1,5 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.conduct.kingofcourt;
 
-import com.padle.core.padelcoreservice.model.KingOfCourtMatchResult;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

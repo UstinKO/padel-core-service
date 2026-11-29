@@ -19,7 +19,7 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.padelcoreservice.service.ClubService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.MatchService;
