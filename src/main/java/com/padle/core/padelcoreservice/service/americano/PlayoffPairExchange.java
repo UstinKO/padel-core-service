@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
@@ -74,13 +76,13 @@ public class PlayoffPairExchange {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_SWAP, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_SWAP, subject = ConductSubject.AMERICANO_MATCH)
     public Outcome exchange(Long matchId, Request request) {
         return apply(matchId, request, null);
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_PAIR_CORRECTED, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_PAIR_CORRECTED, subject = ConductSubject.AMERICANO_MATCH)
     public Outcome correct(Long matchId, Correction correction) {
         if (!correction.confirmCorrection() || correction.exchange() == null) throw invalid("confirm_correction");
         return apply(matchId, correction.exchange(), correction);
@@ -151,7 +153,7 @@ public class PlayoffPairExchange {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_MATCH_STARTED, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_MATCH_STARTED, subject = ConductSubject.AMERICANO_MATCH)
     public void markStarted(Long matchId) {
         State state = state(matchId);
         AmericanoMatch match = state.source();
