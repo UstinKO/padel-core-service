@@ -11,7 +11,7 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.padelcoreservice.model.enums.PlayoffStage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;

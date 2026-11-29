@@ -32,7 +32,19 @@ TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
                  'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
                  'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements')
 }
-REQUIRED = CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | {PERSISTENCE + 'PersistenceConfiguration.class'}
+KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
+                        'CourtTeam', 'KingOfCourtMatchResult', 'KingOfCourtPlayerStats')
+KING_OF_COURT_REPOSITORIES = tuple(name + 'Repository' for name in KING_OF_COURT_MODELS if name != 'CourtTeam')
+KING_OF_COURT = PERSISTENCE + 'conduct/kingofcourt/'
+KING_OF_COURT_ENTITIES = {KING_OF_COURT + name + '.class' for name in KING_OF_COURT_MODELS}
+KING_OF_COURT_CLASSES = KING_OF_COURT_ENTITIES | {
+    KING_OF_COURT + name + '.class'
+    for name in (*KING_OF_COURT_REPOSITORIES, 'JpaKingOfCourtInstances',
+                 'KingOfCourtInstanceMapper', 'KingOfCourtInstanceMapperImpl')
+}
+REQUIRED = CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES | {
+    PERSISTENCE + 'PersistenceConfiguration.class'
+}
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -45,6 +57,8 @@ LEGACY_STORAGE = {
                  'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
                  'repository/PaymentRepository', 'repository/CancellationHistoryRepository',
                  'marketing/MarketingEntityListener', 'marketing/MarketingJournal')
+} | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
+    LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
 }
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
@@ -75,7 +89,7 @@ def check_library(library, source):
         raise ValueError('Persistence должна быть обычной библиотекой без повторов записей')
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
-    for entity in TOURNAMENT_ENTITIES | {PERSISTENCE + 'identity/PlayerPadel.class'}:
+    for entity in KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES | {PERSISTENCE + 'identity/PlayerPadel.class'}:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
     for name in names:

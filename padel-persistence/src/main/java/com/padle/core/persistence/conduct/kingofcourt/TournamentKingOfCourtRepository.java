@@ -1,7 +1,5 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.conduct.kingofcourt;
 
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

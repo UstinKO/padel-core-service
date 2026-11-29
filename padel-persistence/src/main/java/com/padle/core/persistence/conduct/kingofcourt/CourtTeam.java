@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.model;
+package com.padle.core.persistence.conduct.kingofcourt;
 
 import com.padle.core.persistence.identity.PlayerPadel;
 import jakarta.persistence.*;

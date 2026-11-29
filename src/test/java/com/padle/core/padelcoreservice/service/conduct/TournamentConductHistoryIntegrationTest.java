@@ -56,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -267,6 +268,31 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(history.list(event, owner)).extracting(TournamentConductHistory.Version::action)
                 .contains(ConductChange.Action.RESET_ROUND, ConductChange.Action.CHECKPOINT_RESTORE,
                         ConductChange.Action.FINISH, ConductChange.Action.RESTART, ConductChange.Action.RESTORE);
+    }
+
+    @Test
+    void kingResultHistoryAndNotificationsRollBackTogether() {
+        long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
+        registerFourPlayers(event);
+        long king = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var before = kingOfCourt.getCurrentState(king);
+        long revision = history.revision(event);
+
+        TestTransaction.start();
+        score(king, 12, 9);
+        assertThat(history.revision(event)).isGreaterThan(revision);
+        assertThat(kingOfCourt.getCurrentState(king).getCourts().get(0).getResult()).isNotNull();
+        verifyNoInteractions(broker);
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison().isEqualTo(before);
+        assertThat(history.revision(event)).isEqualTo(revision);
+        verifyNoInteractions(broker);
     }
 
     @Test

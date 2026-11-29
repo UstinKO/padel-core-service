@@ -79,3 +79,5 @@ Milestone — [Многомодульный монолит — архитект�
 Хранение идентичности и доступа разбито на четыре рабочих среза, начиная с токенов восстановления пароля. [#1443](https://github.com/UstinKO/padel-core-service/issues/1443) · [Граф и порядок](identity-storage.md)
 
 [#1444](registration-payment-storage.md) переносит JPA заявок и оплат, журналы и outbox по сверенным связям.
+
+[#1546](king-of-court-storage.md) переносит первую отдельную группу проведения по #1445. Americano, bracket и общие снимки и история описаны в [порядке срезов](../../../specs/features/LFPT-1445-tournament-history-storage.md#порядок-рабочих-срезов).

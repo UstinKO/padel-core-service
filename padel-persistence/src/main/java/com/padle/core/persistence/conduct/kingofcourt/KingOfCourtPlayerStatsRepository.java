@@ -1,8 +1,6 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.conduct.kingofcourt;
 
-import com.padle.core.padelcoreservice.model.KingOfCourtPlayerStats;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;

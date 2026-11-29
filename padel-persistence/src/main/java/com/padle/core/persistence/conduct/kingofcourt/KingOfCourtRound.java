@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.model;
+package com.padle.core.persistence.conduct.kingofcourt;
 
 import jakarta.persistence.*;
 import lombok.Data;
