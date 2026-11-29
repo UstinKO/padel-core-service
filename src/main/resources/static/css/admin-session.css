@@ -1,0 +1,21 @@
+.admin-session-banner[hidden] { display: none; }
+.admin-session-banner {
+    position: sticky;
+    z-index: 99;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 12px auto;
+    padding: 14px 18px;
+    max-width: calc(100% - 24px);
+    box-sizing: border-box;
+    border: 1px solid #fed7aa;
+    border-radius: 12px;
+    background: #fff7ed;
+    color: #7c2d12;
+    overflow-wrap: anywhere;
+}
+.admin-session-banner p { flex: 1 1 230px; margin: 0; }
+.admin-session-banner .btn { max-width: 100%; white-space: normal; min-height: 44px; }

@@ -578,13 +578,13 @@
 
     // ─── localStorage backup для незакрытых счётов ────────────────────────────
     function storageKey(matchId) {
-        return 'americano_t' + TOURNAMENT_ID + '_m' + matchId;
+        return window.adminDraftKey?.('americano_t' + TOURNAMENT_ID + '_m' + matchId) || null;
     }
     function saveScoreToStorage(matchId, s1, s2) {
-        try { localStorage.setItem(storageKey(matchId), JSON.stringify({s1, s2})); } catch(e) {}
+        try { const key = storageKey(matchId); if (key) localStorage.setItem(key, JSON.stringify({s1, s2})); } catch(e) {}
     }
     function clearScoreFromStorage(matchId) {
-        try { localStorage.removeItem(storageKey(matchId)); } catch(e) {}
+        try { const key = storageKey(matchId); if (key) localStorage.removeItem(key); } catch(e) {}
     }
     function restoreScoresFromStorage() {
         document.querySelectorAll('.score-input-form').forEach(form => {
@@ -592,7 +592,7 @@
             if (!btn) return;
             const matchId = btn.dataset.matchId;
             try {
-                const saved = localStorage.getItem(storageKey(matchId));
+                const key = storageKey(matchId); const saved = key ? localStorage.getItem(key) : null;
                 if (!saved) return;
                 const {s1, s2} = JSON.parse(saved);
                 const i1 = form.querySelector('#s1-' + matchId) || form.querySelectorAll('.score-input')[0];
