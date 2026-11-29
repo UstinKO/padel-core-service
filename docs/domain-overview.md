@@ -292,8 +292,11 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 
 #### Bracket (сетка матчей)
 
+Матчи хранятся в `matches_db`. [Хранение и границы транзакций](modular-monolith/phase-6/bracket-match-storage.md)
+
 | Метод | URL | Auth | Описание |
 |-------|-----|------|----------|
+| `GET` | `/admin/tournaments/{tournamentId}/matches` | ADMIN | Показать сетку или выбор игроков для её генерации. |
 | `POST` | `/admin/tournaments/{tournamentId}/matches/generate` | ADMIN | Сгенерировать первоначальную сетку матчей на основе списка игроков. |
 | `POST` | `/admin/tournaments/{tournamentId}/matches/{matchId}` | ADMIN | Обновить результат матча. Автоматически продвигает победителя в следующий раунд. |
 

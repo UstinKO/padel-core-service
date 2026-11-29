@@ -52,9 +52,10 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 } | {AMERICANO + 'JpaRoundRobin' + op + 'Adapter.class' for op in ROUND_ROBIN_OPERATIONS} | {
     AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
 }
-REQUIRED = CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES | AMERICANO_CLASSES | {
-    PERSISTENCE + 'PersistenceConfiguration.class'
-}
+BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
+BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
+REQUIRED = (CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
+            | AMERICANO_CLASSES | BRACKET_CLASSES | {PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -70,6 +71,8 @@ LEGACY_STORAGE = {
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
     LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
 }
+LEGACY_STORAGE.update(LEGACY + name for name in (
+    'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
@@ -103,7 +106,9 @@ def check_library(library, source):
         raise ValueError('Persistence должна быть обычной библиотекой без повторов записей')
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
-    for entity in AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES | {PERSISTENCE + 'identity/PlayerPadel.class'}:
+    entities = (AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES
+                | {BRACKET_MATCH, PERSISTENCE + 'identity/PlayerPadel.class'})
+    for entity in entities:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
     for name in names:

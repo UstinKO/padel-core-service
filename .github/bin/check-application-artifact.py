@@ -21,6 +21,8 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'GuestProfileHistory', 'GuestProfileHistory$Counts',
 ])
 REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in ('Nivel', 'GenderFormat'))
+REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
+    'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.add(PREFIX + 'registration/RegistrationSource.class')
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
