@@ -14,6 +14,29 @@
         return escape(key('both_waits').replace('{0}', minutes(first)).replace('{1}', minutes(second)));
     }
 
+    function pairById(first, second) {
+        const wait = id => snapshot?.teams?.find(team => Number(team.teamId) === Number(id))?.currentSeconds;
+        return waitPair(wait(first), wait(second));
+    }
+
+    function intervalLabel(pause, index) {
+        if (pause.previousMatchId == null) return key('first_wait');
+        const from = pause.fromStage === 'QUALIFICATION' ? key('match_number').replace('{0}', index)
+            : key('stage_' + pause.fromStage);
+        if (pause.toStage === 'NEXT') return key('after_match').replace('{0}', from);
+        const to = pause.toStage === 'QUALIFICATION' ? key('match_number').replace('{0}', index + 1)
+            : key('stage_' + pause.toStage);
+        return from + ' → ' + to;
+    }
+
+    function boundaries(pause) {
+        const time = value => new Intl.DateTimeFormat(document.documentElement.lang, {
+            hour: '2-digit', minute: '2-digit'
+        }).format(new Date(value));
+        return [pause.since && key('since').replace('{0}', time(pause.since)),
+            pause.until && key('until').replace('{0}', time(pause.until))].filter(Boolean).join(' · ');
+    }
+
     function update(data, courts = [], queue = []) {
         const previousPriority = window.teamPlayoffSchedule.priority;
         const absent = new Set((data?.teams || []).filter(team => team.reason === 'not_arrived').map(team => Number(team.teamId)));
@@ -25,6 +48,9 @@
         const box = document.getElementById('schedulingWaits');
         if (!box || !data) return;
         const wasOpen = box.querySelector('details')?.open || false;
+        const openTeams = new Set([...box.querySelectorAll('[data-team-details][open]')].map(node => node.dataset.teamDetails));
+        const focusedTeam = box.contains(document.activeElement) ? document.activeElement.closest('[data-team-details]')?.dataset.teamDetails : null;
+        const focusedSummary = document.activeElement === box.querySelector('[data-waits-summary]');
         box.replaceChildren();
         if (data.completable === false) {
             const warning = document.createElement('p');
@@ -38,6 +64,7 @@
         details.open = wasOpen;
         const summary = document.createElement('summary');
         summary.textContent = key('wait_title');
+        summary.dataset.waitsSummary = '';
         const help = document.createElement('p');
         help.textContent = key('wait_help');
         const list = document.createElement('div');
@@ -52,12 +79,39 @@
             timer.dataset.waitTimer = '';
             const reason = document.createElement('small');
             reason.textContent = key('reason_' + team.reason);
-            row.append(title, timer, reason);
+            const state = document.createElement('span');
+            state.textContent = team.state ? key('state_' + team.state) : '';
+            const history = document.createElement('details');
+            history.dataset.teamDetails = String(team.teamId);
+            history.open = openTeams.has(String(team.teamId));
+            const heading = document.createElement('summary');
+            heading.textContent = key('intervals');
+            const intervals = document.createElement('ol');
+            (team.intervals || []).forEach((pause, index) => {
+                const item = document.createElement('li');
+                const duration = document.createElement('span');
+                duration.dataset.pauseIndex = String(index);
+                const times = document.createElement('small');
+                times.textContent = boundaries(pause);
+                item.append(intervalLabel(pause, index) + ': ', duration, times);
+                intervals.append(item);
+            });
+            history.append(heading, intervals);
+            row.append(title, state, timer, reason);
+            if (team.complete === false) {
+                const partial = document.createElement('small');
+                partial.textContent = key('partial');
+                row.append(partial);
+            }
+            if (team.intervals?.length) row.append(history);
             list.append(row);
         }
         details.append(summary, help, list);
         box.append(details);
         tick();
+        const focus = focusedSummary ? summary : focusedTeam == null ? null
+            : box.querySelector('[data-team-details="' + focusedTeam + '"] summary');
+        focus?.focus({preventScroll: true});
     }
 
     function tick() {
@@ -66,7 +120,14 @@
         for (const team of snapshot.teams || []) {
             const timer = document.querySelector('[data-team-wait="' + team.teamId + '"] [data-wait-timer]');
             if (!timer) continue;
-            const current = team.currentSeconds == null ? null : team.currentSeconds + elapsed;
+            const active = team.currentSeconds != null && (!team.state || team.state === 'waiting');
+            const current = active ? team.currentSeconds + elapsed : null;
+            const row = timer.closest('[data-team-wait]');
+            (team.intervals || []).forEach((pause, index) => {
+                const duration = row.querySelector('[data-pause-index="' + index + '"]');
+                if (duration) duration.textContent = minutes(pause.seconds == null ? null
+                    : pause.seconds + (pause.current && team.state === 'waiting' ? elapsed : 0));
+            });
             timer.textContent = key('metrics').replace('{0}', minutes(current))
                 .replace('{1}', minutes(Math.max(team.maximumSeconds, current || 0)))
                 .replace('{2}', minutes(team.totalSeconds + (current == null ? 0 : elapsed)));
@@ -168,6 +229,6 @@
         } catch { showToast(key('error')); }
     }
 
-    window.teamPlayoffSchedule = {update, approval, exception, confirmDraft, waitPair, key, escape};
+    window.teamPlayoffSchedule = {update, approval, exception, confirmDraft, waitPair, pairById, key, escape};
     setInterval(tick, 15000);
 })();

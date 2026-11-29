@@ -225,7 +225,33 @@ try {
     await navClick(page,page.locator('#startQualBtn'));
     await page.waitForFunction(()=>document.querySelector('#newMatchTeam1')?.options.length>=2);
     const first=await page.locator('#newMatchTeam1 option').evaluateAll(options=>options.map(o=>({id:o.value,name:o.textContent})));
+    const waitingApi = new URL(`/tournaments/team-playoff/api/${account.event}/court-board`,base).href;
+    const waitingBefore = await (await s.context.request.get(waitingApi)).json();
+    assert.equal(waitingBefore.scheduling.teams.length,2);
+    assert.ok(waitingBefore.scheduling.teams.every(team=>'firstSeconds' in team && Array.isArray(team.intervals)
+        && team.state==='before_start' && team.currentSeconds===null));
+    for(const lang of ['ru','es','en']) {
+        await go(page,conduct(account.event),lang);
+        await page.locator('[data-waits-summary]').click();
+        assert.equal(await page.locator('[data-team-wait]').count(),2);
+        await page.locator('[data-team-details] summary').first().click();
+        assert.equal(await page.locator('[data-team-details] li').first().isVisible(),true);
+        assert.equal((await page.locator('#schedulingWaits').textContent()).includes('team_playoff.schedule.'),false);
+    }
     await qual(page,first[0].id,first[1].id);
+    const startedBoard=await (await s.context.request.get(waitingApi)).json();
+    assert.ok(startedBoard.courts.find(court=>court.occupied).currentMatch.startedAt);
+    assert.ok(startedBoard.scheduling.teams.every(team=>team.state==='playing' && team.currentSeconds===null));
+    const ranking=await (await s.context.request.get(new URL(`/tournaments/team-playoff/api/${account.event}/ranking`,base).href)).json();
+    assert.ok(ranking.ranking.every(team=>!('waitingSeconds' in team) && !('totalWaitingSeconds' in team)));
+    const outsider=await session(fixture.accounts.find(item=>item.role==='ORGANIZER'));
+    assert.equal((await outsider.context.request.get(waitingApi,{headers:{Accept:'application/json'}})).status(),403);
+    await outsider.context.close();
+    const publicPage=await s.context.newPage();
+    await publicPage.goto(new URL(`/tournaments/team-playoff/${account.event}`,base).href);
+    assert.equal(await publicPage.locator('#schedulingWaits').count(),0);
+    await publicPage.close();
+    record('Ожидание: защищённый пульт, RU/ES/EN, старт по корту и публичная выдача проверены');
     const firstMatch=await page.locator('[id^="qg1-"]').first().getAttribute('id');
     const firstMatchId=Number(firstMatch.split('-')[1]);
     await page.locator(`#qg1-${firstMatchId}`).fill('6');

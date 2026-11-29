@@ -6,3 +6,9 @@
 .scheduling-dialog form, .scheduling-dialog label { display: grid; gap: .5rem; margin-block: .75rem; }
 .scheduling-dialog textarea { width: 100%; min-height: 6rem; box-sizing: border-box; font: inherit; }
 .scheduling-dialog button { min-height: 44px; font: inherit; }
+
+.scheduling-wait { min-width: 0; overflow-wrap: anywhere; }
+.scheduling-wait summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.scheduling-wait ol { margin: 0; padding-inline-start: 1.25rem; }
+.scheduling-wait li { margin-block: .5rem; }
+.scheduling-wait li small { display: block; }

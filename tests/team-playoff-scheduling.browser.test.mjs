@@ -24,13 +24,24 @@ test('ожидание и подтверждение исключений RU/ES/
                 }
                 await page.addStyleTag({ path: root + 'src/main/resources/static/css/team-playoff-scheduling.css' });
                 await page.evaluate(() => window.teamPlayoffSchedule.update({ teams: [
-                    { teamId: 1, number: 1, currentSeconds: 600, maximumSeconds: 900, totalSeconds: 1200, reason: 'preserve_remainder' },
-                    { teamId: 2, number: 2, currentSeconds: null, maximumSeconds: 0, totalSeconds: 0, reason: 'not_arrived' }
+                    { teamId: 1, number: 1, currentSeconds: 600, maximumSeconds: 900, totalSeconds: 2220, reason: 'preserve_remainder', state: 'waiting', complete: true, firstSeconds: 720, intervals: [
+                        {previousMatchId:null,nextMatchId:1,fromStage:'ARRIVAL',toStage:'QUALIFICATION',seconds:720,current:false,since:'2026-11-29T14:00:00-03:00',until:'2026-11-29T14:12:00-03:00'},
+                        {previousMatchId:1,nextMatchId:2,fromStage:'QUALIFICATION',toStage:'QUALIFICATION',seconds:900,current:false},
+                        {previousMatchId:2,nextMatchId:null,fromStage:'QUALIFICATION',toStage:'NEXT',seconds:600,current:true}
+                    ] },
+                    { teamId: 2, number: 2, currentSeconds: null, maximumSeconds: 0, totalSeconds: 0, reason: 'not_arrived', state:'not_arrived', complete:false, intervals:[] },
+                    {teamId:3,number:3,currentSeconds:null,maximumSeconds:900,totalSeconds:2220,state:'finished',reason:'finished',complete:true,intervals:[]}
                 ] }));
                 const copy = await page.evaluate(() => ({ confirm: t('team_playoff.schedule.confirm'), cancel: t('team_playoff.schedule.cancel'), title: t('team_playoff.schedule.wait_title') }));
-                assert.equal(await page.locator('summary').textContent(), copy.title);
-                await page.locator('summary').click();
+                assert.equal(await page.locator('[data-waits-summary]').textContent(), copy.title);
+                await page.locator('[data-waits-summary]').click();
+                await page.locator('[data-team-details="1"] summary').click();
+                assert.equal(await page.locator('[data-team-details="1"] li').count(),3);
+                assert.match(await page.locator('[data-team-details="1"] li').first().textContent(),/12/);
+                const done=await page.locator('[data-team-wait="3"] [data-wait-timer]').textContent();
                 await page.clock.fastForward(60000);
+                assert.equal(await page.locator('[data-team-wait="3"] [data-wait-timer]').textContent(),done);
+                assert.match(await page.locator('[data-team-details="1"] [data-pause-index="2"]').textContent(),/11/);
                 assert.match(await page.locator('[data-team-wait="1"] [data-wait-timer]').textContent(), /11/);
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
                 await page.evaluate(() => window.teamPlayoffSchedule.update({ teams: [], completable: false, affectedTeams: [9,10] }));
