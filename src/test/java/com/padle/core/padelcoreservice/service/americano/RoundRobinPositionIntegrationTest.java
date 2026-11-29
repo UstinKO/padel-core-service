@@ -2,12 +2,12 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.roundrobin.RoundRobinPositionCommand;
 import com.padle.core.application.roundrobin.RoundRobinPositionPort;
-import com.padle.core.padelcoreservice.adapter.roundrobin.LegacyRoundRobinPositionAdapter;
-import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPositionMapper;
+import com.padle.core.persistence.conduct.americano.JpaRoundRobinPositionAdapter;
+import com.padle.core.persistence.conduct.americano.RoundRobinPositionMapper;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -16,7 +16,7 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.doAnswer;
 })
 public class RoundRobinPositionIntegrationTest {
     @Autowired RoundRobinPositionCommand command;
-    @MockitoSpyBean LegacyRoundRobinPositionAdapter port;
+    @MockitoSpyBean JpaRoundRobinPositionAdapter port;
     @MockitoSpyBean RoundRobinPositionMapper mapper;
     @Autowired ApplicationContext application;
     @Autowired AmericanoTeamRepository teams;

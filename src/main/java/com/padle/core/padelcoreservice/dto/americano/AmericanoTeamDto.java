@@ -85,7 +85,7 @@ public class AmericanoTeamDto {
     /** Соперник по уже сформированной, но ещё не назначенной на корт паре. */
     private String queueOpponentName;
 
-    /** Этап плей-офф (имя {@link com.padle.core.padelcoreservice.model.enums.PlayoffStage}), на котором команда выбыла — заполняется только когда tournamentStatus == "ELIMINATED". */
+    /** Этап плей-офф (имя {@link com.padle.core.application.conduct.americano.PlayoffStage}), на котором команда выбыла — заполняется только когда tournamentStatus == "ELIMINATED". */
     private String eliminatedStage;
 
     // Данные регистрации (AMERICANO_TEAMS)

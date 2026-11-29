@@ -3,13 +3,12 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.conduct.KingOfCourtInstances;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,7 +22,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class PublicEventStateServiceTest {
     @Mock AmericanoRoundRepository rounds;
-    @Mock TournamentKingOfCourtRepository kings;
+    @Mock KingOfCourtInstances kings;
     @Mock AmericanoService americano;
     @InjectMocks PublicEventStateService service;
 
@@ -66,9 +65,7 @@ class PublicEventStateServiceTest {
 
     @Test
     void kingFinishedStateSurvivesDeactivation() {
-        var king = new TournamentKingOfCourt();
-        king.setIsActive(false); king.setIsFinished(true);
-        when(kings.findFirstByTournamentIdOrderByIsActiveDescIdDesc(42L)).thenReturn(Optional.of(king));
+        when(kings.preferredStatus(42L)).thenReturn(Optional.of(new KingOfCourtInstances.Status(false, true)));
         assertThat(service.state(event(TournamentType.KING_OF_COURT)).phase()).isEqualTo(Phase.FINISHED);
     }
 

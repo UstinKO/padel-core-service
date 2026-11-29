@@ -2,9 +2,9 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPointsStandingsMapper;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinSetStandingsMapper;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.RoundRobinScoringMode;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.mapstruct.factory.Mappers;

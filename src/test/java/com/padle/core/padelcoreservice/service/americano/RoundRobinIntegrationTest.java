@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -19,7 +23,6 @@ import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import com.padle.core.padelcoreservice.service.conduct.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
