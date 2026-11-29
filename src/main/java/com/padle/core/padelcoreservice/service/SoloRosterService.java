@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
@@ -86,7 +87,7 @@ public class SoloRosterService {
     }
 
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public Result apply(long eventId, Owner owner, Command command) {
         var event = authorized(eventId, owner, true);
         String hash = requestHash(command);

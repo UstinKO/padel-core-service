@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductVersions.PointsAuditEntry;
+import com.padle.core.application.conduct.history.ConductVersions;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
@@ -12,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,31 +25,31 @@ public class AdditionalPointsService {
     private final JdbcClient jdbc;
     private final AdditionalPointsStore store;
     private final TournamentAccessService access;
-    private final TournamentConductHistory history;
+    private final ConductVersions versions;
     private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public Editor editor(Long tournamentId, boolean finishedResults, Owner owner) {
         access.assertCanManageTournament(owner, tournamentId);
-        long version = history.revision(tournamentId);
+        long version = versions.revision(tournamentId);
         Context context = context(tournamentId, finishedResults);
-        return new Editor(version, players(context), rounds(context), sheet(context).entries(), audit(tournamentId));
+        return new Editor(version, players(context), rounds(context), sheet(context).entries(), versions.pointsAudit(tournamentId));
     }
 
-    @ConductChange(ConductChange.Action.ADD_POINTS)
+    @ConductChange(ConductAction.ADD_POINTS)
     public Entry add(Long tournamentId, boolean finishedResults, Change change, Owner owner) {
         Context context = authorizedContext(tournamentId, finishedResults, owner);
         return save(context, validated(context, UUID.randomUUID(), change));
     }
 
-    @ConductChange(ConductChange.Action.EDIT_POINTS)
+    @ConductChange(ConductAction.EDIT_POINTS)
     public Entry edit(Long tournamentId, boolean finishedResults, UUID id, Change change, Owner owner) {
         Context context = authorizedContext(tournamentId, finishedResults, owner);
         activeEntry(context, id);
         return save(context, validated(context, id, change));
     }
 
-    @ConductChange(ConductChange.Action.CANCEL_POINTS)
+    @ConductChange(ConductAction.CANCEL_POINTS)
     public Entry cancel(Long tournamentId, boolean finishedResults, UUID id, Owner owner) {
         Context context = authorizedContext(tournamentId, finishedResults, owner);
         Entry old = activeEntry(context, id);
@@ -144,37 +146,10 @@ public class AdditionalPointsService {
         return entry;
     }
 
-    private List<AuditEntry> audit(long tournamentId) {
-        return jdbc.sql("""
-                WITH versions AS (
-                    SELECT id, recorded_at, actor_name, action,
-                           snapshot->'tournament_additional_points' AS entries,
-                           LAG(snapshot->'tournament_additional_points') OVER (ORDER BY id) AS previous
-                    FROM tournament_conduct_history WHERE tournament_id = :id
-                )
-                SELECT v.recorded_at, v.actor_name, v.action, entry.*,
-                       concat_ws(' ', p.nombre, p.apellido) AS player_name
-                FROM versions v
-                CROSS JOIN LATERAL jsonb_populate_recordset(NULL::tournament_additional_points, v.entries) entry
-                JOIN player_padel_db p ON p.id = entry.player_id
-                WHERE v.action IN ('ADD_POINTS', 'EDIT_POINTS', 'CANCEL_POINTS')
-                  AND NOT EXISTS (
-                      SELECT FROM jsonb_array_elements(v.previous) previous(item)
-                      WHERE previous.item = to_jsonb(entry)
-                  )
-                ORDER BY v.id DESC
-                """).param("id", tournamentId).query((rs, row) -> new AuditEntry(
-                rs.getObject("recorded_at", OffsetDateTime.class), rs.getString("actor_name"),
-                rs.getString("action"), rs.getString("player_name"), rs.getInt("round_number"),
-                rs.getInt("delta"), rs.getString("note"))).list();
-    }
-
     public record Editor(long conductVersion, List<Player> players, List<Integer> rounds,
-                         List<Entry> entries, List<AuditEntry> history) {}
+                         List<Entry> entries, List<PointsAuditEntry> history) {}
     public record Player(long id, String name) {}
     public record Change(long playerId, int roundNumber, int delta, String note) {}
-    public record AuditEntry(OffsetDateTime time, String actor, String action, String playerName,
-                             int roundNumber, int delta, String note) {}
     public record KingPointsChanged(long kingId) {}
 
     private record Context(long tournamentId, Long kingId) {
