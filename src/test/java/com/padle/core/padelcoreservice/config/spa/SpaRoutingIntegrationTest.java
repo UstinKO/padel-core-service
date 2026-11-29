@@ -117,6 +117,9 @@ class SpaRoutingIntegrationTest {
     void bookingPreviewDoesNotGrantPlayersAccessInOrdinaryProfile() throws Exception {
         for (var path : List.of("/preview/perfil", "/preview/torneo/42")) {
             mockMvc.perform(get(path).with(user("player").roles("PLAYER")))
+                    .andExpect(status().isFound())
+                    .andExpect(redirectedUrl("/error/403"));
+            mockMvc.perform(get(path).accept("application/json").with(user("player").roles("PLAYER")))
                     .andExpect(status().isForbidden());
         }
     }
