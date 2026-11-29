@@ -48,6 +48,17 @@ export async function staleAndRegenerate(admin, manager, scenario) {
   const afterRefusal = await snapshot(admin, id);
   assert.equal(afterRefusal.metadata.conductVersion, version);
   assert.deepEqual(normalized(afterRefusal), normalized(before), 'Отказ сохраняет сетку и результаты');
+  // Назначенный корт означает старт. Перед пересборкой явно отменяем ошибочные назначения без результатов.
+  for (const assigned of ready(before)) {
+    const optionsResponse = await manager.request.get(input.origin
+      + `/tournaments/team-playoff/api/matches/${assigned.id}/court-assignment`);
+    assert.equal(optionsResponse.status(), 200);
+    const options = await optionsResponse.json();
+    const cancel = await jsonPost(manager, `/tournaments/team-playoff/api/matches/${assigned.id}/court-assignment`,
+      {version: options.version, courtNumber: null, swapMatchId: null, confirmed: true});
+    assert.equal(cancel.status(), 200);
+    assert.equal((await cancel.json()).success, true);
+  }
   await clickAction(manager, id, 'regenerate-playoff');
   assert.deepEqual(normalized(await snapshot(admin, id)), normalized(before));
   return { staleVersion: { status: 302, staleHeader: true }, stalePair: { status: 200, success: false },
