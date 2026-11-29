@@ -195,6 +195,7 @@ class ConductSnapshotStore {
 
     void restore(long tournamentId, TournamentType type, String snapshot) {
         List<SnapshotTable> tables = tables(type);
+        if (type == TournamentType.AMERICANO_TEAMS) validateStartedMatches(tournamentId, snapshot);
         String youtube = null;
         if (type == TournamentType.KING_OF_COURT) {
             youtube = jdbc.sql("""
@@ -223,6 +224,23 @@ class ConductSnapshotStore {
                 WHERE id = :id AND estado <> 'CANCELADO'
                   AND (estado = 'FINALIZADO' OR CAST(:snapshot AS jsonb)->>'status' = 'FINALIZADO')
                 """).param("snapshot", snapshot).param("id", tournamentId).update();
+    }
+
+    private void validateStartedMatches(long tournamentId, String snapshot) {
+        boolean conflicts = jdbc.sql("""
+                SELECT EXISTS (
+                  SELECT 1 FROM americano_matches_db m JOIN team_playoff_start_time t ON t.match_id = m.id
+                  LEFT JOIN LATERAL (
+                    SELECT item FROM jsonb_array_elements(CAST(:snapshot AS jsonb)->'americano_matches_db') item
+                    WHERE (item->>'id')::bigint = m.id
+                  ) saved ON TRUE
+                  WHERE m.tournament_id = :id AND t.started_at IS NOT NULL
+                    AND (saved.item IS NULL OR saved.item->>'started_at' IS NULL
+                      OR (saved.item->>'team1_id')::bigint IS DISTINCT FROM m.team1_id
+                      OR (saved.item->>'team2_id')::bigint IS DISTINCT FROM m.team2_id)
+                )
+                """).param("id", tournamentId).param("snapshot", snapshot).query(Boolean.class).single();
+        if (conflicts) throw new com.padle.core.padelcoreservice.exception.InvalidStateException("conduct.history.qualification_dependency");
     }
 
     private List<SnapshotTable> tables(TournamentType type) {

@@ -176,6 +176,12 @@ public class Tournament {
     @Builder.Default
     private TournamentVisibility visibilidad = TournamentVisibility.PUBLICO;
 
+    @Column(name = "team_waiting_start_at")
+    private LocalDateTime teamWaitingStartAt;
+
+    @Column(name = "team_waiting_finished_at")
+    private LocalDateTime teamWaitingFinishedAt;
+
     // Связь с регистрациями
     @OneToMany(mappedBy = "tournament", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @Builder.Default
@@ -184,6 +190,13 @@ public class Tournament {
     // Вспомогательные методы
     public LocalDateTime getFechaHoraInicioCompleta() {
         return LocalDateTime.of(fechaInicio, horaInicio);
+    }
+
+    public LocalDateTime getTeamWaitingPlannedStart() {
+        if (teamWaitingStartAt != null) return teamWaitingStartAt;
+        if (fechaInicio == null || horaInicio == null) return null;
+        return getFechaHoraInicioCompleta().atZone(java.time.ZoneId.of(timeZone))
+                .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
     }
 
     public boolean isRegistrationOpen() {

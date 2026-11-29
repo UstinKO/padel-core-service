@@ -36,13 +36,14 @@ public final class TeamQualificationScheduling {
 
     Snapshot snapshot(long tournamentId, Long excludedMatch) {
         var roster = teams.findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
+        var allTeams = teams.findByTournamentId(tournamentId);
         var all = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
                 .filter(m -> !Objects.equals(excludedMatch, m.getId())).toList();
         var qualification = all.stream().filter(m -> m.getRound().getPhase() == TournamentPhase.QUALIFICATION)
                 .filter(m -> m.isCompleted() || m.isActive()).toList();
         var now = LocalDateTime.now();
-        var waiting = roster.stream().collect(Collectors.toMap(AmericanoTeam::getId,
-                t -> waiting(t.getId(), all, now)));
+        var waiting = allTeams.stream().collect(Collectors.toMap(AmericanoTeam::getId,
+                t -> waiting(t, all, now)));
         var inputs = roster.stream().map(t -> {
             var played = qualification.stream().filter(m -> contains(m, t.getId())).toList();
             var first = played.stream().findFirst();
@@ -56,7 +57,7 @@ public final class TeamQualificationScheduling {
         var fixtures = qualification.stream().filter(m -> m.getTeam1Id() != null && m.getTeam2Id() != null)
                 .map(m -> new QualificationSchedule.Meeting(m.getTeam1Id(), m.getTeam2Id())).toList();
         var fullInputs = new ArrayList<>(inputs);
-        var represented = teams.findByTournamentId(tournamentId).stream()
+        var represented = allTeams.stream()
                 .flatMap(t -> Stream.of(t.getPlayer1(), t.getPlayer2())).filter(Objects::nonNull)
                 .map(player -> player.getId()).collect(Collectors.toSet());
         var rows = registrations.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId);
@@ -68,7 +69,7 @@ public final class TeamQualificationScheduling {
                 .filter(r -> groups.add(RegistrationPairPositions.pairGroupId(r)))
                 .forEach(r -> fullInputs.add(new QualificationSchedule.Team(-r.getId(),
                         positions.get(RegistrationPairPositions.pairGroupId(r)), false, null, 0)));
-        return new Snapshot(roster, List.copyOf(fullInputs), fixtures, waiting);
+        return new Snapshot(allTeams, List.copyOf(fullInputs), fixtures, waiting);
     }
 
     boolean hasPendingRoster(long tournamentId) {
@@ -95,14 +96,26 @@ public final class TeamQualificationScheduling {
         }
     }
 
-    static TeamWaiting.Waiting waiting(long teamId, List<AmericanoMatch> all, LocalDateTime now) {
+    static TeamWaiting.Waiting waiting(AmericanoTeam team, List<AmericanoMatch> all, LocalDateTime now) {
+        long teamId = team.getId();
         var intervals = all.stream().filter(m -> contains(m, teamId)).map(m -> {
             boolean lost = m.isCompleted() && m.getPlayoffStage() != null
                     && (m.getTeam1Id().equals(teamId) != m.isTeam1Winner());
             boolean terminal = lost || m.getPlayoffStage() == PlayoffStage.FINAL;
-            return new TeamWaiting.Interval(m.getId(), m.getStartedAt(), m.isCompleted() ? m.getCompletedAt() : null, terminal);
+            return new TeamWaiting.Interval(m.getId(), m.getStartedAt(), m.isCompleted() ? m.getCompletedAt() : null, terminal,
+                    m.getPlayoffStage() == null ? "QUALIFICATION" : m.getPlayoffStage().name());
         }).toList();
-        return TeamWaiting.calculate(intervals, now);
+        var tournament = team.getTournament();
+        var scheduled = tournament.getTeamWaitingPlannedStart();
+        var ended = tournament.getTeamWaitingFinishedAt();
+        boolean closed = tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.FINALIZADO
+                || tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.CANCELADO;
+        if (closed && ended == null) ended = intervals.stream().map(TeamWaiting.Interval::completed)
+                .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(now);
+        boolean eligible = team.getStatus() == AmericanoPlayerStatus.ACTIVE && !closed;
+        if (!eligible && ended == null) ended = team.getUpdatedAt();
+        return TeamWaiting.calculate(new TeamWaiting.Context(team.getReadyAt(), scheduled, ended,
+                Boolean.TRUE.equals(team.getAttended()), eligible), intervals, now);
     }
 
     private static boolean contains(AmericanoMatch match, long teamId) {

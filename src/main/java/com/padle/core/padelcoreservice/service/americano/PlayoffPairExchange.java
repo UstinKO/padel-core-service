@@ -155,6 +155,7 @@ public class PlayoffPairExchange {
     public void markStarted(Long matchId) {
         State state = state(matchId);
         AmericanoMatch match = state.source();
+        if (Boolean.TRUE.equals(match.getPlayoffPlayStarted()) && match.getStartedAt() != null) return;
         String block = block(match);
         if (block != null) throw new InvalidStateException(block);
         if (match.getCourtNumber() == null || match.getCourtNumber() <= 0) throw invalid("court_required");

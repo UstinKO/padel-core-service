@@ -301,3 +301,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.97-team-playoff-scheduling.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.98-team-waiting-timeline.yaml
+      relativeToChangelogFile: true

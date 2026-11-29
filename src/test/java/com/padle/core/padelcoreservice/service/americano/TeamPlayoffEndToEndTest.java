@@ -95,6 +95,8 @@ class TeamPlayoffEndToEndTest {
     @Autowired
     private TournamentConductHistory history;
     @Autowired
+    private TeamPlayoffCourts courts;
+    @Autowired
     private PlayoffPairExchange exchange;
     @Autowired
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
@@ -408,6 +410,63 @@ class TeamPlayoffEndToEndTest {
     // ═══════════════════════════════════════════════════════════════════════
     // SETUP
     // ═══════════════════════════════════════════════════════════════════════
+
+    @Test
+    void attendanceUsesIndependentFirstTimestampAndCorrectionBeforeFirstMatch() {
+        long tournament = createTournament(8);
+        var team = createTeams(tournament, 8).get(0);
+        var arrived = team.getReadyAt();
+        assertThat(arrived).isNotNull();
+        var request = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        request.setAttended(true);
+        request.setHasPaid(false);
+        playoffService.updateTeam(team.getId(), request);
+        assertThat(team.getReadyAt()).isEqualTo(arrived);
+        assertThat(team.getAttended()).isTrue();
+        request.setAttended(false);
+        playoffService.updateTeam(team.getId(), request);
+        teamRepository.flush();
+        assertThat(jdbc.sql("SELECT ready_at FROM team_playoff_arrival_time WHERE team_id = :id")
+                .param("id", team.getId()).query(java.time.LocalDateTime.class).optional()).isEmpty();
+        request.setAttended(true);
+        playoffService.updateTeam(team.getId(), request);
+        teamRepository.flush();
+        assertThat(team.getReadyAt()).isAfterOrEqualTo(arrived);
+        assertThat(jdbc.sql("SELECT ready_at FROM team_playoff_arrival_time WHERE team_id = :id")
+                .param("id", team.getId()).query(java.time.LocalDateTime.class).single()).isNotNull();
+    }
+
+    @Test
+    void courtAssignmentMoveAndExplicitCancellationHaveOneStartAndPreserveArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        playoffService.initQualification(tournament, 4);
+        var scheduled = tournamentRepository.findById(tournament).orElseThrow().getTeamWaitingStartAt();
+        var arrival = teams.get(0).getReadyAt();
+        var queued = playoffService.queueQualificationMatch(tournament, teams.get(0).getId(), teams.get(1).getId());
+        assertThat(queued.getStartedAt()).isNull();
+        playoffService.assignCourtToQueuedMatch(queued.getId(), 1);
+        var started = queued.getStartedAt();
+        assertThat(started).isNotNull();
+        var options = courts.options(queued.getId());
+        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), 2, null, true));
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isEqualTo(started);
+        options = courts.options(queued.getId());
+        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), null, null, true));
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isNull();
+        assertThat(teams.get(0).getReadyAt()).isEqualTo(arrival);
+        assertThat(jdbc.sql("SELECT started_at FROM team_playoff_start_time WHERE match_id = :id")
+                .param("id", queued.getId()).query(java.time.LocalDateTime.class).optional()).isEmpty();
+        playoffService.assignCourtToQueuedMatch(queued.getId(), 1);
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isAfterOrEqualTo(started);
+        var event = tournamentRepository.findById(tournament).orElseThrow();
+        event.setHoraInicio(LocalTime.of(23, 0));
+        tournamentRepository.saveAndFlush(event);
+        assertThat(event.getTeamWaitingPlannedStart()).isEqualTo(scheduled);
+    }
 
     private Long createTournament(int teamCount) {
         String suffix = "T17-" + teamCount + "-" + UUID.randomUUID();

@@ -139,17 +139,34 @@ public class AmericanoMatch {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    public void setCourtNumber(Integer courtNumber) {
+        this.courtNumber = courtNumber;
+        recordCourtAssignment();
+    }
+
+    @PrePersist
+    @PreUpdate
+    void recordCourtAssignment() {
+        if (round != null && (round.getPhase() == com.padle.core.padelcoreservice.model.enums.TournamentPhase.QUALIFICATION
+                || round.getPhase() == com.padle.core.padelcoreservice.model.enums.TournamentPhase.PLAYOFF)
+                && team1Id != null && team2Id != null && courtNumber != null && courtNumber > 0
+                && status == AmericanoRoundStatus.IN_PROGRESS) {
+            start();
+            if (playoffStage != null) playoffPlayStarted = true;
+        }
+    }
+
     // Вспомогательные методы
     public void start() {
         this.status = AmericanoRoundStatus.IN_PROGRESS;
-        this.startedAt = LocalDateTime.now();
+        if (this.startedAt == null) this.startedAt = LocalDateTime.now();
     }
 
     public void complete(int team1Score, int team2Score) {
         this.team1Score = team1Score;
         this.team2Score = team2Score;
         this.status = AmericanoRoundStatus.COMPLETED;
-        this.completedAt = LocalDateTime.now();
+        if (this.completedAt == null) this.completedAt = LocalDateTime.now();
     }
 
     public boolean isCompleted() {

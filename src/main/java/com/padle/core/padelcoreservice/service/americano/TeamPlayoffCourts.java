@@ -61,6 +61,7 @@ public class TeamPlayoffCourts {
             source.setCourtNumber(null);
             source.setStatus(AmericanoRoundStatus.QUEUED);
             source.setStartedAt(null);
+            source.setPlayoffPlayStarted(false);
             source.setPairingConfirmed(true);
         } else {
             if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) playoff.validateParticipantsReady(source);
@@ -92,11 +93,8 @@ public class TeamPlayoffCourts {
         source.setPairingConfirmed(true);
         source.setCourtNumber(change.courtNumber());
         if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) {
-            if (source.getPlayoffStage() == null) source.start();
-            else {
-                source.setStatus(AmericanoRoundStatus.IN_PROGRESS);
-                source.setPlayoffPlayStarted(false);
-            }
+            source.start();
+            if (source.getPlayoffStage() != null) source.setPlayoffPlayStarted(true);
         }
     }
 
@@ -135,9 +133,7 @@ public class TeamPlayoffCourts {
     private boolean canQueue(AmericanoMatch match) {
         return !match.isCompleted() && match.getCompletedAt() == null
                 && match.getTeam1Id() != null && match.getTeam2Id() != null
-                && !Boolean.TRUE.equals(match.getPlayoffPlayStarted())
-                && (match.getPlayoffStage() != null || match.getStartedAt() == null
-                    || Boolean.FALSE.equals(match.getPlayoffPlayStarted()))
+
                 && match.getTeam1Games() == null && match.getTeam2Games() == null
                 && match.getTeam1Score() == null && match.getTeam2Score() == null;
     }

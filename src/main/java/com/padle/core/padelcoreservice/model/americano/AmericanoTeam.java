@@ -129,6 +129,9 @@ public class AmericanoTeam {
     @Builder.Default
     private Boolean attended = false;
 
+    @Column(name = "ready_at")
+    private LocalDateTime readyAt;
+
     @Column(name = "admin_comment", length = 500)
     private String adminComment;
 

@@ -16,12 +16,16 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor
 public class AmericanoTeamDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnore
     private Long waitingSeconds;
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonIgnore
     private long maximumWaitingSeconds;
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonIgnore
     private long totalWaitingSeconds;
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnore
     private java.time.LocalDateTime waitingSince;
 
 

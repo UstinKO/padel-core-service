@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.97
+> **Версия схемы:** v1.98
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -234,6 +234,11 @@ JPA-владелец профиля и контактных запросов н�
 ## 5. Турниры и регистрации
 
 ### `tournaments_db`
+
+| Колонка | Тип | Nullable | Описание |
+|---------|-----|----------|----------|
+| `team_waiting_start_at` | `TIMESTAMP` | NULL | Плановый старт, зафиксированный при начале проведения Team Playoff |
+| `team_waiting_finished_at` | `TIMESTAMP` | NULL | Окончание проведения для остановки ожидания |
 
 `americano_final_order` хранит итоговый порядок индивидуального Americano. У старых турниров значение может отсутствовать.
 
@@ -710,6 +715,10 @@ tournaments_db
 
 ### `americano_teams_db`
 
+| Колонка | Тип | Nullable | Описание |
+|---------|-----|----------|----------|
+| `ready_at` | `TIMESTAMP` | NULL | Сохранённая отметка готовности обоих игроков; неизвестные исторические времена не заполняются |
+
 Фиксированная пара игроков в Team Americano турнире. Статистика накапливается на уровне команды.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
@@ -1103,3 +1112,9 @@ player_telegram_connections хранит проверенную связь playe
 Приглашение Telegram: v1.94-telegram-invitation-dismissal добавляет telegram_invitation_dismissed BOOLEAN NOT NULL DEFAULT false в player_contact_preferences. Поле независимо от preference; отказ не отключает связь и не назначает канал.
 
 Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).
+
+## Реестры времени Team Playoff (v1.98)
+
+team_playoff_arrival_time: team_id PK, tournament_id FK турнира ON DELETE CASCADE, ready_at TIMESTAMP NULL.
+team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE CASCADE, started_at TIMESTAMP NULL.
+Ссылок FK на команды/матчи нет: записи переживают восстановление истории через удаление и вставку. NULL в существующей записи фиксирует явную отмену; триггеры сохраняют первые времена. Старые времена прибытия и отсутствующие старты не выдумываются. Реестр completedAt из v1.97 сохраняется. [Правила](../specs/features/LFPT-1541-team-waiting-timeline.md).
