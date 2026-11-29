@@ -1,11 +1,11 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinStandingDto;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;

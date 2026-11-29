@@ -1,17 +1,23 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.registration.RegistrationSource;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+
 import com.padle.core.padelcoreservice.exception.SoloRosterException;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.persistence.tournament.PaymentRepository;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import java.util.*;
@@ -26,7 +32,7 @@ public class SoloRosterTeams {
     private final AmericanoRoundRepository rounds;
     private final TournamentRegistrationRepository registrations;
     private final PaymentRepository payments;
-    private final MatchRepository brackets;
+    private final BracketMatchLookup brackets;
 
     public void guard(Tournament tournament, List<Long> playerIds) {
         long id = tournament.getId();
@@ -34,12 +40,11 @@ public class SoloRosterTeams {
                 || rounds.existsByTournamentIdAndPhase(id, TournamentPhase.PLAYOFF)) {
             throw new SoloRosterException("solo.error.stage");
         }
-        var legacy = brackets.findByTournamentId(id);
-        var legacyBlocked = legacy.stream().filter(match -> Stream.of(match.getPlayer1Id(), match.getPlayer2Id(),
-                match.getPlayer3Id(), match.getPlayer4Id()).filter(Objects::nonNull).anyMatch(playerIds::contains))
-                .map(match -> "#" + match.getId()).toList();
-        if (!legacyBlocked.isEmpty()) throw new SoloRosterException("solo.error.matches", String.join(", ", legacyBlocked));
-        if (!legacy.isEmpty()) throw new SoloRosterException("solo.error.stage");
+        var bracketMatches = brackets.findParticipantsByTournamentId(id);
+        var affectedMatches = bracketMatches.stream().filter(match -> match.includesAny(playerIds))
+                .map(match -> "#" + match.id()).toList();
+        if (!affectedMatches.isEmpty()) throw new SoloRosterException("solo.error.matches", String.join(", ", affectedMatches));
+        if (!bracketMatches.isEmpty()) throw new SoloRosterException("solo.error.stage");
         var teamIds = involved(id, playerIds).stream().map(AmericanoTeam::getId).toList();
         var blocked = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(id).stream()
                 .filter(match -> teamIds.contains(match.getTeam1Id()) || teamIds.contains(match.getTeam2Id())

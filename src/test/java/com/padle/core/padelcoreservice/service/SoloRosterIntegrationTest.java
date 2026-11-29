@@ -1,5 +1,13 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -11,12 +19,13 @@ import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.padle.core.padelcoreservice.exception.SoloRosterException;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.persistence.conduct.bracket.Match;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.americano.*;
 import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.conduct.bracket.MatchType;
 import com.padle.core.application.registration.PaymentMethod;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -24,11 +33,11 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.repository.*;
+import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.repository.americano.*;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -71,6 +80,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class SoloRosterIntegrationTest {
     @Autowired SoloRosterService service;
+    @Autowired SoloRosterTeams rosterTeams;
     @Autowired TournamentService tournamentService;
     @Autowired PaymentService paymentService;
     @Autowired TeamPlayoffService conduct;
@@ -507,6 +517,29 @@ class SoloRosterIntegrationTest {
                 .tipo(MatchType.PAREJAS).player1Id(a.getPlayer().getId()).player2Id(b.getPlayer().getId()).build());
         assertThatThrownBy(()->service.preview(e.getId(),o,pairing(a,b))).hasMessage("solo.error.matches");
         assertThat(a.getPartner()).isNull();
+    }
+
+    @Test
+    void bracketGuardUsesAllFourPlayerSlotsAndDistinguishesAnUnrelatedMatchFromAnEmptyBracket() {
+        var owner = admin();
+        var tournament = event(4, owner);
+        var emptyTournament = event(4, owner);
+        var first = player().getId();
+        var second = player().getId();
+        var third = player().getId();
+        var fourth = player().getId();
+        var match = brackets.saveAndFlush(Match.builder().tournamentId(tournament.getId())
+                .ronda(1).partidoNumero(1).tipo(MatchType.PAREJAS)
+                .player1Id(first).player2Id(second).player3Id(third).player4Id(fourth).build());
+        for (var participant : List.of(first, second, third, fourth)) {
+            assertThatExceptionOfType(SoloRosterException.class)
+                    .isThrownBy(() -> rosterTeams.guard(tournament, List.of(participant)))
+                    .withMessage("solo.error.matches")
+                    .satisfies(error -> assertThat(error.arguments()).containsExactly("#" + match.getId()));
+        }
+        assertThatExceptionOfType(SoloRosterException.class)
+                .isThrownBy(() -> rosterTeams.guard(tournament, List.of())).withMessage("solo.error.stage");
+        assertThatCode(() -> rosterTeams.guard(emptyTournament, List.of(third))).doesNotThrowAnyException();
     }
 
     @Test void unplayedImportedTeamIsCompletedWithoutDuplicateAndPlayedTeamIsProtected() {

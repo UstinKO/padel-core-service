@@ -2,8 +2,8 @@ package com.padle.core.padelcoreservice.controller.view;
 
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;

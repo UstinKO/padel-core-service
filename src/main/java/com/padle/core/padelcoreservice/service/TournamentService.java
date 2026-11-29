@@ -34,9 +34,9 @@ import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoPlayer;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
@@ -44,13 +44,13 @@ import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoPlayerRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
 import com.padle.core.application.registration.CancellationHistory.*;
@@ -1109,7 +1109,7 @@ public class TournamentService {
 
                     // ===== УДАЛЯЕМ AMERICANO ДАННЫЕ =====
                     // Удаляем матчи
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoMatch> matches =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoMatch> matches =
                             americanoMatchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(id);
                     if (!matches.isEmpty()) {
                         americanoMatchRepository.deleteAll(matches);
@@ -1117,7 +1117,7 @@ public class TournamentService {
                     }
 
                     // Удаляем раунды
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoRound> rounds =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoRound> rounds =
                             americanoRoundRepository.findByTournamentIdOrderByRoundNumberAsc(id);
                     if (!rounds.isEmpty()) {
                         americanoRoundRepository.deleteAll(rounds);
@@ -1125,7 +1125,7 @@ public class TournamentService {
                     }
 
                     // Удаляем команды Team Americano
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoTeam> teams =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoTeam> teams =
                             americanoTeamRepository.findByTournamentId(id);
                     if (!teams.isEmpty()) {
                         americanoTeamRepository.deleteAll(teams);
@@ -1133,7 +1133,7 @@ public class TournamentService {
                     }
 
                     // Удаляем игроков Americano
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoPlayer> players =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoPlayer> players =
                             americanoPlayerRepository.findByTournamentId(id);
                     if (!players.isEmpty()) {
                         americanoPlayerRepository.deleteAll(players);
