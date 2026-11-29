@@ -102,4 +102,15 @@ class TeamWaitingTest {
         assertThat(wait.intervals().get(1).seconds()).isNull();
         assertThat(TeamWaiting.calculate(context, List.of(first), base.plusHours(3))).isEqualTo(wait);
     }
+    @Test
+    void historicalCompletedMatchWithoutEndTimeIsUnknownAndNotStillOnCourt() {
+        var context = new TeamWaiting.Context(base, base, null, true, true);
+        var legacy = new TeamWaiting.Interval(1, base.plusMinutes(5), null, false, "QUALIFICATION", true);
+        var wait = TeamWaiting.calculate(context, List.of(legacy), base.plusHours(2));
+        assertThat(wait.state()).isEqualTo("unknown");
+        assertThat(wait.currentSeconds()).isNull();
+        assertThat(wait.complete()).isFalse();
+        assertThat(wait.firstSeconds()).isEqualTo(300);
+        assertThat(TeamWaiting.calculate(context, List.of(legacy), base.plusHours(3))).isEqualTo(wait);
+    }
 }
