@@ -56,6 +56,26 @@ async function explanation(s,topic,scope=s.page) {
     assert.equal(writes.length,count,'Подсказка не отправляет запрос: '+topic+' '+JSON.stringify(writes.slice(count)));
     assert.equal(dialogs.length,confirmations,'Подсказка не открывает подтверждения: '+topic);
 }
+async function stageHelp(s, topic, scope=s.page) {
+    const {page}=s;
+    const scores=()=>page.locator('.score-inp').evaluateAll(inputs=>inputs.map(input=>[input.id,input.value]));
+    const disclosures=()=>page.locator('.playoff-help-stage details').evaluateAll(details=>details.map(item=>item.open));
+    const beforeScores=await scores(), beforeDisclosures=await disclosures();
+    await explanation(s,topic,scope);
+    assert.deepEqual(await scores(),beforeScores,'Счёт сохранён при помощи этапа');
+    assert.deepEqual(await disclosures(),beforeDisclosures,'Помощь не переключает этап');
+    assert.equal(await page.locator('.match-card [data-action-help]').count(),0,'В карточках матчей нет вопросов');
+    assert.equal(await page.locator('summary [data-action-help]').count(),0,'Помощь не вложена в summary');
+    const width=page.viewportSize().width;
+    for (const card of await page.locator('.match-card:visible').all()) {
+        const box=await card.boundingBox();
+        assert.ok(box.x>=0 && box.x+box.width<=width+1,'Карточка помещается в экран');
+        if (width<=640) {
+            const team=await card.locator('.team-left').boundingBox();
+            assert.ok(team.width>=85,`Имена не сжаты полем счёта: экран ${width}, колонка ${team.width}`);
+        }
+    }
+}
 const navClick = (page,button) => Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),button.click()]);
 const payments = event => `/admin/tournaments/${event}/payments`;
 const conduct = event => `/tournaments/team-playoff/admin/${event}`;
@@ -202,10 +222,20 @@ try {
     const firstMatchId=Number(firstMatch.split('-')[1]);
     await page.locator(`#qg1-${firstMatchId}`).fill('6');
     await page.locator(`#qg2-${firstMatchId}`).fill('3');
-    for (const width of [390,320,1440]) {
-        await page.setViewportSize({width,height:1100});
-        await explanation(s,'score',page.locator(`#qmatch-${firstMatchId}`));
+    for (const lang of ['ru','es','en']) {
+        await go(page,conduct(account.event),lang);
+        for (const width of [390,320,1440]) {
+            await page.setViewportSize({width,height:1100});
+            await stageHelp(s,'qualification-stage');
+            const details=page.locator('#qualificationMatches');
+            await details.locator('summary').click();
+            assert.equal(await details.evaluate(el=>el.open),false);
+            await stageHelp(s,'qualification-stage');
+            await details.locator('summary').click();
+        }
     }
+    await go(page,conduct(account.event));
+    await stageHelp(s,'qualification-stage');
     assert.equal(await page.locator(`#qg2-${firstMatchId}`).inputValue(),'3');
     await page.locator(`[data-court-match="${firstMatchId}"]`).first().click();
     const courtDialog=page.locator('#playoff-courts');
@@ -235,8 +265,7 @@ try {
     await qual(page,ids[2],ids[3],true);
     for (const width of [390,320,1440]) {
         await page.setViewportSize({width,height:1100});
-        await explanation(s,'court',page.locator('#queueList'));
-        await explanation(s,'swap',page.locator('#queueList'));
+        await stageHelp(s,'queue');
     }
     const queued=await page.locator('#queueList .match-card').first().getAttribute('id');
     const queuedId=Number(queued.replace('queue-match-',''));
@@ -257,8 +286,64 @@ try {
         if (await inputs.count()) {
             const id=Number((await inputs.first().getAttribute('id')).split('-')[1]);
             await page.setViewportSize({width:saved % 2 === 0 ? 390 : 1440,height:1100});
-            await explanation(s,'score',page.locator(`#pmatch-${id}`));
-            await score(page,id,true); saved++; continue;
+            await page.locator(`#pg2-${id}`).fill('3');
+            const stage=page.locator('.playoff-help-stage').filter({has:page.locator(`#pmatch-${id}`)});
+            if (saved===0) {
+                for (const lang of ['ru','es','en']) {
+                    await go(page,conduct(account.event),lang);
+                    await page.locator(`#pg2-${id}`).fill('3');
+                    for (const width of [1440,390,320]) {
+                        await page.setViewportSize({width,height:1100});
+                        await stageHelp(s,'playoff-stage',stage);
+                        await stage.locator('summary').click();
+                        await stageHelp(s,'playoff-stage',stage);
+                        await stage.locator('summary').click();
+                        await page.locator(`#pmatch-${id}`).scrollIntoViewIfNeeded();
+                        if (lang==='ru') await page.screenshot({path:resolve(output,`compact-playoff-${width}.png`)});
+                    }
+                }
+                await go(page,conduct(account.event));
+                await page.locator(`#pmatch-${id} [data-swap-match]`).first().click();
+                const exchange=page.locator('#playoff-exchange');
+                await exchange.waitFor({state:'visible'});
+                for (const width of [390,320,1440]) {
+                    await page.setViewportSize({width,height:1100});
+                    await explanation(s,'swap',exchange);
+                    assert.equal(await exchange.evaluate(el=>el.open),true);
+                }
+                await exchange.locator('[data-exchange-close]').click();
+                await explanation(s,'regenerate-playoff');
+                const regenerate=page.locator('form[action$="/regenerate-playoff"]');
+                const actionBox=await regenerate.locator('button[type="submit"]').boundingBox();
+                const helpBox=await regenerate.locator('[data-action-help]').boundingBox();
+                assert.ok(actionBox.y+actionBox.height>helpBox.y && helpBox.y+helpBox.height>actionBox.y,'Подсказка остаётся в строке действия');
+                record('Все языки и 1440/390/320: чистые карточки, помощь открытого/закрытого этапа, диалог команд и переформирование без записи');
+            }
+            await stageHelp(s,'playoff-stage',stage);
+            assert.equal(await page.locator(`#pg2-${id}`).inputValue(),'3');
+            await score(page,id,true);
+            if (saved===0) {
+                await page.locator(`#pmatch-${id} [onclick="showPlayoffEdit(this)"]`).click();
+                await page.locator(`#pg2-${id}`).fill('2');
+                for (const width of [1440,390,320]) {
+                    await page.setViewportSize({width,height:1100});
+                    await stageHelp(s,'playoff-stage',stage);
+                    assert.equal(await page.locator(`#pg2-${id}`).inputValue(),'2');
+                }
+                await score(page,id,true);
+                const qualification=page.locator('#qualificationMatches');
+                if (!await qualification.evaluate(el=>el.open)) await qualification.locator('summary').click();
+                const wave=await page.locator(`#qmatch-${firstMatchId}`).evaluate(el=>el.closest('.qual-wave').id.replace('qround-',''));
+                const tab=page.locator(`#qtab-${wave}`);
+                if (await tab.isVisible()) await tab.click();
+                await page.locator(`#qmatch-${firstMatchId} [onclick="showQualEdit(this)"]`).click();
+                await page.locator(`#qg2-${firstMatchId}`).fill('2');
+                await stageHelp(s,'qualification-stage');
+                assert.equal(await page.locator(`#qg2-${firstMatchId}`).inputValue(),'2');
+                await go(page,conduct(account.event));
+                record('Динамическое исправление счёта квалификации и плей-офф не возвращает вопросы и сохраняет ввод');
+            }
+            saved++; continue;
         }
         // Очередь загружается отдельно от HTML. Пустой DOM до ответа не означает завершение турнира.
         const boardResponse=await s.context.request.get(new URL(`/tournaments/team-playoff/api/${account.event}/court-board`,base).href);

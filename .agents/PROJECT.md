@@ -756,7 +756,7 @@ Telegram-пилот: `telegram.players.pilot-enabled=true` по умолчани
 
 ### Помощь у действий парного турнира
 
-`templates/fragments/action-help.html`, `static/js/action-help.js`, `static/css/action-help.css`: короткие RU/ES/EN пояснения у существующих действий, без API/отправки форм. [Контракт и проверка](../docs/organizer-action-help.md).
+`templates/fragments/action-help.html`, `static/js/action-help.js`, `static/css/action-help.css`: короткие RU/ES/EN пояснения у существующих действий, без API/отправки форм. Team Playoff показывает помощь у заголовков этапов и важных действий, внутри диалогов кортов/команд; карточки матчей и их динамическое исправление не содержат вопросов. [Контракт и проверка](../docs/organizer-action-help.md).
 
 ### Короткая помощь индивидуальных турниров
 
