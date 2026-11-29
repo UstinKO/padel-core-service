@@ -124,6 +124,13 @@ public class AmericanoMatch {
     @Column(name = "round_robin_request_id")
     private java.util.UUID roundRobinRequestId;
 
+    @Column(name = "pairing_confirmed", nullable = false)
+    @Builder.Default
+    private Boolean pairingConfirmed = false;
+
+    @Column(name = "pairing_override_reason", length = 500)
+    private String pairingOverrideReason;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

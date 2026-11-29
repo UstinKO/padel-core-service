@@ -297,3 +297,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.96-telegram-campaign-languages.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.97-team-playoff-scheduling.yaml
+      relativeToChangelogFile: true

@@ -75,6 +75,9 @@ public interface AmericanoMapper {
     @Mapping(expression = "java(match.getTeam2DisplayName())", target = "team2DisplayName")
     @Mapping(target = "isCompleted",   expression = "java(match.isCompleted())")
     @Mapping(target = "isTeam1Winner", expression = "java(match.isTeam1Winner())")
+    @Mapping(target = "pairingConfirmed", ignore = true)
+    @Mapping(target = "team1WaitingSeconds", ignore = true)
+    @Mapping(target = "team2WaitingSeconds", ignore = true)
     AmericanoMatchDto toDto(AmericanoMatch match);
 
     List<AmericanoMatchDto> toMatchDtoList(List<AmericanoMatch> matches);
