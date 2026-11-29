@@ -111,8 +111,6 @@ public final class TeamQualificationScheduling {
         var ended = tournament.getTeamWaitingFinishedAt();
         boolean closed = tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.FINALIZADO
                 || tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.CANCELADO;
-        if (closed && ended == null) ended = intervals.stream().map(TeamWaiting.Interval::completed)
-                .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(now);
         boolean eligible = team.getStatus() == AmericanoPlayerStatus.ACTIVE && !closed;
         if (!eligible && ended == null) ended = team.getWaitingStoppedAt();
         return TeamWaiting.calculate(new TeamWaiting.Context(team.getReadyAt(), scheduled, ended,
