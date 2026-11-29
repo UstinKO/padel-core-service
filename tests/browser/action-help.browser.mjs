@@ -240,7 +240,10 @@ try {
     }
     await qual(page,first[0].id,first[1].id);
     const startedBoard=await (await s.context.request.get(waitingApi)).json();
-    assert.ok(startedBoard.courts.find(court=>court.occupied).currentMatch.startedAt);
+    assert.ok(startedBoard.courts.some(court=>court.occupied));
+    // Границы ожидания доступны организатору в отдельном защищённом контракте.
+    assert.ok(startedBoard.scheduling.teams.every(team=>team.intervals.some(pause=>
+        pause.previousMatchId == null && pause.until != null)));
     assert.ok(startedBoard.scheduling.teams.every(team=>team.state==='playing' && team.currentSeconds===null));
     const ranking=await (await s.context.request.get(new URL(`/tournaments/team-playoff/api/${account.event}/ranking`,base).href)).json();
     assert.ok(ranking.ranking.every(team=>!('waitingSeconds' in team) && !('totalWaitingSeconds' in team)));
