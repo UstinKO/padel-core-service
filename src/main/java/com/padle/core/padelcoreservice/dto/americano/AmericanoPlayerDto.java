@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import com.padle.core.application.identity.PlayingSide;
 
-import com.padle.core.padelcoreservice.dto.AdditionalPointsDto;
+import com.padle.core.application.conduct.points.PointsTotal;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -47,7 +47,7 @@ public class AmericanoPlayerDto {
 
     private Boolean isActive;
     private Long matchPoints;
-    private AdditionalPointsDto additionalPoints;
+    private PointsTotal additionalPoints;
 
     @JsonIgnore
     private PlayingSide playerPlayingSide;

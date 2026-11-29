@@ -37,8 +37,8 @@ import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore.ScoreSheet;
+import com.padle.core.application.conduct.points.AdditionalPoints;
+import com.padle.core.application.conduct.points.ScoreSheet;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
@@ -75,7 +75,7 @@ public class AmericanoService {
     private final PlayerService playerService;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
-    private final AdditionalPointsStore additionalPoints;
+    private final AdditionalPoints additionalPoints;
 
     // ═══════════════════════════════════════════════════════════════════════
     // РЕГИСТРАЦИЯ НА ТУРНИР
@@ -925,7 +925,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     public List<AmericanoPlayerDto> getRanking(Long tournamentId, String sortBy, String sortDirection) {
-        ScoreSheet sheet = additionalPoints.forAmericano(tournamentId);
+        ScoreSheet sheet = additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId));
         return getSortedPlayers(tournamentId, sortBy, "DESC".equalsIgnoreCase(sortDirection), sheet)
                 .stream().map(player -> playerStats(player, sheet)).toList();
     }
@@ -943,7 +943,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        ScoreSheet sheet = additionalPoints.forAmericano(tournamentId);
+        ScoreSheet sheet = additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId));
         List<AmericanoPlayer> players = getSortedPlayers(
                 tournamentId, criteria.getSortBy(), !criteria.isAscending(), sheet);
 
@@ -1095,7 +1095,7 @@ public class AmericanoService {
 
     public AmericanoPlayerDto getPlayerStats(Long tournamentId, Long playerId) {
         return americanoPlayerRepository.findByTournamentIdAndPlayerId(tournamentId, playerId)
-                .map(player -> playerStats(player, additionalPoints.forAmericano(tournamentId)))
+                .map(player -> playerStats(player, additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId))))
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found in tournament"));
     }
 

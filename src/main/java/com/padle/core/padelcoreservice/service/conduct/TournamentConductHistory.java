@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.points.AdditionalPoints.Entry;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.history.ConductSnapshots.RegistrationDifference;
 import com.padle.core.application.conduct.history.ConductSnapshots.Target;
@@ -101,7 +102,7 @@ public class TournamentConductHistory {
             } else if (result instanceof AmericanoRound round) {
                 subjectId = round.getId();
                 target = requireTarget(ConductSubject.AMERICANO_ROUND, subjectId);
-            } else if (result instanceof AdditionalPointsStore.Entry entry) {
+            } else if (result instanceof Entry entry) {
                 subjectId = entry.playerId();
                 target = entry.roundNumber() == 0
                         ? new Target(tournamentId, null, null, "BEFORE_FIRST_ROUND")

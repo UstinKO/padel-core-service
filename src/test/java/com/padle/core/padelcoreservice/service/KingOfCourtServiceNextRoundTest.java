@@ -55,7 +55,7 @@ class KingOfCourtServiceNextRoundTest {
     @Mock private WebSocketService webSocketService;
     @Mock private TournamentAccessService tournamentAccessService;
 
-    @Mock private com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore additionalPoints;
+    @Mock private com.padle.core.application.conduct.points.AdditionalPoints additionalPoints;
 
     private KingOfCourtService kingOfCourtService;
 
