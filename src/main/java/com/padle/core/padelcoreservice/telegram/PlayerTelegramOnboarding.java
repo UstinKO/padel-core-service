@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -45,6 +45,11 @@ public class PlayerTelegramOnboarding {
 
     public Invitation invitation() {
         return new Invitation(available(), available() ? links.botUrl()+"?start=connect" : "");
+    }
+
+    public Invitation siteInvitation() {
+        boolean ready = available();
+        return new Invitation(ready, ready ? baseUrl + "/telegram/join" : "");
     }
 
     public void start(long updateId, User user) {

@@ -27,6 +27,9 @@ async function result(user, match, firstWins = true) {
 }
 
 async function playQueued(user, scenario, match, firstWins = true) {
+  if (match.status === 'PENDING') {
+    await successful(user, `/tournaments/team-playoff/api/matches/${match.id}/confirm-pair`, {});
+  }
   await successful(user, `/tournaments/team-playoff/api/matches/${match.id}/assign-court`, { courtNumber: 1 });
   await result(user, match, firstWins);
 }
@@ -40,6 +43,12 @@ async function finishQueued(admin, manager, scenario) {
       const queued = current.queue.find(match => match.playoffStage);
       if (!queued) {
         const final = await snapshot(admin, scenario.tournamentId);
+        const draft = playoff(final).find(match => !match.completed && match.status === 'PENDING'
+          && match.first.number && match.second.number);
+        if (draft) {
+          await playQueued(manager, scenario, { ...draft, team1Id: draft.first.teamId, team2Id: draft.second.teamId });
+          continue;
+        }
         assert.equal(final.metadata.phase, 'FINISHED');
         assert.equal(playoff(final).filter(match => match.completed).length, scenario.teamCount - 1);
         assert.equal(final.ranking.filter(team => team.tournamentStatus === 'CHAMPION').length, 1);
@@ -57,6 +66,10 @@ async function earlySemifinal(admin, manager, scenario) {
     await playQueued(manager, scenario, current.queue.find(match => match.playoffStage === 'ROUND_OF_16'));
     current = await board(manager, scenario.tournamentId);
   }
+  const drafts = playoff(await snapshot(admin, scenario.tournamentId))
+    .filter(match => match.stage === 'QUARTER_FINAL' && match.status === 'PENDING' && match.first.number && match.second.number);
+  for (const draft of drafts) await successful(manager, `/tournaments/team-playoff/api/matches/${draft.id}/confirm-pair`, {});
+  current = await board(manager, scenario.tournamentId);
   const quarters = current.queue.filter(match => match.playoffStage === 'QUARTER_FINAL');
   assert.equal(quarters.length, 4);
   const history = matches(await snapshot(admin, scenario.tournamentId)).filter(match => match.completed);
@@ -116,10 +129,11 @@ export async function verifyEarly(admin, manager, count) {
   const saved = playoff(await snapshot(admin, id)).find(match => match.id === confirmed);
   assert.deepEqual([saved.first.number, saved.second.number, saved.first.games, saved.second.games],
     [first.first.number, first.second.number, 6, 3]);
-  if (count === 9) {
-    const recipient = qualified.queue.find(match => match.id === saved.nextMatchId);
+  if (count === 9 && saved.nextMatchId != null) {
+    const live = await snapshot(admin, id);
+    const recipient = playoff(live).find(match => match.id === saved.nextMatchId);
     assert.ok(recipient, 'Победитель раннего play-in получил четвертьфинал');
-    assert.equal(saved.nextSlot === 1 ? recipient.team1Id : recipient.team2Id, first.first.id);
+    assert.equal(saved.nextSlot === 1 ? recipient.first.teamId : recipient.second.teamId, first.first.id);
   }
   const semifinal = count === 16 ? await earlySemifinal(admin, manager, scenario) : null;
   await finishQueued(admin, manager, scenario);

@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.service.contact.OrganizerContacts;
@@ -29,25 +32,29 @@ import com.padle.core.padelcoreservice.model.ParticipationRequest;
 import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
 import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
+import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.model.americano.AmericanoPlayer;
 import com.padle.core.padelcoreservice.model.enums.*;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.application.tournament.TournamentVisibility;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoPlayerRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
-import com.padle.core.padelcoreservice.dto.CancellationHistory.*;
+import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
-import com.padle.core.padelcoreservice.repository.OwnerRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
@@ -89,7 +96,7 @@ public class TournamentService {
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
     private final ClubAccountService clubAccounts;
-    private final OwnerRepository ownerRepository;
+    private final OwnerAccounts ownerAccounts;
 
     // Добавляем репозитории Americano
     private final AmericanoPlayerRepository americanoPlayerRepository;
@@ -332,7 +339,7 @@ public class TournamentService {
         // ========== ДОБАВЛЯЕМ ПРОВЕРКУ КОНТАКТОВ ==========
         if (!player.hasValidContact()) {
             throw new TournamentRegistrationException(
-                    "Para inscribirte en un torneo necesitas tener al menos un dato de contacto: WhatsApp o Telegram"
+                    messageSource.getMessage("contact.validation.PHONE_REQUIRED", null, LocaleContextHolder.getLocale())
             );
         }
         // ========== КОНЕЦ ПРОВЕРКИ ==========
@@ -930,7 +937,7 @@ public class TournamentService {
     )
     @Transactional
     public TournamentDto createTournament(TournamentDto tournamentDto, Long createdBy) {
-        ownerRepository.findById(createdBy).ifPresent(owner -> {
+        ownerAccounts.findById(createdBy).ifPresent(owner -> {
             clubAccounts.assertCanCreateAt(owner, tournamentDto.getClubId());
             if (owner.isClubAdmin()) {
                 tournamentDto.setEstado(TournamentStatus.REGISTRO_ABIERTO);

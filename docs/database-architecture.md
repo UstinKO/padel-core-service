@@ -1,10 +1,13 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.93
+> **Версия схемы:** v1.97
+
+Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
 Общий вход Telegram: v1.93 добавляет `player_telegram_onboarding`: UUID, уникальный user_id, равный ему chat_id, уникальный SHA-256 token_hash, expires_at, nullable player_id FK, locale и completed. Один запрос на Telegram, срок 10 минут; истёкшие удаляются при выдаче нового. Кандидат фиксируется POST сайта, связь — только callback исходного Telegram. Прежняя транзакционная блокировка связей сериализует завершение, персональные ссылки, /stop и WhatsApp.
-> **Миграции:** Liquibase (YAML), файлы в `src/main/resources/db/changelog/versions/`  
+> **Миграции:** Liquibase (YAML), файлы в `padel-persistence/src/main/resources/db/changelog/versions/`
+>
 > **ddl-auto:** `none` — схема управляется только через Liquibase
 
 ---
@@ -113,6 +116,8 @@ owners_db ───────────────────────�
 
 ### `player_padel_db`
 
+JPA-владелец профиля и контактных запросов находится в `padel-persistence`. Регистрации, рейтинг, Americano и King of Court используют прежние FK на эту таблицу. При объединении гостя JDBC-адаптер меняет ссылки в исходных строках в транзакции сценария объединения.
+
 Основная таблица зарегистрированных игроков. Реализует `UserDetails` Spring Security с ролью `ROLE_PLAYER`.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
@@ -147,7 +152,7 @@ owners_db ───────────────────────�
 
 ### `owners_db`
 
-Администраторы и организаторы. Реализует `UserDetails` с ролью из поля `role`.
+Учётные записи администраторов и организаторов. Таблицу и назначения площадок хранит `OwnerEntity` в `padel-persistence`. При входе `OwnerUserService` создаёт отдельный `Owner` для Spring Security с ролью из поля `role`.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -158,7 +163,7 @@ owners_db ───────────────────────�
 | `first_name` | `VARCHAR(255)` | NOT NULL | — | Имя |
 | `last_name` | `VARCHAR(255)` | NOT NULL | — | Фамилия |
 | `phone` | `VARCHAR(255)` | NULL | — | Телефон |
-| `role` | `VARCHAR(30)` | NOT NULL | `ORGANIZER` | Роль (enum `OwnerRole`) |
+| `role` | `VARCHAR(30)` | NOT NULL | `ORGANIZER` | Роль (enum `OwnerAccount.Role`) |
 | `created_at` | `TIMESTAMP` | NOT NULL | now() | Дата создания |
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | Дата обновления |
 | `last_login_at` | `TIMESTAMP` | NULL | — | Последний вход |
@@ -668,6 +673,11 @@ tournaments_db
 
 ---
 
+В v1.97 добавлены `pairing_confirmed` BOOLEAN NOT NULL DEFAULT FALSE (явно закреплённый состав) и `pairing_override_reason` VARCHAR(500) (причина ручного исключения). Автоматические рекомендации не закрепляются. Существующие queued/completed/started встречи сохраняются закреплёнными.
+
+`team_playoff_first_completion`: `match_id` BIGINT PK, `tournament_id` BIGINT FK tournaments_db ON DELETE CASCADE, `completed_at` TIMESTAMP NOT NULL. Триггер americano_matches_db сохраняет первое достоверное время и восстанавливает его при повторной вставке снимка истории; удаление матча не уничтожает реестр. Исторический NULL не заменяется временем исправления счёта.
+
+
 ### `americano_players_db`
 
 Участник Americano турнира с накопленной статистикой.
@@ -831,6 +841,9 @@ tournaments_db
 | `CANCELLED` | Отменён |
 
 ### `OwnerRole` — роль администратора
+
+В JPA используется `OwnerAccount.Role`. Имена значений совпадают с перечислением сессии `OwnerRole`.
+
 | Значение | Права |
 |----------|-------|
 | `SUPER_ADMIN` | Полные права |
@@ -1086,3 +1099,7 @@ player_telegram_connections хранит проверенную связь playe
 `telegram_campaign_recipients`: campaign_id UUID FK на кампанию и player_id BIGINT образуют PK; player_name VARCHAR(255), category VARCHAR(30), groups_text VARCHAR(100) — неизменяемый снимок; chat_id BIGINT и connection_at TIMESTAMPTZ nullable — серверный адрес/поколение; state PENDING/IN_FLIGHT/SENT/FAILED/BLOCKED/UNKNOWN/SKIPPED, reason VARCHAR(40), attempt INTEGER, updated_at TIMESTAMPTZ. Индекс очереди по state/updated_at.
 
 `telegram_campaign_actions`: campaign_id UUID FK и request_id UUID образуют PK, created_at TIMESTAMPTZ. Защита повторного запуска FAILED. Исторические owner_id/tournament_id/player_id без FK сохраняют аудит после удаления исходных записей; текущие права и существование проверяются перед отправкой. Клиент не получает chat_id/connection_at/fingerprint.
+
+Приглашение Telegram: v1.94-telegram-invitation-dismissal добавляет telegram_invitation_dismissed BOOLEAN NOT NULL DEFAULT false в player_contact_preferences. Поле независимо от preference; отказ не отключает связь и не назначает канал.
+
+Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).

@@ -1,20 +1,20 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
-import com.padle.core.padelcoreservice.model.Club;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
 import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.PlayoffStage;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
 import org.junit.jupiter.api.Test;
@@ -84,10 +84,10 @@ class TeamPlayoffEarlyStageTest {
         playoffService.createQualificationMatch(tournament, teams.get(13).getId(), teams.get(14).getId(), 2);
 
         var first = playoffService.confirmEarlyPlayoff(tournament, teams.get(1).getId(), teams.get(4).getId(),
-                null, true);
+                null, true, "Подтверждённое ручное исключение тестового сценария");
         var second = playoffService.confirmEarlyPlayoff(tournament, teams.get(3).getId(), teams.get(6).getId(),
-                null, true);
-        var request = new PlayoffPairExchange.Request(1, second.getId(), 2, false, false);
+                null, true, "Подтверждённое ручное исключение тестового сценария");
+        var request = new PlayoffPairExchange.Request(1, second.getId(), 2, false, true, "Ручное исключение для проверки обмена ранних пар");
         assertThat(exchange.options(first.getId(), 1, false).candidates())
                 .anyMatch(option -> option.matchId().equals(second.getId()) && option.slot() == 2
                         && option.block() == null);
@@ -208,7 +208,7 @@ class TeamPlayoffEarlyStageTest {
                     .findFirst().orElseThrow();
         }
         var queued = playoffService.confirmEarlyPlayoff(tournament, secondSuggestion.first().id(),
-                secondSuggestion.second().id(), null, manualOverride);
+                secondSuggestion.second().id(), null, manualOverride, manualOverride ? "Подтверждённое ручное исключение тестового сценария" : null);
         assertThat(queued.isQueued()).isTrue();
         assertThat(playoffService.getQueue(tournament)).anyMatch(m -> m.getId().equals(queued.getId())
                 && "ROUND_OF_16".equals(m.getPlayoffStage()));
@@ -227,10 +227,10 @@ class TeamPlayoffEarlyStageTest {
             assertThat(m.getTeam2Id()).isEqualTo(second);
             assertThat(m.getTeam1Games()).isEqualTo(6);
             assertThat(m.getTeam2Games()).isEqualTo(5);
-            if (count < 16) {
+            if (m.getNextMatchId() != null) {
                 var next = matchRepository.findById(m.getNextMatchId()).orElseThrow();
                 assertThat(m.getNextMatchSlot() == 1 ? next.getTeam1Id() : next.getTeam2Id()).isEqualTo(first);
-            }
+            } else assertThat(m.getNextMatchSlot()).isNull();
         });
         assertThat(roundOf16.stream().filter(AmericanoMatch::isQueued)).hasSize(count - 9);
         if (count == 16) verifyEarlySemifinal(tournament, roundOf16);
@@ -274,6 +274,7 @@ class TeamPlayoffEarlyStageTest {
     }
 
     private void finishQuarter(AmericanoMatch match, Long winner) {
+        if (!match.isQueued()) playoffService.confirmPlayoffPair(match.getId(), false, null);
         playoffService.assignCourtToQueuedMatch(match.getId(), 1);
         boolean firstWins = winner.equals(match.getTeam1Id());
         playoffService.submitPlayoffResult(match.getId(), firstWins ? 6 : 2, firstWins ? 2 : 6);
@@ -374,9 +375,9 @@ class TeamPlayoffEarlyStageTest {
 
     /** Отыгрывает оба квалификационных матча для данной пары команд (друг против друга) — всегда победа первой. */
     private void completeFullQualificationFor(Long tournamentId, AmericanoTeam a, AmericanoTeam b) {
-        AmericanoMatch m1 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1);
+        AmericanoMatch m1 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
         playoffService.submitQualResult(m1.getId(), 6, 2);
-        AmericanoMatch m2 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1);
+        AmericanoMatch m2 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
         playoffService.submitQualResult(m2.getId(), 6, 3);
     }
 

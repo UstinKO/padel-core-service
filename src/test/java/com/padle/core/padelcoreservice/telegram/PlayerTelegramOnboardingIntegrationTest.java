@@ -2,9 +2,9 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +32,7 @@ import com.padle.core.padelcoreservice.security.TelegramOnboardingSession;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -81,6 +82,83 @@ class PlayerTelegramOnboardingIntegrationTest {
                 jdbc.update("DELETE FROM player_telegram_deliveries WHERE dedupe_key=?",key)));
     }
 
+    @Test void siteJoinUsesLoginThenOnePersonalStartWithoutAnotherConfirmation() throws Exception {
+        var player=player();
+        mvc.perform(get("/telegram/join")).andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login?destination=%2Ftelegram%2Fjoin"))
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(header().string("Referrer-Policy","same-origin"));
+        mvc.perform(get("/telegram/join").with(playerUser(player)))
+                .andExpect(status().isOk()).andExpect(model().attribute("join",
+                        new com.padle.core.padelcoreservice.controller.TelegramJoinController.Join("READY",player.getNombreCompleto())));
+        assertThat(tokenCount(player)).isZero();
+        assertThat(connections.preference(player.getId())).isEqualTo(ContactPreference.UNSPECIFIED);
+        mvc.perform(post("/telegram/join").with(playerUser(player)))
+                .andExpect(status().isFound()).andExpect(redirectedUrl("/error/403"));
+        assertThat(tokenCount(player)).isZero();
+        String location=mvc.perform(post("/telegram/join").with(playerUser(player)).with(csrf()).locale(Locale.ENGLISH))
+                .andExpect(status().isSeeOther()).andReturn().getResponse().getHeader("Location");
+        assertThat(location).matches("https://t.me/OnePadelQaBot\\?start=[A-Za-z0-9_-]{32}");
+        String token=location.substring(location.indexOf("start=")+6);
+        assertThat(tokenCount(player)).isEqualTo(1);
+        assertThat(connections.connection(player.getId())).isEmpty();
+        assertThat(sent).isEmpty();
+        poller.handle(new Update(uniqueUpdate(),new Message(1,new User(75101),new Chat(75101,"private"),"/start "+token),null));
+        assertThat(connections.byUser(75101)).map(Connection::playerId).contains(player.getId());
+        assertThat(tokenCount(player)).isZero();
+        assertThat(sent).hasSize(1);
+        mvc.perform(get("/telegram/join").with(playerUser(player))).andExpect(status().isOk())
+                .andExpect(model().attribute("join",new com.padle.core.padelcoreservice.controller.TelegramJoinController.Join("CONNECTED",player.getNombreCompleto())));
+        var linkedAt=jdbc.queryForObject("SELECT linked_at FROM player_telegram_connections WHERE player_id=?",Object.class,player.getId());
+        mvc.perform(post("/telegram/join").with(playerUser(player)).with(csrf()))
+                .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/telegram/join"));
+        poller.handle(new Update(uniqueUpdate(),new Message(2,new User(75102),new Chat(75102,"private"),"/start "+token),null));
+        assertThat(connections.byUser(75101)).map(Connection::playerId).contains(player.getId());
+        assertThat(connections.byUser(75102)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT linked_at FROM player_telegram_connections WHERE player_id=?",Object.class,player.getId())).isEqualTo(linkedAt);
+        assertThat(tokenCount(player)).isZero();
+    }
+
+    @Test void siteJoinGuardsAvailabilityRolesAndKeepsLoginDestination() throws Exception {
+        var player=player();
+        when(properties.pilotEnabled()).thenReturn(true);
+        mvc.perform(get("/telegram/join")).andExpect(status().isOk());
+        mvc.perform(post("/telegram/join").with(playerUser(player)).with(csrf()))
+                .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/telegram/join"));
+        assertThat(tokenCount(player)).isZero();
+        when(properties.pilotEnabled()).thenReturn(false);
+        mvc.perform(post("/telegram/join").with(user("organizer").roles("ORGANIZER")).with(csrf()))
+                .andExpect(status().isFound()).andExpect(redirectedUrl("/error/403"));
+        mvc.perform(get("/telegram/join").with(user("organizer").roles("ORGANIZER")))
+                .andExpect(status().isOk()).andExpect(model().attribute("join",
+                        new com.padle.core.padelcoreservice.controller.TelegramJoinController.Join("ACCOUNT_REQUIRED","")));
+        player.setActivo(false);
+        players.saveAndFlush(player);
+        mvc.perform(post("/telegram/join").with(playerUser(player)).with(csrf()))
+                .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/telegram/join"))
+                .andExpect(flash().attribute("joinFailed",true));
+        assertThat(tokenCount(player)).isZero();
+        mvc.perform(post("/login").with(csrf()).param("username","missing-"+UUID.randomUUID()+"@example.test")
+                .param("password","fixture").param("destination","/telegram/join"))
+                .andExpect(status().isFound()).andExpect(redirectedUrl("/login?error=true&destination=%2Ftelegram%2Fjoin"));
+    }
+
+    @Test void siteInvitationIsSeparateAndRestrictedToAdministrators() throws Exception {
+        assertThat(onboarding.siteInvitation().url()).endsWith("/telegram/join").doesNotContain("?","#");
+        mvc.perform(get("/api/admin/telegram/site-invitation").with(user("admin").roles("SUPER_ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.url").value(onboarding.siteInvitation().url()));
+        mvc.perform(get("/api/admin/telegram/site-invitation").with(playerUser(player())))
+                .andExpect(status().isForbidden());
+        assertThat(onboarding.invitation().url()).isEqualTo("https://t.me/OnePadelQaBot?start=connect");
+        when(properties.enabled()).thenReturn(false);
+        assertThat(onboarding.siteInvitation()).isEqualTo(new PlayerTelegramOnboarding.Invitation(false,""));
+    }
+
+    private long tokenCount(PlayerPadel player) {
+        return jdbc.queryForObject("SELECT count(*) FROM player_telegram_tokens WHERE player_id=?",Long.class,player.getId());
+    }
+
     @Test void twoPlayersConnectOnlyAfterTheirOwnTelegramConfirmation() {
         var first=player(); var second=player();
         String one=start(74101); String two=start(74102);
@@ -106,9 +184,9 @@ class PlayerTelegramOnboardingIntegrationTest {
         var first=player(); var second=player();
         String token=start(74201);
         String json="{\"token\":\""+token+"\",\"playerId\":"+second.getId()+"}";
-        mvc.perform(post("/api/players/me/telegram/onboarding").with(user(first))
+        mvc.perform(post("/api/players/me/telegram/onboarding").with(playerUser(first))
                 .param("request",requestId(token).toString()).sessionAttr(TelegramOnboardingSession.KEY,Map.of(requestId(token).toString(),token)).contentType("application/json").content(json)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/players/me/telegram/onboarding").with(user(first)).with(csrf())
+        mvc.perform(post("/api/players/me/telegram/onboarding").with(playerUser(first)).with(csrf())
                 .param("request",requestId(token).toString()).sessionAttr(TelegramOnboardingSession.KEY,Map.of(requestId(token).toString(),token)).contentType("application/json").content(json)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.playerName").value(first.getNombreCompleto()))
                 .andExpect(jsonPath("$.state").value("PENDING"))
@@ -207,19 +285,19 @@ class PlayerTelegramOnboardingIntegrationTest {
                 .andExpect(header().string("Cache-Control","no-store, no-transform"))
                 .andExpect(header().string("Content-Security-Policy",org.hamcrest.Matchers.containsString("script-src 'self'")))
                 .andExpect(redirectedUrl("/login?destination="+URLEncoder.encode(TelegramOnboardingSession.destination(requestId(token)),StandardCharsets.UTF_8)));
-        mvc.perform(get("/telegram/connect").param("request",requestId(token).toString()).session(session).with(user(player)))
+        mvc.perform(get("/telegram/connect").param("request",requestId(token).toString()).session(session).with(playerUser(player)))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store, no-transform"))
                 .andExpect(header().string("Referrer-Policy","no-referrer"))
                 .andExpect(header().string("Content-Security-Policy",org.hamcrest.Matchers.containsString("connect-src 'self'")));
-        mvc.perform(get("/api/players/me/telegram/onboarding").param("request",requestId(token).toString()).session(session).with(user(player)))
+        mvc.perform(get("/api/players/me/telegram/onboarding").param("request",requestId(token).toString()).session(session).with(playerUser(player)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("READY"));
         assertThat(connections.connection(player.getId())).isEmpty();
         mvc.perform(post("/login").with(csrf()).param("username","missing-"+UUID.randomUUID()+"@example.test")
                 .param("password","fixture").param("destination","/telegram/connect"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login?error=true&destination=%2Ftelegram%2Fconnect"));
-        mvc.perform(post("/api/players/me/telegram/onboarding").with(user(player)).with(csrf()))
+        mvc.perform(post("/api/players/me/telegram/onboarding").with(playerUser(player)).with(csrf()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TELEGRAM_LINK_INVALID"));
     }
 
@@ -260,11 +338,11 @@ class PlayerTelegramOnboardingIntegrationTest {
         TelegramOnboardingSession.remember(session,requestId(one),one);
         TelegramOnboardingSession.remember(session,requestId(two),two);
         mvc.perform(post("/api/players/me/telegram/onboarding").param("request",requestId(one).toString())
-                .session(session).with(user(first)).with(csrf())).andExpect(status().isOk());
+                .session(session).with(playerUser(first)).with(csrf())).andExpect(status().isOk());
         assertThat(pending.review(PlayerTelegramLinks.hash(one)).orElseThrow().playerId()).isEqualTo(first.getId());
         assertThat(pending.review(PlayerTelegramLinks.hash(two)).orElseThrow().playerId()).isNull();
         mvc.perform(post("/api/players/me/telegram/onboarding").param("request",requestId(two).toString())
-                .session(session).with(user(second)).with(csrf())).andExpect(status().isOk());
+                .session(session).with(playerUser(second)).with(csrf())).andExpect(status().isOk());
         assertThat(onboarding.complete(requestId(one),75001)).contains(first.getId());
         assertThat(onboarding.complete(requestId(two),75002)).contains(second.getId());
     }

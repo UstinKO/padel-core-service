@@ -110,10 +110,10 @@ export async function realtimeAndRestore(admin, manager, scenario) {
   const reactMarker = await react.page.evaluate(() => window.restorePageMarker = crypto.randomUUID());
   await manager.page.goto(input.origin + previous);
   const restore = manager.page.locator('form[action$="/restore"]');
-  await expect(restore.locator('button')).toBeVisible();
+  await expect(restore.locator('button[type=submit]')).toBeVisible();
   const response = manager.page.waitForResponse(item => item.request().method() === 'POST'
     && new URL(item.url()).pathname.endsWith('/restore'));
-  await restore.locator('button').click();
+  await restore.locator('button[type=submit]').click();
   assert.equal((await response).status(), 302);
   const restored = await snapshot(admin, id);
   assert.deepEqual(normalized(restored), normalized(before), 'История восстанавливает сетку и результат');
@@ -154,11 +154,10 @@ export async function prepareQualificationBoundary(manager, scenario) {
   const id = scenario.tournamentId;
   await clickAction(manager, id, 'init-qualification');
   await manager.page.goto('about:blank');
-  for (const index of [0, 2, 4]) {
-    await qualificationMatch(manager, scenario, index, index + 1);
-    await qualificationMatch(manager, scenario, index, index + 1);
+  // Две игры на команду без повторов; последняя встреча 6–8 ещё не создана.
+  for (const [first, second] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6]]) {
+    await qualificationMatch(manager, scenario, first, second);
   }
-  await qualificationMatch(manager, scenario, 6, 7);
 }
 
 export async function qualificationBoundary(admin, manager, scenario) {
@@ -177,10 +176,10 @@ export async function qualificationBoundary(admin, manager, scenario) {
   assert.deepEqual(after.ranking, before.ranking);
   await evidence(manager, 'qualification-boundary');
   const last = await successful(manager, `/tournaments/team-playoff/api/${id}/qual-matches`,
-    { team1Id: scenario.teamIds[6], team2Id: scenario.teamIds[7], courtNumber: 4 });
+    { team1Id: scenario.teamIds[5], team2Id: scenario.teamIds[7], courtNumber: 4 });
   const matchId = last.body.match.id;
   await manager.page.goto(input.origin + adminPath(id));
-  const start = manager.page.locator('#playoffStartSection form[action$="/init-playoff"] button');
+  const start = manager.page.locator('#playoffStartSection form[action$="/init-playoff"] button[type="submit"]');
   await expect(start).toHaveCount(0);
   const marker = await manager.page.evaluate(() => window.qualificationPageMarker = crypto.randomUUID());
   const path = `/tournaments/team-playoff/api/qual-matches/${matchId}/result`;
