@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 
@@ -279,7 +281,7 @@ public class AmericanoService {
             tags = {"service=americano", "operation=initialize"}
     )
     @Transactional
-    @ConductChange(ConductChange.Action.START)
+    @ConductChange(ConductAction.START)
     public void initializeAmericanoTournament(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
         log.info("Initializing Americano tournament={} config={}", tournamentId, config);
 
@@ -668,7 +670,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.START_ROUND, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.START_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto startRound(Long roundId, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
@@ -688,7 +690,7 @@ public class AmericanoService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.COMPLETE_ROUND, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.COMPLETE_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto completeRound(Long roundId, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
@@ -721,7 +723,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_RESULT)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_RESULT)
     public AmericanoMatchDto submitMatchResult(AmericanoMatchResultDto resultDto, Owner currentOwner) {
         log.info("Submitting match result matchId={}", resultDto.getMatchId());
 
@@ -896,7 +898,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public void dropOutPlayer(Long tournamentId, AmericanoDropoutDto dropoutDto, Owner currentOwner) {
         log.info("Player {} dropping out from tournament {}", dropoutDto.getPlayerId(), tournamentId);
 
@@ -1110,7 +1112,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(ConductChange.Action.FINISH)
+    @ConductChange(ConductAction.FINISH)
     public AmericanoRankingDto finishTournament(Long tournamentId, RankingCriteria criteria, Owner currentOwner) {
         log.info("Finishing Americano tournament={}", tournamentId);
 
@@ -1218,7 +1220,7 @@ public class AmericanoService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROUND_SETTINGS, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.ROUND_SETTINGS, subject = ConductSubject.AMERICANO_ROUND)
     public void updateRoundPointsLimit(Long roundId, int newLimit, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
