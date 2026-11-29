@@ -304,8 +304,7 @@ public class TeamPlayoffService {
                     .stream().anyMatch(m -> m.getStartedAt() != null
                             && (Objects.equals(team.getId(), m.getTeam1Id()) || Objects.equals(team.getId(), m.getTeam2Id())));
             if (!previouslyAttended && req.getAttended() && team.getReadyAt() == null) team.setReadyAt(LocalDateTime.now());
-            if (!req.getAttended() && hasStarted) throw new InvalidStateException("conduct.history.qualification_dependency");
-            if (!req.getAttended()) team.setReadyAt(null);
+            if (!req.getAttended() && !hasStarted) team.setReadyAt(null);
             team.setAttended(req.getAttended());
         }
         if (req.getAdminComment() != null) {
@@ -2721,6 +2720,9 @@ public class TeamPlayoffService {
         String p2Phone = player2 == null ? mainReg.getPartnerPhone() : null;
 
         int nextNum = resolveTeamNumberFromRegistration(tournament.getId(), mainReg);
+        boolean recordedInRegistrations = Boolean.TRUE.equals(mainReg.getAttended()) && (partnerReg == null
+                ? Boolean.TRUE.equals(mainReg.getPartnerAttended()) : Boolean.TRUE.equals(partnerReg.getAttended()));
+        LocalDateTime ready = !attended ? null : recordedInRegistrations ? mainReg.pairReadyAt(partnerReg) : LocalDateTime.now();
 
         return AmericanoTeam.builder()
                 .tournament(tournament)
@@ -2734,7 +2736,7 @@ public class TeamPlayoffService {
                 .registrationSource(RegistrationSource.WEBSITE)
                 .hasPaid(hasPaid)
                 .attended(attended)
-                .readyAt(attended ? LocalDateTime.now() : null)
+                .readyAt(ready)
                 .build();
     }
 

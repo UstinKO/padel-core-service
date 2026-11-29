@@ -54,8 +54,8 @@ final class TeamWaiting {
         long maximum = pauses.stream().map(Pause::seconds).filter(Objects::nonNull).mapToLong(Long::longValue).max().orElse(0);
         boolean playing = matches.stream().anyMatch(m -> m.started() != null && m.completed() == null);
         boolean terminal = !context.eligible() || context.finishedAt() != null || finished.stream().anyMatch(Interval::terminal);
-        String state = terminal ? "finished" : playing ? "playing" : !context.attended() ? "not_arrived"
-                : initial && context.plannedStart() != null && now.isBefore(context.plannedStart()) ? "before_start"
+        String state = terminal ? "finished" : playing ? "playing" : !context.attended() && matches.stream().noneMatch(m -> m.started() != null || m.completed() != null) ? "not_arrived"
+                : initial && matches.stream().noneMatch(m -> m.started() != null || m.completed() != null) && context.plannedStart() != null && now.isBefore(context.plannedStart()) ? "before_start"
                 : current.isPresent() ? "waiting" : "unknown";
         return new Waiting(current.map(Pause::seconds).orElse(null), maximum, total,
                 current.map(Pause::since).orElse(null), initial ? pauses.get(0).seconds() : null,

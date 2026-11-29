@@ -78,7 +78,7 @@ public class SoloRosterTeams {
         team.setPlayer2Name(null);
         team.setPlayer2Phone(null);
         team.setStatus(AmericanoPlayerStatus.ACTIVE);
-        team.setAttended(Boolean.TRUE.equals(main.getAttended()) && Boolean.TRUE.equals(partner.getAttended()));
+        syncAttendance(team, Boolean.TRUE.equals(main.getAttended()) && Boolean.TRUE.equals(partner.getAttended()), main.pairReadyAt(partner));
         team.setHasPaid(paid(main) && paid(partner));
         teams.save(team);
     }
@@ -95,13 +95,13 @@ public class SoloRosterTeams {
             if (first.isPresent() && team.getPlayer2() == null && team.getPlayer2Name() != null
                     && !team.getPlayer2Name().isBlank()) {
                 var row = first.orElseThrow();
-                team.setAttended(Boolean.TRUE.equals(row.getAttended()) && Boolean.TRUE.equals(row.getPartnerAttended()));
+                syncAttendance(team, Boolean.TRUE.equals(row.getAttended()) && Boolean.TRUE.equals(row.getPartnerAttended()), row.pairReadyAt(null));
                 team.setHasPaid(paid(row, money.getOrDefault(row.getId(), List.of()))
                         && guestPaid(row, money.getOrDefault(row.getId(), List.of())));
                 continue;
             }
             if (first.isEmpty() || second.isEmpty()) {
-                team.setAttended(false);
+                syncAttendance(team, false, null);
                 team.setHasPaid(false);
                 continue;
             }
@@ -110,10 +110,19 @@ public class SoloRosterTeams {
             boolean samePair = Boolean.TRUE.equals(a.getIsDoubleRegistration()) && Boolean.TRUE.equals(b.getIsDoubleRegistration())
                     && Objects.equals(a.getPairBookingId(), b.getPairBookingId())
                     && a.getPartner() != null && a.getPartner().getId().equals(b.getPlayer().getId());
-            team.setAttended(samePair && Boolean.TRUE.equals(a.getAttended()) && Boolean.TRUE.equals(b.getAttended()));
+            syncAttendance(team, samePair && Boolean.TRUE.equals(a.getAttended()) && Boolean.TRUE.equals(b.getAttended()), a.pairReadyAt(b));
             team.setHasPaid(samePair && paid(a, money.getOrDefault(a.getId(), List.of()))
                     && paid(b, money.getOrDefault(b.getId(), List.of())));
         }
+    }
+
+    private void syncAttendance(AmericanoTeam team, boolean attended, java.time.LocalDateTime readyAt) {
+        boolean started = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(team.getTournament().getId()).stream()
+                .anyMatch(match -> match.getStartedAt() != null && (Objects.equals(match.getTeam1Id(), team.getId())
+                        || Objects.equals(match.getTeam2Id(), team.getId())));
+        if (!Boolean.TRUE.equals(team.getAttended()) && attended && team.getReadyAt() == null) team.setReadyAt(readyAt);
+        if (!attended && !started) team.setReadyAt(null);
+        team.setAttended(attended);
     }
 
     private boolean guestPaid(TournamentRegistration row, List<Payment> source) {

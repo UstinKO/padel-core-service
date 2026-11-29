@@ -234,10 +234,11 @@ class ConductSnapshotStore {
                     SELECT item FROM jsonb_array_elements(CAST(:snapshot AS jsonb)->'americano_matches_db') item
                     WHERE (item->>'id')::bigint = m.id
                   ) saved ON TRUE
-                  WHERE m.tournament_id = :id AND t.started_at IS NOT NULL
-                    AND (saved.item IS NULL OR saved.item->>'started_at' IS NULL
+                  WHERE m.tournament_id = :id AND (
+                    (t.started_at IS NOT NULL AND (saved.item IS NULL OR saved.item->>'started_at' IS NULL
                       OR (saved.item->>'team1_id')::bigint IS DISTINCT FROM m.team1_id
-                      OR (saved.item->>'team2_id')::bigint IS DISTINCT FROM m.team2_id)
+                      OR (saved.item->>'team2_id')::bigint IS DISTINCT FROM m.team2_id))
+                    OR (t.started_at IS NULL AND saved.item->>'started_at' IS NOT NULL))
                 )
                 """).param("id", tournamentId).param("snapshot", snapshot).query(Boolean.class).single();
         if (conflicts) throw new com.padle.core.padelcoreservice.exception.InvalidStateException("conduct.history.qualification_dependency");
