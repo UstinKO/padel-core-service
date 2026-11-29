@@ -132,6 +132,15 @@ public class AmericanoTeam {
     @Column(name = "ready_at")
     private LocalDateTime readyAt;
 
+    @Column(name = "waiting_stopped_at")
+    private LocalDateTime waitingStoppedAt;
+
+    public void setStatus(AmericanoPlayerStatus status) {
+        if (status == AmericanoPlayerStatus.ACTIVE) waitingStoppedAt = null;
+        else if (this.status == AmericanoPlayerStatus.ACTIVE && waitingStoppedAt == null) waitingStoppedAt = LocalDateTime.now();
+        this.status = status;
+    }
+
     @Column(name = "admin_comment", length = 500)
     private String adminComment;
 

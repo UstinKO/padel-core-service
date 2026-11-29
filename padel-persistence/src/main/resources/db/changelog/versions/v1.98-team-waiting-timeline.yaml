@@ -6,6 +6,7 @@ databaseChangeLog:
         - sql:
             sql: |
               ALTER TABLE americano_teams_db ADD COLUMN ready_at TIMESTAMP;
+              ALTER TABLE americano_teams_db ADD COLUMN waiting_stopped_at TIMESTAMP;
               ALTER TABLE tournament_registrations_db ADD COLUMN attended_at TIMESTAMP;
               ALTER TABLE tournament_registrations_db ADD COLUMN partner_attended_at TIMESTAMP;
               ALTER TABLE tournaments_db ADD COLUMN team_waiting_start_at TIMESTAMP;
@@ -78,6 +79,7 @@ databaseChangeLog:
               DROP TABLE team_playoff_start_time;
               DROP TABLE team_playoff_arrival_time;
               ALTER TABLE americano_teams_db DROP COLUMN ready_at;
+              ALTER TABLE americano_teams_db DROP COLUMN waiting_stopped_at;
               ALTER TABLE tournament_registrations_db DROP COLUMN attended_at;
               ALTER TABLE tournament_registrations_db DROP COLUMN partner_attended_at;
               ALTER TABLE tournaments_db DROP COLUMN team_waiting_start_at;
