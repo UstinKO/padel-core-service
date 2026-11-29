@@ -21,6 +21,9 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'GuestProfileHistory', 'GuestProfileHistory$Counts',
 ])
 REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in ('Nivel', 'GenderFormat'))
+REQUIRED.add(PREFIX + 'registration/RegistrationSource.class')
+REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
+    'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinReadPort', 'RoundRobinRankingQuery', 'RoundRobinRankingComposer', 'RoundRobinNotFound',
     'RoundRobinReadSet', 'RoundRobinReadSet$Event', 'RoundRobinReadSet$Team', 'RoundRobinReadSet$Player',
@@ -42,7 +45,7 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinPointsStandingsEngine', 'RoundRobinPointsStandingsEngine$Team',
     'RoundRobinPointsStandingsEngine$Ranked', 'RoundRobinFinalOrderEngine',
     'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
-FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'org/springframework/data/',
+FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/']
 

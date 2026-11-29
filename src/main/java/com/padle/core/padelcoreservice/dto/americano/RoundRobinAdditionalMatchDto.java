@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 
 public record RoundRobinAdditionalMatchDto(
         Long id, Integer placementStart, String label, Integer courtNumber,

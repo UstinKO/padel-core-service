@@ -1,7 +1,7 @@
 # API: King of Court — `/api/king-of-court`
 
 **Контроллер:** `KingOfCourtApiController`  
-**Назначение:** Управление форматом "Король корта" в реальном времени. После каждого изменения состояние рассылается через WebSocket `/topic/king-of-court/{tournamentId}`.
+Формат «Король корта» публикует события проведения в `/topic/tournament/{kingId}`. Публичное обновление публикуется в `/topic/public/live/{eventId}`. [Хранилище и транзакции](../modular-monolith/phase-6/king-of-court-storage.md)
 
 ---
 

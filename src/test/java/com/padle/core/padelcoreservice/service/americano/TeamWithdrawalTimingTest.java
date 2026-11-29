@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 

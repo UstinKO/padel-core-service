@@ -7,7 +7,7 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;

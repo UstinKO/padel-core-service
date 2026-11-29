@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.application.conduct.KingOfCourtInstances;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,13 +19,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class PublicLiveNotifications {
-    private final TournamentKingOfCourtRepository kings;
+    private final KingOfCourtInstances kings;
     private final TournamentRepository events;
     private final SimpMessagingTemplate messaging;
     private final Object transactionKey = new Object();
 
     public void kingChanged(long kingId) {
-        kings.findById(kingId).ifPresent(king -> changed(king.getTournament().getId()));
+        kings.tournamentId(kingId).ifPresent(this::changed);
     }
 
     public void changed(long eventId) {

@@ -19,7 +19,7 @@ import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.util.AfterCommit;

@@ -13,21 +13,21 @@ import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.padelcoreservice.model.enums.PlayoffStage;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
+import com.padle.core.application.conduct.americano.PlayoffStage;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import org.junit.jupiter.api.AfterEach;
@@ -647,7 +647,7 @@ class TeamPlayoffEndToEndTest {
         int guard = 0;
         while (guard++ < 20) {
             for (var draft : playoffService.getPlayoffMatches(tournamentId)) {
-                if (draft.getStatus() == com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus.PENDING
+                if (draft.getStatus() == com.padle.core.application.conduct.americano.AmericanoRoundStatus.PENDING
                         && draft.getTeam1Id() != null && draft.getTeam2Id() != null) {
                     playoffService.confirmPlayoffPair(draft.getId(), false, null);
                 }

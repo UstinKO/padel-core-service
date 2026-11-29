@@ -1,6 +1,12 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.model.americano.*;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+
 import com.padle.core.padelcoreservice.model.enums.*;
 import org.junit.jupiter.api.Test;
 import java.util.List;
