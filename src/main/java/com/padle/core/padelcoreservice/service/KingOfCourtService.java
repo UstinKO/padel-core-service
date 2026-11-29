@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.annotation.Timed;
@@ -60,7 +62,7 @@ public class KingOfCourtService {
     /**
      * Инициализация турнира "Король Корта"
      */
-    @ConductChange(value = ConductChange.Action.START, argument = 1)
+    @ConductChange(value = ConductAction.START, argument = 1)
     public TournamentKingOfCourt initializeTournament(Owner currentOwner, Long tournamentId, Integer maxCourts, Integer calibrationRounds) {
         log.info("Initializing King of Court tournament with ID: {}", tournamentId);
 
@@ -292,7 +294,7 @@ public class KingOfCourtService {
     /**
      * Сохранение результата матча
      */
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.KING_ROUND)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.KING_ROUND)
     public void saveMatchResult(Long roundId, Integer courtNumber,
                                 List<Long> winnerIds, List<Long> loserIds,
                                 Integer winnersScore, Integer losersScore, boolean assignedPairRequired) {
@@ -445,7 +447,7 @@ public class KingOfCourtService {
      * Переход к следующему раунду
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.NEXT_ROUND, subject = ConductChange.Subject.KING)
+    @ConductChange(value = ConductAction.NEXT_ROUND, subject = ConductSubject.KING)
     public void nextRound(Long kingTournamentId) {
         log.info("Moving to next round for tournament ID: {}", kingTournamentId);
 
@@ -724,7 +726,7 @@ public class KingOfCourtService {
     /**
      * Завершение турнира
      */
-    @ConductChange(value = ConductChange.Action.FINISH, subject = ConductChange.Subject.KING)
+    @ConductChange(value = ConductAction.FINISH, subject = ConductSubject.KING)
     public void finishTournament(Long kingTournamentId) {
         TournamentKingOfCourt king = kingRepository.findById(kingTournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("King tournament not found"));
@@ -762,7 +764,7 @@ public class KingOfCourtService {
      * Возвращает ID основного турнира для редиректа.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESTART, subject = ConductChange.Subject.KING)
+    @ConductChange(value = ConductAction.RESTART, subject = ConductSubject.KING)
     public Long resetTournament(Long kingId) {
         log.info("Resetting King of Court tournament: {}", kingId);
 
@@ -846,7 +848,7 @@ public class KingOfCourtService {
      * Обновление результата матча
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.KING_RESULT)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.KING_RESULT)
     public void updateMatchResult(Long resultId, Integer courtNumber,
                                   List<Long> winnerIds, List<Long> loserIds,
                                   Integer winnersScore, Integer losersScore, boolean assignedPairRequired) {
@@ -991,7 +993,7 @@ public class KingOfCourtService {
         return statsRepository.findRawStats(kingTournamentId);
     }
 
-    @ConductChange(value = ConductChange.Action.RESET_ROUND, subject = ConductChange.Subject.KING_ROUND)
+    @ConductChange(value = ConductAction.RESET_ROUND, subject = ConductSubject.KING_ROUND)
     public void resetRound(Long roundId) {
         KingOfCourtRound round = roundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));

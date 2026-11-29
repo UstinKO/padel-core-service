@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductVersions.Version;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.CourtDTO;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
@@ -109,7 +111,7 @@ class TournamentConductHistoryIntegrationTest {
 
         points.add(event, false, new Change(player, 1, 5, "Private note"), owner);
         assertThat(kingPlayer(king, player).getTotalPoints()).isEqualTo(-5);
-        long initialAdjustment = version(event, ConductChange.Action.ADD_POINTS);
+        long initialAdjustment = version(event, ConductAction.ADD_POINTS);
         var editId = points.editor(event, false, owner).entries().stream()
                 .filter(entry -> entry.delta() == 5).findFirst().orElseThrow().id();
         points.edit(event, false, editId, new Change(other, 1, 3, "Corrected"), owner);
@@ -255,19 +257,19 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(reset.getCourts().get(0).getTeams()).isEqualTo(second.getCourts().get(0).getTeams());
         assertThat(reset.getCourts().get(0).getResult()).isNull();
 
-        restore(event, version(event, ConductChange.Action.CHECKPOINT_RESET_ROUND));
+        restore(event, version(event, ConductAction.CHECKPOINT_RESET_ROUND));
         assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison()
                 .isEqualTo(second);
         kingOfCourt.finishTournament(king);
         kingOfCourt.resetTournament(king);
         long replacement = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
         assertThat(replacement).isNotEqualTo(king);
-        restore(event, version(event, ConductChange.Action.CHECKPOINT_RESTART));
+        restore(event, version(event, ConductAction.CHECKPOINT_RESTART));
         assertThat(kingOfCourt.getCurrentState(king).getIsFinished()).isTrue();
         assertThat(kingOfCourt.getCurrentState(king).getHistory()).isEqualTo(second.getHistory());
-        assertThat(history.list(event, owner)).extracting(TournamentConductHistory.Version::action)
-                .contains(ConductChange.Action.RESET_ROUND, ConductChange.Action.CHECKPOINT_RESTORE,
-                        ConductChange.Action.FINISH, ConductChange.Action.RESTART, ConductChange.Action.RESTORE);
+        assertThat(history.list(event, owner)).extracting(Version::action)
+                .contains(ConductAction.RESET_ROUND, ConductAction.CHECKPOINT_RESTORE,
+                        ConductAction.FINISH, ConductAction.RESTART, ConductAction.RESTORE);
     }
 
     @Test
@@ -305,7 +307,7 @@ class TournamentConductHistoryIntegrationTest {
         var round = americano.getRounds(event).get(0);
         long match = americano.getMatchesByRound(round.getId()).get(0).getId();
         americano.submitMatchResult(result(match, 12), owner);
-        long original = version(event, ConductChange.Action.RESULT);
+        long original = version(event, ConductAction.RESULT);
         var originalRanking = americano.getRanking(event, "totalScore", "desc");
         americano.submitMatchResult(result(match, 16), owner);
         assertThat(americano.getMatch(match).getTeam1Score()).isEqualTo(16);
@@ -336,7 +338,7 @@ class TournamentConductHistoryIntegrationTest {
         teamAmericano.initialize(eventId, config);
         var first = americano.getMatches(eventId).get(0);
         teamAmericano.submitMatchResult(first.getId(), 13, 8);
-        long original = version(eventId, ConductChange.Action.RESULT);
+        long original = version(eventId, ConductAction.RESULT);
         teamAmericano.submitMatchResult(first.getId(), 16, 5);
 
         restore(eventId, original);
@@ -354,7 +356,7 @@ class TournamentConductHistoryIntegrationTest {
         var first = addTeam(event);
         var second = addTeam(event);
         var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
-        long queued = version(event, ConductChange.Action.QUEUE_MATCH);
+        long queued = version(event, ConductAction.QUEUE_MATCH);
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
         var paidTeam = teams.findById(first.getId()).orElseThrow();
@@ -381,7 +383,7 @@ class TournamentConductHistoryIntegrationTest {
         var first = addTeam(event);
         var second = addTeam(event);
         var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
-        long queued = version(event, ConductChange.Action.QUEUE_MATCH);
+        long queued = version(event, ConductAction.QUEUE_MATCH);
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
 
@@ -404,13 +406,27 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
         var first = addTeam(event);
         var second = addTeam(event);
-        playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
-        restore(event, version(event, ConductChange.Action.QUEUE_MATCH));
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
+        long queued = version(event, ConductAction.QUEUE_MATCH);
+        playoff.assignCourtToQueuedMatch(match.getId(), 1);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var versions = history.list(event, owner);
+        TestTransaction.start();
+        restore(event, queued);
+        assertThat(playoff.getQueue(event)).singleElement().satisfies(row -> assertThat(row.getId()).isEqualTo(match.getId()));
+        assertThat(history.list(event, owner)).hasSize(versions.size() + 2);
         verifyNoInteractions(broker);
 
         TestTransaction.flagForRollback();
         TestTransaction.end();
 
+        assertThat(history.list(event, owner)).isEqualTo(versions);
+        assertThat(playoff.getQueue(event)).isEmpty();
+        assertThat(jdbc.sql("SELECT court_number FROM americano_matches_db WHERE id = :id")
+                .param("id", match.getId()).query(Integer.class).single()).isEqualTo(1);
         verifyNoInteractions(broker);
     }
 
@@ -419,7 +435,7 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
         registerFourPlayers(event);
         kingOfCourt.initializeTournament(owner, event, 1, 1);
-        long version = version(event, ConductChange.Action.START);
+        long version = version(event, ConductAction.START);
         var registration = registrations.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(event).get(0);
         registration.setStatus(RegistrationStatus.CANCELLED);
         registrations.saveAndFlush(registration);
@@ -477,7 +493,7 @@ class TournamentConductHistoryIntegrationTest {
         return AmericanoMatchResultDto.builder().matchId(match).team1Score(score).team2Score(21 - score).build();
     }
 
-    private long version(long event, ConductChange.Action action) {
+    private long version(long event, ConductAction action) {
         return history.list(event, owner).stream().filter(item -> item.action() == action).findFirst().orElseThrow().id();
     }
 

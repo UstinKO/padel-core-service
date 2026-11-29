@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.roundrobin.RoundRobinFinishCancelled;
 import com.padle.core.application.roundrobin.RoundRobinFinishCommand;
 import com.padle.core.application.roundrobin.RoundRobinFinishIncomplete;
@@ -70,7 +72,7 @@ public class TeamAmericanoService {
      * 4. Сохраняет все раунды и матчи
      */
     @Transactional
-    @ConductChange(ConductChange.Action.START)
+    @ConductChange(ConductAction.START)
     public TeamAmericanoRankingDto initialize(Long tournamentId, TeamAmericanoConfigDto config) {
         log.info("Initializing Team Americano: tournamentId={}, courts={}, points={}",
                 tournamentId, config.getCourts(), config.getPointsPerMatch());
@@ -402,7 +404,7 @@ public class TeamAmericanoService {
      * Сохраняет результат матча и обновляет статистику обеих команд.
      */
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch submitMatchResult(Long matchId, int team1Score, int team2Score) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
@@ -510,7 +512,7 @@ public class TeamAmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(ConductChange.Action.FINISH)
+    @ConductChange(ConductAction.FINISH)
     public TeamAmericanoRankingDto finishTournament(Long tournamentId) {
         try {
             return rankingMapper.toDto(finishCommand.finish(tournamentId));

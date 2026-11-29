@@ -23,6 +23,10 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
 REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in ('Nivel', 'GenderFormat'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
+REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
+    'ConductAction', 'ConductSubject', 'ConductSnapshots', 'ConductSnapshots$Target',
+    'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
+    'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
 REQUIRED.add(PREFIX + 'registration/RegistrationSource.class')
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))

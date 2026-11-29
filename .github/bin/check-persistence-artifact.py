@@ -54,7 +54,9 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 }
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
-REQUIRED = (CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
+HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
+                   for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | {PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
@@ -71,6 +73,7 @@ LEGACY_STORAGE = {
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
     LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
 }
+LEGACY_STORAGE.add(LEGACY + 'service/conduct/ConductSnapshotStore')
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
