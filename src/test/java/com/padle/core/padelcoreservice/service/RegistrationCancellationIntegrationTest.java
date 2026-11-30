@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
@@ -1482,8 +1483,8 @@ class RegistrationCancellationIntegrationTest {
         doubles.proposePair(event.getId(), proposer.getPlayer().getId(), target.getId());
         String token = target.getPartnerRegistrationToken();
 
-        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponseRepository.Response.DECLINED);
-        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponseRepository.Response.DECLINED);
+        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponses.Response.DECLINED);
+        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponses.Response.DECLINED);
         assertThat(proposer.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(target.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(target.getPartnerRegistrationToken()).isNull();

@@ -359,7 +359,8 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 | `GET` | `/api/tournaments/double/{tournamentId}/looking-for-partner` | JSON | — | Игроки турнира, ищущие пару. |
 | `POST` | `/api/tournaments/double/{tournamentId}/propose-pair/{targetRegistrationId}` | JSON | PLAYER | Предложить другому игроку без пары объединиться — письмо `pair-proposal`. |
 | `GET` | `/double-registration/accept-pair` | HTML | — | Страница из письма-предложения (`?token=...`), шаблон `accept-pair.html`. |
-| `POST` | `/api/tournaments/double/accept-pair` | JSON | — | Принять предложение пары по токену. |
+| `POST` | `/api/tournaments/double/accept-pair` | JSON | — | Принять предложение пары по токену. Успешный ответ содержит статус регистрации. |
+| `POST` | `/api/tournaments/double/decline-pair` | JSON | — | Отклонить предложение по токену. При повторном запросе возвращает сохранённый исход в поле `status`. |
 
 #### Ссылка для публикации мероприятия
 
