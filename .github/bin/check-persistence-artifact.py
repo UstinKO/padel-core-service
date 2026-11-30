@@ -56,6 +56,7 @@ BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
 PARTICIPATION = PERSISTENCE + 'registration/'
 PAIR_PROPOSAL_ADAPTER = PARTICIPATION + 'JdbcPairProposalResponses'
+SOLO_ROSTER_ADAPTER = PARTICIPATION + 'JdbcSoloRosterOperations'
 PARTICIPATION_CLASSES = {PARTICIPATION + name + '.class' for name in (
     'ParticipationRequest', 'ParticipationRequestRepository', 'JpaParticipationRequests',
     'ParticipationRequestMapper', 'ParticipationRequestMapperImpl')}
@@ -66,8 +67,9 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
-            | {PAIR_PROPOSAL_ADAPTER + '.class', PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class',
-               PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class', PERSISTENCE + 'PersistenceConfiguration.class'})
+            | {SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
+               PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
+               PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -87,7 +89,7 @@ LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'model/TelegramPipelineState', 'repository/TelegramPipelineStateRepository', 'service/TelegramPipelineService',
-    'repository/PairProposalResponseRepository',
+    'repository/PairProposalResponseRepository', 'repository/SoloRosterOperations',
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
@@ -170,6 +172,8 @@ def check_archive(path, source):
                 code = app.read(name)
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
+                if b'solo_roster_operations_db' in code or SOLO_ROSTER_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к журналу одиночных заявок в обход порта: ' + name)
                 if b'pair_proposal_responses_db' in code or PAIR_PROPOSAL_ADAPTER.encode() in code:
                     raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
                 if any(marker in code for marker in participation_types):
