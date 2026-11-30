@@ -24,7 +24,7 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository;
 import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
 import com.padle.core.persistence.tournament.TournamentRepository;

@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.persistence.registration.ParticipationRequest;
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -7,6 +12,7 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.marketing.MarketingReportService;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
+import com.padle.core.padelcoreservice.dto.ParticipationDtos.RequestSummary;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
@@ -56,6 +62,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -95,6 +102,7 @@ class RegistrationCancellationIntegrationTest {
     @Autowired PairTermsService pairTerms;
     @Autowired TournamentParticipationService participation;
     @Autowired ParticipationRequestRepository participationRequests;
+    @Autowired ParticipationRequestStore requestStore;
     @Autowired PairSettlementService pairSettlements;
     @Autowired DoubleTournamentRegistrationService doubles;
     @Autowired TournamentRepository tournaments;
@@ -1337,6 +1345,34 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void reopeningARegistrationReplacesOnlyThePreviousCycle() {
+        var row = registration(tournament(1), RegistrationStatus.CONFIRMED);
+        var now = OffsetDateTime.now();
+        var first = requestStore.open(row.getId(), null, Trigger.RESERVE, now).orElseThrow();
+        assertThat(requestStore.open(row.getId(), null, Trigger.ORGANIZER, now)).isEmpty();
+
+        requestStore.respond(first, ParticipationStatus.DECLINED, row.getPlayer().getId(), now);
+        row.setStatus(RegistrationStatus.CANCELLED);
+        row.setCancellationVersion(row.getCancellationVersion() + 1);
+        assertThat(requestStore.open(row.getId(), null, Trigger.RESERVE, now)).isEmpty();
+
+        row.confirm();
+        var next = requestStore.open(row.getId(), null, Trigger.REPLACEMENT, now.plusDays(1)).orElseThrow();
+        entities.flush();
+        entities.clear();
+
+        assertThat(next).isNotEqualTo(first);
+        var historical = requestStore.findById(first).orElseThrow();
+        assertThat(historical.status()).isEqualTo(ParticipationStatus.DECLINED);
+        assertThat(historical.supersededAt()).isNotNull();
+        var current = requestStore.findCurrent(row.getId()).orElseThrow();
+        assertThat(current.id()).isEqualTo(next);
+        assertThat(current.status()).isEqualTo(ParticipationStatus.PENDING);
+        assertThat(current.registrationVersion()).isEqualTo(row.getCancellationVersion());
+        assertThat(current.expiresAt()).isEqualTo(participationRequests.findById(next).orElseThrow().getRequestedAt().plusDays(7));
+    }
+
+    @Test
     void onlyBookerCanConfirmForGuestAndGetDoesNotRecordAnAnswer() throws Exception {
         Tournament event = tournament(1);
         event.setTipo(TournamentType.AMERICANO);
@@ -1370,6 +1406,13 @@ class RegistrationCancellationIntegrationTest {
         }
         assertThat(booker.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(guest.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+
+        guest.getPlayer().setEmail(UUID.randomUUID() + "@example.test");
+        assertThat(participation.list(booker.getPlayer())).extracting(RequestSummary::requestId)
+                .containsExactly(ownRequest.getId());
+        assertThatThrownBy(() -> participation.review(guestRequest.getId(), booker.getPlayer(), false))
+                .isInstanceOf(AccountException.class);
+        assertThat(participation.review(guestRequest.getId(), guest.getPlayer(), false).delegated()).isFalse();
     }
 
     @Test
@@ -1423,7 +1466,7 @@ class RegistrationCancellationIntegrationTest {
 
         var added = registrations.findByTournamentIdAndPlayerId(event.getId(), newcomer.getId()).orElseThrow();
         assertThat(added.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
-        assertThat(requestFor(added).getTrigger()).isEqualTo(ParticipationRequest.Trigger.REPLACEMENT);
+        assertThat(requestFor(added).getTrigger()).isEqualTo(Trigger.REPLACEMENT);
         assertThat(requestFor(added).getStatus()).isEqualTo(ParticipationStatus.PENDING);
         assertThat(requestFor(remaining).getId()).isEqualTo(existingRequest.getId());
         assertThat(requestFor(remaining).getStatus()).isEqualTo(ParticipationStatus.CONFIRMED);

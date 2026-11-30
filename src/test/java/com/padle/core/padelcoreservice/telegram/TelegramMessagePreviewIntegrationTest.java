@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.persistence.registration.ParticipationRequest;
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -131,7 +134,7 @@ class TelegramMessagePreviewIntegrationTest {
         var cancelled = player("Отмена", Nivel.C8);
         row(event, solo, RegistrationStatus.SOLO_ADD_LATER);
         var row = row(event, pending, RegistrationStatus.CONFIRMED);
-        requests.saveAndFlush(new ParticipationRequest(row, null, ParticipationRequest.Trigger.ORGANIZER, OffsetDateTime.now()));
+        requests.saveAndFlush(new ParticipationRequest(row, null, Trigger.ORGANIZER, OffsetDateTime.now()));
         row(event, cancelled, RegistrationStatus.CANCELLED);
         var candidates = service.audience(owner, event.getId()).candidates();
         assertThat(candidates).extracting(Candidate::playerId).doesNotContain(cancelled.getId());

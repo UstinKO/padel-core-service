@@ -2,10 +2,10 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
-import com.padle.core.padelcoreservice.model.ParticipationRequest;
+import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
@@ -51,7 +51,7 @@ public class PlayerTelegramNotifications {
     private void send(TournamentRegistration row, PlayerPadel player, boolean reminder) {
         store.connection(player.getId()).filter(Connection::enabled).ifPresent(connection -> {
             var request = participation.current(row);
-            boolean pending = request.map(ParticipationRequest::getStatus)
+            boolean pending = request.map(Request::status)
                     .filter(status -> status == ParticipationStatus.PENDING).isPresent();
             if (!reminder && !pending) {
                 return;
@@ -76,12 +76,12 @@ public class PlayerTelegramNotifications {
     }
 
     private List<List<Button>> buttons(TournamentRegistration row, PlayerPadel player,
-                                       Optional<ParticipationRequest> pending) {
+                                       Optional<Request> pending) {
         var locale = player.getLocale();
         var links = List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + row.getTournament().getId()),
                 Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard"));
         var original = pending.map(request -> List.of(
-                List.of(Button.action(messages.text("confirm", locale), "c:" + request.getId() + ":" + Long.toString(
+                List.of(Button.action(messages.text("confirm", locale), "c:" + request.id() + ":" + Long.toString(
                         TelegramParticipationCoordinator.startsAt(row.getTournament()).getEpochSecond(), 36))), links))
                 .orElseGet(() -> List.of(links));
         return Stream.concat(original.stream(), receipts.buttons(row, player.getId(), locale).stream()).toList();
