@@ -1,0 +1,74 @@
+name: Разовая диагностика выпуска LFPT-1610
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: ['.github/workflows/pilot-server-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'UstinKO/padel-core-service' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/LFPT-1610'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Прочитать состояние выпуска без изменений сервера
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_KEY_NEW }}
+          timeout: 60s
+          command_timeout: 120s
+          script: |
+            set -eu
+            python3 - <<'PYREADONLY'
+            import json
+            from pathlib import Path
+            import re
+            import subprocess
+
+            ROOT = Path('/opt/padel-app')
+            def command(args):
+                p = subprocess.run(args, capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    return ''
+                return p.stdout
+            def revision(value):
+                return value if isinstance(value, str) and re.fullmatch('[0-9a-f]{40}', value) else None
+            def state(name):
+                path = ROOT/'release-state'/(name+'.json')
+                if not path.is_file(): return {'present': False}
+                data = json.loads(path.read_text())
+                return {'present': True, 'revision': revision(data.get('revision')),
+                        'previous': revision((data.get('previous') or {}).get('revision')),
+                        'candidate': revision((data.get('candidate') or {}).get('revision'))}
+            try:
+                info = json.loads(command(['docker','inspect','padel-core-app']))[0]
+                text = command(['docker','logs','--tail','500','padel-core-app'])
+                log_sources = [Path(m['Source']) for m in info.get('Mounts',[]) if m.get('Destination') == '/app/logs']
+                for folder in log_sources:
+                    for path in folder.glob('*.log'):
+                        if path.is_file() and not path.is_symlink():
+                            with path.open('rb') as stream:
+                                stream.seek(max(0,path.stat().st_size-2000000))
+                                text += stream.read().decode(errors='replace')
+                flags = ['Connection refused','OutOfMemoryError','Permission denied','Waiting for changelog lock',
+                         'MigrationFailedException','SchemaManagementException','APPLICATION FAILED TO START']
+                report = {'mode':'read_only','serverMutations':False,
+                    'release':{n:state(n) for n in ['current','previous','pending']},
+                    'container':{'running':info['State']['Running'],'status':info['State']['Status'],
+                        'oomKilled':info['State'].get('OOMKilled'), 'restartCount':info.get('RestartCount'),
+                        'health':info['State'].get('Health',{}).get('Status'),
+                        'revision':revision(info['Config'].get('Labels',{}).get('org.opencontainers.image.revision'))},
+                    'errors':{flag:flag in text for flag in flags},
+                    'exceptionTypes':sorted(set(re.findall(r'([A-Za-z_$][A-Za-z0-9_.$]*(?:Exception|Error))\b',text))),
+                    'beans':sorted(set(re.findall(r"Error creating bean with name '([A-Za-z0-9_.$]+)'",text))),
+                    'sqlStates':sorted(set(re.findall(r'SQL(?:State| state)[: =]+([0-9A-Z]{5})',text))),
+                    'schemaTypes':re.findall(r"Schema-validation: wrong column type encountered in column \[([a-z_]+)\] in table \[([a-z_]+)\].*?found \[([a-z0-9_ ()]+)\].*?expecting \[([a-z0-9_ ()]+)\]",text),
+                    'startupSeconds':re.findall(r'Started ([A-Za-z0-9_.$]+) in ([0-9.]+) seconds',text)[-6:],
+                    'changesets':sorted(set(re.findall(r'(versions/v[0-9.]+-[A-Za-z0-9_-]+\.yaml::[A-Za-z0-9_.-]+::[A-Za-z0-9_.-]+)',text)))[-15:]}
+                print('RELEASE_AUDIT='+json.dumps(report,sort_keys=True))
+            except Exception as error:
+                print('RELEASE_AUDIT_ERROR='+type(error).__name__)
+                raise SystemExit(1)
+            PYREADONLY
