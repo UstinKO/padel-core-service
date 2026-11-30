@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.model;
 
+import com.padle.core.persistence.ranking.Ranking;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -7,8 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * calcularMejorPosicion() не падает на null, когда posicionActual ещё не посчитан
- * (присваивается только в RankingService.actualizarPosiciones, который вызывается
- * лишь из getRankingCompleto()), а mejorPosicion уже имеет значение.
+ * (присваивается при чтении полной таблицы рейтинга), а mejorPosicion уже имеет значение.
  */
 class RankingTest {
 

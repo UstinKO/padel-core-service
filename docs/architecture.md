@@ -4,7 +4,7 @@
 исполняемый Telegram-адаптер в `automation/telegram-relay/`. Порядок отдельной активации воркера —
 [codex-migration.md](codex-migration.md); приложение и его схема развёртывания этим не меняются.
 
-Приложение собирается одним Maven reactor с пятью модулями. В `padel-persistence` уже перенесены клубы, учётные записи, турнир, заявки, оплаты и связанные JDBC-журналы. Модуль также хранит проведение King of Court, Americano, матчи классической сетки, снимки игровых таблиц, журнал версий и ручные корректировки очков. [Размещение исходников и тестов](../.agents/PROJECT.md#размещение-исходников) · [Текущая фаза хранения](modular-monolith/phase-6/README.md) · [Целевая архитектура из семи модулей](modular-monolith/target-architecture.md)
+Приложение собирается одним Maven reactor с пятью модулями. В `padel-persistence` уже перенесены клубы, учётные записи, турнир, заявки, оплаты и связанные JDBC-журналы. Модуль также хранит проведение King of Court, Americano, матчи классической сетки, снимки игровых таблиц, журнал версий, ручные корректировки очков и классический рейтинг игроков. [Размещение исходников и тестов](../.agents/PROJECT.md#размещение-исходников) · [Текущая фаза хранения](modular-monolith/phase-6/README.md) · [Целевая архитектура из семи модулей](modular-monolith/target-architecture.md)
 
 [Места кругового POINTS](modular-monolith/phase-3/round-robin-points-extraction.md) и компаратор RoundRobinRules.order также вычисляет engines; MapStruct связывает результат с исходными командами по индексу строки.
 
@@ -176,7 +176,7 @@ com.padle.core.padelcoreservice
 | `PlayerService` | CRUD игроков, регистрация, подтверждение email |
 | `EmailService` | Отправка всех транзакционных писем через Brevo SMTP |
 | `PaymentService` | Учёт оплат |
-| `RankingService` | Пересчёт рейтинга |
+| `RankingService` (`padel-application`) | Пересчёт классического рейтинга и обновление статистики участников матча |
 | `JwtService` | Генерация/валидация JWT |
 | `WebSocketService` | Публикация событий в STOMP-топики |
 

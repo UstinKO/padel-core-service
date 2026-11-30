@@ -30,6 +30,8 @@ REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (
     'AdditionalPoints', 'AdditionalPoints$Scope', 'AdditionalPoints$TournamentState', 'AdditionalPoints$Player',
     'AdditionalPoints$Entry', 'ScoreSheet', 'PointsTotal', 'PointsTotal$Stage'))
+REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
+    'ClassicRankings', 'ClassicRankings$Standing', 'ClassicMatchScore', 'RankingService', 'RankingStatistics'))
 REQUIRED.add(PREFIX + 'registration/RegistrationSource.class')
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
