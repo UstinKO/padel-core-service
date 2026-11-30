@@ -59,6 +59,7 @@ PAIR_PROPOSAL_ADAPTER = PARTICIPATION + 'JdbcPairProposalResponses'
 PAIR_NOTICE_ADAPTER = PARTICIPATION + 'JdbcPairReplacementNotices'
 SOLO_ROSTER_ADAPTER = PARTICIPATION + 'JdbcSoloRosterOperations'
 PARTICIPATION_CLASSES = {PARTICIPATION + name + '.class' for name in (
+    'JpaSoloRegistrationReminders', 'SoloReminderMapper', 'SoloReminderMapperImpl',
     'ParticipationRequest', 'ParticipationRequestRepository', 'JpaParticipationRequests',
     'ParticipationRequestMapper', 'ParticipationRequestMapperImpl')}
 RANKING = PERSISTENCE + 'ranking/'
@@ -99,7 +100,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
-    'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
+    'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
