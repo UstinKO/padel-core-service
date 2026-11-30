@@ -1,0 +1,14 @@
+.conduct-history-page .conduct-help-heading,
+.conduct-history-page .conduct-help-later { display: flex; align-items: baseline; gap: .25rem; }
+.conduct-history-page .conduct-help-heading > h1,
+.conduct-history-page .conduct-help-later > details { min-width: 0; }
+.conduct-history-page .conduct-help-heading { justify-content: center; }
+.conduct-history-page .conduct-help-action { display: flex; align-items: center; max-width: 100%; gap: .25rem; }
+.conduct-history-page .conduct-help-action > .btn { width: auto; min-width: 0; }
+.conduct-history-page .action-help { flex-shrink: 0; }
+.conduct-history-page .admin-list-item { flex-wrap: wrap; gap: .5rem; }
+.conduct-history-page .admin-list-item > span { flex: 1 1 100%; min-width: 0; }
+.conduct-history-page .admin-card-body { overflow-wrap: anywhere; }
+.conduct-history-page .btn { max-width: 100%; white-space: normal; }
+.conduct-history-page form { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.conduct-history-page .admin-title { margin-bottom: 0; }

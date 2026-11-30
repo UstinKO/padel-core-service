@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.mapper;
 
+import com.padle.core.application.ranking.ClassicMatchScore;
 import com.padle.core.padelcoreservice.dto.MatchDto;
-import com.padle.core.padelcoreservice.model.Match;
+import com.padle.core.persistence.conduct.bracket.Match;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -31,4 +32,6 @@ public interface MatchMapper {
     MatchDto toDto(Match match);
 
     Match toEntity(MatchDto dto);
+
+    ClassicMatchScore toRankingScore(Match match);
 }

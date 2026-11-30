@@ -1,16 +1,18 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -46,10 +48,14 @@ public class PlayoffPairExchange {
     public record Encounter(String stage, Integer round, Pair pair) {}
     public record Option(Long matchId, int slot, Team team, Pair current, String block,
                          Pair firstAfter, Pair secondAfter, List<Encounter> encounters, boolean confirmNotStarted,
-                         boolean firstScoreRequired, boolean secondScoreRequired) {}
+                         boolean firstScoreRequired, boolean secondScoreRequired, TeamPlayoffService.PairSafety safety) {}
     public record Options(Pair current, String block, List<Option> candidates, List<Pair> dependentMatches) {}
     public record Request(int slot, Long otherMatchId, int otherSlot,
-                          boolean confirmNotStarted, boolean confirmRematch) {}
+                          boolean confirmNotStarted, boolean confirmRematch, String overrideReason) {
+        public Request(int slot, Long otherMatchId, int otherSlot, boolean confirmNotStarted, boolean confirmRematch) {
+            this(slot, otherMatchId, otherSlot, confirmNotStarted, confirmRematch, null);
+        }
+    }
     public record Score(Integer firstGames, Integer secondGames) {}
     public record Correction(Request exchange, boolean confirmCorrection, Score firstScore, Score secondScore) {}
     public record Outcome(Pair firstBefore, Pair secondBefore, Pair firstAfter, Pair secondAfter,
@@ -70,13 +76,13 @@ public class PlayoffPairExchange {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_SWAP, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_SWAP, subject = ConductSubject.AMERICANO_MATCH)
     public Outcome exchange(Long matchId, Request request) {
         return apply(matchId, request, null);
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_PAIR_CORRECTED, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_PAIR_CORRECTED, subject = ConductSubject.AMERICANO_MATCH)
     public Outcome correct(Long matchId, Correction correction) {
         if (!correction.confirmCorrection() || correction.exchange() == null) throw invalid("confirm_correction");
         return apply(matchId, correction.exchange(), correction);
@@ -94,6 +100,10 @@ public class PlayoffPairExchange {
         if (option.block() != null) throw new InvalidStateException(option.block());
         if (option.confirmNotStarted() && !request.confirmNotStarted()) throw invalid("confirm_not_started");
         if (!option.encounters().isEmpty() && !request.confirmRematch()) throw invalid("confirm_rematch");
+        if (!option.safety().safe() && (!request.confirmRematch() || request.overrideReason() == null
+                || request.overrideReason().isBlank() || request.overrideReason().length() > 500)) {
+            throw new InvalidStateException("team_playoff.schedule.playoff_remainder");
+        }
         if (correction != null) {
             validateScore(option.firstScoreRequired(), correction.firstScore());
             validateScore(option.secondScoreRequired(), correction.secondScore());
@@ -104,6 +114,12 @@ public class PlayoffPairExchange {
         List<AmericanoMatch> links = moveLinks(state, request.slot(), other, request.otherSlot());
         updatePair(state, state.source(), option.firstAfter());
         updatePair(state, other, option.secondAfter());
+        state.source().setPairingConfirmed(true);
+        other.setPairingConfirmed(true);
+        if (!option.safety().safe()) {
+            state.source().setPairingOverrideReason(request.overrideReason());
+            other.setPairingOverrideReason(request.overrideReason());
+        }
         if (correction != null) {
             recordScore(state.source(), correction.firstScore());
             recordScore(other, correction.secondScore());
@@ -127,14 +143,17 @@ public class PlayoffPairExchange {
 
     private void recordScore(AmericanoMatch match, Score score) {
         if (score == null) return;
+        boolean wasCompleted = match.isCompleted();
+        var firstCompletion = match.getCompletedAt();
         match.setPlayoffPlayStarted(true);
         match.setTeam1Games(score.firstGames());
         match.setTeam2Games(score.secondGames());
         match.complete(score.firstGames() > score.secondGames() ? 1 : 0, score.secondGames() > score.firstGames() ? 1 : 0);
+        if (wasCompleted) match.setCompletedAt(firstCompletion);
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.PLAYOFF_MATCH_STARTED, subject = ConductChange.Subject.AMERICANO_MATCH)
+    @ConductChange(value = ConductAction.PLAYOFF_MATCH_STARTED, subject = ConductSubject.AMERICANO_MATCH)
     public void markStarted(Long matchId) {
         State state = state(matchId);
         AmericanoMatch match = state.source();
@@ -148,6 +167,9 @@ public class PlayoffPairExchange {
                         || includes(other, match.getTeam1Id()) || includes(other, match.getTeam2Id()))) {
             throw invalid("court_conflict");
         }
+        playoff.validatePlayoffStart(match);
+        match.setPairingConfirmed(true);
+        match.start();
         match.setPlayoffPlayStarted(true);
         matches.save(match);
         notifyUpdated(match);
@@ -173,7 +195,7 @@ public class PlayoffPairExchange {
         Pair secondAfter = replace(current, otherSlot, state.team(idAt(state.source(), slot)));
         String blocked = rejection(state, other, firstAfter, secondAfter, correction);
         if (blocked != null) {
-            return new Option(other.getId(), otherSlot, team, current, blocked, null, null, List.of(), false, false, false);
+            return new Option(other.getId(), otherSlot, team, current, blocked, null, null, List.of(), false, false, false, new TeamPlayoffService.PairSafety(false, List.of()));
         }
         var encounters = state.all().stream()
                 .filter(AmericanoMatch::isCompleted)
@@ -183,7 +205,9 @@ public class PlayoffPairExchange {
                 .toList();
         return new Option(other.getId(), otherSlot, team, current, null, firstAfter, secondAfter, encounters,
                 needsLegacyConfirmation(state.source()) || needsLegacyConfirmation(other),
-                correction && scoredOrStarted(state.source()), correction && scoredOrStarted(other));
+                correction && scoredOrStarted(state.source()), correction && scoredOrStarted(other),
+                playoff.playoffPairSafety(state.source().getTournament().getId(), state.source().getPlayoffStage(),
+                        Set.of(state.source().getId(), other.getId()), List.of(firstAfter, secondAfter)));
     }
 
     private String rejection(State state, AmericanoMatch other, Pair first, Pair second, boolean correction) {
@@ -301,6 +325,7 @@ public class PlayoffPairExchange {
         match.setTeam2Player2(second.getPlayer2());
         match.setNote(first.getDisplayName() + " vs " + second.getDisplayName());
         match.setPlayoffPairChanged(true);
+        if (match.getStatus() == AmericanoRoundStatus.PENDING) match.setStatus(AmericanoRoundStatus.QUEUED);
     }
 
     private void notifyUpdated(AmericanoMatch... changed) {

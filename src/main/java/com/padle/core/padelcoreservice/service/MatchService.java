@@ -1,11 +1,12 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.ranking.RankingService;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.MatchMapper;
-import com.padle.core.padelcoreservice.model.Match;
-import com.padle.core.padelcoreservice.model.enums.MatchStatus;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
+import com.padle.core.persistence.conduct.bracket.Match;
+import com.padle.core.application.conduct.bracket.MatchStatus;
+import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -111,29 +112,10 @@ public class MatchService {
     private void actualizarRankingsPostPartido(Match match) {
         if (match.getGanadorId() == null) return;
 
-        // Actualizar estadísticas para el ganador
-        actualizarEstadisticasJugador(match.getGanadorId(), true, match);
-
-        // Actualizar estadísticas para el perdedor
+        var score = matchMapper.toRankingScore(match);
+        rankingService.registrarVictoria(match.getGanadorId(), score);
         if (match.getPerdedorId() != null) {
-            actualizarEstadisticasJugador(match.getPerdedorId(), false, match);
-        }
-
-        // Si es partido de parejas, actualizar también al compañero
-        if (match.isPartidoParejas()) {
-            // Lógica para parejas
-        }
-    }
-
-    private void actualizarEstadisticasJugador(Long playerId, boolean esGanador, Match match) {
-        // Obtener o crear ranking
-        rankingService.inicializarRanking(playerId);
-
-        // Actualizar estadísticas en RankingService
-        if (esGanador) {
-            rankingService.registrarVictoria(playerId, match);
-        } else {
-            rankingService.registrarDerrota(playerId, match);
+            rankingService.registrarDerrota(match.getPerdedorId(), score);
         }
     }
 

@@ -1,0 +1,167 @@
+package com.padle.core.padelcoreservice.telegram;
+
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.padelcoreservice.service.TournamentParticipationService;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class PlayerTelegramPoller {
+    private final PlayerTelegramApi api;
+    private final PlayerTelegramStore store;
+    private final PlayerTelegramLinks links;
+    private final PlayerRepository players;
+    private final PlayerTelegramMessages messages;
+    private final PlayerTelegramDelivery delivery;
+    private final TournamentParticipationService participation;
+    private final PlayerTelegramSummary summary;
+    private final PlayerTelegramAccess access;
+    private final ParticipationRequestStore requests;
+    private final PlayerTelegramConfirmation confirmation;
+    private final PlayerTelegramReceipts receipts;
+    private final PlayerTelegramOnboarding onboarding;
+
+    public void poll() {
+        if (!api.available()) {
+            return;
+        }
+        UUID lease = UUID.randomUUID();
+        if (!store.acquirePoll(lease)) {
+            return;
+        }
+        try {
+            for (var update : api.updates(store.offset())) {
+                if (!store.advance(lease, store.offset())) {
+                    return;
+                }
+                handle(update);
+                if (!store.advance(lease, update.updateId() + 1)) {
+                    return;
+                }
+            }
+        } catch (RestClientException exception) {
+            // URI исключения содержит токен бота и не должен попадать в журнал.
+            log.warn("Telegram: временно недоступно чтение обновлений");
+        } finally {
+            store.release(lease);
+        }
+    }
+
+    void handle(Update update) {
+        Optional.ofNullable(update.message()).filter(m -> privateChat(m.chat(), m.from()))
+                .ifPresent(message -> command(update.updateId(), message));
+        Optional.ofNullable(update.callback()).filter(c -> c.message() != null)
+                .filter(c -> privateChat(c.message().chat(), c.from())).ifPresent(this::confirm);
+    }
+
+    private boolean privateChat(Chat chat, User user) {
+        return chat != null && user != null && "private".equals(chat.type()) && chat.id() == user.id() && user.id() > 0;
+    }
+
+    private void command(long updateId, Message message) {
+        String text = Optional.ofNullable(message.text()).orElse("").strip();
+        if (access.pilot() && !text.equals("/stop") && !text.startsWith("/start ") && store.byUser(message.from().id())
+                .filter(c -> access.allowsPlayer(c.playerId())).isEmpty()) {
+            return;
+        }
+        if (text.equals("/stop")) {
+            onboarding.revoke(message.from().id());
+            var connection = store.byUser(message.from().id());
+            var locale = connection.flatMap(c -> players.findById(c.playerId()))
+                    .map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            try {
+                reply(updateId, message, "stopped", locale);
+            } finally {
+                connection.ifPresent(c -> store.disconnect(c.playerId()));
+            }
+        } else if ((text.equals("/start") || text.equals("/start connect")) && onboarding.available()) {
+            onboarding.start(updateId, message.from());
+        } else if (text.startsWith("/start ")) {
+            var linked = links.bind(text.substring(7).strip(), message.from().id(), message.chat().id());
+            var locale = linked.flatMap(players::findById).map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            reply(updateId, message, linked.isPresent() ? "linked" : "invalidLink", locale);
+        } else if (text.equals("/summary")) {
+            summary.forBot(message.from().id());
+        } else if (text.equals("/start") || text.equals("/help")) {
+            var locale = store.byUser(message.from().id()).flatMap(c -> players.findById(c.playerId()))
+                    .map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            reply(updateId, message, "help", locale);
+        } else {
+            receipts.message(updateId, message);
+        }
+    }
+
+    private void reply(long updateId, Message message, String key, Locale locale) {
+        delivery.sendOnce("reply:" + updateId, null, null, message.chat().id(), messages.text(key, locale), List.of());
+    }
+
+    private void confirm(Callback callback) {
+        if (callback.data()!=null && callback.data().startsWith("l:")) {
+            confirmLink(callback);
+            return;
+        }
+        if (receipts.callback(callback)) {
+            return;
+        }
+        if (callback.data() == null || !callback.data().startsWith("c:")) {
+            return;
+        }
+        var player = store.byUser(callback.from().id()).flatMap(c -> players.findById(c.playerId()))
+                .filter(p -> p.isActivo() && access.allowsPlayer(p.getId()));
+        if (access.pilot() && player.isEmpty()) {
+            return;
+        }
+        var locale = player.map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+        String response = messages.text("unavailable", locale);
+        try {
+            var parts = callback.data().split(":", -1);
+            if (parts.length != 3) {
+                api.acknowledge(callback.id(), response);
+                return;
+            }
+            var id = UUID.fromString(parts[1]);
+            long expectedStart = Long.parseLong(parts[2], 36);
+            if (player.isPresent() && requests.findTournamentId(id).filter(access::allowsEvent).isPresent()) {
+                var review = participation.confirmTelegram(id, player.orElseThrow(), expectedStart);
+                if (review.status() == ParticipationStatus.CONFIRMED && !review.outdated()) {
+                    api.acknowledge(callback.id(), messages.text("confirmed", locale));
+                    confirmation.show(review, player.orElseThrow().getId(), locale, expectedStart, callback.message());
+                    return;
+                }
+            }
+        } catch (AccountException | IllegalArgumentException exception) {
+            response = messages.text("unavailable", locale);
+        }
+        api.acknowledge(callback.id(), response);
+    }
+
+    private void confirmLink(Callback callback) {
+        var locale=PlayerTelegramOnboarding.language(callback.from().languageCode());
+        String response=messages.text("invalidLink", locale);
+        try {
+            var id=UUID.fromString(callback.data().substring(2));
+            var player=onboarding.complete(id,callback.from().id()).flatMap(players::findById);
+            if (player.isPresent()) {
+                locale=player.orElseThrow().getLocale();
+                response=messages.text("linked",locale);
+                delivery.sendOnce("onboarding-complete:"+id,null,null,callback.from().id(),response,List.of());
+                api.editKeyboard(callback.message().chat().id(),callback.message().messageId(),List.of());
+            }
+        } catch (AccountException | IllegalArgumentException exception) {
+            response=messages.text("invalidLink",locale);
+        }
+        api.acknowledge(callback.id(),response);
+    }
+}

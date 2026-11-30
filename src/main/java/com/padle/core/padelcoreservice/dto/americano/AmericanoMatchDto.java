@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,6 +14,13 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AmericanoMatchDto {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long team1WaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long team2WaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    private boolean pairingConfirmed;
+
     private Long id;
     private Long roundId;
     private Long tournamentId;

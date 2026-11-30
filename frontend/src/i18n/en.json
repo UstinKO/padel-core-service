@@ -9,8 +9,7 @@
   "nav": {
     "home": "Home",
     "components": "Components",
-    "catalog": "Events",
-    "menu": "Menu"
+    "catalog": "Events"
   },
   "language": {
     "label": "Language",
@@ -151,11 +150,13 @@
     "C6": "C6",
     "C5": "C5",
     "C4": "C4",
+    "C3": "C3",
     "C9_C8": "C9/C8",
     "C8_C7": "C8/C7",
     "C7_C6": "C7/C6",
     "C6_C5": "C6/C5",
     "C5_C4": "C5/C4",
+    "C4_C3": "C4/C3",
     "D9": "D9",
     "D8": "D8",
     "D7": "D7",
@@ -241,7 +242,7 @@
   },
   "playerEvents": {
     "legacy": "Previous version of my account",
-    "title": "Event registrations",
+    "title": "My events",
     "upcoming": "Upcoming",
     "history": "History",
     "noUpcoming": "No upcoming events.",
@@ -548,7 +549,7 @@
     "retrySafe": "Your registration did not change. You can try again.",
     "check": "Check my registration",
     "needLevel": "Set your level in your profile to continue.",
-    "needContact": "Add WhatsApp or Telegram to your profile to continue.",
+    "needContact": "Add a phone number to your profile to continue. Telegram is optional.",
     "profile": "Open my profile",
     "return": "Return to registration",
     "session": "Sign in again to continue.",

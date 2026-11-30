@@ -242,7 +242,7 @@ export function PlayerEventsPage() {
               <header>
                 <p className="kicker">{t(`eventFormat.${format}`, { defaultValue: event.name })}</p>
                 <h2>
-                  <Link to={`/torneo/${event.id}`}>{event.name}</Link>
+                  <Link to={`/torneo/${event.id}?lang=${i18n.language}`}>{event.name}</Link>
                 </h2>
                 <div className="event-tags">
                   <span>{t(`playerEvents.registration.${entry.registrationStatus}`)}</span>
