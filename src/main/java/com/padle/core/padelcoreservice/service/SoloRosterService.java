@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairProposalResponses;
+import com.padle.core.application.registration.PairProposalResponses.Response;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -19,7 +21,6 @@ import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
@@ -50,7 +51,7 @@ public class SoloRosterService {
     private final SoloRosterPlayers rosterPlayers;
     private final SoloRosterTeams teams;
     private final SoloRosterOperations operations;
-    private final PairProposalResponseRepository proposals;
+    private final PairProposalResponses proposals;
     private final RegistrationCancellationService cancellations;
     private final TournamentNotificationService notifications;
     private final EmailService email;
