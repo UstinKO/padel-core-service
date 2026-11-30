@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
-import com.padle.core.padelcoreservice.service.TournamentAuditExportService;
+import com.padle.core.application.results.TournamentAuditExport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class TournamentAuditExportController {
 
-    private final TournamentAuditExportService exportService;
+    private final TournamentAuditExport auditExport;
 
     @GetMapping(value = "/admin/export/tournament-audit", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -27,6 +27,6 @@ public class TournamentAuditExportController {
                 .contentType(MediaType.APPLICATION_JSON)
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-                .body(exportService.exportJson().getBytes(StandardCharsets.UTF_8));
+                .body(auditExport.exportJson().getBytes(StandardCharsets.UTF_8));
     }
 }

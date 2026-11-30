@@ -7,6 +7,7 @@ import zipfile
 
 
 CHANGELOG = 'db/changelog/'
+AUDIT_QUERY = 'sql/tournament-audit-export.sql'
 LIB = 'BOOT-INF/lib/'
 CLASSES = 'BOOT-INF/classes/'
 PERSISTENCE = 'com/padle/core/persistence/'
@@ -72,8 +73,8 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
             | {PAIR_NOTICE_ADAPTER + '.class', SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
-               PERSISTENCE + 'results/JdbcResultExportAudit.class', PERSISTENCE + 'results/JdbcResultExportSource.class',
-               PERSISTENCE + 'PersistenceConfiguration.class'})
+               PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
+               PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -94,6 +95,7 @@ LEGACY_STORAGE.update(LEGACY + name for name in (
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'model/TelegramPipelineState', 'repository/TelegramPipelineStateRepository', 'service/TelegramPipelineService',
     'repository/PairProposalResponseRepository', 'repository/SoloRosterOperations', 'results/ResultExportAudit', 'results/ResultSource',
+    'service/TournamentAuditExportService',
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
@@ -102,7 +104,8 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
-    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService', 'results/ResultExportController', 'results/ResultSnapshot',
+    'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
+    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
@@ -135,6 +138,8 @@ def check_library(library, source):
     names = library.namelist()
     if len(names) != len(set(names)) or any(name.startswith('BOOT-INF/') for name in names):
         raise ValueError('Persistence должна быть обычной библиотекой без повторов записей')
+    if AUDIT_QUERY not in names:
+        raise ValueError('В persistence отсутствует SQL выгрузки турниров для сверки')
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
     entities = (AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES
@@ -167,6 +172,8 @@ def check_archive(path, source):
         liquibase = [name for name in libraries if name.startswith(LIB + 'liquibase-core-')]
         if len(persistence) != 1 or len(liquibase) != 1:
             raise ValueError('Требуется по одной библиотеке padel-persistence и liquibase-core')
+        if AUDIT_QUERY in names or CLASSES + AUDIT_QUERY in names:
+            raise ValueError('SQL выгрузки турниров для сверки продублирован в bootstrap')
         if changelog_names(app, CLASSES) or changelog_names(app):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
@@ -204,6 +211,8 @@ def check_archive(path, source):
             with zipfile.ZipFile(io.BytesIO(app.read(nested))) as archive:
                 if nested == persistence[0]:
                     count = check_library(archive, source)
+                elif AUDIT_QUERY in archive.namelist():
+                    raise ValueError('SQL выгрузки турниров для сверки продублирован: ' + nested)
                 elif changelog_names(archive) or contains_storage(archive.namelist()):
                     raise ValueError('Ресурс Liquibase или перенесённый JPA продублирован: ' + nested)
         return count
