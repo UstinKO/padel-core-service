@@ -32,12 +32,18 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
 
     @Override
     public Optional<Login> findForLogin(String email) {
-        return players.findByEmail(email).map(player -> new Login(mapper.toProfile(player), player.getPasswordHash()));
+        return players.findByEmail(email).filter(player -> !players.existsMergedIdentity(player.getId()))
+                .map(player -> new Login(mapper.toProfile(player), player.getPasswordHash()));
     }
 
     @Override
     public boolean existsActiveByIdentity(PlayerIdentity identity) {
-        return players.existsByIdAndEmailAndActivoTrue(identity.id(), identity.email());
+        return players.existsUsableIdentity(identity.id(), identity.email());
+    }
+
+    @Override
+    public boolean isMerged(long playerId) {
+        return players.existsMergedIdentity(playerId);
     }
 
     @Override

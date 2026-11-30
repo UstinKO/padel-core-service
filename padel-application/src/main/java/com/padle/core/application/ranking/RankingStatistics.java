@@ -1,9 +1,21 @@
 package com.padle.core.application.ranking;
 
+import java.util.List;
+
 public record RankingStatistics(int puntos, int torneosJugados, int torneosGanados, int partidosGanados,
                                 int partidosPerdidos, int setsGanados, int setsPerdidos, String nivelActual) {
     public static RankingStatistics initial() {
         return new RankingStatistics(1000, 0, 0, 0, 0, 0, 0, "C9");
+    }
+
+    public record Result(ClassicMatchScore score, boolean victory) {}
+
+    public static RankingStatistics replay(List<Result> results) {
+        var statistics = initial();
+        for (var result : results) {
+            statistics = statistics.afterMatch(result.score(), result.victory());
+        }
+        return statistics;
     }
 
     public double getWinRate() {

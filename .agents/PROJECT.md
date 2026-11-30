@@ -744,6 +744,12 @@ Telegram-пилот: `telegram.players.pilot-enabled=true` по умолчани
 
 Ручное объединение профилей по ID: `GuestProfileClaimService.manualReview/manualMerge`, readiness и contactChoice; [контракт](../docs/guest-profile-merge.md). Телефонная заявка проверяется независимо; миграция v1.90, аудит contact_resolution.
 
+Ручной источник также может быть зарегистрированным аккаунтом. `ProfileMergePreparation`
+и `identity.JdbcProfileMergePreparation` проверяют связанные строки, revision и перенос
+служебных данных; v1.99 сохраняет снимок аудита и цепочки ID. Классический рейтинг
+пересчитывается общим `RankingStatistics.replay`. `GuestSessionFilter` проверяет
+доступность всех PlayerPrincipal; объединённый ID исключён из парольного и Google-входа.
+
 Экран ручного объединения: явная готовность, contactChoice и отключённая кнопка с причиной; `GuestProfileMergeBrowserTest` проверяет настоящий UI на отдельной базе и входит в browser job.
 
 Индивидуальные пульты и публичные страницы используют общий `individual-ranking.js`/CSS и фрагмент: итог рядом с именем, раскрытие статистики и прежних действий на телефоне; публично — весь состав, три столбца без уровня, расшифровка только для просмотра и серверная первичная выдача; серверный контракт сохраняется. [Спецификация](../specs/done/LFPT-1401-compact-individual-ranking.md).

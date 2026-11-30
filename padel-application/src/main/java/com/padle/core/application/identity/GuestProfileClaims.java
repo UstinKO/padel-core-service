@@ -19,6 +19,8 @@ public interface GuestProfileClaims {
 
     List<ProfileChoice> profileChoices(String search, boolean guest);
 
+    List<ProfileChoice> sourceChoices(String search);
+
     long pendingCount();
 
     Optional<Long> resolved(long guestId);
@@ -43,5 +45,5 @@ public interface GuestProfileClaims {
     record QueueItem(UUID reference, long number, OffsetDateTime createdAt, long accountId,
                      String accountName, String phone, Status status) {}
 
-    record ProfileChoice(long id, String name) {}
+    record ProfileChoice(long id, String name, String email, boolean guest) {}
 }

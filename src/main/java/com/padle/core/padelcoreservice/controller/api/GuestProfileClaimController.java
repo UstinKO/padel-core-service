@@ -64,8 +64,9 @@ public class GuestProfileClaimController {
     @GetMapping("/admin/guest-profile-claims/profiles")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
     public List<ProfileChoice> profileChoices(@RequestParam @Size(max = 150) String search,
-                                              @RequestParam boolean guest) {
-        return claims.profileChoices(search, guest);
+                                              @RequestParam(defaultValue = "false") boolean guest,
+                                              @RequestParam(defaultValue = "false") boolean source) {
+        return source ? claims.sourceChoices(search) : claims.profileChoices(search, guest);
     }
 
     @GetMapping("/admin/guest-profile-claims/manual")
