@@ -54,10 +54,13 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 }
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
+RANKING = PERSISTENCE + 'ranking/'
+RANKING_CLASSES = {RANKING + name + '.class' for name in (
+    'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
-            | AMERICANO_CLASSES | BRACKET_CLASSES
+            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES
             | {PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
@@ -77,13 +80,15 @@ LEGACY_STORAGE = {
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
 LEGACY_STORAGE.update(LEGACY + name for name in (
+    'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
-POINTS_FACADES = (CLASSES + LEGACY + 'service/conduct/AdditionalPointsService.class',
-                 CLASSES + LEGACY + 'controller/admin/AdditionalPointsController.class')
+STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
+    'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
@@ -116,7 +121,7 @@ def check_library(library, source):
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
     entities = (AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES
-                | {BRACKET_MATCH, PERSISTENCE + 'identity/PlayerPadel.class'})
+                | {BRACKET_MATCH, RANKING + 'Ranking.class', PERSISTENCE + 'identity/PlayerPadel.class'})
     for entity in entities:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
@@ -148,10 +153,10 @@ def check_archive(path, source):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
             raise ValueError('В bootstrap осталась копия перенесённого JPA')
-        for facade in POINTS_FACADES:
+        for facade in STORAGE_CLIENTS:
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):
-                raise ValueError('Редактор дополнительных очков обращается к БД в обход порта: ' + facade)
+                raise ValueError('Клиент хранилища обращается к БД в обход порта: ' + facade)
         if OWNER_PRINCIPAL not in names or b'Ljakarta/persistence/Entity;' in app.read(OWNER_PRINCIPAL):
             raise ValueError('Owner в bootstrap должен быть отделённым от JPA principal')
         if PLAYER_SESSION_FORMAT not in names or b'jakarta/persistence/' in app.read(PLAYER_SESSION_FORMAT):

@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.repository;
 
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.model.Ranking;
+import com.padle.core.persistence.ranking.Ranking;
+import com.padle.core.persistence.ranking.RankingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

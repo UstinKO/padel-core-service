@@ -5,7 +5,9 @@ import com.padle.core.padelcoreservice.preview.PreviewEloRanking;
 import com.padle.core.padelcoreservice.preview.PilotEloRefresh;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
-import com.padle.core.padelcoreservice.service.RankingService;
+import com.padle.core.application.ranking.RankingService;
+import com.padle.core.padelcoreservice.mapper.RankingMapper;
+import org.mapstruct.factory.Mappers;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -70,7 +72,7 @@ class PilotEloRankingTest {
     private MockMvc web(boolean enabled, Set<Long> ids) throws Exception {
         var properties = new EloPilotProperties(enabled, ids, writeBundle());
         var advice = new PilotEloRanking(mapper, properties, new EloPilotAccess(properties), Optional.empty());
-        return MockMvcBuilders.standaloneSetup(new RankingController(legacy, mapper))
+        return MockMvcBuilders.standaloneSetup(new RankingController(legacy, mapper, Mappers.getMapper(RankingMapper.class)))
                 .setControllerAdvice(advice)
                 .setSingleView((model, request, response) -> response.getWriter()
                         .write(model.containsKey("previewElo") ? "pilot" : "legacy"))

@@ -1,21 +1,18 @@
 package com.padle.core.padelcoreservice.mapper;
 
+import com.padle.core.application.ranking.ClassicRankings.Standing;
 import com.padle.core.padelcoreservice.dto.RankingDto;
-import com.padle.core.padelcoreservice.model.Ranking;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
-@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
+import java.util.List;
+
+@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface RankingMapper {
+    List<RankingDto> toDtos(List<Standing> standings);
 
-    @Mapping(target = "playerNombre", ignore = true)
-    @Mapping(target = "playerApellido", ignore = true)
-    @Mapping(target = "playerNombreCompleto", ignore = true)
-    @Mapping(target = "playerEmail", ignore = true)
-    @Mapping(target = "winRate", ignore = true)
-    @Mapping(target = "tendencia", ignore = true)
-    RankingDto toDto(Ranking ranking);
-
-    Ranking toEntity(RankingDto dto);
+    @Mapping(target = ".", source = "statistics")
+    @Mapping(target = "playerId", ignore = true)
+    RankingDto toDto(Standing standing);
 }

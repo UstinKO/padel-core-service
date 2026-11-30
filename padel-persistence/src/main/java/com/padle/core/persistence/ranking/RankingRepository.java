@@ -1,6 +1,5 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.ranking;
 
-import com.padle.core.padelcoreservice.model.Ranking;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
