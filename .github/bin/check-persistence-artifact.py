@@ -54,13 +54,17 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 }
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
+PARTICIPATION = PERSISTENCE + 'registration/'
+PARTICIPATION_CLASSES = {PARTICIPATION + name + '.class' for name in (
+    'ParticipationRequest', 'ParticipationRequestRepository', 'JpaParticipationRequests',
+    'ParticipationRequestMapper', 'ParticipationRequestMapperImpl')}
 RANKING = PERSISTENCE + 'ranking/'
 RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
-            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES
+            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
             | {PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
@@ -80,6 +84,7 @@ LEGACY_STORAGE = {
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
 LEGACY_STORAGE.update(LEGACY + name for name in (
+    'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
@@ -121,7 +126,8 @@ def check_library(library, source):
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
     entities = (AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES
-                | {BRACKET_MATCH, RANKING + 'Ranking.class', PERSISTENCE + 'identity/PlayerPadel.class'})
+                | {BRACKET_MATCH, RANKING + 'Ranking.class', PARTICIPATION + 'ParticipationRequest.class',
+                   PERSISTENCE + 'identity/PlayerPadel.class'})
     for entity in entities:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
@@ -153,6 +159,12 @@ def check_archive(path, source):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
             raise ValueError('В bootstrap осталась копия перенесённого JPA')
+        participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
+        for name in names:
+            if name.startswith(CLASSES) and name.endswith('.class'):
+                code = app.read(name)
+                if any(marker in code for marker in participation_types):
+                    raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
         for facade in STORAGE_CLIENTS:
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):

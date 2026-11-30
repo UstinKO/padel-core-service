@@ -1,7 +1,8 @@
-package com.padle.core.padelcoreservice.model;
+package com.padle.core.persistence.registration;
 
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -15,8 +16,6 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ParticipationRequest {
-    public enum Trigger { RESERVE, REPLACEMENT, ORGANIZER }
-
     @Id
     private UUID id;
 

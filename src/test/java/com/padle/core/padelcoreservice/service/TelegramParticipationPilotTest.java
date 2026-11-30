@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -28,7 +30,7 @@ class TelegramParticipationPilotTest {
     private final ParticipationRequests requests = mock(ParticipationRequests.class);
     private final TournamentAccessService access = mock(TournamentAccessService.class);
     private final TelegramParticipationCoordinator service = new TelegramParticipationCoordinator(tournaments,
-            registrations, mock(ParticipationRequestRepository.class), requests, access, mock(PlayerTelegramStore.class),
+            registrations, mock(ParticipationRequestStore.class), requests, access, mock(PlayerTelegramStore.class),
             new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelTestBot", true, 24, 3,
                     null, null, false, "fixture-token", true, 42L, 10L)));
 
@@ -48,7 +50,7 @@ class TelegramParticipationPilotTest {
         when(tournaments.lockById(10L)).thenReturn(Optional.of(tournament));
         when(registrations.findByTournamentId(10L)).thenReturn(List.of(tester, outsider));
         assertThat(service.prepare(10L)).containsExactly(20L);
-        verify(requests).openTelegram(tester, ParticipationRequest.Trigger.ORGANIZER);
+        verify(requests).openTelegram(tester, Trigger.ORGANIZER);
         verify(requests, never()).openTelegram(eq(outsider), any());
     }
 

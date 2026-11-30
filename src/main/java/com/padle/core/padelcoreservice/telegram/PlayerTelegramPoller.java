@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.ParticipationRequestRepository;
+import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +28,7 @@ public class PlayerTelegramPoller {
     private final TournamentParticipationService participation;
     private final PlayerTelegramSummary summary;
     private final PlayerTelegramAccess access;
-    private final ParticipationRequestRepository requests;
+    private final ParticipationRequestStore requests;
     private final PlayerTelegramConfirmation confirmation;
     private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramOnboarding onboarding;

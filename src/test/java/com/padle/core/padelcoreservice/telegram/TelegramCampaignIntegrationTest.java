@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;

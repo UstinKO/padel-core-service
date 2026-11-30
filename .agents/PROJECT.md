@@ -51,8 +51,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 | Область | Где работать сейчас |
 |---|---|
-| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира. `conduct.bracket` владеет `Match`, `MatchRepository` и реализацией `BracketMatchLookup`. В `conduct.history` меняются запросы журнала, поиск по ключу повтора, снятие и восстановление снимков. `conduct.points.JdbcAdditionalPoints` читает данные редактора и сохраняет корректировки. В `ranking` находятся `Ranking`, `RankingRepository` и адаптер `JpaClassicRankings` |
-| Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `ranking`, `registration`, `roundrobin`, `tournament`. Здесь находятся сценарий классического рейтинга `RankingService` и его порт `ClassicRankings`. Другие примеры — `AdditionalPoints`, `ScoreSheet`, `ConductSnapshots`, `ConductVersions`, `PlayerProfiles`, `PairSettlements`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
+| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира. `conduct.bracket` владеет `Match`, `MatchRepository` и реализацией `BracketMatchLookup`. В `conduct.history` меняются запросы журнала, поиск по ключу повтора, снятие и восстановление снимков. `conduct.points.JdbcAdditionalPoints` читает данные редактора и сохраняет корректировки. В `ranking` находятся `Ranking`, `RankingRepository` и адаптер `JpaClassicRankings`. В `registration` адаптер `JpaParticipationRequests` владеет запросами на подтверждение участия |
+| Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `ranking`, `registration`, `roundrobin`, `tournament`. Здесь находятся сценарий классического рейтинга `RankingService` и его порт `ClassicRankings`. Другие примеры — `AdditionalPoints`, `ScoreSheet`, `ConductSnapshots`, `ConductVersions`, `PlayerProfiles`, `PairSettlements`, `ParticipationRequestStore`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
 | Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
 | Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
@@ -478,11 +478,11 @@ service/
 
 model/
 ├── Owner и формат чтения старых сессий PlayerPadel
-├── ParticipationRequest, TelegramPipelineState
+├── TelegramPipelineState
 └── enums/ → OwnerRole, …
 
 repository/
-└── ParticipationRequestRepository, TelegramPipelineStateRepository, …
+└── TelegramPipelineStateRepository, …
 ```
 
 `padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)

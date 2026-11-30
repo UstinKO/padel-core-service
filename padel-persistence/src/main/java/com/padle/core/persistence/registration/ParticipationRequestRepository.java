@@ -1,6 +1,5 @@
-package com.padle.core.padelcoreservice.repository;
+package com.padle.core.persistence.registration;
 
-import com.padle.core.padelcoreservice.model.ParticipationRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 

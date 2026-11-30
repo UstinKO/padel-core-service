@@ -28,9 +28,9 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
-import com.padle.core.padelcoreservice.model.ParticipationRequest;
-import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore.Request;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -281,7 +281,7 @@ public class TournamentService {
                         r.getStatus(),
                         r.getWaitlistPosition(),
                         r.getRegistrationDate(),
-                        Optional.ofNullable(requests.get(r.getId())).map(ParticipationRequest::getStatus)
+                        Optional.ofNullable(requests.get(r.getId())).map(Request::status)
                                 .orElse(ParticipationStatus.NOT_REQUIRED),
                         r.needsReplacementInMain()))
                 .sorted(Comparator.comparing(e -> e.tournament().getFechaInicio()))

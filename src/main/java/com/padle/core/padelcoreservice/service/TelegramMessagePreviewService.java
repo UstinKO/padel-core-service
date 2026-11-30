@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.padelcoreservice.mapper.TelegramAudienceMapper;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -46,7 +46,7 @@ public class TelegramMessagePreviewService {
                 .orElseGet(List::of).stream().filter(this::active).toList();
         var requests = participation.current(rows);
         var membership = rows.stream().flatMap(row -> members(row).map(player -> Map.entry(player.getId(), groups(row, player.getId(),
-                Optional.ofNullable(requests.get(row.getId())).map(request -> request.getStatus())
+                Optional.ofNullable(requests.get(row.getId())).map(request -> request.status())
                         .orElse(ParticipationStatus.NOT_REQUIRED)))))
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.flatMapping(
                         entry -> entry.getValue().stream(), Collectors.toSet())));

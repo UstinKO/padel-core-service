@@ -1084,7 +1084,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ## Telegram для игроков: v1.85
 
-player_telegram_connections хранит проверенную связь player_id и Telegram user_id/chat_id. player_telegram_tokens хранит только SHA-256 одноразовой ссылки и expires_at. player_telegram_deliveries хранит dedupe_key, связи с турниром/регистрацией, состояние и message_id. player_telegram_poll хранит next_offset, lease_id и lease_until. Прежний telegram_chat_id не подтверждает личность. Для ParticipationRequest разрешена причина ORGANIZER, индекс одного текущего запроса сохранён. Оплаты не меняются.
+player_telegram_connections хранит проверенную связь player_id и Telegram user_id/chat_id. player_telegram_tokens хранит только SHA-256 одноразовой ссылки и expires_at. player_telegram_deliveries хранит dedupe_key, связи с турниром/регистрацией, состояние и message_id. player_telegram_poll хранит next_offset, lease_id и lease_until. Прежний telegram_chat_id не подтверждает личность. Запросы участия с причиной `ORGANIZER` записывает `JpaParticipationRequests` в `padel-persistence`. Частичный уникальный индекс `uq_participation_current` обеспечивает один действующий запрос на регистрацию. Оплаты не меняются.
 
 Организации организаторов: owners_db.organization_name VARCHAR(120) NULL, новая миграция v1.86. Имя аккаунта и привязки клубов не меняются; исходные значения остаются NULL.
 
