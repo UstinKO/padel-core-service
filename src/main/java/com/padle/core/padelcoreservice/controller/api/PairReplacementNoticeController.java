@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.service.PairReplacementNoticeService;
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -16,10 +16,10 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/players/me/pair-replacement-notices")
 public class PairReplacementNoticeController {
-    private final PairReplacementNoticeService notices;
+    private final PairReplacementNotices notices;
 
     @GetMapping
-    public ResponseEntity<List<PairReplacementNoticeService.Notice>> unread(@AuthenticationPrincipal Object principal) {
+    public ResponseEntity<List<PairReplacementNotices.Notice>> unread(@AuthenticationPrincipal Object principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notices.unread(playerId(principal)));
     }
 

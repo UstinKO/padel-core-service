@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -70,7 +71,7 @@ public class DoubleTournamentRegistrationService {
     private final PairTermsService pairTerms;
     private final ParticipationRequests participationRequests;
     private final PairProposalResponses proposalResponses;
-    private final PairReplacementNoticeService replacementNotices;
+    private final PairReplacementNotices replacementNotices;
     private final MessageSource messageSource;
     private final TournamentService tournamentService;
     private final InternalClubReadPort clubReads;
@@ -755,7 +756,9 @@ public class DoubleTournamentRegistrationService {
                 .orElseThrow(() -> new TournamentRegistrationException("La pareja cambió o no se puede reemplazar"));
 
         var replacement = applyPairReplacement(tournamentDto, oldPartner, booker, candidate, "PARTNER_REPLACED_BY_BOOKER", bookerId);
-        var notice = replacementNotices.record(tournamentDto, oldPartner.getPlayer(), booker.getPlayer(), replacement.getPlayer());
+        var notice = replacementNotices.record(new PairReplacementNotices.NewNotice(
+                oldPartner.getPlayer().getId(), tournamentId, tournamentDto.getNombre(),
+                booker.getPlayer().getNombreCompleto(), replacement.getPlayer().getNombreCompleto()));
         notificationService.sendPartnerReplacedNotice(oldPartner.getPlayer(), notice);
     }
 

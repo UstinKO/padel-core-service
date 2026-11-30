@@ -56,6 +56,7 @@ BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
 PARTICIPATION = PERSISTENCE + 'registration/'
 PAIR_PROPOSAL_ADAPTER = PARTICIPATION + 'JdbcPairProposalResponses'
+PAIR_NOTICE_ADAPTER = PARTICIPATION + 'JdbcPairReplacementNotices'
 SOLO_ROSTER_ADAPTER = PARTICIPATION + 'JdbcSoloRosterOperations'
 PARTICIPATION_CLASSES = {PARTICIPATION + name + '.class' for name in (
     'ParticipationRequest', 'ParticipationRequestRepository', 'JpaParticipationRequests',
@@ -67,7 +68,7 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
-            | {SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
+            | {PAIR_NOTICE_ADAPTER + '.class', SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
@@ -80,7 +81,7 @@ LEGACY_STORAGE = {
                  'repository/PlayerRepository', 'repository/GuestProfileClaimRepository',
                  'repository/GuestProfileHistoryRepository', 'model/Tournament', 'model/TournamentRegistration',
                  'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
-                 'repository/PaymentRepository', 'repository/CancellationHistoryRepository',
+                 'repository/PaymentRepository', 'repository/CancellationHistoryRepository', 'service/PairReplacementNoticeService',
                  'marketing/MarketingEntityListener', 'marketing/MarketingJournal')
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
     LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
@@ -172,6 +173,8 @@ def check_archive(path, source):
                 code = app.read(name)
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
+                if b'pair_replacement_notices_db' in code or PAIR_NOTICE_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к уведомлениям о замене партнёра в обход порта: ' + name)
                 if b'solo_roster_operations_db' in code or SOLO_ROSTER_ADAPTER.encode() in code:
                     raise ValueError('Bootstrap обращается к журналу одиночных заявок в обход порта: ' + name)
                 if b'pair_proposal_responses_db' in code or PAIR_PROPOSAL_ADAPTER.encode() in code:

@@ -36,6 +36,7 @@ REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
     'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
+    'PairReplacementNotices', 'PairReplacementNotices$Notice', 'PairReplacementNotices$NewNotice',
     'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
     'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
