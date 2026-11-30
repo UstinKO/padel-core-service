@@ -76,6 +76,15 @@ jobs:
                         match = re.search(pattern, message)
                         if match: safe.append({'type':kind,'message':match.group(1)})
                 report['safeRootCauses'] = safe
+                timed = []
+                timestamp = None
+                for line in text.splitlines():
+                    stamp = re.search(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]+)?',line)
+                    if stamp: timestamp = stamp.group(0)
+                    for marker in ['Starting PadelCoreServiceApplication','Started PadelCoreServiceApplication','Context initialization','Migration failed','HikariPool-1 - Starting','HikariPool-1 - Start completed','Initialized JPA','Closing JPA','История не воспроизводит проверенный срез пилота Elo','spring_session','Readiness']:
+                        if marker in line:
+                            timed.append({'time':timestamp,'marker':marker})
+                report['timedMilestones'] = timed[-60:]
                 print('RELEASE_AUDIT='+json.dumps(report,sort_keys=True))
             except Exception as error:
                 print('RELEASE_AUDIT_ERROR='+type(error).__name__)
