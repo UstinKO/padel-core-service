@@ -24,6 +24,22 @@
     font-weight: normal;
 }
 
+.guest-claim .claim-profile-option {
+    text-align: start;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.guest-claim .claim-profile-option strong,
+.guest-claim .claim-profile-option span {
+    display: block;
+}
+
+.guest-claim .claim-profile-option span {
+    font-size: .875em;
+    font-weight: normal;
+}
+
 .guest-claim .claim-list,
 .guest-claim .claim-profiles {
     display: grid;
@@ -150,6 +166,17 @@
 }
 
 @media (max-width: 600px) {
+    .guest-claim .claim-card dl {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .15rem;
+    }
+    .guest-claim .claim-card dt {
+        font-size: .8125rem;
+        color: #5f6875;
+    }
+    .guest-claim .claim-card dd {
+        margin-bottom: .45rem;
+    }
     .guest-claim .claim-merge button {
         width: 100%;
     }

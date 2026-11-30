@@ -136,7 +136,7 @@
         if (section.open) load().catch(error => { status.textContent = error.message; });
     }
 
-    function setupReview(section, t, onChange) {
+    function setupReview(section, t, onChange, onBusy = () => {}) {
         const detail = $(section, '[data-claim-detail]');
         const result = $(detail, '[data-claim-result]');
         const form = $(detail, '[data-claim-merge]');
@@ -144,9 +144,20 @@
         const check = $(form, '[data-claim-replace]');
         const sender = $(form, '[data-claim-sender]');
         let current;
+        let generation = 0;
         const mergeButton = $(form, '[type="submit"]');
         const fields = $(form, '[data-claim-resolution-fields]');
         const contact = form.elements.contactChoice;
+
+        function conflictMessage(note) {
+            const [key, id, source, sourceStatus, account, accountStatus] = note.split(':');
+            if (key === 'TOURNAMENT') return t.get(key, {id});
+            if (key === 'PROFILE_MERGE_REGISTRATION') return t.get('registrationConflict', {
+                id, source, account, sourceStatus: t.get('registration_' + sourceStatus),
+                accountStatus: t.get('registration_' + accountStatus)
+            });
+            return t.get(key, {id});
+        }
 
         const syncMethod = () => {
             sender.hidden = form.elements.method.value !== 'WHATSAPP';
@@ -164,7 +175,7 @@
             form.elements.replacePhone.required = replace;
             syncMethod();
             let reason = '';
-            if (forbidden) reason = t.get(review.conflicts[0] || 'invalidReview');
+            if (forbidden) reason = conflictMessage(review.conflicts[0] || 'invalidReview');
             else if (manual && !contact.value) reason = t.get('chooseContact');
             else if (review.differences.includes('PLAYING_SIDE_DIFFERS') && !form.elements.sideChoice.value) reason = t.get('sideHelp');
             else if (!form.elements.method.value) reason = t.get('chooseMethod');
@@ -182,10 +193,16 @@
             $(detail, '[data-claim-keep-account]').textContent = t.get('keepAccountHelp', {
                 account: review.account.id, level: review.account.level || '—'
             });
+            $(detail, '[data-claim-login-email]').textContent = t.get('loginEmail', {email: review.account.email});
+            const telegram = review.account.telegram?.trim() ||
+                (/^@?[A-Za-z0-9_]{5,32}$/.test(review.guest.telegram || '') ? review.guest.telegram : '—');
+            const side = !review.account.playingSide || form.elements.sideChoice.value === 'GUEST'
+                ? review.guest.playingSide : review.account.playingSide;
+            $(detail, '[data-claim-side-outcome]').textContent = t.get('sideOutcome', {side: t.get(side || 'sideUnknown')});
             $(detail, '[data-claim-contact-outcome]').textContent = !manual || contact.value === 'USE_GUEST_PHONE'
-                ? t.get('useGuestPhoneHelp', { phone: review.guest.phone || '—' })
+                ? t.get('useGuestPhoneHelp', { phone: review.guest.phone || '—', telegram })
                 : contact.value === 'KEEP_ACCOUNT' || terminal
-                    ? t.get('keepContactHelp', { phone: review.account.phone || '—', telegram: review.account.telegram || '—' })
+                    ? t.get('keepContactHelp', { phone: review.account.phone || '—', telegram })
                     : t.get('contactUndecided');
         }
         form.addEventListener('change', syncAction);
@@ -214,10 +231,7 @@
             }
             const notes = [...new Set([...review.conflicts, ...review.differences, review.reviewReason].filter(Boolean))]
                 .filter(note => review.status !== 'MERGED' || !['PLAYING_SIDE_DIFFERS', 'PHONE_DIFFERS', 'GUEST_PHONE_INVALID', 'GUEST_PHONE_MISSING', 'GUEST_PHONE_AMBIGUOUS'].includes(note));
-            $(detail, '[data-claim-conflicts]').replaceChildren(...notes.map(note => {
-                if (note.startsWith('TOURNAMENT:')) return line('li', t.get('TOURNAMENT', { id: note.split(':')[1] }));
-                return line('li', t.get(note));
-            }));
+            $(detail, '[data-claim-conflicts]').replaceChildren(...notes.map(note => line('li', conflictMessage(note))));
             $(detail, '[data-claim-direction]').textContent = review.guest
                 ? t.get('direction', { guest: review.guest.id, account: review.account.id }) : '';
             const terminal = ['MERGED', 'REJECTED'].includes(review.status);
@@ -231,12 +245,13 @@
             $(form, '[data-claim-contact-choice]').hidden = !manual;
             contact.required = manual;
             contact.querySelector('[value="USE_GUEST_PHONE"]').disabled = invalidPhone || ambiguousPhone;
-            contact.value = !invalidPhone && !ambiguousPhone && !review.differences.includes('PHONE_DIFFERS') ? 'USE_GUEST_PHONE' : '';
+            contact.value = manual ? 'KEEP_ACCOUNT' : '';
             form.elements.method.querySelector('[value="WHATSAPP"]').disabled = invalidPhone;
             form.elements.method.value = invalidPhone ? '' : 'WHATSAPP';
             const sideConflict = review.differences.includes('PLAYING_SIDE_DIFFERS');
             form.querySelector('[data-claim-side]').hidden = !sideConflict;
             form.elements.sideChoice.required = sideConflict;
+            if (manual) form.elements.sideChoice.value = 'ACCOUNT';
             syncAction();
             if (focus) {
                 heading.focus({ preventScroll: true });
@@ -244,9 +259,9 @@
             }
         }
 
-        async function refresh(context, focus = true) {
+        async function refresh(context, focus = true, version = generation) {
             const review = await request(context.url, undefined, t.get('error'));
-            display(review, context, focus);
+            if (version === generation) display(review, context, focus);
         }
 
         form.addEventListener('submit', async event => {
@@ -254,34 +269,40 @@
             const context = current?.context;
             const review = current?.review;
             if (!context || !review?.guest || form.hidden || mergeButton.disabled || !form.reportValidity()) return;
-            await run(mergeButton, result, async () => {
-                const data = {
-                    guestId: review.guest.id, verified: form.elements.verified.checked,
-                    verificationMethod: form.elements.method.value,
-                    whatsappSenderPhone: form.elements.sender.value || null,
-                    replacePhone: form.elements.replacePhone.checked, sideChoice: form.elements.sideChoice.value || null
-                };
-                if (!context.reference) {
-                    data.accountId = review.account.id;
-                    data.contactChoice = contact.value;
-                }
-                fields.disabled = true;
-                try {
-                    await request(context.submit, data, t.get('error'));
-                    await refresh(context);
-                    result.textContent = t.get('mergedHelp');
-                } catch (error) {
-                    await refresh(context, false).catch(() => {});
-                    if (current?.review.status === 'MERGED') {
-                        result.textContent = t.get('mergedHelp');
-                        return;
+            onBusy(true);
+            try {
+                await run(mergeButton, result, async () => {
+                    const data = {
+                        guestId: review.guest.id, verified: form.elements.verified.checked,
+                        verificationMethod: form.elements.method.value,
+                        whatsappSenderPhone: form.elements.sender.value || null,
+                        replacePhone: form.elements.replacePhone.checked, sideChoice: form.elements.sideChoice.value || null
+                    };
+                    if (!context.reference) {
+                        data.accountId = review.account.id;
+                        data.contactChoice = contact.value;
+                        data.revision = review.revision;
                     }
-                    throw error;
-                } finally {
-                    await onChange();
-                }
-            }, t.get('error'));
-            syncAction();
+                    fields.disabled = true;
+                    try {
+                        await request(context.submit, data, t.get('error'));
+                        await refresh(context);
+                        result.textContent = t.get('mergedHelp');
+                    } catch (error) {
+                        await refresh(context, false).catch(() => {});
+                        if (current?.review.status === 'MERGED') {
+                            result.textContent = t.get('mergedHelp');
+                            return;
+                        }
+                        throw error;
+                    } finally {
+                        await onChange();
+                    }
+                }, t.get('error'));
+            } finally {
+                onBusy(false);
+                syncAction();
+            }
         });
 
         decisions.addEventListener('click', event => {
@@ -296,12 +317,13 @@
         });
         return {
             open: async context => {
+                generation++;
                 current = undefined;
                 detail.hidden = true;
                 result.textContent = '';
                 await refresh(context);
             },
-            close: () => { current = undefined; detail.hidden = true; }
+            close: () => { generation++; current = undefined; detail.hidden = true; }
         };
     }
 
@@ -356,40 +378,72 @@
         const endpoint = section.dataset.endpoint;
         const control = $(section, '[data-claim-manual-review]');
         const status = $(section, '[data-claim-status]');
-        const review = setupReview(section, t, async () => {});
         const chosen = {};
+        let busy = false;
+        const available = () => !busy && chosen.guest && chosen.account && chosen.guest.id !== chosen.account.id;
+        const review = setupReview(section, t, async () => {}, value => {
+            busy = value;
+            nodes(section, '[data-claim-picker] input, [data-claim-picker] button').forEach(node => { node.disabled = value; });
+            control.disabled = !available();
+        });
 
         for (const picker of nodes(section, '[data-claim-picker]')) {
             const side = picker.dataset.claimPicker;
             const form = $(picker, 'form');
             const feedback = $(picker, '[data-claim-choice]');
             const options = $(picker, '[data-claim-options]');
-            form.addEventListener('submit', event => {
-                event.preventDefault();
+            let version = 0;
+            const invalidate = () => {
+                version++;
                 delete chosen[side];
+                feedback.textContent = '';
+                options.replaceChildren();
                 control.disabled = true;
                 review.close();
-                options.replaceChildren();
+            };
+            form.elements.search.addEventListener('input', invalidate);
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                if (busy) return;
+                invalidate();
+                const currentVersion = version;
                 const search = form.elements.search.value.trim();
                 if (!search) { feedback.textContent = t.get('searchHint'); return; }
                 run($(form, '[type="submit"]'), feedback, async () => {
-                    const params = new URLSearchParams({ search, guest: side === 'guest' });
+                    const params = new URLSearchParams({search, source: side === 'guest', guest: false});
                     const list = await request(endpoint + '/profiles?' + params, undefined, t.get('error'));
+                    if (currentVersion !== version) return;
                     if (!list.length) feedback.textContent = t.get('empty');
-                    options.replaceChildren(...list.map(player => actionButton(player.name + ' · #' + player.id, () => {
-                        chosen[side] = player;
-                        feedback.textContent = t.get('pick', player);
-                        options.replaceChildren();
-                        control.disabled = !(chosen.guest && chosen.account);
-                        if (!control.disabled) control.focus();
-                    })));
+                    options.replaceChildren(...list.map(player => {
+                        const type = t.get(player.guest ? 'profileGuest' : 'profileAccount');
+                        const button = actionButton('', () => {
+                            const other = chosen[side === 'guest' ? 'account' : 'guest'];
+                            if (other?.id === player.id || busy) { feedback.textContent = t.get('sameSelection'); return; }
+                            chosen[side] = player;
+                            review.close();
+                            feedback.textContent = t.get('pick', {...player, type});
+                            options.replaceChildren();
+                            control.disabled = !available();
+                            if (!control.disabled) control.focus();
+                        });
+                        button.classList.add('claim-profile-option');
+                        button.append(line('strong', player.name + ' · #' + player.id), line('span', player.email + ' · ' + type));
+                        const other = chosen[side === 'guest' ? 'account' : 'guest'];
+                        button.disabled = other?.id === player.id;
+                        if (button.disabled) feedback.textContent = t.get('sameSelection');
+                        return button;
+                    }));
                 }, t.get('error'));
             });
         }
-        control.addEventListener('click', () => run(control, status, async () => {
-            const params = new URLSearchParams({ guestId: chosen.guest.id, accountId: chosen.account.id });
-            await review.open({ url: endpoint + '/manual?' + params, submit: endpoint + '/manual' });
-        }, t.get('error')));
+        control.addEventListener('click', async () => {
+            await run(control, status, async () => {
+                if (!available()) return;
+                const params = new URLSearchParams({guestId: chosen.guest.id, accountId: chosen.account.id});
+                await review.open({url: endpoint + '/manual?' + params, submit: endpoint + '/manual'});
+            }, t.get('error'));
+            control.disabled = !available();
+        });
     }
 
     const player = document.querySelector('[data-guest-claim="request"]');
