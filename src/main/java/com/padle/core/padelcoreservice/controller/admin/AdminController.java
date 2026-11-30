@@ -33,7 +33,7 @@ import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
-import com.padle.core.padelcoreservice.service.calendar.DeclaredEventLevel;
+import com.padle.core.application.tournament.DeclaredEventLevel;
 import jakarta.validation.Valid;
 import com.padle.core.padelcoreservice.service.ClubAccountService;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
@@ -185,7 +185,7 @@ public class AdminController {
             model.addAttribute("clubs", activeClubs);
         }
         model.addAttribute("filterClubs", filterClubs(activeClubs, visible));
-        model.addAttribute("filterOrganizers", organizations.forEvents(visible));
+        model.addAttribute("filterOrganizers", organizations.forOwners(visible.stream().map(TournamentDto::getOwnerId).toList()));
         model.addAttribute("selectedOrganizerId", organizerId);
         model.addAttribute("selectedClubId", clubId);
         model.addAttribute("selectedFormat", format);

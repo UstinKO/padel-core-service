@@ -21,6 +21,11 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     private final PlayerProfileMapper mapper;
 
     @Override
+    public long countActive() {
+        return players.countByActivoTrue();
+    }
+
+    @Override
     public Optional<Profile> findById(Long id) {
         return players.findById(id).map(mapper::toProfile);
     }

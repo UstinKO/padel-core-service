@@ -30,7 +30,6 @@ import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.conduct.bracket.MatchStatus;
 import com.padle.core.application.conduct.bracket.MatchType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;

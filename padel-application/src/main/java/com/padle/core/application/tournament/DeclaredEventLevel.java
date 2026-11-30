@@ -1,6 +1,5 @@
-package com.padle.core.padelcoreservice.service.calendar;
+package com.padle.core.application.tournament;
 
-import com.padle.core.application.tournament.Nivel;
 import java.util.Arrays;
 import java.util.List;
 

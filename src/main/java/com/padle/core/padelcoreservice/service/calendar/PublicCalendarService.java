@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
+import com.padle.core.application.tournament.DeclaredEventLevel;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed;
 import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Facets;
@@ -10,15 +11,11 @@ import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Venue;
 import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFilter;
 import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicCalendarMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.tournament.PublicTournamentCatalog;
 import com.padle.core.padelcoreservice.model.enums.EventFormat;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.padelcoreservice.repository.PublicCatalogSpecification;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
-import com.padle.core.padelcoreservice.service.TournamentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,9 +33,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PublicCalendarService {
-    private final TournamentService tournaments;
+    private final PublicTournamentCatalog catalog;
     private final OrganizerOrganizationService organizations;
-    private final TournamentRegistrationRepository registrations;
     private final PublicCalendarMapper mapper;
 
     @Timed(name = "public.calendar.month", tags = {"type=calendar"})
@@ -53,21 +49,17 @@ public class PublicCalendarService {
     }
 
     @Timed(name = "public.calendar.personal", tags = {"type=calendar"})
-    public Personal personal(PlayerPadel actor, String month) {
-        Optional<PublicCalendarRange> range = Optional.ofNullable(month).map(PublicCalendarRange::of);
-        var own = registrations.findForPlayerEvents(actor.getId()).stream()
-                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && !row.isCancelled()
-                        && row.getStatus() != RegistrationStatus.SOLO_EXPIRED)
-                .filter(row -> PublicCatalogSpecification.publiclyListed(row.getTournament()))
-                .filter(row -> range.map(value -> value.contains(row.getTournament().getFechaInicio())).orElse(true))
-                .map(mapper::participation).toList();
-        return new Personal(actor.getId(), own);
+    public Personal personal(long playerId, String month) {
+        var own = Optional.ofNullable(month).map(PublicCalendarRange::of)
+                .map(range -> catalog.participation(playerId, range.from(), range.to()))
+                .orElseGet(() -> catalog.participation(playerId, null, null));
+        return new Personal(playerId, own.stream().map(mapper::participation).toList());
     }
 
     private PublicCalendarFeed feed(String month, LocalDate from, LocalDate to, PublicCalendarFilter filters) {
         validate(filters);
-        List<TournamentDto> visible = tournaments.getPublicCalendarEvents(from, to);
-        List<OrganizerOrganization> names = organizations.forEvents(visible);
+        List<Event> visible = catalog.calendar(from, to);
+        List<OrganizerOrganization> names = organizations.forOwners(visible.stream().map(Event::ownerId).toList());
         Map<Long, OrganizerOrganization> byId = names.stream()
                 .collect(Collectors.toMap(OrganizerOrganization::id, Function.identity()));
         Instant now = Instant.now();
@@ -77,17 +69,17 @@ public class PublicCalendarService {
                 events, facets(visible, names));
     }
 
-    private static boolean matches(TournamentDto event, PublicCalendarFilter filters) {
-        return (filters.clubId() == null || filters.clubId().equals(event.getClubId()))
-                && (filters.organizerId() == null || filters.organizerId().equals(event.getOwnerId()))
-                && (filters.format() == null || filters.format() == EventFormat.of(event.getTipo(), event.getModalidad()))
-                && (filters.gender() == null || filters.gender() == event.getGeneroFormato())
-                && (filters.level() == null || DeclaredEventLevel.matches(event.getCategoriaNivel(), filters.level()));
+    private static boolean matches(Event event, PublicCalendarFilter filters) {
+        return (filters.clubId() == null || filters.clubId().equals(event.clubId()))
+                && (filters.organizerId() == null || filters.organizerId().equals(event.ownerId()))
+                && (filters.format() == null || filters.format() == EventFormat.of(event.tipo(), event.modalidad()))
+                && (filters.gender() == null || filters.gender() == event.generoFormato())
+                && (filters.level() == null || DeclaredEventLevel.matches(event.categoriaNivel(), filters.level()));
     }
 
-    private static Facets facets(List<TournamentDto> visible, List<OrganizerOrganization> names) {
-        var venues = visible.stream().filter(event -> event.getClubId() != null)
-                .map(event -> new Venue(event.getClubId(), event.getClubNombre())).distinct()
+    private static Facets facets(List<Event> visible, List<OrganizerOrganization> names) {
+        var venues = visible.stream().filter(event -> event.clubId() != null)
+                .map(event -> new Venue(event.clubId(), event.details().clubNombre())).distinct()
                 .sorted(Comparator.comparing(Venue::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
                         .thenComparing(Venue::id)).toList();
         return new Facets(venues, names, List.of(EventFormat.values()), List.of(GenderFormat.values()),

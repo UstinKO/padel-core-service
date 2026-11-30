@@ -7,6 +7,8 @@ import java.util.Optional;
 
 public interface PlayerProfiles {
 
+    long countActive();
+
     Optional<Profile> findById(Long id);
 
     Optional<Login> findForLogin(String email);
