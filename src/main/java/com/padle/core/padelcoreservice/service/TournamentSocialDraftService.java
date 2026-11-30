@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
@@ -80,7 +81,7 @@ public class TournamentSocialDraftService {
         if (!hasEnded(tournament, Instant.now())) {
             throw incomplete();
         }
-        return new TournamentSocialDraft(tournament.getId(), TournamentSocialDraft.Format.GENERAL,
+        return new TournamentSocialDraft(tournament.getId(), Format.GENERAL,
                 tournament.getCategoriaNivel(), tournament.getFechaInicio(), tournament.getClubNombre(),
                 List.of(), List.of(), null, null, List.of(), null, null,
                 tournament.getNombre(), tournament.getTipo(), false);
@@ -125,7 +126,7 @@ public class TournamentSocialDraftService {
         }
         boolean leftWins = left > right;
         return Optional.of(new TournamentSocialDraft(
-                tournamentId, TournamentSocialDraft.Format.TEAM_PLAYOFF, tournament.getCategoriaNivel(),
+                tournamentId, Format.TEAM_PLAYOFF, tournament.getCategoriaNivel(),
                 tournament.getFechaInicio(), tournament.getClubNombre(),
                 leftWins ? names.subList(0, 2) : names.subList(2, 4),
                 leftWins ? names.subList(2, 4) : names.subList(0, 2),
@@ -160,7 +161,7 @@ public class TournamentSocialDraftService {
         if (!publishableName(firstName) || !publishableName(secondName) || firstName.equalsIgnoreCase(secondName)) {
             return Optional.empty();
         }
-        return Optional.of(new TournamentSocialDraft(tournament.getId(), TournamentSocialDraft.Format.KING_OF_COURT,
+        return Optional.of(new TournamentSocialDraft(tournament.getId(), Format.KING_OF_COURT,
                 tournament.getCategoriaNivel(), tournament.getFechaInicio(), tournament.getClubNombre(),
                 List.of(), List.of(), null, null, List.of(
                         new TournamentSocialDraft.Place(1, firstName, first.getTotalPoints()),
@@ -189,7 +190,7 @@ public class TournamentSocialDraftService {
         if (!publishableName(first.name()) || !publishableName(second.name()) || first.name().equalsIgnoreCase(second.name())) {
             return Optional.empty();
         }
-        return Optional.of(new TournamentSocialDraft(tournament.getId(), TournamentSocialDraft.Format.AMERICANO,
+        return Optional.of(new TournamentSocialDraft(tournament.getId(), Format.AMERICANO,
                 tournament.getCategoriaNivel(), tournament.getFechaInicio(), tournament.getClubNombre(),
                 List.of(), List.of(), null, null, List.of(first, second),
                 "/tournaments/americano/" + tournament.getId(), upcoming(tournament), tournament.getNombre(),
