@@ -1,7 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentType;
+import java.util.Arrays;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,6 +24,7 @@ class TournamentLevelPolicyTest {
             "C7, C8", "C7, C7", "C7, C6",
             "C6, C7", "C6, C6", "C6, C5",
             "C4, C5", "C4, C4",
+            "C3, C3", "C3, C4", "C4, C3",
             "D9, D9", "D9, D8",
             "D6, D7", "D6, D6",
     })
@@ -37,6 +40,7 @@ class TournamentLevelPolicyTest {
             "C8, C6", "C8, C5",
             "C7, C9", "C7, C5",
             "C6, C8", "C6, C4",
+            "C3, C5", "C5, C3", "C3, D6", "D6, C3",
     })
     void masDeUnaCategoriaDeDiferencia_bloqueaConMensajeDeNivelLejano(Nivel jugador, Nivel categoria) {
         TournamentLevelPolicy.Result result =
@@ -58,13 +62,13 @@ class TournamentLevelPolicyTest {
     }
 
     @Test
-    void jugadorExtremoC4_soloTieneDosCategoriasPermitidas() {
+    void c4IncludesItsNewStrongerNeighbour() {
         TournamentLevelPolicy.Result result =
                 TournamentLevelPolicy.evaluate(TournamentType.AMERICANO, Nivel.C6, Nivel.C4);
 
         // Расчётный уровень C4 (4) слишком далёк от любой женской категории (D6 — самая
         // слабая, допустимая для турниров, расчёт 7) — список остаётся только мужским.
-        assertThat(result.allowedLevels()).containsExactly(Nivel.C5, Nivel.C4);
+        assertThat(result.allowedLevels()).containsExactly(Nivel.C5, Nivel.C4, Nivel.C3);
     }
 
     @Test
@@ -140,11 +144,11 @@ class TournamentLevelPolicyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Nivel.class, names = {"TODOS", "PRINCIPIANTES", "SIN_ESPECIFICAR",
-            "C9_C8", "C7_C6", "D7_D8", "D5_D4", "SUMA_13", "SUMA_16", "D5", "D4"})
+    @EnumSource(value = Nivel.class, names = {"PRINCIPIANTES",
+            "C9_C8", "C7_C6", "C4_C3", "D7_D8", "D5_D4", "SUMA_13", "SUMA_16", "D5", "D4"})
     void categoriasNoSimples_noAplicanElChequeoIndependientementeDelNivelDelJugador(Nivel categoria) {
         // Ни одна из этих категорий не Nivel.isPlayerLevel — проверка не применяется даже
-        // для игрока без указанного уровня (SUMA_*, диапазоны, TODOS, PRINCIPIANTES и D5/D4
+        // для игрока без указанного уровня (SUMA_*, диапазоны, PRINCIPIANTES и D5/D4
         // вне этого правила, а не просто "далеко" от игрока).
         TournamentLevelPolicy.Result result =
                 TournamentLevelPolicy.evaluate(TournamentType.AMERICANO, categoria, Nivel.SIN_ESPECIFICAR);
@@ -152,12 +156,28 @@ class TournamentLevelPolicyTest {
         assertThat(result.verdict()).isEqualTo(TournamentLevelPolicy.Verdict.ALLOWED);
     }
 
-    @Test
-    void categoriaNull_noAplicaElChequeo() {
-        TournamentLevelPolicy.Result result =
-                TournamentLevelPolicy.evaluate(TournamentType.AMERICANO, null, Nivel.SIN_ESPECIFICAR);
+    @ParameterizedTest
+    @EnumSource(TournamentType.class)
+    void allLevelsAcceptsEveryRealPlayerLevelButRequiresACompleteProfile(TournamentType type) {
+        for (Nivel level : Nivel.playerLevels()) {
+            assertThat(TournamentLevelPolicy.evaluate(type, Nivel.TODOS, level).verdict())
+                    .as("%s / %s", type, level).isEqualTo(TournamentLevelPolicy.Verdict.ALLOWED);
+        }
+        for (Nivel invalid : Arrays.asList(null, Nivel.SIN_ESPECIFICAR, Nivel.TODOS, Nivel.SUMA_10)) {
+            assertThat(TournamentLevelPolicy.evaluate(type, Nivel.TODOS, invalid).verdict())
+                    .isEqualTo(TournamentLevelPolicy.Verdict.LEVEL_REQUIRED);
+        }
+        assertThat(TournamentLevelPolicy.requiresLevelCheck(type, Nivel.TODOS)).isTrue();
+        assertThat(TournamentLevelPolicy.evaluate(type, Nivel.SIN_ESPECIFICAR, Nivel.C9).verdict())
+                .isEqualTo(TournamentLevelPolicy.Verdict.INVALID_CATEGORY);
+    }
 
-        assertThat(result.verdict()).isEqualTo(TournamentLevelPolicy.Verdict.ALLOWED);
+    @Test
+    void categoriaNull_noEsUnaCategoriaAbierta() {
+        TournamentLevelPolicy.Result result =
+                TournamentLevelPolicy.evaluate(TournamentType.AMERICANO, null, Nivel.C9);
+
+        assertThat(result.verdict()).isEqualTo(TournamentLevelPolicy.Verdict.INVALID_CATEGORY);
     }
 
     @ParameterizedTest

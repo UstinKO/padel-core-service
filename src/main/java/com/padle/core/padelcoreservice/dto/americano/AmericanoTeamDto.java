@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import com.padle.core.application.identity.PlayingSide;
+
 import lombok.Data;
 import lombok.Builder;
 import lombok.NoArgsConstructor;
@@ -10,6 +15,15 @@ import lombok.AllArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AmericanoTeamDto {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long waitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    private long maximumWaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    private long totalWaitingSeconds;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private java.time.LocalDateTime waitingSince;
+
 
     private Long id;
     private Long tournamentId;
@@ -25,13 +39,13 @@ public class AmericanoTeamDto {
     // Уровень игрока из профиля — для опционального отображения
     // в публичном списке участников (Tournament.mostrarNivel), null если не указан
     // (в т.ч. для гостевого player2 без профиля — player2Nivel).
-    private com.padle.core.padelcoreservice.model.enums.Nivel player1Nivel;
+    private com.padle.core.application.tournament.Nivel player1Nivel;
 
     private Long player2Id;
     private String player2Name;   // из БД или из поля player2Name
     private String player2Email;
     private String player2Phone;  // из БД или из поля player2Phone
-    private com.padle.core.padelcoreservice.model.enums.Nivel player2Nivel;
+    private com.padle.core.application.tournament.Nivel player2Nivel;
 
     private String displayName;   // "Иван Иванов / Пётр Петров"
 
@@ -71,7 +85,7 @@ public class AmericanoTeamDto {
     /** Соперник по уже сформированной, но ещё не назначенной на корт паре. */
     private String queueOpponentName;
 
-    /** Этап плей-офф (имя {@link com.padle.core.padelcoreservice.model.enums.PlayoffStage}), на котором команда выбыла — заполняется только когда tournamentStatus == "ELIMINATED". */
+    /** Этап плей-офф (имя {@link com.padle.core.application.conduct.americano.PlayoffStage}), на котором команда выбыла — заполняется только когда tournamentStatus == "ELIMINATED". */
     private String eliminatedStage;
 
     // Данные регистрации (AMERICANO_TEAMS)
@@ -79,4 +93,10 @@ public class AmericanoTeamDto {
     private Boolean hasPaid;
     private Boolean attended;
     private String adminComment;
+
+    @JsonIgnore
+    private PlayingSide player1PlayingSide;
+
+    @JsonIgnore
+    private PlayingSide player2PlayingSide;
 }

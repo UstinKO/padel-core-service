@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.dto;
 
-import com.padle.core.padelcoreservice.model.enums.MatchStatus;
-import com.padle.core.padelcoreservice.model.enums.MatchType;
+import com.padle.core.application.conduct.bracket.MatchStatus;
+import com.padle.core.application.conduct.bracket.MatchType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

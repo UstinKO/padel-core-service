@@ -23,7 +23,7 @@ type Mode = 'WITH_PARTNER' | 'ADD_LATER' | 'SEARCH';
 const soloStatuses = ['SOLO_SEARCH', 'SOLO_ADD_LATER'];
 const blankPartner = { nombre: '', apellido: '', telefono: '', telegramUsername: '' };
 
-/** Compare server snapshots only after the author lost the mutation response. */
+/** Сверяет серверные состояния после потери ответа на запись. */
 function bookingChanged(before: Registration, latest: Registration) {
   return (
     latest.registered &&

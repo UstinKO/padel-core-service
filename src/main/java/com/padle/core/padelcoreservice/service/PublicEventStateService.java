@@ -4,10 +4,10 @@ import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.State;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.TournamentPhase;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.conduct.KingOfCourtInstances;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PublicEventStateService {
     private final AmericanoRoundRepository rounds;
-    private final TournamentKingOfCourtRepository kings;
+    private final KingOfCourtInstances kings;
     private final AmericanoService americano;
 
     public State state(TournamentDto event) {
@@ -44,10 +44,10 @@ public class PublicEventStateService {
     }
 
     private State kingState(Long id) {
-        return kings.findFirstByTournamentIdOrderByIsActiveDescIdDesc(id)
+        return kings.preferredStatus(id)
                 .map(king -> new State(Format.KING_OF_COURT,
-                        Boolean.TRUE.equals(king.getIsFinished()) ? Phase.FINISHED
-                                : Boolean.TRUE.equals(king.getIsActive()) ? Phase.LIVE : Phase.NOT_STARTED,
+                        king.finished() ? Phase.FINISHED
+                                : king.active() ? Phase.LIVE : Phase.NOT_STARTED,
                         "/torneo/" + id + "/king-of-court"))
                 .orElseGet(() -> new State(Format.KING_OF_COURT, Phase.NOT_STARTED, ""));
     }

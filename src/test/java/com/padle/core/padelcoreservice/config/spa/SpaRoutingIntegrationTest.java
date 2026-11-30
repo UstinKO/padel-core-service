@@ -125,6 +125,21 @@ class SpaRoutingIntegrationTest {
     }
 
     @Test
+    void previewDoesNotGrantPlayersAccessInOrdinaryProfile() throws Exception {
+        for (var path : List.of("/preview", "/preview/torneos", "/preview/clubs", "/preview/terminos",
+                "/preview/perfil", "/preview/torneo/42", "/preview/players/events")) {
+            mockMvc.perform(get(path).with(user("player").roles("PLAYER")))
+                    .andExpect(status().isFound())
+                    .andExpect(redirectedUrl("/error/403"));
+            mockMvc.perform(get(path).accept("application/json").with(user("player").roles("PLAYER")))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/preview/torneos"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
     void legalAndSystemPreviewHaveRealStatusAndNoindexMetadata() throws Exception {
         mockMvc.perform(get("/preview/privacidad").with(user("tester").roles("SUPER_ADMIN")))
                 .andExpect(status().isOk())

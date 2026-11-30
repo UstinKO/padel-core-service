@@ -4,9 +4,9 @@ import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoPlayer;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -26,10 +26,11 @@ public interface AmericanoMapper {
     @Mapping(source = "player.telefono", target = "playerPhone")
     @Mapping(target = "pointDifference", expression = "java(player.getPointDifference())")
     @Mapping(target = "isActive",
-            expression = "java(player.getStatus() == com.padle.core.padelcoreservice.model.enums.AmericanoPlayerStatus.ACTIVE)")
+            expression = "java(player.getStatus() == com.padle.core.application.conduct.americano.AmericanoPlayerStatus.ACTIVE)")
         // новые поля маппятся напрямую (имена совпадают)
     @Mapping(target = "matchPoints", ignore = true)
     @Mapping(target = "additionalPoints", ignore = true)
+    @Mapping(source = "player.playingSide", target = "playerPlayingSide")
     AmericanoPlayerDto toDto(AmericanoPlayer player);
 
     List<AmericanoPlayerDto> toPlayerDtoList(List<AmericanoPlayer> players);
@@ -42,7 +43,7 @@ public interface AmericanoMapper {
             expression = "java(round.getMatches() != null ? round.getMatches().size() : 0)")
     @Mapping(target = "completedMatches",
             expression = "java(round.getMatches() != null ? (int) round.getMatches().stream()" +
-                    ".filter(m -> m.getStatus() == com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus.COMPLETED).count() : 0)")
+                    ".filter(m -> m.getStatus() == com.padle.core.application.conduct.americano.AmericanoRoundStatus.COMPLETED).count() : 0)")
     // byePlayerNames вычисляется в сервисе — маппер не имеет доступа к списку всех игроков турнира
     @Mapping(target = "byePlayerNames", ignore = true)
     AmericanoRoundDto toDto(AmericanoRound round);
@@ -74,6 +75,9 @@ public interface AmericanoMapper {
     @Mapping(expression = "java(match.getTeam2DisplayName())", target = "team2DisplayName")
     @Mapping(target = "isCompleted",   expression = "java(match.isCompleted())")
     @Mapping(target = "isTeam1Winner", expression = "java(match.isTeam1Winner())")
+    @Mapping(target = "pairingConfirmed", ignore = true)
+    @Mapping(target = "team1WaitingSeconds", ignore = true)
+    @Mapping(target = "team2WaitingSeconds", ignore = true)
     AmericanoMatchDto toDto(AmericanoMatch match);
 
     List<AmericanoMatchDto> toMatchDtoList(List<AmericanoMatch> matches);
@@ -83,11 +87,12 @@ public interface AmericanoMapper {
     @Mapping(source = "player.id",       target = "playerId")
     @Mapping(source = "player.nombre",   target = "playerName")
     @Mapping(source = "player.apellido", target = "playerLastName")
-    @Mapping(target = "playerNivel", expression = "java(com.padle.core.padelcoreservice.model.enums.Nivel.orNullIfSinEspecificar(player.getPlayer().getNivelJugador()))")
+    @Mapping(target = "playerNivel", expression = "java(com.padle.core.application.tournament.Nivel.orNullIfSinEspecificar(player.getPlayer().getNivelJugador()))")
     @Mapping(target = "pointDifference", expression = "java(player.getPointDifference())")
     // position проставляется вручную в сервисе после сортировки
     @Mapping(target = "position", ignore = true)
     @Mapping(target = "matchPoints", ignore = true)
     @Mapping(target = "additionalPoints", ignore = true)
+    @Mapping(source = "player.playingSide", target = "playerPlayingSide")
     AmericanoPlayerRankingDto toRankingDto(AmericanoPlayer player);
 }

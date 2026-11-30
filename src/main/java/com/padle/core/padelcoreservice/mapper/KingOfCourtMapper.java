@@ -1,7 +1,14 @@
 package com.padle.core.padelcoreservice.mapper;
 
+import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.padelcoreservice.dto.*;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.persistence.conduct.kingofcourt.CourtTeam;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourt;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResult;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStats;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRound;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -58,7 +65,7 @@ public interface KingOfCourtMapper {
 
     @Mapping(target = "playerId", source = "stats.player.id")
     @Mapping(target = "playerName", source = "stats.player.nombreCompleto")
-    @Mapping(target = "playerNivel", expression = "java(com.padle.core.padelcoreservice.model.enums.Nivel.orNullIfSinEspecificar(stats.getPlayer().getNivelJugador()))")
+    @Mapping(target = "playerNivel", expression = "java(com.padle.core.application.tournament.Nivel.orNullIfSinEspecificar(stats.getPlayer().getNivelJugador()))")
     @Mapping(target = "totalPoints", source = "stats.totalPoints")
     @Mapping(target = "bonusPoints", source = "stats.bonusPoints")
     @Mapping(target = "gamesPlayed", source = "stats.gamesPlayed")
@@ -67,6 +74,7 @@ public interface KingOfCourtMapper {
     @Mapping(target = "rank", ignore = true)
     @Mapping(target = "matchPoints", ignore = true)
     @Mapping(target = "additionalPoints", ignore = true)
+    @Mapping(source = "player.playingSide", target = "playerPlayingSide")
     PlayerStatsDTO toPlayerStatsDTO(KingOfCourtPlayerStats stats);
 
     @Mapping(target = "round", source = "result.court.round.roundNumber")

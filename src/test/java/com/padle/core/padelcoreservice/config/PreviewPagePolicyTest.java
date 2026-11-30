@@ -25,10 +25,13 @@ class PreviewPagePolicyTest {
             for (var method : List.of("GET", "HEAD")) {
                 assertThat(allowed("preview", method, path)).as("%s %s", method, path).isTrue();
                 assertThat(allowed("production", method, path)).isFalse();
+                assertThat(allowed("prod", method, path)).isFalse();
                 assertThat(allowed("test", method, path)).isFalse();
             }
             assertThat(allowed("preview", "POST", path)).isFalse();
             assertThat(allowed("preview", "DELETE", path)).isFalse();
+            assertThat(allowed("preview", "PUT", path)).isFalse();
+            assertThat(allowed("preview", "PATCH", path)).isFalse();
         }
     }
 

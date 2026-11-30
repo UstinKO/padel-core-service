@@ -1,10 +1,29 @@
+Локализованные кампании: TelegramCampaignTranslationService / TelegramCampaignTranslator готовят переводы OpenAI без отправки; CampaignModels.Texts и снимок языка/текста адресата, v1.96. [Контракт](../docs/endpoints/player-telegram.md).
+Редактор языковых кампаний: telegram-messages.js готовит переводы по одному исходнику, позволяет проверить версии; подтверждение/история используют снимок адресатов. Браузерная приёмка в TelegramMessagePreviewBrowserTest. [Интерфейс](../docs/player-telegram-interface.md).
+
+Telegram в кабинете: fragments/player-telegram :: invitation и player-telegram.js учитывают серверный invitationDismissed, WhatsApp и связь; возврат предложения в профиле. telegram-connections.html / JS / CSS показывают общий агрегат только SUPER_ADMIN. [Интерфейс и проверки](../docs/player-telegram-interface.md).
+
+Статистика Telegram: PlayerTelegramStore.connectionStatistics → GET /api/admin/telegram/connections (SUPER_ADMIN). Отдельный invitationDismissed сохраняется PUT своего профиля; без отправок и смены канала. [Контракт](../docs/endpoints/player-telegram.md).
+
+Короткий Telegram UI: `telegram-join.html` / `telegram-join.js` используют общий стиль `telegram-connect.css`. Одна HTML-форма сразу открывает бота по 303. `telegram-invitation.js` получает новый site-invitation API, копирует HTTPS `/telegram/join`, не меняет кампанию. `PlayerTelegramJoinBrowserTest` включён в browser CI.
+
+Короткий вход Telegram: `TelegramJoinController`, GET/POST `/telegram/join`, новый `/api/admin/telegram/site-invitation`. GET не выдаёт токен; POST PLAYER+CSRF возвращает 303 на прежний персональный bot Start. До выпуска шаблона показывается безопасная заглушка. Старый вход и API приглашения сохраняются.
+
 # PROJECT.md — техническая карта проекта
+
+`TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
+
+Общий вход Telegram UI: `telegram-connect.html` / JS / CSS, `telegram-invitation.js` в действующем редакторе. Кнопка подтверждает профиль только явным POST, окончательная связь — в исходном боте. Fragment очищается, контекст вкладки выбирает публичный UUID request; неизвестный ответ проверяется вручную. Настоящий `PlayerTelegramOnboardingBrowserTest` включён в существующий browser CI. [Проверки](../docs/player-telegram-interface.md).
+
+Общий вход Telegram: `PlayerTelegramOnboarding` / `PlayerTelegramOnboardingStore`, `TelegramConnectController` и `TelegramOnboardingController`. Схема v1.93, флаг `telegram.players.onboarding-enabled=false`; временная ссылка сайта и подтверждение исходного Telegram, прежняя блокировка связей и дедупликация отправок. [Контракт](../docs/endpoints/player-telegram.md).
 
 Технический справочник для Codex. Точка входа и обязательные правила — `AGENTS.md` в корне репозитория.
 
 ---
 
 ## Project Overview
+
+**Swarm (LFPT-1040/LFPT-1207, 19.11.2026)** — одна ВМ, полный стек в Swarm, две реплики padel-app. Сейчас read-only проверка подтверждает Compose и одну JVM, 2 vCPU/3911 MiB RAM. Владелец выбрал исходные 4 GiB RAM. Оценка второй JVM и Redis оставляет около 1231 MiB MemAvailable до расходов REST; достаточность проверяется нагрузкой. Первый режим обновления — stop-first, parallelism=1. Start-first с третьей JVM требует отдельного ресурсного допуска. Приняты цели стенда 15 min первичного окна, 5 min возврата приложения, 30 min restore и аварийный RPO ≤24 h при исправном ежедневном backup с обязательной проверкой. Nginx переносится в Swarm. Пересмотр 20.11.2026 исключает RabbitMQ: Redis — сессии/квоты, REST между app tasks — live-события (#1211), браузерный WS/STOMP сохранён; координация cron определяется по job, готовый claim MarketingOutbox переиспользуется. [Реестр и порядок](../docs/swarm/README.md), [ADR](../docs/swarm/adr/0001-single-vm.md). До production обязательны #1209–#1217, окно согласуется в #1218. Maven #1051 сохраняет отдельную репетицию.
 
 **padel-core-service** — Spring Boot 4.x монолит для управления падель-турнирами. Действующий UI рендерится через Thymeleaf; UI v2 поэтапно переносится в React SPA из `frontend/`, не переключая production-маршруты без отдельной задачи. Целевой рынок — Аргентина (валюта ARS, валидация телефона +54).
 
@@ -20,9 +39,32 @@
 
 **Документация `docs/`** (в репозитории с LFPT-0602) — контекст приложения для конвейера и людей: [docs/Home.md](../docs/Home.md) — оглавление; архитектура и деплой (`architecture.md`), БД (`database-architecture.md`), домены и все эндпоинты (`domain-overview.md`, `endpoints/`), аутентификация (`auth-flow.md`), i18n (`i18n/`), переход на React (`frontend-react/`), автономный конвейер (`pipeline-autonomy.md`). Перед задачей в незнакомой области — прочитать соответствующий раздел, но источник истины по бизнес-логике — `specs/MASTER.md`, по поведению — код: если документ расходится с кодом, верить коду и поправить документ в том же PR. Пометки `[SECURITY — закрыто/актуально на <дата>]` и `[закрыто, сверено с кодом <дата>]` в `docs/endpoints/*` — результат сверки с кодом на указанную дату. **Документация обновляется в том же PR, что и код** — карта «что изменил → какой документ» в [docs/Home.md § Как поддерживать актуальность](../docs/Home.md#как-поддерживать-актуальность); механические расхождения (версия схемы, колонки, enum, эндпоинты, классы) проверяет `python3 .github/bin/docs-drift.py`, сверено до 0 на 2026-10-16 (LFPT-0615). `docs/infrastructure-security.md` и `docs/telegram-ai-pipeline.md` — приватные (в `.gitignore`), в облачном клоне их нет и не должно быть; IP сервера, доверенные IP, SSH-доступы и идентификаторы роутины в `docs/` и любые публичные файлы не писать.
 
-**Многомодульный монолит (LFPT-1041, решение владельца 13.11.2026):** приняты семь целевых модулей: api-contract, tournament-engines, application, persistence, web, integrations, bootstrap. Spring service/transaction в application разрешён; domain/engines без инфраструктурных зависимостей. Текущая Maven-сборка — parent/aggregator и два дочерних модуля: padel-bootstrap (единственный исполняемый jar) и padel-tournament-engines (PlayoffMatchingEngine, девять исходных unit-тестов и архитектурная проверка). Движок зависит только от JDK, Spring bean задаёт `TournamentEngineConfig` в bootstrap; остальные legacy-исходники остаются в корневом src/ под его единственным владением. [Сборка и доставка](../docs/modular-monolith/phase-1/reactor-delivery.md), [перенос и DevTools](../docs/modular-monolith/phase-1/engine-extraction.md). [План](../docs/modular-monolith/phase-1/README.md): #1047 → #1048 → #1049 → #1050 → #1045. Каждый PR сохраняет работоспособность; итоговая независимая ручная приёмка — #1045. Выделение persistence/Liquibase — поздняя #1051 в конце миграции или согласованном окне Swarm #1040; физическая PostgreSQL при необходимости ставится отдельно. Внутренний HTTP не создаётся. [Исторический план](../docs/microservices-migration-plan.md) — справочные связи/риски; остальные пять целевых модулей пока не выделены.
+**Многомодульный монолит.** Фазы 1–5 приняты. В [фазе 6 / #1051](../docs/modular-monolith/phase-6/README.md) клубы, учётные записи, турнир, регистрации, оплаты и связанные журналы уже получили владельцев в `padel-persistence`. В [#1445](https://github.com/UstinKO/padel-core-service/issues/1445) выделена [группа King of Court](../docs/modular-monolith/phase-6/king-of-court-storage.md). Раунды, матчи, команды, игроки Americano и три адаптера кругового турнира находятся в [группе Americano](../docs/modular-monolith/phase-6/americano-storage.md). Матчи классической сетки и проекции доступа и состава выделены в [хранение сетки](../docs/modular-monolith/phase-6/bracket-match-storage.md). SQL снимков и журнал версий принадлежат [хранению истории проведения](../docs/modular-monolith/phase-6/conduct-history-storage.md). Один Spring Boot JAR, текущая PostgreSQL, один комплект Liquibase и один persistence context. [Целевая схема](../docs/modular-monolith/target-architecture.md) описывает также будущие `padel-web` и `padel-integrations`.
 
 ---
+
+Принятая [фаза 4 / #1374](../docs/modular-monolith/phase-4/README.md): #1375 baseline/граф чтения → #1376 чистый finalOrder → #1377 read-сценарий круговой таблицы в application → #1378 независимая приёмка. Baseline #1375 фиксирует wire-эталоны, транзакции и [конкретные модели/порт](../docs/modular-monolith/phase-4/application-contract.md); [итоговые места #1376](../docs/modular-monolith/phase-4/final-order-extraction.md) выделены в engines (10 вычислений, 24 обязательных вложенных типа); [read-сценарий #1377](../docs/modular-monolith/phase-4/application-query.md) перенесён в application; [независимая техническая приёмка #1378](../docs/modular-monolith/phase-4/acceptance.md) завершила read-фазу. Приёмка #1378 включена через PR #1398. Подготовлена [фаза 5 / #1402](../docs/modular-monolith/phase-5/README.md): [#1403 baseline командной границы](../docs/modular-monolith/phase-5/baseline.md) с [контрактом](../docs/modular-monolith/phase-5/command-contract.md) реализован отдельным PR → #1404 сохранение круговых позиций → #1405 завершение в application → #1406 независимая приёмка. [RoundRobinPositionCommand / #1404](../docs/modular-monolith/phase-5/position-command.md) реализована: собственные input/positions/порт, write REQUIRED и общий с query RoundRobinStandingsCalculation. [RoundRobinFinishCommand / #1405](../docs/modular-monolith/phase-5/finish-command.md) владеет допуском и порядком записи/чтения. Фасад finishTournament сохраняет ConductChange и перевод прежних ошибок и DTO. [Независимая приёмка #1406](../docs/modular-monolith/phase-5/acceptance.md) проверяет принятый JAR, браузер и возврат. Следующий кандидат для постановки — отдельная команда результата. Физическая и новая ручная приёмка не проводились. RoundRobinApplicationConfiguration явно импортирует query, position и finish. С фазы 6 три реализации круговых портов и их JPA-мапперы находятся в `padel-persistence`, а веб-DTO обслуживает bootstrap. RoundRobinStandings.rank больше не вызывается production-кодом и сохранён как совместимый Java API с прежними тестами. Guards требуют 35 application-классов и допускают 11 точных публичных типов SETS/POINTS/final-order; остальные legacy-типы запрещены.
+
+## Размещение исходников
+
+Действующие участники reactor перечислены в корневом `pom.xml`. Перед изменением Java найди определение класса и его тесты по всему репозиторию, затем сверь модуль-владелец и зависимости по POM. Имя пакета может пережить перенос, как у части engines.
+
+| Область | Где работать сейчас |
+|---|---|
+| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира. `conduct.bracket` владеет `Match`, `MatchRepository` и реализацией `BracketMatchLookup`. В `conduct.history` меняются запросы журнала, поиск по ключу повтора, снятие и восстановление снимков. `conduct.points.JdbcAdditionalPoints` читает данные редактора и сохраняет корректировки |
+| Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `registration`, `roundrobin`, `tournament`. Здесь определяются контракты для выделенных сценариев, например `AdditionalPoints`, `ScoreSheet`, `ConductSnapshots`, `ConductVersions`, `PlayerProfiles`, `PairSettlements`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
+| Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
+| Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
+| Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
+| Схема БД | `padel-persistence/src/main/resources/db/changelog/`. Новый changeset добавляется в `versions/` и включается в `changelog-master.yaml` |
+| Тесты | Тесты чистого движка, сценария или контракта размещаются в `src/test/java` соответствующего модуля. Интеграционные проверки собранного приложения, HTTP и браузера остаются в корневом `src/test/java`, который компилирует bootstrap |
+| Клиенты | React в `frontend/`, Expo в `mobile-app/`. Сборка мобильного сайта публикуется из `src/main/resources/static/app/` |
+
+Например, правка запроса очереди в `TournamentRegistrationRepository` идёт в `padel-persistence`, общий статус заявки в `padel-application`, а браузерный тест регистрации в корневой `src/test/java` с импортами из этих модулей. В корневом `model/PlayerPadel` сохранён формат чтения старых сессий. JPA-профиль и запросы к нему находятся в `padel-persistence`.
+
+Для новых потребителей отделённых сценариев используй действующий прикладной порт или сценарий. Новый storage-адаптер получает типы из application, сохраняет текущую транзакцию и общий `DataSource`. Bootstrap подключает адаптеры и может вызывать действующие переходные репозитории. Эти переходные зависимости убираются по [порядку фазы 6](../docs/modular-monolith/phase-6/README.md).
+
+После изменения владельца Java-типа проверь импорты и ссылки в JPQL, шаблонах и тестах на актуальной базе ветки. Компиляцию интеграционного дерева проверяет `./mvnw -B -DskipTests test-compile` из корня. `-DskipTests` пропускает запуск тестов, компиляция входит в сборку релиза.
 
 ## Commands
 
@@ -55,6 +97,8 @@ docker compose up -d
 Тесты поднимают контекст Spring и требуют реального PostgreSQL. CI-pipeline в PR подключает сервис-контейнер postgres с кредами `epadel_user/test` к базе `player_padel_db`.
 
 ---
+
+Утверждена [фаза 6 / #1051](../docs/modular-monolith/phase-6/README.md). Порядок выделения хранения закреплён в ADR-0007. В #1439 публичная главная использует `PublicClubQuery.countActive`. В #1440 каталог, кабинет, регистрация и уведомления читают клубы через [InternalClubReadPort](../docs/modular-monolith/phase-6/internal-club-reads.md). В #1441 клубные фасады используют [порты административного чтения и записи](../docs/modular-monolith/phase-6/admin-club-storage.md). В #1442 клубный JPA и Liquibase принадлежат [padel-persistence](../docs/modular-monolith/phase-6/club-persistence.md).
 
 ## Navigation Map (URL → Template → Controller)
 
@@ -95,7 +139,7 @@ docker compose up -d
 | `GET /threads` | — (redirect) | `MarketingRedirectController` — главная со списком турниров; `threads / social`, кампания `threads_profile` |
 | `GET /app/` (`/app` → редирект) | `static/app/index.html` (forward) | `MobileAppViewController` — веб-версия клиента 1Padel.App, анонимно; сюда же возвращается Google-вход из приложения (LFPT-0637, LFPT-0643) |
 | `GET\|HEAD /web/**` | `static/web/**` | Статика React UI v2; shell `no-cache`, versioned assets `immutable`, независимо от Expo `/app/**` |
-| `GET\|HEAD /preview`, `/preview/**` | `static/web/index.html` (forward) | Закрытый preview React, только `ROLE_SUPER_ADMIN`; production routes включаются явным `app.spa.routes`, пустым по умолчанию |
+| `GET\|HEAD /preview`, `/preview/**` | `static/web/index.html` (forward) | Закрытый preview React: только `ROLE_SUPER_ADMIN` вне профиля `preview`; точный допуск изолированного стенда — [в описании](../docs/ui-v2-preview.md). Production routes включаются явным `app.spa.routes`, пустым по умолчанию |
 
 ### Player Area (`ROLE_PLAYER`)
 
@@ -117,7 +161,7 @@ docker compose up -d
 | URL | Template | Описание |
 |-----|----------|----------|
 | `GET /admin` | `admin/panel.html` | Главная панель |
-| `GET /admin/tournaments` | `admin/tournaments/list.html` | Список турниров |
+| `GET /admin/tournaments` | `admin/tournaments/list.html` | Общий/клубный список: ближайшие даты и время, затем прошедшие от свежих; область ownerId сохраняется. Локальный диалог ссылки публикации Telegram/Stories |
 | `GET /admin/tournaments/new` | `admin/tournaments/form.html` | Форма создания турнира |
 | `GET /admin/tournaments/{id}` | `admin/tournaments/details.html` | Детали турнира + список участников |
 | `GET/POST /admin/tournaments/{id}/additional-points` | Редактор ручных очков и история, включая отдельный путь `finished-results/additional-points` |
@@ -130,7 +174,8 @@ docker compose up -d
 | `GET /admin/players` | `admin/players/list.html` | Список игроков |
 | `GET /admin/players/{id}` | `admin/players/details.html` | Детали игрока |
 | `GET /admin/tournaments/king-of-court/{kingId}` | `admin/tournaments/king-of-court.html` | Управление King of Court |
-| `GET /admin/tournaments/{tournamentId}/payments` | `admin/tournaments/payments.html` | Управление платежами турнира |
+| `GET /admin/tournaments/{tournamentId}/payments` | `admin/tournaments/payments.html` | Управление платежами турнира; компактный раскрываемый блок участия и Telegram с сохранением выбора для аккаунта и турнира |
+| `GET /admin/tournaments/{id}/results-export/preview`, `POST /admin/tournaments/{id}/results-export` | — (XLSX / CSV ZIP) | ResultExportController, только SUPER_ADMIN; [контракт](../docs/endpoints/tournament-results-export.md) |
 | `GET /admin/export` | — (Excel file) | Экспорт всех данных в Excel |
 
 ### Americano Admin Pages
@@ -183,6 +228,7 @@ docker compose up -d
 | GET | `/api/players/me/contact-status` | Проверка наличия контакта |
 | GET | `/api/players/me/tournaments` | «Мои мероприятия» (LFPT-0637) — предстоящие/история, только просмотр |
 | GET | `/api/players/me/events` | Типизированный кабинет игрока, собственные заявки, история и доступные действия |
+| GET | `/api/players/me/calendar` | Собственные действующие публичные регистрации, без оплат и контактов |
 | POST | `/api/players/me/events/{registrationId}/withdraw` | Личный выход с версией заявки |
 | PUT | `/api/players/me/events/{registrationId}/contact-visibility` | Согласие на показ контактов при поиске партнёра |
 | GET | `/api/players/search` | Поиск партнёра для парной регистрации — по имени/фамилии/email/телефону/Telegram (LFPT-0679) |
@@ -348,6 +394,8 @@ docker compose up -d
 
 ### WebSocket
 
+Восстановление истории Team Playoff после commit отправляет `STATE_UPDATED` в legacy-тему и прежний public invalidation; rollback не публикует обновление. [Доставка и проверка](../docs/endpoints/conduct-history-realtime.md).
+
 | Endpoint | Topic | Описание |
 |----------|-------|----------|
 | `/ws` (SockJS) | `/topic/tournament/{kingId}` | Real-time обновления King of Court |
@@ -373,10 +421,10 @@ Both implement `UserDetails` and live in separate tables:
 
 ### Authentication Flow
 
-- **Web UI**: form login → Spring session cookie. При успехе: admin → `/admin`, player → `/players/dashboard`.
+- **Web UI**: form login → Spring session cookie. В prod `PersistentWebSessionConfiguration` сохраняет сессии в PostgreSQL через Spring Session JDBC. `AdminSessionPolicy` и `AdminSessionFilter` ограничивают Owner 12 часами от входа, проверяют актуальные пароль, роль и назначения; активность срок не продлевает, 30-дневный remember-me для Owner отключён. При успехе: admin → `/admin`, player → `/players/dashboard`.
 - **API**: `JwtAuthenticationFilter` извлекает Bearer-токен и устанавливает `SecurityContext`. `JwtService` выпускает access (24h) и refresh (7d) токены с claims: `userId`, `fullName`, `role`, `tokenType`.
 - **React web**: использует ту же form-login/remember-me сессию и CSRF cookie; состояние читает
-  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`.
+  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`; в изолированном профиле `preview` GET/HEAD согласованных публичных страниц доступны за внешним паролем, а личные страницы кабинета, профиля и заявок — PLAYER/SUPER_ADMIN. Служебные страницы остаются административными. В обычных профилях исключение не действует.
 - **Google OAuth2**: `CustomOAuth2UserService` создаёт/обновляет `PlayerPadel` при первом входе; `OAuth2AuthenticationSuccessHandler` выпускает JWT и делает redirect.
 - **Rate limiting**: `RateLimitFilter` (Bucket4j + Guava cache) блокирует IP, превышающие порог попыток регистрации.
 
@@ -428,21 +476,15 @@ service/
 └── (security) JwtService, CompositeUserDetailsService, CustomOAuth2UserService
 
 model/
-├── PlayerPadel, Owner, Club, Tournament, TournamentRegistration
-├── Match, Ranking, Payment, PasswordResetToken
-├── TournamentKingOfCourt, KingOfCourtRound, KingOfCourtCourt,
-│   KingOfCourtPlayerStats, KingOfCourtMatchResult, CourtTeam
-├── americano/ → AmericanoRound, AmericanoMatch, AmericanoPlayer, AmericanoTeam
-└── enums/ → TournamentType, RegistrationStatus, TournamentStatus,
-             Modalidad, Nivel, MatchStatus, PaymentStatus, OwnerRole, …
+├── Owner и формат чтения старых сессий PlayerPadel
+├── Ranking
+└── enums/ → OwnerRole, …
 
 repository/
-├── TournamentRepository, TournamentRegistrationRepository
-├── PlayerRepository, OwnerRepository, ClubRepository
-├── MatchRepository, RankingRepository, PaymentRepository
-├── TournamentKingOfCourtRepository, KingOfCourtRound/Court/PlayerStats/MatchResultRepository
-└── americano/ → AmericanoRound/Match/Player/TeamRepository
+└── RankingRepository
 ```
+
+`padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)
 
 ### Database Tables
 
@@ -456,7 +498,7 @@ repository/
 | `matches_db` | `Match` | Матчи bracket-турниров |
 | `ranking_db` | `Ranking` | Рейтинг игроков |
 | `payments_db` | `Payment` | Платежи (без реального платёжного шлюза — фиксируются вручную админом) |
-| `password_reset_tokens_db` | `PasswordResetToken` | Токены сброса пароля |
+| `password_reset_tokens_db` | `PasswordResetToken` в `padel-persistence` | Токены сброса пароля, связь по `player_id` |
 | `tournament_king_of_court_db` | `TournamentKingOfCourt` | KoC конфигурация |
 | `king_of_court_round_db` | `KingOfCourtRound` | Раунды KoC |
 | `king_of_court_court_db` | `KingOfCourtCourt` | Корты KoC |
@@ -472,7 +514,7 @@ repository/
 
 ### Database Migrations
 
-Все изменения схемы — YAML-файлы в `src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия: v1.72. `ddl-auto = none` — только Liquibase. Новые файлы добавлять с инкрементальным номером и регистрировать в `changelog-master.yaml`.
+Все изменения схемы — YAML-файлы в `padel-persistence/src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия v1.96. `ddl-auto = none` оставляет управление схемой Liquibase. Новые файлы добавлять со следующим номером и регистрировать в `changelog-master.yaml`.
 
 ### Email Templates
 
@@ -559,7 +601,7 @@ Push в `master` запускает `.github/workflows/deploy.yml`: сборка
 - `@Transactional(readOnly = true)` — дефолт на уровне класса в большинстве сервисов; write-методы переопределяют через `@Transactional`.
 - Язык домена смешанный: поля entity на испанском (`nombre`, `fechaInicio`, `modalidad`), комментарии и логи на русском.
 - Язык работы — русский (все разработчики русскоязычные): issue (заголовок и описание), ТЗ в `specs/**`, документация в `docs/**` и `.agents/**`, коммиты и описания PR — на русском. Подробно — [GIT_WORKFLOW.md §1.5](GIT_WORKFLOW.md).
-- `PlayerPadel.hasValidContact()` — регистрация на турнир требует телефон `+54` **или** Telegram username.
+- `PlayerContacts.hasValidContact()` — регистрация на турнир требует заполненный телефон, Telegram необязателен. `PlayerContactService` нормализует новый номер по стране в E.164 и проверяет дубли транзакционно. ID вошедшего игрока берётся из `PlayerPrincipal`; перед записью и при запросе статуса контактов читается актуальный профиль через `PlayerService`.
 - `TournamentLevelPolicy` (LFPT-0303) — самостоятельная регистрация на турнир с "простой" категорией (`Nivel.isPlayerLevel(categoriaNivel)`, т.е. `C9..C4`/`D9..D6`) требует уровень игрока в пределах ±1 ступени от категории турнира; не применяется к `CANCHA_ABIERTA`/`PADEL_CLINIC`, `TODOS`/`PRINCIPIANTES`/диапазонам/`SUMA_*`. Проверяется в `TournamentService.registerPlayer()` и в точках самостоятельной регистрации `DoubleTournamentRegistrationService` (не в `TestTournamentController` — ручная регистрация организатором не ограничивается).
 - `TestTournamentController` работает напрямую через JDBC (`DataSource`), **не через JPA**. Используется только для внутреннего тестирования организатором.
 - При добавлении новой Liquibase-миграции: создать файл `v1.XX-<description>.yaml` в `versions/` и добавить `include` в конец `changelog-master.yaml`.
@@ -601,6 +643,8 @@ Thymeleaf admin/qr-report, static/js/qr-report.js, static/css/qr-report.css.
 ### Публичный API UI v2
 
 `PublicDiscoveryController` / `PublicDiscoveryService`: `GET /api/public/home`, `/api/public/catalog`, `/api/public/clubs`, `/api/public/clubs/{id}`. Каталог использует `PublicCatalogSpecification`, пагинацию БД и пакетный маппинг `TournamentService`. Мобильный `/api/public/tournaments` сохранён. [Контракт](../docs/endpoints/public-schedule.md#публичные-данные-ui-v2).
+
+`PublicCalendarController` / `PublicCalendarService`: GET `/api/public/calendar`, `/api/public/calendar/catalog` — публичный месяц без усечения и безопасный карточный каталог. GET `/api/players/me/calendar` — отдельные статусы только текущего PLAYER. Общие формат и уровни, локальные даты, названия организаций и публичные справочники. [Контракт](../docs/endpoints/public-calendar.md).
 
 
 React UI v2: `/preview/` — главная, `/preview/torneos` — каталог с URL-фильтрами и серверной пагинацией. `frontend/src/api/discovery.ts` соответствует публичному API; `Catalogue` и `EventCard` отображают серверную вместимость. Служебный фундамент — `/preview/foundation`.
@@ -648,6 +692,74 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 
 ### Данные пилота модульного монолита
 
-Браузерные проверки: `automation/ui-preview/playoff-pilot.py` и `tests/browser/modular-pilot/`. Команда `run` проверяет итоговый jar, прежние UI/API и реальные WS по [текущему эталону от 18.11](../docs/modular-monolith/phase-1/browser-expectations-2026-11-18.json); пересоздаёт только пилот. `prepare --reset` готовит ручной набор; `smoke --rehearse` сверяет пять snapshots через существующий выпуск/откат. [Исходный отчёт](../docs/modular-monolith/phase-1/browser-baseline.md), [ручной журнал](../docs/modular-monolith/phase-1/manual-baseline.md), [перенос движка #1050](../docs/modular-monolith/phase-1/engine-extraction.md). Исходная #1048 принята и влита через #1070: ручные 8/9 пар и полная автоматизация; остальные ручные пункты остаются #1045. Сборка reactor — #1049.
+В legacy-управлении Team Playoff успешное AJAX-сохранение квалификационного результата перечитывает только серверный блок `playoffStartSection`. Кнопка старта появляется по действующим Thymeleaf-условиям без навигации страницы; при отказе сохранения блок остаётся прежним. Нового API и клиентского правила допуска нет.
+
+Браузерные проверки: `automation/ui-preview/playoff-pilot.py` и `tests/browser/modular-pilot/`. Команда `run` проверяет итоговый jar, прежние UI/API и реальные WS по [текущему эталону от 18.11](../docs/modular-monolith/phase-1/browser-expectations-2026-11-18.json); пересоздаёт только пилот. `extended` добавляет ранние 9/16/SF; `smoke --rehearse` сверяет пять snapshots через существующий выпуск/откат. `manual --reset` готовит отдельные ручные случаи и видимое окно с настоящими подтверждениями; `resume-manual` открывает без сброса, `end-manual` снимает локальную блокировку пилотных команд/check.py, не подтверждая результат. [Исходный отчёт](../docs/modular-monolith/phase-1/browser-baseline.md), [итоговая автоматизация #1045](../docs/modular-monolith/phase-1/final-report.md), [текущие ручные шаги и журнал](../docs/modular-monolith/phase-1/manual-final.md), [перенос движка #1050](../docs/modular-monolith/phase-1/engine-extraction.md). Исходная #1048 принята и влита через #1070: ручные 8/9 пар и полная автоматизация. Ручной сеанс #1045 от 18.11 сохранён с PARTIAL и принятыми ограничениями. #1195/#1196 уже в master; [повтор 20.11](../docs/modular-monolith/phase-1/followup-2026-11-20.md) отдельно проверяет restore MESSAGE/конечный UI, отрицательные случаи квалификации и функциональный Expo через QA-адаптер. 20.11 владелец принял совокупный результат с ограничениями без новых ручных повторов; #1045 завершена, допускается #1199. Сборка reactor — #1049.
 
 `PlayoffPilotController`, `PlayoffPilotFixtureService` и `PlayoffPilotData` существуют только в профиле `preview`. Защищённые seed/read/reset пилота используют существующие проверки имени БД/UUID и блокировку control-row; пять турниров 8/9/16 команд формируются настоящим TeamPlayoffService. Метаданные сохраняются отдельным ключом JSON в существующем preview control, без Liquibase. [Контракт](../docs/endpoints/ui-preview.md), [backend baseline](../docs/modular-monolith/phase-1/backend-baseline.md). PlayoffMatchingEngine компилирует только engines; сервис/fixtures и остальные legacy-исходники — bootstrap.
+
+## Изолированный Swarm-стенд — LFPT-1208
+
+`automation/swarm/` поднимает полный стек внутри собственного Docker-in-Docker
+Engine (4 GiB / 2 CPU), без Swarm на хосте и без production-данных.
+Одна app replica, профиль preview, versioned secrets/configs, digest-образы,
+TLS/WS и private overlay `events`, резерв REST-ключа, запрет `/internal/**` на proxy.
+Восемь сервисов без RabbitMQ; переносимый render не требует вложенного Engine.
+Endpoint/fan-out реализуется отдельно в #1211. [Runbook](../docs/swarm/lab.md).
+
+### Сохранение данных — LFPT-1209
+
+`automation/swarm/rehearse_data.py` / `data_volumes.py`: синтетическая репетиция
+Compose → Swarm → Compose с custom pg_dump/restore, external volume map,
+контролем UID/GID/прав и одного писателя. Принудительное пересоздание PostgreSQL
+подтверждает новый task ID, прежний том и сохранённую запись из Swarm. Независимые
+остановки Stack/Compose/restore сохраняют lease при неподтверждённом отсутствии writers.
+Карта и backup остаются runtime,
+production не подключается. `lab.py render --volume-map` выводит явные existing
+имена без автоматического deploy. v1.88 квалифицирует helper индексной функции
+телефона для ограниченного search_path pg_restore, сохраняя AR/+7-семантику.
+[Runbook](../docs/swarm/data-recovery.md). Фактические production volumes,
+расшифровка offsite и ресурсный допуск остаются условиями #1217/#1218.
+
+
+## Клубные аккаунты
+
+`ClubAccountService` / `AdminClubAccountController`: несколько назначенных площадок для создания мероприятий, управление существующими событиями по ownerId. Схема v1.79, контракт — [docs/endpoints/club-accounts.md](../docs/endpoints/club-accounts.md).
+
+Круговой парный формат: `RoundRobinRules` — правила очков/сетов и итоговых мест; `RoundRobinStandings` — совместимый helper без production-callers после #1404; общая подготовка таблицы query/write принадлежит application `RoundRobinStandingsCalculation`, формулы личных встреч/разделённых мест — engines; `RoundRobinAdditionalMatches` — дополнительные встречи, `RoundRobinActionsController` — защищённые действия. См. `docs/endpoints/americano.md`, LFPT-1243/1244.
+
+Календарь админки: `GET /api/admin/events/calendar` — `AdminCalendarController` / `AdminCalendarService`, права на события и фильтры, локальные дата/время с зоной, все события месяца. [Контракт](../docs/endpoints/admin-event-calendar.md).
+
+Telegram для игроков: PlayerTelegramController, TelegramParticipationCoordinator и пакет telegram/. Контракт и включение: [player-telegram](../docs/endpoints/player-telegram.md). Флаг telegram.players.enabled до согласованного выпуска выключен.
+
+Предпочтение связи игрока: `player_contact_preferences`, схема v1.87. `PUT /api/players/me/telegram/preference` меняет только текущий профиль; WhatsApp отключает Telegram и старые ссылки, автоматической WA-отправки нет. Сводка содержит предпочтение и ручные контакты. Язык текущего сайта сохраняется для сообщений при создании ссылки подключения.
+
+Telegram UI: `fragments/player-telegram` / `player-telegram.js` / `player-telegram.css`. Фрагмент `registration` вызывается после успешной записи в кабинете и карточке события, сохраняет прежний результат/условия и исключает подключённых/WhatsApp. Профиль редактирует предпочтение, админка показывает ручную связь. Тексты ES/RU/EN берут текущую серверную locale. [Проверки и ограничения](../docs/player-telegram-interface.md).
+
+Организации календаря: Owner.organizationName, схема v1.86. AdminOrganizationController / OrganizerOrganizationService — отдельное название аккаунта; GET /api/admin/organizers/organizations, PUT /api/admin/organizers/{id}/organization. Календарь содержит organizer и доступный список organizers, фильтр organizerId. См. docs/endpoints/admin-event-calendar.md.
+
+Telegram-пилот: `telegram.players.pilot-enabled=true` по умолчанию, один `pilot-player-id` и один `pilot-tournament-id`. Пустые ID закрывают доступ. Ограничение применяется к подключению, запросам/ответам, отправке и сводке; остальные аккаунты сохраняют старые уведомления.
+
+Публичный календарь legacy `/torneos`: `public-event-calendar.mjs`, безопасные общие ссылки и чистые вычисления `public-event-calendar-state.mjs`, возврат `public-calendar-return.mjs`. Карточки остаются на главной; public-calendar-entry.mjs добавляет ссылку-иконку и переносит совместимые условия. /torneos — только календарь с быстрыми группами форматов и компактными фильтрами. Проверки: `node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs`. Мобильная сетка — только даты/счётчики, личные статусы только в памяти текущей сессии. См. [контракт](../docs/endpoints/public-calendar.md).
+
+Ручное объединение профилей по ID: `GuestProfileClaimService.manualReview/manualMerge`, readiness и contactChoice; [контракт](../docs/guest-profile-merge.md). Телефонная заявка проверяется независимо; миграция v1.90, аудит contact_resolution.
+
+Экран ручного объединения: явная готовность, contactChoice и отключённая кнопка с причиной; `GuestProfileMergeBrowserTest` проверяет настоящий UI на отдельной базе и входит в browser job.
+
+Индивидуальные пульты и публичные страницы используют общий `individual-ranking.js`/CSS и фрагмент: итог рядом с именем, раскрытие статистики и прежних действий на телефоне; публично — весь состав, три столбца без уровня, расшифровка только для просмотра и серверная первичная выдача; серверный контракт сохраняется. [Спецификация](../specs/done/LFPT-1401-compact-individual-ranking.md).
+
+Контакт организатора мероприятия: `OrganizerContacts` — единая чистая проверка libphonenumber, разбор WhatsApp URL и legacy без записи при чтении. Поля `Tournament.organizerName/organizerPhone/organizerCountry/organizerContactOriginal`, миграция v1.92. `TournamentMapper` отдаёт безопасное представление `organizerContact`, сервис проверяет создание/редактирование, `@ValidOrganizerContact` привязывает ошибку к полю формы. `OrganizerContactController` — служебный предпросмотр, `OrganizerContactFormAdvice` — страны для создания/редактирования/копирования. Контракт: [контакт организатора](../docs/endpoints/organizer-contact.md).
+
+Форма контакта организатора: `static/js/organizer-contact.js` и `static/css/organizer-contact.css`; три поля, серверный предпросмотр с CSRF, защита от устаревшего ответа, inline-ошибки. `templates/tournament-details.html` и `admin/tournaments/details.html` используют безопасный `organizerContact`. Браузерная проверка: `OrganizerContactBrowserTest`, `tests/browser/organizer-contact.browser.mjs` (флаг `organizer.browser.qa=true`, отдельная БД, мок уведомлений).
+
+### Помощь у действий парного турнира
+
+`templates/fragments/action-help.html`, `static/js/action-help.js`, `static/css/action-help.css`: короткие RU/ES/EN пояснения у существующих действий, без API/отправки форм. Team Playoff показывает помощь у заголовков этапов и важных действий, внутри диалогов кортов/команд; карточки матчей и их динамическое исправление не содержат вопросов. [Контракт и проверка](../docs/organizer-action-help.md).
+
+### Короткая помощь индивидуальных турниров
+
+LFPT-1487: общий action-help используется на этапах King of Court и индивидуального Americano, с отдельными локализованными текстами. Подсказки не меняют серверный допуск, права, оплату или алгоритмы. Спецификация — specs/features/LFPT-1487-individual-action-help.md; сопровождение — docs/organizer-action-help.md.
+
+### Помощь истории проведения
+
+`fragments/conduct-history.html` и `admin/tournaments/conduct-history.html` используют девять тем общего action-help; узкая вёрстка — `conduct-history-help.css`. Серверные восстановление, права и снимки не меняются. `ConductHistoryActionHelpTest` проверяет HTML/доступ, `ConductHistoryHelpBrowserTest` — четыре роли, три языка, 1440/390/320, черновики и отсутствие записи от помощи на отдельной PostgreSQL; включён в browser-marketing. [Сопровождение и запуск](../docs/organizer-action-help.md).

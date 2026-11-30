@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
+import com.padle.core.padelcoreservice.model.Owner;
+import org.springframework.security.core.Authentication;
 
 
 @ControllerAdvice
@@ -38,5 +40,9 @@ public class PageModelAdvice {
         }
 
         model.addAttribute("siteBaseUrl", this.baseUrl);
+        if (request.getUserPrincipal() instanceof Authentication authentication
+                && authentication.getPrincipal() instanceof Owner owner) {
+            model.addAttribute("adminSessionOwnerId", owner.getId());
+        }
     }
 }

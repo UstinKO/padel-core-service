@@ -6,7 +6,7 @@
         : 'default'}">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${tournament.nombre} + ' - Admin Americano | 1-Padel'">Admin Americano</title>
+    <title th:text="${@eventLevelText.eventName(tournament.nombre, #locale)} + ' - Admin Americano | 1-Padel'">Admin Americano</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" th:href="@{/images/2.svg}">
@@ -81,8 +81,8 @@
 
         /* Ranking table */
         .ranking-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}
-        .ranking-header{padding:1rem 1.5rem;background:#1e293b;color:#fff;display:flex;align-items:center;justify-content:space-between}
-        .ranking-header h3{margin:0;font-size:1rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+        .ranking-header{padding:1rem 1.5rem;background:#1e293b;color:#fff;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
+        .ranking-header h3{margin:0;font-size:1rem;font-weight:600;display:flex;align-items:center;gap:.5rem;color:#fff}
         .table{width:100%;border-collapse:collapse;font-size:.875rem}
         .table thead tr{background:#f8fafc}
         .table th{padding:.65rem 1rem;text-align:left;font-weight:600;color:#64748b;border-bottom:2px solid #e2e8f0;white-space:nowrap;font-size:.8rem}
@@ -136,11 +136,12 @@
         }
     </style>
     <link rel="stylesheet" th:href="@{/css/additional-points.css}">
+    <link rel="stylesheet" th:href="@{/css/individual-ranking.css}">
 </head>
-<body>
+<body class="individual-americano-help">
 <header th:replace="~{fragments/admin-header :: header(#{admin.americano.title})}"></header>
 
-<main class="admin-main">
+<main class="admin-main" th:attr="data-preferences-event-id=${tournament.id}">
     <div class="container">
         <div th:replace="~{fragments/conduct-history :: link(${tournament.id})}"></div>
         <div th:replace="~{fragments/conduct-history :: saveStatus}"></div>
@@ -163,10 +164,10 @@
         <!-- Header turнира -->
         <div class="tournament-header" style="margin-bottom:1.5rem">
             <div class="tournament-title-section">
-                <h1 th:text="${tournament.nombre}">Torneo Americano</h1>
+                <h1 th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}">Torneo Americano</h1>
                 <div class="tournament-badges">
                     <span class="badge" th:text="#{__${'enum.genero.' + tournament.generoFormato.name()}__}">Masculino</span>
-                    <span class="badge badge-level" th:text="${tournament.categoriaNivel}">C7</span>
+                    <span class="badge badge-level" th:text="${tournament.categoriaNivel == 'TODOS' ? #messages.msg('calendar.level.TODOS') : #strings.replace(tournament.categoriaNivel, 'C4_C3', 'C4/C3')}">C7</span>
                     <span class="badge badge-type" th:text="#{__${'enum.tipo.' + tournament.tipo.name()}__}">Americano Individual</span>
                     <span class="badge badge-status" th:text="#{__${'enum.estado.' + tournament.estado.name()}__}"
                           th:classappend="'badge-' + ${tournament.estado.toString().toLowerCase()}">En curso</span>
@@ -254,7 +255,7 @@
                                         style="background:#FF6B35; cursor:pointer; border:none;">
                                     <i class="fas fa-bullseye"></i> <span class="current-limit" th:text="${round.pointsPerMatch}">32</span> pts
                                     <i class="fas fa-chevron-down" style="font-size:0.7rem;"></i>
-                                </button>
+                                </button><button th:replace="~{fragments/action-help :: help('americano-points')}"></button>
                                 <div class="points-menu" th:id="'pointsMenu-' + ${iterStat.index}"
                                      style="display:none; position:absolute; right:0; top:100%; margin-top:0.5rem; background:#fff; border:1px solid #e2e8f0; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.1); z-index:100; min-width:140px;">
                                     <div style="padding:0.5rem 0;">
@@ -287,7 +288,7 @@
                             <span th:text="#{admin.americano.label.bye_players}">Descansan en esta ronda</span>
                             <span style="font-weight:400;color:#b45309;font-size:.8rem"
                                   th:text="'(' + ${#lists.size(round.byePlayerNames)} + ' jugador(es))'"></span>
-                        </div>
+                        </div><button th:replace="~{fragments/action-help :: help('americano-rest')}"></button>
                         <div class="bye-players">
                         <span th:each="name : ${round.byePlayerNames}"
                               class="bye-tag"
@@ -335,7 +336,7 @@
                                                 onclick="showEditScore(this)">
                                             <i class="fas fa-edit"></i>
                                             <span th:text="#{admin.americano.btn.edit_score}">editar</span>
-                                        </button>
+                                        </button><button th:replace="~{fragments/action-help :: help('americano-edit')}"></button>
                                     </div>
                                     <!-- Форма ввода результата -->
                                     <div th:unless="${match.isCompleted}" class="score-input-form"
@@ -357,12 +358,12 @@
                                                 onclick="submitScore(this)"
                                                 th:text="#{admin.americano.btn.save_result}">
                                             Guardar
-                                        </button>
+                                        </button><button th:replace="~{fragments/action-help :: help('americano-score')}"></button>
                                     </div>
                                     <button th:unless="${tournament.estado.name() == 'FINALIZADO'}"
                                             type="button" class="btn btn-outline btn-sm" data-open-points
                                             th:attr="data-round-number=${round.roundNumber}"
-                                            th:text="#{additional.points.action}">± Puntos</button>
+                                            th:text="#{additional.points.action}">± Puntos</button><th:block th:unless="${tournament.estado.name() == 'FINALIZADO'}"><button th:replace="~{fragments/action-help :: help('individual-additional')}"></button></th:block>
                                     <!-- Матч ещё не начат -->
                                     <div th:if="${match.status.name() == 'PENDING'}">
                                         <span class="vs-badge" style="background:#94a3b8">-</span>
@@ -382,11 +383,11 @@
         </div>
 
         <!--/* ══════════════ ТАБЛИЦА РЕЙТИНГА ══════════════ */-->
-        <div class="ranking-card" style="margin-top:2rem">
+        <div class="ranking-card individual-ranking-card" style="margin-top:2rem">
             <button th:if="${tournament.estado.name() == 'FINALIZADO'}" type="button" class="btn btn-outline"
-                    data-open-points th:text="#{additional.points.edit_results}">Editar resultados</button>
+                    data-open-points th:text="#{additional.points.edit_results}">Editar resultados</button><th:block th:if="${tournament.estado.name() == 'FINALIZADO'}"><button th:replace="~{fragments/action-help :: help('individual-additional')}"></button></th:block>
             <div class="ranking-header">
-                <h3><i class="fas fa-chart-line"></i> <span th:text="#{admin.americano.section.ranking}">Clasificación</span></h3>
+                <h3><i class="fas fa-chart-line"></i> <span th:text="#{admin.americano.section.ranking}">Clasificación</span><button th:replace="~{fragments/action-help :: help('americano-ranking')}"></button></h3>
                 <div style="display:flex;gap:.5rem;align-items:center">
         <span style="font-size:.8rem;opacity:.75"
               th:if="${ranking != null}"
@@ -415,54 +416,7 @@
                 </div>
             </div>
 
-            <div style="overflow-x:auto">
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>#</th>
-                        <th th:text="#{admin.americano.col.player}">Jugador</th>
-                        <th th:text="#{additional.points.match}">Puntos de partidos</th>
-                        <th th:text="#{additional.points.title}">Puntos adicionales</th>
-                        <th th:text="#{additional.points.total}">Total</th>
-                        <th th:title="#{admin.americano.col.played}" th:text="#{admin.americano.col.played}">PJ</th>
-                        <th th:title="#{admin.americano.col.wins}" th:text="#{admin.americano.col.wins}">V</th>
-                        <th th:title="#{admin.americano.col.losses}" th:text="#{admin.americano.col.losses}">D</th>
-                        <th th:title="#{admin.americano.col.draws}" th:text="#{admin.americano.col.draws}">E</th>
-                        <th th:title="#{admin.americano.col.diff}" th:text="#{admin.americano.col.diff}">Dif.</th>
-                        <th th:title="#{admin.americano.col.bye}" th:text="#{admin.americano.col.bye}">Bye</th>
-                        <th th:title="#{admin.americano.col.pairs}" th:text="#{admin.americano.col.pairs}">Pares</th>
-                        <th th:title="#{admin.americano.col.rivals}" th:text="#{admin.americano.col.rivals}">Rivales</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr th:each="player, stat : ${ranking != null ? ranking.ranking : #lists.empty()}">
-                        <td>
-                        <span th:text="${player.position}"
-                              th:class="${player.position == 1 ? 'pos-1' : (player.position == 2 ? 'pos-2' : (player.position == 3 ? 'pos-3' : ''))}">1</span>
-                        </td>
-                        <td>
-                            <span th:text="${player.playerName} + ' ' + ${player.playerLastName}">Jugador</span>
-                            <button th:unless="${tournament.estado.name() == 'FINALIZADO'}"
-                                    type="button" class="btn btn-outline btn-sm" data-open-points
-                                    th:attr="data-player-id=${player.playerId}"
-                                    th:text="#{additional.points.action}">± Puntos</button>
-                        </td>
-                        <td th:text="${player.matchPoints}">120</td>
-                        <td th:replace="~{fragments/additional-points :: cell(${player.additionalPoints})}"></td>
-                        <td class="points" th:text="${player.totalScore}">120</td>
-                        <td th:text="${player.matchesPlayed}">8</td>
-                        <td th:text="${player.matchesWon}">6</td>
-                        <td th:text="${player.matchesLost}">1</td>
-                        <td th:text="${player.matchesDrawn}">1</td>
-                        <td th:classappend="${player.pointDifference > 0 ? 'positive' : (player.pointDifference < 0 ? 'negative' : 'neutral')}"
-                            th:text="${player.pointDifference > 0 ? '+' : ''} + ${player.pointDifference}">+24</td>
-                        <td th:text="${player.byeCount}">0</td>
-                        <td th:text="${player.uniquePartners}">5</td>
-                        <td th:text="${player.uniqueOpponents}">7</td>
-                    </tr>
-                    </tbody>
-                </table>
-            </div>
+            <div th:replace="~{fragments/individual-ranking :: rankingTable(false, 'individual-americano-ranking')}"></div>
         </div>
 
         <!-- Завершить турнир -->
@@ -480,20 +434,23 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="fas fa-trophy"></i>
                     <span th:text="#{admin.americano.btn.finish_tournament}">Finalizar torneo</span>
-                </button>
+                </button><button th:replace="~{fragments/action-help :: help('americano-finish')}"></button>
             </form>
         </div>
 
     </div>
 </main>
+<div hidden id="individual-help-copies" th:attr="data-round-start-label=#{admin.americano.btn.start_round},data-round-complete-label=#{admin.americano.btn.complete_round}"><template data-individual-help-copy="americano-round-start"><button th:replace="~{fragments/action-help :: help('americano-round-start')}"></button></template><template data-individual-help-copy="americano-round-complete"><button th:replace="~{fragments/action-help :: help('americano-round-complete')}"></button></template><template data-individual-help-copy="americano-score"><button th:replace="~{fragments/action-help :: help('americano-score')}"></button></template><template data-individual-help-copy="americano-edit"><button th:replace="~{fragments/action-help :: help('americano-edit')}"></button></template><template data-individual-help-copy="individual-additional"><button th:replace="~{fragments/action-help :: help('individual-additional')}"></button></template></div>
 
 <script th:src="@{/js/csrf.js}"></script>
 <script th:src="@{/js/tournament-conduct.js}"></script>
 <div th:replace="~{fragments/additional-points :: copy}"></div>
 <dialog th:replace="~{fragments/additional-points :: editor(${tournament.id}, ${tournament.estado.name() == 'FINALIZADO'})}"></dialog>
 <script th:src="@{/js/additional-points.js}"></script>
+<th:block th:replace="~{fragments/individual-ranking :: assets}"></th:block>
 <script th:inline="javascript">
     const TOURNAMENT_ID = /*[[${tournament.id}]]*/ 0;
+    const INITIAL_INDIVIDUAL_RANKING = /*[[${ranking != null ? ranking.ranking : {}}]]*/ [];
     const AMERICANO_FINISHED = /*[[${tournament.estado.name() == 'FINALIZADO'}]]*/ false;
     document.addEventListener('additional-points-saved', () => updateRankingTable());
 
@@ -544,6 +501,10 @@
     function changeRound(delta) { const n = current + delta; if (n >= 0 && n < total) showRound(n); }
     function switchRound(btn)   { showRound(parseInt(btn.dataset.idx)); }
 
+    function individualHelp(topic) {
+        return document.querySelector(`[data-individual-help-copy="${topic}"]`)?.innerHTML || '';
+    }
+
     function renderRoundControls(roundEl) {
         const ctrl = document.getElementById('roundControls');
         if (!ctrl || !roundEl) return;
@@ -554,15 +515,17 @@
         if (status === 'PENDING') {
             const btn = document.createElement('button');
             btn.className = 'round-control-btn';
-            btn.innerHTML = '<i class="fas fa-play"></i> Iniciar Ronda';
+            btn.textContent = document.getElementById('individual-help-copies').dataset.roundStartLabel;
             btn.onclick = () => startRound(roundId);
             ctrl.appendChild(btn);
+            ctrl.insertAdjacentHTML('beforeend', individualHelp(status === 'PENDING' ? 'americano-round-start' : 'americano-round-complete'));
         } else if (status === 'IN_PROGRESS') {
             const btn = document.createElement('button');
             btn.className = 'round-control-btn primary';
-            //btn.innerHTML = '<i class="fas fa-flag-checkered"></i> Finalizar Ronda';
+            btn.textContent = document.getElementById('individual-help-copies').dataset.roundCompleteLabel;
             btn.onclick = () => completeRound(roundId);
             ctrl.appendChild(btn);
+            ctrl.insertAdjacentHTML('beforeend', individualHelp(status === 'PENDING' ? 'americano-round-start' : 'americano-round-complete'));
         }
     }
 
@@ -691,8 +654,8 @@
                     data-points="${limit}"
                     onclick="showEditScore(this)">
                 <i class="fas fa-edit"></i> editar
-            </button>
-            ${AMERICANO_FINISHED ? '' : tournamentPoints.action('', match.roundNumber)}
+            </button>${individualHelp('americano-edit')}
+            ${AMERICANO_FINISHED ? '' : tournamentPoints.action('', match.roundNumber) + individualHelp('individual-additional')}
         </div>
     `;
 
@@ -768,7 +731,7 @@
                 <input type="number" class="score-input" id="s2-${uniqueId}" value="${t2}" min="0" max="${limit}">
             </div>
             <span class="score-hint">Suma = ${limit} pts</span>
-            <button class="submit-score-btn" data-match-id="${matchId}" data-points="${limit}">Guardar</button>
+            <button class="submit-score-btn" data-match-id="${matchId}" data-points="${limit}">Guardar</button>${individualHelp('americano-score')}
         </div>`;
 
         // Назначаем обработчик на новую кнопку
@@ -804,51 +767,11 @@
     }
 
     function updateRankingTableDOM(ranking) {
-        const tbody = document.querySelector('.ranking-card .table tbody');
-        if (!tbody) return;
-
-        // Очищаем таблицу
-        tbody.innerHTML = '';
-
-        // Заполняем новыми данными
-        ranking.forEach(player => {
-            const row = document.createElement('tr');
-
-            // Определяем класс для позиции
-            let positionClass = '';
-            if (player.position === 1) positionClass = 'pos-1';
-            else if (player.position === 2) positionClass = 'pos-2';
-            else if (player.position === 3) positionClass = 'pos-3';
-
-            // Определяем класс для разницы очков
-            let diffClass = 'neutral';
-            let diffSign = '';
-            if (player.pointDifference > 0) {
-                diffClass = 'positive';
-                diffSign = '+';
-            } else if (player.pointDifference < 0) {
-                diffClass = 'negative';
-            }
-
-            row.innerHTML = `
-            <td><span class="${positionClass}">${player.position}</span></td>
-            <td>${tournamentPoints.escape(player.playerName)} ${tournamentPoints.escape(player.playerLastName)}
-                ${AMERICANO_FINISHED ? '' : tournamentPoints.action(player.playerId)}</td>
-            <td>${player.matchPoints}</td>
-            ${tournamentPoints.cell(player.additionalPoints)}
-            <td class="points">${player.totalScore}</td>
-            <td>${player.matchesPlayed}</td>
-            <td>${player.matchesWon}</td>
-            <td>${player.matchesLost}</td>
-            <td>${player.matchesDrawn}</td>
-            <td class="${diffClass}">${diffSign}${player.pointDifference}</td>
-            <td>${player.byeCount}</td>
-            <td>${player.uniquePartners}</td>
-            <td>${player.uniqueOpponents}</td>
-        `;
-            tbody.appendChild(row);
+        IndividualRanking.render(document.getElementById('individual-americano-ranking'), ranking, {
+            canEdit: !AMERICANO_FINISHED
         });
     }
+    updateRankingTableDOM(INITIAL_INDIVIDUAL_RANKING);
 
     // ─── Round controls ────────────────────────────────────────────────────
     function startRound(roundId) {
@@ -1147,12 +1070,13 @@
     /*<![CDATA[*/
     function shareAdminTournament() {
         const tournamentId = /*[[${tournament.id}]]*/ 0;
-        const tournamentName = /*[[${tournament.nombre}]]*/ 'Torneo';
+        const tournamentName = /*[[${@eventLevelText.eventName(tournament.nombre, #locale)}]]*/ 'Torneo';
         const publicUrl = window.location.origin + '/tournaments/americano/' + tournamentId;
         showSharePanel(tournamentName, publicUrl);
     }
     /*]]>*/
 </script>
 <script th:src="@{/js/share-panel.js}"></script>
+<th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 </body>
 </html>

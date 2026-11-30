@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head>
     <meta name="app-profile" th:content="${@environment.getActiveProfiles().length > 0
         ? @environment.getActiveProfiles()[0]
@@ -23,6 +23,7 @@
     <!-- Custom Styles -->
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <th:block th:replace="~{fragments/telegram-connections :: assets}"></th:block>
 </head>
 <body>
 <header th:replace="~{fragments/admin-header :: header(#{admin.panel.title})}"></header>
@@ -34,8 +35,10 @@
                 <i class="fas fa-cog"></i>
                 <span th:text="#{admin.panel.title}">Panel de Control</span>
             </h1>
-            <p class="admin-subtitle" th:text="#{admin.panel.subtitle}">Gestión de jugadores y torneos 1-Padel</p>
+            <p class="admin-subtitle" th:text="${isClubAdmin} ? #{club_access.panel_subtitle} : #{admin.panel.subtitle}">Gestión de jugadores y torneos 1-Padel</p>
         </div>
+
+        <section th:replace="~{fragments/telegram-connections :: statistics}"></section>
 
         <!-- Estadísticas -->
         <div class="admin-stats-grid">
@@ -44,7 +47,7 @@
                     <i class="fas fa-users"></i>
                 </div>
                 <div class="stat-content">
-                    <h3 class="stat-label" th:text="#{admin.panel.stat.players}">Total jugadores</h3>
+                    <h3 class="stat-label" th:text="${isClubAdmin} ? #{club_access.players} : #{admin.panel.stat.players}">Total jugadores</h3>
                     <p class="stat-value" th:text="${totalPlayers}">0</p>
                 </div>
             </div>
@@ -93,7 +96,7 @@
                 <div class="matches-grid">
                     <div th:each="tournament : ${activeKingTournaments}" class="match-mini-card live" style="border-left-color: #fbbf24;">
                         <div class="match-mini-header">
-                            <span class="tournament-name" th:text="${tournament.tournament.nombre}">Torneo</span>
+                            <span class="tournament-name" th:text="${@eventLevelText.eventName(tournament.tournament.nombre, #locale)}">Torneo</span>
                             <span class="live-badge" style="background: #fbbf24;">RONDA <span th:text="${tournament.currentRound}">1</span></span>
                         </div>
                         <div class="match-mini-players">
@@ -174,7 +177,7 @@
                                     <i class="fas fa-trophy"></i>
                                 </div>
                                 <div class="admin-list-content">
-                                    <div class="admin-list-title" th:text="${item.tournament.nombre}">Torneo</div>
+                                    <div class="admin-list-title" th:text="${@eventLevelText.eventName(item.tournament.nombre, #locale)}">Torneo</div>
                                     <div class="admin-list-subtitle" th:text="${item.tournament.clubNombre} + ' - ' + ${#temporals.format(item.tournament.fechaInicio, 'dd/MM/yyyy')}">
                                         Club - Fecha
                                     </div>
@@ -203,9 +206,14 @@
 
         <!-- Acciones rápidas -->
         <div class="admin-actions" style="justify-content: center; margin-top: 2rem;">
+        <a sec:authorize="hasRole('SUPER_ADMIN')" class="btn btn-secondary" th:href="@{/admin/telegram/messages}" th:text="#{telegram.compose.title}"></a>
             <a th:unless="${isAdminRole}" href="/admin/tournaments/new" class="btn btn-primary">
                 <i class="fas fa-plus-circle"></i>
                 <span th:text="#{admin.common.btn.create_tournament}">Crear nuevo torneo</span>
+            </a>
+
+            <a th:if="${isSuperAdmin}" href="/admin/club-accounts" class="btn btn-outline">
+                <i class="fas fa-building"></i><span th:text="#{club_access.title}"></span>
             </a>
 
             <!-- Кнопка экспорта данных -->

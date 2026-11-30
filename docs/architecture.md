@@ -4,7 +4,11 @@
 исполняемый Telegram-адаптер в `automation/telegram-relay/`. Порядок отдельной активации воркера —
 [codex-migration.md](codex-migration.md); приложение и его схема развёртывания этим не меняются.
 
-План развития: [многомодульный монолит, семь согласованных модулей](modular-monolith/target-architecture.md). Сейчас работают parent/aggregator, padel-bootstrap с единственным boot jar и padel-tournament-engines с PlayoffMatchingEngine и его unit-тестами. Библиотека зависит только от JDK; Spring-регистрация — один bean через `TournamentEngineConfig` в bootstrap. Остальной корневой src/ компилирует только bootstrap. [Перенос, проверки границы и мост DevTools](modular-monolith/phase-1/engine-extraction.md), [пути и команды reactor](modular-monolith/phase-1/reactor-delivery.md). Остальные пять целевых модулей пока не созданы. Итоговая ручная приёмка пилота — #1045, выделение хранения — отдельная поздняя #1051.
+Приложение собирается одним Maven reactor с пятью модулями. В `padel-persistence` уже перенесены клубы, учётные записи, турнир, заявки, оплаты и связанные JDBC-журналы. Модуль также хранит проведение King of Court, Americano, матчи классической сетки, снимки игровых таблиц, журнал версий и ручные корректировки очков. [Размещение исходников и тестов](../.agents/PROJECT.md#размещение-исходников) · [Текущая фаза хранения](modular-monolith/phase-6/README.md) · [Целевая архитектура из семи модулей](modular-monolith/target-architecture.md)
+
+[Места кругового POINTS](modular-monolith/phase-3/round-robin-points-extraction.md) и компаратор RoundRobinRules.order также вычисляет engines; MapStruct связывает результат с исходными командами по индексу строки.
+
+Подготовлена [фаза 4](modular-monolith/phase-4/README.md), #1374: baseline #1375 → finalOrder #1376 → application read-сценарий #1377 → приёмка #1378. Baseline #1375 включён через PR #1379, [итоговые места #1376](modular-monolith/phase-4/final-order-extraction.md) выделены в engines (10 вычислений, 24 обязательных вложенных типа). В #1377 [композиция круговой таблицы и итоговых мест перенесена в application](modular-monolith/phase-4/application-query.md); [Независимая техническая приёмка #1378](modular-monolith/phase-4/acceptance.md) включена через PR #1398, read-фаза завершена. [Фаза 5 / #1402](modular-monolith/phase-5/README.md) подготавливает сохранение круговых позиций и завершение; [Команда позиций #1404](modular-monolith/phase-5/position-command.md) уже в application с общей подготовкой standings для query/write; [Команда завершения #1405](modular-monolith/phase-5/finish-command.md) также принадлежит application. Фасад ConductChange и веб-DTO находятся в bootstrap. Реализации трёх портов кругового турнира и их MapStruct-мапперы находятся в `padel-persistence`. [Хранение Americano](modular-monolith/phase-6/americano-storage.md) [Независимая приёмка фазы 5](modular-monolith/phase-5/acceptance.md) подтверждает совместимость принятого JAR и фиксирует следующие границы. [Анализ](modular-monolith/phase-4/code-analysis.md) учитывает ответы initialize/finish внутри write-транзакции и точечные разрешения engines в guards.
 
 ---
 
@@ -103,7 +107,11 @@ Expo web-клиентом 1Padel.App. REST API выставлен паралле
 
 ## 2. Слои приложения
 
+Reactor включает `padel-api-contract`, `padel-tournament-engines`, `padel-application`, `padel-persistence` и `padel-bootstrap`. Bootstrap собирает единственный Boot JAR и подключает `PersistenceConfiguration`. Сценарии и порты отделённых областей находятся в application, чистые алгоритмы в engines, выделенный HTTP-контракт клубов в api-contract. Persistence подключает хранилища к общим `DataSource` и `EntityManagerFactory`. [Клубы](modular-monolith/phase-6/club-persistence.md) · [Идентичность](modular-monolith/phase-6/identity-storage.md) · [Регистрации и оплаты](modular-monolith/phase-6/registration-payment-storage.md)
+
 ### Структура пакетов
+
+Это пакеты оставшегося кода из корневого `src/main/java`, который компилирует bootstrap. Выделенные классы находятся в [соответствующих модулях](../.agents/PROJECT.md#размещение-исходников).
 
 ```
 com.padle.core.padelcoreservice
@@ -258,16 +266,16 @@ hikari:
 ### Liquibase
 
 - **Только Liquibase** управляет схемой (`ddl-auto = none`).
-- Файлы: `src/main/resources/db/changelog/versions/vX.XX-<description>.yaml`
-- Мастер-файл: `changelog-master.yaml` — порядок include определяет порядок выполнения.
-- Текущая версия: **v1.78**
+- Файлы миграций находятся в `padel-persistence/src/main/resources/db/changelog/versions/`.
+- Мастер-файл расположен в `padel-persistence/src/main/resources/db/changelog/changelog-master.yaml`. Порядок include определяет порядок выполнения.
+- Текущая версия: **v1.98**
 
 **Добавление новой миграции:**
 ```
-1. Создать файл: src/main/resources/db/changelog/versions/v1.56-<описание>.yaml
+1. Создать файл `padel-persistence/src/main/resources/db/changelog/versions/v1.XX-<описание>.yaml` со следующим номером.
 2. Добавить в конец changelog-master.yaml:
    - include:
-       file: versions/v1.56-<описание>.yaml
+       file: versions/v1.XX-<описание>.yaml
        relativeToChangelogFile: true
 ```
 
@@ -539,6 +547,31 @@ simpMessagingTemplate.convertAndSend(
 
 ## 9. Docker и инфраструктура
 
+Актуальная инвентаризация production на 19.11.2026, ресурсный расчёт и ограничения приведены
+в [реестре Swarm](swarm/README.md), целевая схема — в [ADR-0001](swarm/adr/0001-single-vm.md).
+
+Изолированный локальный полный стек LFPT-1208 запускается через
+`automation/swarm/lab.py`: отдельный Engine 4 GiB / 2 CPU, одна app replica,
+синтетическая PostgreSQL, private overlay, digest-образы и Swarm secrets/configs.
+[Запуск и границы проверок](swarm/lab.md).
+
+LFPT-1209 добавляет [репетицию сохранения данных](swarm/data-recovery.md):
+явные external volumes, custom backup PostgreSQL, отдельный restore volume,
+остановленные копии Grafana/Prometheus/Loki, проверка одного писателя и возврат
+Compose на актуальные тома после Swarm. v1.88 устраняет зависимость индексной
+функции телефона от search_path при pg_restore без изменения нормализации.
+RabbitMQ исключён пересмотром 20.11.2026: выбран внутренний REST между app tasks,
+без изменения браузерного WS/STOMP-контракта. Сеть `events` и резерв ключа готовы;
+endpoint, after-commit fan-out/retry/dedup и восстановление пропусков — #1211.
+gRPC рассмотрен и отложен; результаты одной JVM не доказывают достаточность двух.
+Владелец согласовал полный стек Swarm на одной ВМ с двумя app tasks. Сейчас проверены
+Compose и одна JVM. Допуск production требует проверки памяти и репетиции #1217.
+Владелец выбрал текущие 4 GiB RAM (3911 MiB по ОС) для стенда. Добавочная оценка
+второй JVM и Redis оставляет около 1231 MiB MemAvailable до расходов REST. Достаточность
+проверяется нагрузкой; первый режим обновления — stop-first, parallelism=1.
+Приняты цели стенда 15 min первичного окна, 5 min возврата приложения,
+30 min restore БД и аварийный RPO ≤24 h с обязательной проверкой.
+
 ### Сервисы docker-compose
 
 | Сервис | Image | Порт (host) | Описание |
@@ -549,7 +582,10 @@ simpMessagingTemplate.convertAndSend(
 | `prometheus` | `prom/prometheus:2.53.0` | `9090` | Сбор метрик |
 | `grafana` | `grafana/grafana:11.0.0` | `3000` | Визуализация |
 
-Все сервисы в одной Docker-сети `padel-network` (bridge). В prod все порты привязаны к `127.0.0.1` — снаружи доступен только Nginx на 443.
+В репозитории сервисы подключены к `padel-network` (bridge), порты Compose опубликованы без
+ограничения интерфейса. Read-only проверка production 19.11.2026 подтвердила loopback
+для портов приложения, PostgreSQL и мониторинга. Nginx работает на хосте на 80/443.
+Его TLS, real-IP и интеграция CrowdSec/UFW переносятся и проверяются по #1208.
 
 ### Зависимости запуска
 
@@ -574,26 +610,21 @@ prometheus
 
 ### Конфигурация Prometheus scrape
 
-```yaml
-# prometheus.yml
-scrape_configs:
-  - job_name: 'padel-core-service'
-    static_configs:
-      - targets: ['padel-app:8080']
-    metrics_path: '/actuator/prometheus'
-    scrape_interval: 15s
-
-  - job_name: 'crowdsec'
-    static_configs:
-      - targets: ['172.17.0.1:6060']   # host network для CrowdSec
-    metrics_path: '/metrics'
-```
+Текущий `prometheus.yml` опрашивает `padel-app:8080` по `/actuator/prometheus` каждые
+10 секунд. Для двух реплик #1216 вводит discovery каждой task и service/task/node/revision
+labels. Один балансируемый адрес не доказывает наличие метрик обоих процессов.
+Базовые probes уже включены, effective production health, Docker healthcheck и завершение
+активных операций проверяются по #1216.
 
 ---
 
 ## 10. CI/CD и деплой
 
 ### GitHub Actions
+
+В PR Check после сборки приложения отдельно запускается `python3 automation/openapi-probe/verify.py`: два ожидаемых отказа исходных шаблонов, две чистые генерации Java DTO, JSON/MapStruct/Jakarta-проверки, сравнение исходников, Java 17 bytecode и дерево зависимостей. Evidence публикуется артефактом `openapi-dto-probe`. Проба не входит в reactor или выпускаемый jar. [Конфигурация и ограничения](modular-monolith/phase-2/generator-probe.md).
+
+Браузерная матрица модульного пилота проверяет отдельные restore MESSAGE и конечный UI legacy/React, переход после квалификации с отрицательными случаями и функциональный API Expo через явно обозначенный QA-адаптер шлюза. После выпуска/отката выполняются ранние 9/16/SF; результаты сохранены в `modular-pilot-qa`. [Границы приёмки](modular-monolith/phase-1/followup-2026-11-20.md).
 
 Пуш в `master` → `.github/workflows/deploy.yml`:
 
@@ -653,7 +684,7 @@ services:
 
 ## Измерение рекламы Meta
 
-Изолированный модуль `marketing/`: JPA callback → JDBC-журнал в общей транзакции → фоновая очередь CAPI. Сеть отделена от сохранения оплаты, включение и токен через конфигурацию. [Контракт и ограничения](endpoints/meta-marketing.md).
+JPA callback записывает JDBC-журнал и outbox в `padel-persistence` в транзакции регистрации или оплаты. Bootstrap получает контекст согласия и выполняет фоновую доставку CAPI. Включение и токен задаются конфигурацией. [Контракт и ограничения](endpoints/meta-marketing.md).
 
 
 ### Серверные метаданные SPA
@@ -676,3 +707,9 @@ Maven Surefire задаёт общий бюджет тестового JVM: Hika
 ## Закрытая интеграционная среда UI v2
 
 Отдельный профиль `preview` и Compose-проект используют собственные PostgreSQL/Mailpit, синтетический seed и nginx с Basic Auth. Приложение не имеет исходящего маршрута; в профиле не регистрируются scheduled jobs и внешние log appenders. Конфигурация и UUID-маркер БД проверяются до Liquibase; обычные профили сохраняют прежнее поведение. [Запуск и проверка](ui-v2-preview.md), [контракт диагностики](endpoints/ui-preview.md). PR Check проверяет сетевую изоляцию и реальные браузеры, затем останавливает собственный контур.
+
+В задании `browser-marketing` сценарий `RegistrationSourceBrowserTest` использует отдельный сервис `signup-postgres` через `REGISTRATION_BROWSER_QA_DB_URL`. Общие Telegram и административные сценарии сохраняют прежнюю БД. Изоляция не даёт синтетическому каталогу соседних проверок разрастаться на главной странице мобильного WebKit; сам путь через главную, создание аккаунта и реальную запись пары сохраняется.
+
+Кампании Telegram используют отдельную PostgreSQL-очередь и неизменяемый снимок текста/адресатов, существующие transport и ledger; [контракт и ограничения](endpoints/player-telegram.md). Флаг отправки по умолчанию выключен.
+
+Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).
