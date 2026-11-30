@@ -66,7 +66,16 @@ jobs:
                     'sqlStates':sorted(set(re.findall(r'SQL(?:State| state)[: =]+([0-9A-Z]{5})',text))),
                     'schemaTypes':re.findall(r"Schema-validation: wrong column type encountered in column \[([a-z_]+)\] in table \[([a-z_]+)\].*?found \[([a-z0-9_ ()]+)\].*?expecting \[([a-z0-9_ ()]+)\]",text),
                     'startupSeconds':re.findall(r'Started ([A-Za-z0-9_.$]+) in ([0-9.]+) seconds',text)[-6:],
+                    'knownCauses':{m:m in text for m in ['История не воспроизводит проверенный срез пилота Elo','Некорректная связь профилей пилота','Некорректный срез пилотного рейтинга','Connection is not available','checksum','relation does not exist','column does not exist','stack depth limit exceeded','Failed to bind properties']},
+                    'rootCauses':sorted(set(re.findall(r'Caused by: ([A-Za-z0-9_.$]+): ([^\n]+)',text)))[-12:],
                     'changesets':sorted(set(re.findall(r'(versions/v[0-9.]+-[A-Za-z0-9_-]+\.yaml::[A-Za-z0-9_.-]+::[A-Za-z0-9_.-]+)',text)))[-15:]}
+                safe = []
+                patterns = [r"(Schema-validation: wrong column type encountered in column \[[a-z_]+\] in table \[[a-z_]+\])", r"(Could not resolve placeholder '[A-Za-z0-9_.-]+')", r"(Error creating bean with name '[A-Za-z0-9_.$]+')", r'(ERROR: (?:relation|column|function) [A-Za-z0-9_ \"().,]+ (?:does not exist|is ambiguous))', r'(История не воспроизводит проверенный срез пилота Elo)', r'(Некорректная связь профилей пилота)', r'(stack depth limit exceeded)', r'(No qualifying bean of type \'[A-Za-z0-9_.$]+\')']
+                for kind, message in report.pop('rootCauses'):
+                    for pattern in patterns:
+                        match = re.search(pattern, message)
+                        if match: safe.append({'type':kind,'message':match.group(1)})
+                report['safeRootCauses'] = safe
                 print('RELEASE_AUDIT='+json.dumps(report,sort_keys=True))
             except Exception as error:
                 print('RELEASE_AUDIT_ERROR='+type(error).__name__)
