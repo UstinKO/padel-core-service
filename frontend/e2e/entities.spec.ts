@@ -214,3 +214,86 @@ test('registration checks the server after losing the response to a single submi
   await expect(booking.getByRole('button', { name: 'Register', exact: true })).toHaveCount(0);
   expect(submissions).toBe(1);
 });
+
+test('потеря ответа и недоступная сверка блокируют повторную запись', async ({ page }) => {
+  let submissions = 0;
+  let unavailable = false;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        event: { ...event, modality: 'INDIVIDUAL' },
+        actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }],
+      },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: true, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    unavailable ? route.abort('failed') : route.fulfill({ json: { registered: false } }),
+  );
+  await page.route('**/players/tournaments/42/register', async (route) => {
+    submissions++;
+    unavailable = true;
+    await route.abort('failed');
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  const submit = booking.getByRole('button', { name: 'Register', exact: true });
+  await submit.click();
+  await expect(booking.getByRole('button', { name: 'Check my registration' })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await booking.getByRole('button', { name: 'Check my registration' }).click();
+  await expect(submit).toBeDisabled();
+  expect(submissions).toBe(1);
+  unavailable = false;
+  await booking.getByRole('button', { name: 'Check my registration' }).click();
+  await expect(submit).toBeEnabled();
+  await expect(booking).toContainText('Your registration did not change. You can try again.');
+  expect(submissions).toBe(1);
+});
+
+test('телефон обязателен даже при наличии Telegram, профиль сохраняет путь возврата', async ({
+  page,
+}) => {
+  let submissions = 0;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        event: { ...event, modality: 'INDIVIDUAL' },
+        actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }],
+      },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: false, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    route.fulfill({ json: { registered: false } }),
+  );
+  await page.route('**/players/tournaments/42/register', async (route) => {
+    submissions++;
+    await route.abort('failed');
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(booking).toContainText(
+    'Add a phone number to your profile to continue. Telegram is optional.',
+  );
+  const profile = new URL(
+    (await booking.getByRole('link', { name: 'Open my profile' }).getAttribute('href'))!,
+    page.url(),
+  );
+  expect(profile.pathname).toBe('/preview/perfil');
+  expect(profile.searchParams.get('destination')).toBe(
+    '/preview/torneo/42#tournament-registration',
+  );
+  expect(submissions).toBe(0);
+});

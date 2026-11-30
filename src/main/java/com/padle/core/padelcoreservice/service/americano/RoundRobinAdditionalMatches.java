@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
@@ -32,7 +33,7 @@ public class RoundRobinAdditionalMatches {
     private final AmericanoTeamRepository teams;
 
     @Transactional
-    @ConductChange(ConductChange.Action.CREATE_MATCH)
+    @ConductChange(ConductAction.CREATE_MATCH)
     public AmericanoMatch add(Long tournamentId, RoundRobinAdditionalMatchRequest request) {
         var tournament = tournaments.lockById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));

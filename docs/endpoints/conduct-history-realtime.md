@@ -1,6 +1,8 @@
 # Обновление Team Playoff после восстановления истории
 
-`TournamentConductHistory.restore` сохраняет контрольную точку и восстановленное состояние в одной транзакции. После успешного восстановления Team Playoff вызывает `WebSocketService.notifyTeamPlayoffStateUpdated`.
+`TournamentConductHistory.restore` сохраняет контрольную точку и восстановленное состояние в одной транзакции. Фасад проверяет доступ и ожидаемую версию, затем обращается к портам `ConductSnapshots` и `ConductVersions`. PostgreSQL восстанавливает игровые строки и добавляет версию до commit. [Хранение снимков](../modular-monolith/phase-6/conduct-history-storage.md)
+
+При восстановлении Team Playoff фасад вызывает `WebSocketService.notifyTeamPlayoffStateUpdated`.
 
 - Legacy получает `WebSocketMessage` с `type=STATE_UPDATED`, `tournamentId`, timestamp и пустым data в `/topic/team-playoff/{tournamentId}`. Доставка использует существующий `AfterCommit`: до commit и после rollback сообщения нет.
 - React получает прежний безопасный invalidation в `/topic/public/live/{tournamentId}`. Несколько вызовов `PublicLiveNotifications.changed` в транзакции объединяются в один refetch-сигнал.
