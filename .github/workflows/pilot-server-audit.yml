@@ -1,4 +1,4 @@
-name: Разовая диагностика выпуска LFPT-1610
+name: Диагностика и штатное восстановление LFPT-1610
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -90,3 +90,33 @@ jobs:
                 print('RELEASE_AUDIT_ERROR='+type(error).__name__)
                 raise SystemExit(1)
             PYREADONLY
+      - name: Закончить восстановление только ожидаемого незавершённого выпуска
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_KEY_NEW }}
+          timeout: 60s
+          command_timeout: 360s
+          script: |
+            set -eu
+            python3 - <<'PYRECOVER'
+            import json
+            from pathlib import Path
+            import subprocess
+            root = Path('/opt/padel-app')
+            pending = root/'release-state'/'pending.json'
+            previous = '399e19648b7a980bfe438b1c8ffadf77449de6c1'
+            candidate = '0e7ff98a3764fb1d1fd4cb35872d4dd15c932262'
+            current = json.loads((root/'release-state'/'current.json').read_text())
+            if current.get('revision') != previous:
+                raise SystemExit('Восстановление остановлено: текущая ревизия изменилась')
+            if pending.is_file():
+                data = json.loads(pending.read_text())
+                if (data.get('previous') or {}).get('revision') != previous or (data.get('candidate') or {}).get('revision') != candidate:
+                    raise SystemExit('Восстановление остановлено: другой незавершённый выпуск')
+                subprocess.run(['python3',str(root/'temp'/'release-runner.pyz'),'recover','--root',str(root)],check=True)
+            if pending.exists():
+                raise SystemExit('Восстановление не подтверждено: pending сохранён')
+            print('RECOVERY_CONFIRMED='+previous)
+            PYRECOVER

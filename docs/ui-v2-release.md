@@ -22,7 +22,7 @@ Runner использует существующие `docker-compose.yml`, `.env
 
 `release-state/` содержит current/previous, lock и журнал pending. Блокировка отклоняет параллельное переключение. Журнал и указатели записываются через fsync/atomic replace. Candidate проверяется до изменения контейнера, после запуска проверяются:
 
-- readiness с ограниченным ожиданием и `X-Release-Revision`;
+- readiness с ожиданием до 300 секунд в production и обязательным `X-Release-Revision`;
 - SHA-256 реальных HTTP-ответов всех React-ресурсов и Expo index;
 - immutable для hashed assets, перепроверка index, 404 для отсутствующего JS;
 - прежняя публичная главная и действующая конфигурация Meta в штатном выпуске.

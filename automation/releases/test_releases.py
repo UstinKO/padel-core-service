@@ -82,6 +82,30 @@ class ArtifactTest(unittest.TestCase):
 
 
 class SmokeTest(unittest.TestCase):
+    def test_production_accepts_slow_start_but_preserves_deadline_and_revision_check(self):
+        for delay, actual_revision, expected in [(135, 'a' * 40, None),
+                                                 (135, 'b' * 40, ValueError),
+                                                 (360, 'a' * 40, RuntimeError)]:
+            with self.subTest(delay=delay, revision=actual_revision), tempfile.TemporaryDirectory() as root:
+                adapter = Production(root, Path(root) / 'releases', 'own-project', 'app')
+                clock = [0.0]
+                def sleep(seconds):
+                    clock[0] += seconds
+                def request(path):
+                    if path == '/actuator/health/readiness':
+                        return smoke.Response(200 if clock[0] >= delay else 503,
+                                              {'X-Release-Revision': actual_revision}, b'{}')
+                    if path == '/':
+                        return smoke.Response(200, {}, b'<main class="main-content"></main>')
+                    return smoke.Response(404, {}, b'')
+                with patch('smoke.time.monotonic', side_effect=lambda: clock[0]), patch('smoke.time.sleep', side_effect=sleep):
+                    if expected:
+                        with self.assertRaises(expected):
+                            smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
+                    else:
+                        smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
+                self.assertLessEqual(clock[0], 300)
+
     def test_legacy_home_can_change_content_without_becoming_a_react_route(self):
         for section in ('hero', 'home-intro'):
             document = smoke.PublicDocument()
