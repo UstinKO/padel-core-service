@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.model;
+package com.padle.core.persistence.ranking;
 
 import com.padle.core.persistence.identity.PlayerPadel;
 import jakarta.persistence.*;
@@ -74,27 +74,6 @@ public class Ranking {
 
     @Column(name = "last_calculated_at")
     private LocalDateTime lastCalculatedAt;
-
-    // Вспомогательные методы
-    public Double getWinRate() {
-        if (partidosGanados + partidosPerdidos == 0) {
-            return 0.0;
-        }
-        return (double) partidosGanados / (partidosGanados + partidosPerdidos) * 100;
-    }
-
-    public String getTendencia() {
-        if (posicionActual == null || posicionAnterior == null) {
-            return "NUEVO";
-        }
-        if (posicionActual < posicionAnterior) {
-            return "ASCENDENTE";
-        } else if (posicionActual > posicionAnterior) {
-            return "DESCENDENTE";
-        } else {
-            return "ESTABLE";
-        }
-    }
 
     public void calcularMejorPosicion() {
         if (posicionActual != null && (mejorPosicion == null || posicionActual < mejorPosicion)) {

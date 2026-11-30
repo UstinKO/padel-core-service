@@ -54,4 +54,4 @@ approved
 
 ## Рабочие срезы
 
-[Реестр оставшегося хранения](../../docs/modular-monolith/phase-6/remaining-storage.md) определяет границы по фактическим потребителям. Первый срез [#1558](https://github.com/UstinKO/padel-core-service/issues/1558) переносит дополнительные очки King of Court и индивидуального Americano.
+[Реестр оставшегося хранения](../../docs/modular-monolith/phase-6/remaining-storage.md) определяет границы по фактическим потребителям. Первый срез [#1558](https://github.com/UstinKO/padel-core-service/issues/1558) переносит дополнительные очки King of Court и индивидуального Americano. Второй срез [#1564](https://github.com/UstinKO/padel-core-service/issues/1564) переносит хранение классического рейтинга игроков, чтение таблицы и запись статистики в транзакции матча.

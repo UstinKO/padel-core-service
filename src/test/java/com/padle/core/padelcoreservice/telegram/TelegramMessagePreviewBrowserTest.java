@@ -51,6 +51,7 @@ import static org.mockito.Mockito.*;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1", "app.scheduling.enabled=false", "telegram.enabled=false",
+        "app.security.persistent-web-sessions=true", "app.security.whitelisted-ips=127.0.0.1",
         "spring.datasource.url=jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:${BROWSER_QA_DB_PORT:5432}/${BROWSER_QA_DB_NAME:padel_browser_qa}",
         "spring.datasource.username=epadel_user", "spring.datasource.password=test",
         "telegram.players.enabled=true", "telegram.players.automatic-enabled=false",

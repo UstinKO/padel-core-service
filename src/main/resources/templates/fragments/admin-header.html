@@ -82,6 +82,14 @@
         </div>
     </header>
 
+    <aside th:if="${adminSessionOwnerId != null}" class="admin-session-banner" data-admin-session hidden
+           role="alert" th:attr="data-owner-id=${adminSessionOwnerId},data-monitor-enabled=${adminSessionMonitoringEnabled},data-message=#{admin.session.expired}">
+        <p th:text="#{admin.session.expired}"></p>
+        <a class="btn btn-primary" href="/login" data-admin-session-login th:text="#{admin.session.login}"></a>
+    </aside>
+    <link rel="stylesheet" th:href="@{/css/admin-session.css}">
+    <script th:src="@{/js/admin-session.js}"></script>
+
     <link rel="stylesheet" th:href="@{/css/action-help.css}">
     <script th:src="@{/js/action-help.js}" defer></script>
     <script th:src="@{/js/logger.js}"></script>
