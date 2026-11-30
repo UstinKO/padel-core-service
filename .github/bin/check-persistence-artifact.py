@@ -69,9 +69,11 @@ RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
-            | {PAIR_NOTICE_ADAPTER + '.class', SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
+            | {SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
+               SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
                PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'PersistenceConfiguration.class'})
@@ -104,6 +106,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'service/TournamentSocialPackageService', 'controller/admin/TournamentSocialPackageController',
     'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
@@ -189,6 +192,8 @@ def check_archive(path, source):
                                                       b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',
                                                       b'countWaitlistPairsByTournamentIds')):
                     raise ValueError('Каталожные Criteria или пакетные запросы остались в TournamentService')
+                if b'tournament_social_packages' in code or SOCIAL_PACKAGE_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к комплекту публикации в обход порта: ' + name)
                 if b'tournament_result_exports' in code or (PERSISTENCE + 'results/JdbcResultExportAudit').encode() in code:
                     raise ValueError('Bootstrap обращается к журналу выгрузок в обход порта: ' + name)
                 if b'pair_replacement_notices_db' in code or PAIR_NOTICE_ADAPTER.encode() in code:

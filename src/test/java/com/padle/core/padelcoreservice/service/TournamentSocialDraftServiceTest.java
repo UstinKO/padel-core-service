@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
@@ -85,14 +86,14 @@ class TournamentSocialDraftServiceTest {
         var match = matchDto();
         match.setTeam1Games(6);
         when(playoff.toMatchDto(completed)).thenReturn(match);
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
 
         match.setTeam1Games(3);
         match.setTeam2Player2Name("null null");
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
 
         event.setTipo(TournamentType.KING_OF_COURT);
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
     }
 
     @Test
@@ -116,7 +117,7 @@ class TournamentSocialDraftServiceTest {
 
         var draft = service.prepare(owner, 136L);
 
-        assertThat(draft.format()).isEqualTo(TournamentSocialDraft.Format.KING_OF_COURT);
+        assertThat(draft.format()).isEqualTo(Format.KING_OF_COURT);
         assertThat(draft.places()).containsExactly(new TournamentSocialDraft.Place(1, "Jugador Uno", 186),
                 new TournamentSocialDraft.Place(2, "Jugador Dos", 181));
         assertThat(draft.resultsPath()).isEqualTo("/tournaments/king-of-court/52");
@@ -149,7 +150,7 @@ class TournamentSocialDraftServiceTest {
         var tournament = new Tournament();
         when(tournaments.getTournamentDtoById(159L)).thenReturn(Optional.of(event));
         when(tournamentRepository.findById(159L)).thenReturn(Optional.of(tournament));
-        assertThat(service.prepare(owner, 159L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 159L).format()).isEqualTo(Format.GENERAL);
 
         tournament.setAmericanoFinalOrder(AmericanoFinalOrder.WINS_DESC);
         when(americanoService.getRankingWithDetails(159L, new RankingCriteria("wins", false)))
@@ -157,7 +158,7 @@ class TournamentSocialDraftServiceTest {
                         .ranking(List.of(americanoPlayer("Uno", 8, 2), americanoPlayer("Dos", 13, 1))).build());
 
         var draft = service.prepare(owner, 159L);
-        assertThat(draft.format()).isEqualTo(TournamentSocialDraft.Format.AMERICANO);
+        assertThat(draft.format()).isEqualTo(Format.AMERICANO);
         assertThat(draft.rankingByWins()).isTrue();
         assertThat(draft.places()).containsExactly(
                 new TournamentSocialDraft.Place(1, "Jugador Uno", 2), new TournamentSocialDraft.Place(2, "Jugador Dos", 1));
@@ -172,7 +173,7 @@ class TournamentSocialDraftServiceTest {
         when(tournaments.getTournamentDtoById(160L)).thenReturn(Optional.of(event));
         assertThatThrownBy(() -> service.prepare(owner, 160L)).isInstanceOf(ResponseStatusException.class);
         event.setFechaInicio(LocalDate.now().minusDays(2));
-        assertThat(service.prepare(owner, 160L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 160L).format()).isEqualTo(Format.GENERAL);
     }
 
     private static AmericanoPlayerRankingDto americanoPlayer(String name, long score, int wins) {
@@ -181,7 +182,7 @@ class TournamentSocialDraftServiceTest {
     }
 
     private void assertGeneralKing() {
-        assertThat(service.prepare(owner, 136L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 136L).format()).isEqualTo(Format.GENERAL);
     }
 
     private TournamentKingOfCourt configureKing(boolean finished) {
