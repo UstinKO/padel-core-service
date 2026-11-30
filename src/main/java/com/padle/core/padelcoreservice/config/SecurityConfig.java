@@ -2,6 +2,9 @@ package com.padle.core.padelcoreservice.config;
 
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.security.GuestSessionFilter;
+import com.padle.core.padelcoreservice.security.AdminSessionFilter;
+import com.padle.core.padelcoreservice.security.AdminSessionPolicy;
+import org.springframework.beans.factory.ObjectProvider;
 import com.padle.core.padelcoreservice.security.LegacyPlayerSessionFilter;
 import com.padle.core.padelcoreservice.security.PlayerSessionAuthentication;
 import com.padle.core.padelcoreservice.marketing.MetaProperties;
@@ -70,6 +73,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 @Import(SecurityBeansConfig.class)
 public class SecurityConfig {
+    private final ObjectProvider<AdminSessionPolicy> adminSessionPolicies;
     private final MetaProperties metaProperties;
     private final AccountResponses accountResponses;
     private final SpaSessionController sessions;
@@ -263,10 +267,14 @@ public class SecurityConfig {
                                 accountResponses.error(request, response, HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
                             } else {
                                 var management = "GET".equals(request.getMethod())
-                                        ? AccountDestination.tournamentManagement(request.getRequestURI())
+                                        ? (adminSessionPolicies.getIfAvailable() == null
+                                            ? AccountDestination.tournamentManagement(request.getRequestURI())
+                                            : AccountDestination.sessionManagementPage(request.getRequestURI()))
                                         : Optional.<String>empty();
                                 if (management.isPresent()) {
-                                    response.sendRedirect("/login?destination="
+                                    var expired = request.getRequestedSessionId() != null
+                                            && !request.isRequestedSessionIdValid() ? "expired=true&" : "";
+                                    response.sendRedirect("/login?" + expired + "destination="
                                             + URLEncoder.encode(management.orElseThrow(), StandardCharsets.UTF_8));
                                 } else {
                                     new LoginUrlAuthenticationEntryPoint("/login").commence(request, response, exception);
@@ -277,6 +285,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 )
+                .addFilterBefore(new AdminSessionFilter(adminSessionPolicies, accountResponses), CsrfFilter.class)
                 .addFilterAfter(new LegacyPlayerSessionFilter(playerSessions), SecurityContextHolderFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
@@ -395,7 +404,7 @@ public class SecurityConfig {
             boolean notConfirmed = exception instanceof DisabledException
                     || exception instanceof org.springframework.security.authentication.LockedException;
             var destination = AccountDestination.requested(request).filter(value -> AccountDestination.telegramConnect(value)
-                    || AccountDestination.tournamentManagement(value).isPresent());
+                    || AccountDestination.sessionManagementPage(value).isPresent());
             response.sendRedirect(TournamentLogin.failureUrl(
                     notConfirmed ? "not_confirmed" : "true", TournamentLogin.requestedTournament(request))
                     + destination.map(value -> "&destination=" + URLEncoder.encode(value, StandardCharsets.UTF_8))
@@ -424,6 +433,7 @@ public class SecurityConfig {
     @Bean
     public AuthenticationSuccessHandler customAuthenticationSuccessHandler() {
         return (request, response, authentication) -> {
+            adminSessionPolicies.ifAvailable(policy -> policy.begin(request, authentication));
             String targetUrl = "/players/dashboard";
 
             boolean isAdmin = authentication.getAuthorities().stream()
