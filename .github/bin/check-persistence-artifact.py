@@ -65,7 +65,8 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
-            | {PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class', PERSISTENCE + 'PersistenceConfiguration.class'})
+            | {PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class',
+               PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -84,6 +85,7 @@ LEGACY_STORAGE = {
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
 LEGACY_STORAGE.update(LEGACY + name for name in (
+    'model/TelegramPipelineState', 'repository/TelegramPipelineStateRepository', 'service/TelegramPipelineService',
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
@@ -92,6 +94,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
@@ -163,6 +166,8 @@ def check_archive(path, source):
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
                 code = app.read(name)
+                if b'Ljakarta/persistence/Entity;' in code:
+                    raise ValueError('JPA-сущность в bootstrap: ' + name)
                 if any(marker in code for marker in participation_types):
                     raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
         for facade in STORAGE_CLIENTS:

@@ -713,7 +713,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 | `GET`, `HEAD` | `/web/**` | — | Статика React UI v2 из `static/web/`: shell `no-cache`, versioned assets `immutable`; зона независима от Expo `/app/**`. |
 | `GET`, `HEAD` | `/preview`, `/preview/**` | SUPER_ADMIN | Закрытый preview React: server-side проверка роли, затем forward на `/web/index.html`. |
 | `GET`, `HEAD` | patterns из `app.spa.routes` | как у исходного URL | Точечное переключение production-страницы на `/web/index.html`; список пуст по умолчанию, reserved namespaces и catch-all запрещены. |
-| `GET` | `/admin/telegram-pipeline` | SUPER_ADMIN | Страница выключателя Telegram-входа в конвейер (`telegram_pipeline_state_db`). |
+| `GET` | `/admin/telegram-pipeline` | SUPER_ADMIN | Страница выключателя Telegram-входа в конвейер. Порт `TelegramPipelineControl` читает состояние из `padel-persistence`. |
 | `POST` | `/admin/telegram-pipeline/toggle` | SUPER_ADMIN | Поставить конвейер на паузу / снять. |
 | `GET` | `/api/internal/telegram-pipeline/status` | заголовок `X-Internal-Secret` (`pipeline.shared-secret`) | Статус паузы для relay; без сессии. |
 | `POST` | `/test/telegram/ping` | SUPER_ADMIN + CSRF | Telegram (LFPT-0423): Тестовое сообщение в рабочую группу. |
