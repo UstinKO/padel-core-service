@@ -164,6 +164,34 @@ class ResultExportIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM king_of_court_match_result_db m JOIN king_of_court_court_db c ON c.id=m.court_id JOIN king_of_court_round_db r ON r.id=c.round_id WHERE r.tournament_king_id=?",Integer.class,current)).isEqualTo(1);
     }
 
+    @Test void missingTournamentReturnsNotFoundWithoutAnAttachmentOrAuditEntry() throws Exception {
+        long missingId = -1;
+        var admin = user("export-qa").roles("SUPER_ADMIN");
+        mvc.perform(get(url(missingId) + "/preview").with(admin)).andExpect(status().isNotFound());
+        mvc.perform(post(url(missingId)).with(admin).with(csrf())).andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist("Content-Disposition"));
+        assertThat(auditEntries(missingId)).isEmpty();
+    }
+
+    @Test void includesProfilesFromActiveClassicMatchesWithoutRegistrations() {
+        var sample = fixtures.sample("BRACKET", fixtures.account(OwnerRole.SUPER_ADMIN, "Qa-only-1502"));
+        long id = fixtures.emptyEvent("BRACKET", sample.owner()).getId();
+        jdbc.update("UPDATE matches_db SET tournament_id = ? WHERE tournament_id = ?", id, sample.event().getId());
+
+        var report = snapshots.read(id, false);
+        assertThat(report.participants()).extracting(row -> row.person().id())
+                .containsExactly(sample.players().get(0).getId(), sample.players().get(1).getId());
+        assertThat(report.participants()).allSatisfy(row -> {
+            assertThat(row.person().status()).isEqualTo("NO_REGISTRATION");
+            assertThat(row.person().phone()).isNull();
+        });
+
+        jdbc.update("UPDATE matches_db SET is_active = false WHERE tournament_id = ?", id);
+        var empty = snapshots.read(id, false);
+        assertThat(empty.participants()).isEmpty();
+        assertThat(empty.matches()).isEmpty();
+    }
+
     @Test void classicPointTotalsAreNotMislabeledAsSets() {
         var s=fixtures.sample("BRACKET",fixtures.account(OwnerRole.SUPER_ADMIN,"Qa-only-1502"));long id=s.event().getId();
         jdbc.update("UPDATE matches_db SET estado='FINALIZADO',puntos_equipo1=20,puntos_equipo2=12,set1_equipo1=6,set1_equipo2=4 WHERE tournament_id=?",id);

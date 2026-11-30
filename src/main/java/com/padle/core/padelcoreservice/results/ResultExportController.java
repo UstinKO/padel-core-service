@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.results;
 
 import com.padle.core.application.results.ResultExportAudit;
 import com.padle.core.application.results.ResultExportFormat;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -51,6 +52,11 @@ public class ResultExportController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(filename).build().toString())
                 .header("X-Content-Type-Options","nosniff").header("X-Results-State",report.preliminary()?"PROVISIONAL":"FINAL")
                 .body(body);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Void> tournamentNotFound() {
+        return ResponseEntity.notFound().build();
     }
 
     private ResultExportFormat format(String value) {

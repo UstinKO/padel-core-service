@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.results;
 
 import com.padle.core.application.results.ResultExportFormat;
+import com.padle.core.application.results.ResultExportSource.Event;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class ResultFilesTest {
     }
 
     private ResultReport report() {
-        var event=new ResultReport.Event(42,"QA, torneo\nEjemplo",LocalDate.of(2026,11,27),LocalTime.of(14,0),"America/Argentina/Buenos_Aires",
+        var event=new Event(42,"QA, torneo\nEjemplo",LocalDate.of(2026,11,27),LocalTime.of(14,0),"America/Argentina/Buenos_Aires",
                 "Black Padel QA","Club QA","C7","AMERICANO","INDIVIDUAL","EN_CURSO",true,null);
         var person=new ResultReport.Person(123L,"=HYPERLINK(\"https://example.invalid\")","@SUM(1,2)","+5491100000000","CONFIRMED","","","",true);
         var game=new ResultReport.Game("AMERICANO",1,null,42,1,"ROUND_ROBIN","1",null,"123","Ejemplo",null,"124","Otro",
