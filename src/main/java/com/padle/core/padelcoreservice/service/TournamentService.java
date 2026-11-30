@@ -1,18 +1,19 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.PublicCatalogFilter;
-import com.padle.core.padelcoreservice.repository.PublicCatalogSpecification;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
-import java.time.ZoneId;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.TournamentListDetails;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.identity.OwnerAccounts;
+import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.padelcoreservice.service.contact.OrganizerContacts;
+import com.padle.core.padelcoreservice.exception.OrganizerContactException;
+
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.padelcoreservice.annotation.Counted;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.annotation.TrackErrors;
-import com.padle.core.padelcoreservice.dto.ClubDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
@@ -20,27 +21,32 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
-import com.padle.core.padelcoreservice.model.ParticipationRequest;
-import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore.Request;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoPlayer;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
 import com.padle.core.padelcoreservice.model.enums.*;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoPlayerRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.application.tournament.TournamentVisibility;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
-import com.padle.core.padelcoreservice.dto.CancellationHistory.*;
+import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -77,11 +83,13 @@ public class TournamentService {
     private final TournamentRegistrationRepository registrationRepository;
     private final TournamentMapper tournamentMapper;
     private final TournamentRegistrationMapper registrationMapper;
-    private final ClubService clubService;
+    private final InternalClubReadPort clubReads;
     private final PlayerRepository playerRepository;
     private final TournamentKingOfCourtRepository tournamentKingOfCourtRepository;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
+    private final ClubAccountService clubAccounts;
+    private final OwnerAccounts ownerAccounts;
 
     // Добавляем репозитории Americano
     private final AmericanoPlayerRepository americanoPlayerRepository;
@@ -91,6 +99,7 @@ public class TournamentService {
     private final MessageSource messageSource;
     private final PairTermsService pairTerms;
     private final ParticipationRequests participationRequests;
+    private final TournamentListDetails listDetails;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -98,19 +107,8 @@ public class TournamentService {
     // ==================== Базовые методы для турниров ====================
 
     public List<TournamentDto> getAllTournaments() {
-        LocalDate today = LocalDate.now();
-        Comparator<TournamentDto> byDateFromToday = (a, b) -> {
-            LocalDate da = a.getFechaInicio();
-            LocalDate db = b.getFechaInicio();
-            boolean aUpcoming = da != null && !da.isBefore(today);
-            boolean bUpcoming = db != null && !db.isBefore(today);
-            if (aUpcoming && bUpcoming) return da.compareTo(db);   // оба предстоящие → ASC
-            if (!aUpcoming && !bUpcoming) return db.compareTo(da); // оба прошедшие  → DESC (свежее первым)
-            return aUpcoming ? -1 : 1;                             // предстоящий перед прошедшим
-        };
-        List<TournamentDto> dtos = mapToDtoWithDetails(tournamentRepository.findAll());
-        dtos.sort(byDateFromToday);
-        return dtos;
+        return TournamentListOrder.sort(mapToDtoWithDetails(tournamentRepository.findAll()),
+                LocalDate.now(EventSchedule.zone(null)));
     }
 
     /**
@@ -277,7 +275,7 @@ public class TournamentService {
                         r.getStatus(),
                         r.getWaitlistPosition(),
                         r.getRegistrationDate(),
-                        Optional.ofNullable(requests.get(r.getId())).map(ParticipationRequest::getStatus)
+                        Optional.ofNullable(requests.get(r.getId())).map(Request::status)
                                 .orElse(ParticipationStatus.NOT_REQUIRED),
                         r.needsReplacementInMain()))
                 .sorted(Comparator.comparing(e -> e.tournament().getFechaInicio()))
@@ -335,7 +333,7 @@ public class TournamentService {
         // ========== ДОБАВЛЯЕМ ПРОВЕРКУ КОНТАКТОВ ==========
         if (!player.hasValidContact()) {
             throw new TournamentRegistrationException(
-                    "Para inscribirte en un torneo necesitas tener al menos un dato de contacto: WhatsApp o Telegram"
+                    messageSource.getMessage("contact.validation.PHONE_REQUIRED", null, LocaleContextHolder.getLocale())
             );
         }
         // ========== КОНЕЦ ПРОВЕРКИ ==========
@@ -645,6 +643,23 @@ public class TournamentService {
         }
     }
 
+    RegistrationStatus previewPairStatus(Tournament tournament, List<TournamentRegistration> pair) {
+        if (pair.stream().anyMatch(TournamentRegistration::isConfirmed)) return RegistrationStatus.CONFIRMED;
+        int available = tournament.getCupoMax() - Math.toIntExact(registrationRepository.countConfirmedPairs(tournament.getId()));
+        var earliest = pair.stream().map(TournamentRegistration::queueTime).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
+        long smallestId = pair.stream().map(TournamentRegistration::getId).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElse(Long.MAX_VALUE);
+        long ahead = readyReservePairs(tournament.getId()).stream().filter(waiting -> waiting.stream()
+                .noneMatch(row -> pair.stream().anyMatch(member -> Objects.equals(member.getId(), row.getId()))))
+                .filter(waiting -> {
+                    var time = waiting.stream().map(TournamentRegistration::queueTime).min(Comparator.naturalOrder()).orElseThrow();
+                    long firstId = waiting.stream().mapToLong(TournamentRegistration::getId).min().orElseThrow();
+                    return time.isBefore(earliest) || (time.equals(earliest) && firstId < smallestId);
+                }).count();
+        return ahead < available ? RegistrationStatus.CONFIRMED : RegistrationStatus.WAITLIST;
+    }
+
     private void processDoublesWaitlist(Tournament tournament, Set<Long> deferred) {
         registrationRepository.flush();
         Long tournamentId = tournament.getId();
@@ -916,11 +931,18 @@ public class TournamentService {
     )
     @Transactional
     public TournamentDto createTournament(TournamentDto tournamentDto, Long createdBy) {
+        ownerAccounts.findById(createdBy).ifPresent(owner -> {
+            clubAccounts.assertCanCreateAt(owner, tournamentDto.getClubId());
+            if (owner.isClubAdmin()) {
+                tournamentDto.setEstado(TournamentStatus.REGISTRO_ABIERTO);
+            }
+        });
         if (tournamentDto.getFechaInicio().isBefore(java.time.LocalDate.now())) {
             throw new IllegalArgumentException("Tournament start date cannot be in the past");
         }
 
         Tournament tournament = tournamentMapper.toEntity(tournamentDto);
+        normalizeOrganizerContact(tournamentDto, tournament);
         tournament.setNombre(Tournament.generateNombre(tournament.getGeneroFormato(), tournament.getCategoriaNivel()));
         tournament.setFaqUrl(normalizeFaqUrl(tournamentDto.getFaqUrl()));
         tournament.setTimeZone(EventSchedule.zone(tournamentDto.getTimeZone()).getId());
@@ -1022,6 +1044,16 @@ public class TournamentService {
     }
 
     @Transactional
+    public void setTestTournament(Long id, boolean testTournament, Owner owner) {
+        if (owner == null || !owner.isSuperAdmin()) throw new org.springframework.security.access.AccessDeniedException("Super admin required");
+        Tournament tournament = tournamentRepository.lockById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Tournament not found"));
+        tournament.setTestTournament(testTournament);
+        tournamentRepository.save(tournament);
+        log.info("Tournament {} test status set to {} by administrator {}", id, testTournament, owner.getId());
+    }
+
+    @Transactional
     public Optional<TournamentDto> updateTournamentStatus(Long id, TournamentStatus newStatus, Long updatedBy) {
         return tournamentRepository.findById(id)
                 .map(tournament -> {
@@ -1071,7 +1103,7 @@ public class TournamentService {
 
                     // ===== УДАЛЯЕМ AMERICANO ДАННЫЕ =====
                     // Удаляем матчи
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoMatch> matches =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoMatch> matches =
                             americanoMatchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(id);
                     if (!matches.isEmpty()) {
                         americanoMatchRepository.deleteAll(matches);
@@ -1079,7 +1111,7 @@ public class TournamentService {
                     }
 
                     // Удаляем раунды
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoRound> rounds =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoRound> rounds =
                             americanoRoundRepository.findByTournamentIdOrderByRoundNumberAsc(id);
                     if (!rounds.isEmpty()) {
                         americanoRoundRepository.deleteAll(rounds);
@@ -1087,7 +1119,7 @@ public class TournamentService {
                     }
 
                     // Удаляем команды Team Americano
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoTeam> teams =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoTeam> teams =
                             americanoTeamRepository.findByTournamentId(id);
                     if (!teams.isEmpty()) {
                         americanoTeamRepository.deleteAll(teams);
@@ -1095,7 +1127,7 @@ public class TournamentService {
                     }
 
                     // Удаляем игроков Americano
-                    List<com.padle.core.padelcoreservice.model.americano.AmericanoPlayer> players =
+                    List<com.padle.core.persistence.conduct.americano.AmericanoPlayer> players =
                             americanoPlayerRepository.findByTournamentId(id);
                     if (!players.isEmpty()) {
                         americanoPlayerRepository.deleteAll(players);
@@ -1171,10 +1203,10 @@ public class TournamentService {
     private TournamentDto mapToDtoWithDetails(Tournament tournament) {
         TournamentDto dto = tournamentMapper.toDto(tournament);
 
-        clubService.getClubById(tournament.getClubId())
+        clubReads.findById(tournament.getClubId())
                 .ifPresent(club -> {
-                    dto.setClubNombre(club.getNombre());
-                    dto.setClubDireccion(club.getDireccionCompleta());
+                    dto.setClubNombre(club.name());
+                    dto.setClubDireccion(club.formattedAddress());
                 });
 
         // ИСПРАВЛЕНО: считаем только CONFIRMED регистрации для основного состава
@@ -1213,51 +1245,13 @@ public class TournamentService {
         return dto;
     }
 
-    /**
-     * Батч-версия mapToDtoWithDetails для списков: один запрос на клубы + один на счётчики
-     * регистраций вместо N+1. Переиспользует mapToDtoWithBatchedData —
-     * тот же паттерн, что и getActiveTournamentsForHome.
-     */
     private List<TournamentDto> mapToDtoWithDetails(List<Tournament> tournaments) {
-        if (tournaments.isEmpty()) {
-            return new ArrayList<>();
-        }
-
-        List<Long> ids = tournaments.stream().map(Tournament::getId).collect(Collectors.toList());
-
-        Set<Long> clubIds = tournaments.stream()
-                .map(Tournament::getClubId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, ClubDto> clubsById = clubService.findClubsByIds(clubIds);
-
-        Map<Long, Map<RegistrationStatus, Long>> singlesCounts = new HashMap<>();
-        for (Object[] row : registrationRepository.countStatusesByTournamentIds(
-                ids, List.of(RegistrationStatus.CONFIRMED, RegistrationStatus.WAITLIST))) {
-            Long tid = (Long) row[0];
-            RegistrationStatus status = (RegistrationStatus) row[1];
-            Long count = (Long) row[2];
-            singlesCounts.computeIfAbsent(tid, k -> new HashMap<>()).put(status, count);
-        }
-
-        List<Long> doublesIds = tournaments.stream()
-                .filter(t -> t.getModalidad() == Modalidad.DOBLES)
-                .map(Tournament::getId)
-                .collect(Collectors.toList());
-        Map<Long, Long> confirmedPairsById = new HashMap<>();
-        Map<Long, Long> waitlistPairsById = new HashMap<>();
-        if (!doublesIds.isEmpty()) {
-            for (Object[] row : registrationRepository.countConfirmedPairsByTournamentIds(doublesIds)) {
-                confirmedPairsById.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-            }
-            for (Object[] row : registrationRepository.countWaitlistPairsByTournamentIds(doublesIds)) {
-                waitlistPairsById.put((Long) row[0], (Long) row[1]);
-            }
-        }
-
-        return tournaments.stream()
-                .map(t -> mapToDtoWithBatchedData(t, clubsById, singlesCounts, confirmedPairsById, waitlistPairsById))
-                .collect(Collectors.toList());
+        var details = listDetails.load(tournaments.stream().map(tournamentMapper::listKey).toList());
+        return tournaments.stream().map(event -> {
+            var dto = tournamentMapper.toDto(event);
+            tournamentMapper.applyListDetails(details.get(event.getId()), dto);
+            return dto;
+        }).collect(Collectors.toList());
     }
 
     @Transactional
@@ -1437,11 +1431,11 @@ public class TournamentService {
         }
 
         tournamentAccessService.assertCanManageAtClub(owner, tournament, clubId);
-        var club = clubService.getClubById(clubId)
-                .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()))
+        var club = clubReads.findById(clubId)
+                .filter(ClubDetails::active)
                 .orElseThrow(() -> new InvalidStateException(messageSource.getMessage(
                         "admin.tournaments.form.field.club.select", null, LocaleContextHolder.getLocale())));
-        tournament.setClubId(club.getId());
+        tournament.setClubId(club.id());
     }
 
     private void updateTournamentFields(Tournament existing, TournamentDto dto) {
@@ -1451,7 +1445,7 @@ public class TournamentService {
         existing.setDurationMinutes(dto.getDurationMinutes());
         existing.setTimeZone(EventSchedule.zone(dto.getTimeZone()).getId());
         existing.setGeneroFormato(dto.getGeneroFormato());
-        existing.setCategoriaNivel(Nivel.valueOf(dto.getCategoriaNivel()));
+        existing.setCategoriaNivel(Nivel.fromValue(dto.getCategoriaNivel()));
         // nombre всегда пересобирается из уже обновлённых выше generoFormato/categoriaNivel —
         // вручную в форме не вводится.
         existing.setNombre(Tournament.generateNombre(existing.getGeneroFormato(), existing.getCategoriaNivel()));
@@ -1462,7 +1456,7 @@ public class TournamentService {
         existing.setMoneda(dto.getMoneda());
         existing.setDeadlineCancelacion(dto.getDeadlineCancelacion());
         existing.setInfoDetallada(dto.getInfoDetallada());
-        existing.setContactoOrganizador(dto.getContactoOrganizador());
+        normalizeOrganizerContact(dto, existing);
         existing.setPaymentInstructions(dto.getPaymentInstructions());
         existing.setFaqUrl(normalizeFaqUrl(dto.getFaqUrl()));
         if (dto.getEstado() != null) {
@@ -1470,6 +1464,19 @@ public class TournamentService {
         }
         existing.setMostrarNivel(Boolean.TRUE.equals(dto.getMostrarNivel()));
         existing.setVisibilidad(dto.getVisibilidad() != null ? dto.getVisibilidad() : TournamentVisibility.PUBLICO);
+    }
+
+    private void normalizeOrganizerContact(TournamentDto source, Tournament target) {
+        var contact = OrganizerContacts.input(source);
+        if (!contact.valid()) {
+            throw new OrganizerContactException(
+                    messageSource.getMessage(contact.errorCode(), null, LocaleContextHolder.getLocale()));
+        }
+        if (target.getOrganizerContactOriginal() == null) {
+            target.setOrganizerContactOriginal(target.getId() == null && source.getOrganizerPhone() != null
+                    ? source.getOrganizerPhone() : target.getContactoOrganizador());
+        }
+        tournamentMapper.applyOrganizerContact(contact, target);
     }
 
     private String normalizeFaqUrl(String url) {
@@ -1486,61 +1493,8 @@ public class TournamentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TournamentDto> getPublicCatalog(PublicCatalogFilter filter, Pageable pageable) {
-        return publicCatalogPage(PublicCatalogSpecification.matching(filter), pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<TournamentDto> getPublicHomeCatalog(Pageable pageable) {
-        var filter = new PublicCatalogFilter(null, null, null, null, null, null,
-                LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires")), null);
-        var specification = PublicCatalogSpecification.matching(filter).and((root, query, builder) ->
-                root.get("estado").in(TournamentStatus.PUBLICADO, TournamentStatus.REGISTRO_ABIERTO));
-        return publicCatalogPage(specification, pageable);
-    }
-
-    private Page<TournamentDto> publicCatalogPage(Specification<Tournament> specification, Pageable pageable) {
-        var page = tournamentRepository.findAll(specification, pageable);
-        return new PageImpl<>(mapToDtoWithDetails(page.getContent()), pageable, page.getTotalElements());
-    }
-
-    @Transactional(readOnly = true)
     public List<TournamentDto> getActiveTournamentsForHome() {
         return filterPublicOnly(mapToDtoWithDetails(tournamentRepository.findActiveForHome()));
-    }
-
-    private TournamentDto mapToDtoWithBatchedData(
-            Tournament tournament,
-            Map<Long, ClubDto> clubsById,
-            Map<Long, Map<RegistrationStatus, Long>> singlesCounts,
-            Map<Long, Long> confirmedPairsById,
-            Map<Long, Long> waitlistPairsById) {
-
-        TournamentDto dto = tournamentMapper.toDto(tournament);
-
-        ClubDto club = clubsById.get(tournament.getClubId());
-        if (club != null) {
-            dto.setClubNombre(club.getNombre());
-            dto.setClubDireccion(club.getDireccionCompleta());
-        }
-
-        long confirmedSpots;
-        long waitlistCount;
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            confirmedSpots = confirmedPairsById.getOrDefault(tournament.getId(), 0L);
-            waitlistCount = waitlistPairsById.getOrDefault(tournament.getId(), 0L);
-        } else {
-            Map<RegistrationStatus, Long> counts = singlesCounts.getOrDefault(tournament.getId(), Map.of());
-            confirmedSpots = counts.getOrDefault(RegistrationStatus.CONFIRMED, 0L);
-            waitlistCount = counts.getOrDefault(RegistrationStatus.WAITLIST, 0L);
-        }
-
-        dto.setInscritosActuales((int) confirmedSpots);
-        dto.setWaitlistCount((int) waitlistCount);
-        dto.setDisponibles(Math.max(tournament.getCupoMax() - (int) confirmedSpots, 0));
-
-        return dto;
     }
 
     @Transactional(readOnly = true)
@@ -1742,16 +1696,25 @@ public class TournamentService {
     }
 
     @Transactional(readOnly = true)
+    public long countActiveForOwner(Long ownerId) {
+        return tournamentRepository.countByOwnerIdAndIsActiveTrue(ownerId);
+    }
+
+    public List<TournamentDto> recentForOwner(Long ownerId) {
+        return mapToDtoWithDetails(tournamentRepository.findTop5ByOwnerIdOrderByCreatedAtDesc(ownerId));
+    }
+
     public List<TournamentDto> getTournamentsForOwner(Long ownerId, boolean isSuperAdmin) {
         if (isSuperAdmin) {
             return getAllTournaments();
         }
-        return mapToDtoWithDetails(tournamentRepository.findByOwnerId(ownerId));
+        return TournamentListOrder.sort(mapToDtoWithDetails(tournamentRepository.findByOwnerId(ownerId)),
+                LocalDate.now(EventSchedule.zone(null)));
     }
 
     private String resolveClubName(Long clubId) {
-        return clubService.getClubById(clubId)
-                .map(ClubDto::getNombre)
+        return clubReads.findById(clubId)
+                .map(ClubDetails::name)
                 .orElseGet(() -> {
                     log.warn("Club not found for id: {}", clubId);
                     return "Club";

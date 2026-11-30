@@ -10,7 +10,6 @@ import com.padle.core.padelcoreservice.exception.PairRegistrationException;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException.Reason;
 import com.padle.core.padelcoreservice.security.RequestIdFilter;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
@@ -25,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -269,7 +269,7 @@ public class DoubleTournamentRegistrationController {
     public ResponseEntity<?> acceptPairProposal(@RequestParam String token) {
         try {
             var registration = doubleRegistrationService.acceptPairProposal(token);
-            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(Map.of(
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                     "success", true, "message", "¡Pareja confirmada!", "status", registration.getStatus()));
         } catch (TournamentRegistrationException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
@@ -285,10 +285,7 @@ public class DoubleTournamentRegistrationController {
     }
 
     private Long extractCurrentUserId(Object principal) {
-        PlayerPadel player = SecurityUtils.extractPlayer(principal);
-        if (player == null) {
-            throw new SecurityException("Usuario no autenticado");
-        }
-        return player.getId();
+        return SecurityUtils.playerPrincipal(principal)
+                .orElseThrow(() -> new SecurityException("Usuario no autenticado")).getId();
     }
 }

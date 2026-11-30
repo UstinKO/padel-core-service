@@ -1,11 +1,22 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.78
-> **Миграции:** Liquibase (YAML), файлы в `src/main/resources/db/changelog/versions/`  
+> **Версия схемы:** v1.98
+
+Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
+
+Общий вход Telegram: v1.93 добавляет `player_telegram_onboarding`: UUID, уникальный user_id, равный ему chat_id, уникальный SHA-256 token_hash, expires_at, nullable player_id FK, locale и completed. Один запрос на Telegram, срок 10 минут; истёкшие удаляются при выдаче нового. Кандидат фиксируется POST сайта, связь — только callback исходного Telegram. Прежняя транзакционная блокировка связей сериализует завершение, персональные ссылки, /stop и WhatsApp.
+> **Миграции:** Liquibase (YAML), файлы в `padel-persistence/src/main/resources/db/changelog/versions/`
+>
 > **ddl-auto:** `none` — схема управляется только через Liquibase
 
 ---
+
+Миграция v1.88 сохраняет нормализацию телефонов, но квалифицирует вызов
+`public.player_claim_phone_argentina` внутри `public.player_claim_phone`.
+Это позволяет pg_restore создать индекс `idx_player_claim_phone` при ограниченном
+search_path. Новых таблиц/колонок нет; прежние JAR совместимы. SQL rollback
+сохраняет безопасную квалификацию функции, не возвращая дефект восстановления.
 
 ## Содержание
 
@@ -105,6 +116,8 @@ owners_db ───────────────────────�
 
 ### `player_padel_db`
 
+JPA-владелец профиля и контактных запросов находится в `padel-persistence`. Регистрации, рейтинг, Americano и King of Court используют прежние FK на эту таблицу. При объединении гостя JDBC-адаптер меняет ссылки в исходных строках в транзакции сценария объединения.
+
 Основная таблица зарегистрированных игроков. Реализует `UserDetails` Spring Security с ролью `ROLE_PLAYER`.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
@@ -127,6 +140,8 @@ owners_db ───────────────────────�
 | `provider` | `VARCHAR(50)` | NULL | — | OAuth2-провайдер (`google`) |
 | `password_changed_at` | `TIMESTAMP` | NULL | — | Момент последней смены пароля |
 | `nivel_jugador` | `VARCHAR(20)` | NOT NULL | `SIN_ESPECIFICAR` | Уровень игрока (enum `Nivel`; NOT NULL с v1.44) |
+| `playing_side` | `VARCHAR(8)` | NULL | — | LEFT/RIGHT/EITHER, отсутствие ответа отдельно |
+| `playing_side_prompt_after` | `TIMESTAMPTZ` | NULL | — | Следующий показ опроса для аккаунта |
 | `preferred_locale` | `VARCHAR(5)` | NULL | `es` | Язык писем (`es`/`ru`/`en`) |
 
 **Индексы / ограничения:**
@@ -137,17 +152,18 @@ owners_db ───────────────────────�
 
 ### `owners_db`
 
-Администраторы и организаторы. Реализует `UserDetails` с ролью из поля `role`.
+Учётные записи администраторов и организаторов. Таблицу и назначения площадок хранит `OwnerEntity` в `padel-persistence`. При входе `OwnerUserService` создаёт отдельный `Owner` для Spring Security с ролью из поля `role`.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
 | `id` | `BIGSERIAL` | NOT NULL | auto | PK |
 | `email` | `VARCHAR(255)` | NOT NULL | — | Уникальный логин |
 | `password` | `VARCHAR(255)` | NOT NULL | — | BCrypt-хэш |
+| `organization_name` | `VARCHAR(120)` | NULL | — | Отображаемое название организации |
 | `first_name` | `VARCHAR(255)` | NOT NULL | — | Имя |
 | `last_name` | `VARCHAR(255)` | NOT NULL | — | Фамилия |
 | `phone` | `VARCHAR(255)` | NULL | — | Телефон |
-| `role` | `VARCHAR(30)` | NOT NULL | `ORGANIZER` | Роль (enum `OwnerRole`) |
+| `role` | `VARCHAR(30)` | NOT NULL | `ORGANIZER` | Роль (enum `OwnerAccount.Role`) |
 | `created_at` | `TIMESTAMP` | NOT NULL | now() | Дата создания |
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | Дата обновления |
 | `last_login_at` | `TIMESTAMP` | NULL | — | Последний вход |
@@ -158,6 +174,15 @@ owners_db ───────────────────────�
 - `UNIQUE (email)`
 
 ---
+
+
+Коллекция назначенных площадок хранится отдельно в `owner_club_access_db` со ссылкой `owner_id`, не в строке аккаунта.
+
+### `owner_club_access_db`
+
+Назначенные площадки клубного аккаунта. Составной ключ (`owner_id`, `club_id`), ссылка `owner_id` на `owners_db` с каскадным удалением. Миграция v1.79 переносит прежний непустой `owners_db.club_id` для CLUB_ADMIN. Колонка `owners_db.club_id` сохраняется как совместимая одиночная привязка и синхронизируется при назначении.
+
+Назначения разрешают создание/перенос мероприятия на площадку. Управление существующим мероприятием определяется `tournament.owner_id`, не совпадением площадки. Изменение назначений не меняет автора турнира.
 
 ### `password_reset_tokens_db`
 
@@ -237,7 +262,11 @@ owners_db ───────────────────────�
 | `estado` | `VARCHAR(30)` | NOT NULL | `REGISTRO_ABIERTO` | Статус (enum `TournamentStatus`) |
 | `deadline_cancelacion` | `TIMESTAMP` | NULL | — | Дедлайн отмены регистрации. Если NULL — автоматически за 24 ч до старта |
 | `info_detallada` | `TEXT` | NULL | — | Подробное описание турнира |
-| `contacto_organizador` | `VARCHAR(100)` | NOT NULL | — | Контакт организатора |
+| `contacto_organizador` | `VARCHAR(100)` | NOT NULL | — | Legacy-контакт; после явного сохранения — канонический телефон |
+| `organizer_name` | `VARCHAR(160)` | NULL | — | Имя контактного лица |
+| `organizer_phone` | `VARCHAR(20)` | NULL | — | Проверенный телефон E.164 |
+| `organizer_country` | `VARCHAR(2)` | NULL | — | ISO-страна номера |
+| `organizer_contact_original` | `TEXT` | NULL | — | Первоначальный контакт до исправления, задаётся сервером |
 | `payment_instructions` | `TEXT` | NULL | — | Реквизиты оплаты для конкретного мероприятия |
 | `pair_terms_version` | `INTEGER` | NOT NULL | `1` | Текущая версия условий парного Americano |
 | `faq_url` | `VARCHAR(500)` | NULL | — | Ссылка на FAQ |
@@ -245,6 +274,7 @@ owners_db ───────────────────────�
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | Дата обновления |
 | `created_by` | `BIGINT` | NULL | — | ID создателя (owners_db) |
 | `is_active` | `BOOLEAN` | NOT NULL | `true` | Мягкое удаление |
+| `is_test_tournament` | `BOOLEAN` | NOT NULL | `false` | Тестовое мероприятие исключено из рейтинга Elo (v1.80) |
 | `owner_id` | `BIGINT` | NULL | — | ID владельца-организатора |
 | `pair_reminder_sent_at` | `TIMESTAMP` | NULL | — | Когда ушло email-напоминание за 5 ч до старта парного турнира; не NULL — повторно не шлётся (LFPT-437) |
 | `start_reminder_sent_at` | `TIMESTAMP` | NULL | — | То же для индивидуальных форматов (AMERICANO, KING_OF_COURT) и Cancha Abierta (LFPT-443) |
@@ -279,6 +309,7 @@ owners_db ───────────────────────�
 | `updated_at` | `TIMESTAMP` | NULL | — | Дата последнего обновления |
 | `is_active` | `BOOLEAN` | NOT NULL | `true` | Мягкое удаление |
 | `attended` | `BOOLEAN` | NOT NULL | `false` | Игрок явился на турнир |
+| `partner_attended` | `BOOLEAN` | NOT NULL | `false` | Отдельная явка текстового гостевого партнёра |
 | `participation_confirmed` | `BOOLEAN` | NOT NULL | `false` | Участие подтверждено организатором |
 | `is_double_registration` | `BOOLEAN` | NOT NULL | `false` | Флаг парной регистрации |
 | `main_player_id` | `BIGINT` | NULL | — | ID инициатора парной регистрации |
@@ -304,6 +335,8 @@ owners_db ───────────────────────�
 | `late_arrival` | `BOOLEAN` | NOT NULL | `false` | Опоздал к началу индивидуального турнира — штраф −10 к результату (LFPT-443) |
 | `final_reminder_sent` | `BOOLEAN` | NOT NULL | `false` | Отправлено повторное напоминание за 3ч до старта (резервная заявка без партнёра) (LFPT-0668) |
 | `partner_action_token` | `VARCHAR(64)` | NULL | — | Токен self-service действий из email (подтвердить/отменить) для резервной заявки без партнёра (LFPT-0668) |
+
+При обработке напоминания `JpaSoloRegistrationReminders` блокирует турнир и повторно читает заявку. Для финального письма он сохраняет существующий `partner_action_token` или присваивает новый. Каждому виду напоминания соответствует своя отметка отправки.
 
 **Флоу статусов регистрации:**
 
@@ -353,7 +386,7 @@ owners_db ───────────────────────�
 
 ### `pair_replacement_notices_db`
 
-Входящие уведомления для прежнего партнёра после замены оформителем. Запись создаётся в той же транзакции, что и изменение состава. Хранятся идентификаторы адресата и турнира, название турнира, имена оформителя и нового игрока, а также время отметки о прочтении.
+Входящие уведомления для прежнего партнёра после замены оформителем. Адаптер `registration.JdbcPairReplacementNotices` в `padel-persistence` создаёт запись в транзакции изменения состава. Хранятся идентификаторы адресата и турнира, название турнира, имена оформителя и нового игрока, а также время отметки о прочтении.
 
 ### `pair_cancellations_db`
 
@@ -370,7 +403,7 @@ owners_db ───────────────────────�
 
 ### `matches_db`
 
-Матчи для bracket-форматов (плей-офф, одиночный/парный турнир).
+Матчи одиночной и парной классической сетки. JPA-сущность и репозиторий находятся в `padel-persistence`. [Хранение сетки](modular-monolith/phase-6/bracket-match-storage.md)
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -408,7 +441,7 @@ owners_db ───────────────────────�
 
 ### `ranking_db`
 
-Накопленный рейтинг игрока по всем турнирам. Один ряд на игрока (`1:1` с `player_padel_db`).
+Накопленный рейтинг игрока по всем турнирам. Один ряд на игрока (`1:1` с `player_padel_db`). JPA-сущность и репозиторий принадлежат `padel-persistence`. `JpaClassicRankings` реализует прикладной порт `ClassicRankings`. [Чтение и запись рейтинга](modular-monolith/phase-6/remaining-storage.md#классический-рейтинг-игроков)
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -582,7 +615,7 @@ tournaments_db
 
 ### `americano_rounds_db`
 
-Раунд Americano турнира. Каждый раунд — все матчи идут параллельно.
+Раунд Americano турнира. Каждый раунд — все матчи идут параллельно. Раунды, матчи, команды и игроки этого формата имеют общего JPA-владельца в `padel-persistence`. [Хранение Americano](modular-monolith/phase-6/americano-storage.md)
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -596,6 +629,7 @@ tournaments_db
 | `is_doubles` | `BOOLEAN` | NOT NULL | — | `true` — парный раунд |
 | `courts` | `INTEGER` | NULL | — | Количество активных кортов в раунде |
 | `note` | `VARCHAR(255)` | NULL | — | Заметка |
+| `scoring_mode` | `VARCHAR(16)` | NULL | — | POINTS/SETS; NULL у прежних раундов означает POINTS |
 | `phase` | `VARCHAR(20)` | NULL | — | Фаза: `QUALIFICATION` / `PLAYOFF` |
 | `created_at` | `TIMESTAMP` | NOT NULL | now() | — |
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | — |
@@ -618,6 +652,8 @@ tournaments_db
 | `team2_player2_id` | `BIGINT` | NULL | — | FK → `player_padel_db.id` (парный) |
 | `team1_score` | `INTEGER` | NULL | — | Очки команды 1 |
 | `team2_score` | `INTEGER` | NULL | — | Очки команды 2 |
+| `placement_start` | `INTEGER` | NULL | — | Первое из двух разыгрываемых мест; NULL — отдельная встреча без назначения мест |
+| `round_robin_request_id` | `UUID` | NULL, UNIQUE для непустых | — | Ключ повторной отправки дополнительной встречи |
 | `team1_games` | `INTEGER` | NULL | — | Геймы команды 1 (Team Americano сетовый формат) |
 | `team2_games` | `INTEGER` | NULL | — | Геймы команды 2 |
 | `is_doubles` | `BOOLEAN` | NOT NULL | — | Парный матч |
@@ -638,6 +674,11 @@ tournaments_db
 | `updated_at` | `TIMESTAMP` | NOT NULL | now() | — |
 
 ---
+
+В v1.97 добавлены `pairing_confirmed` BOOLEAN NOT NULL DEFAULT FALSE (явно закреплённый состав) и `pairing_override_reason` VARCHAR(500) (причина ручного исключения). Автоматические рекомендации не закрепляются. Существующие queued/completed/started встречи сохраняются закреплёнными.
+
+`team_playoff_first_completion`: `match_id` BIGINT PK, `tournament_id` BIGINT FK tournaments_db ON DELETE CASCADE, `completed_at` TIMESTAMP NOT NULL. Триггер americano_matches_db сохраняет первое достоверное время и восстанавливает его при повторной вставке снимка истории; удаление матча не уничтожает реестр. Исторический NULL не заменяется временем исправления счёта.
+
 
 ### `americano_players_db`
 
@@ -711,7 +752,7 @@ tournaments_db
 
 ### `telegram_pipeline_state_db`
 
-Выключатель Telegram-входа в SDD-конвейер (одна строка, admin-страница `/admin/telegram-pipeline`).
+Пауза Telegram-конвейера хранится в строке с `id = 1`, которую создаёт миграция v1.46. Страница `/admin/telegram-pipeline` переключает флаг через порт `TelegramPipelineControl`. Адаптер `JdbcTelegramPipelineControl` обновляет флаг, автора и время одной командой PostgreSQL.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -773,7 +814,7 @@ tournaments_db
 ### `Nivel` — уровень игроков
 Значения с привязкой к гендерному формату турнира (`Nivel.genderFormat`):
 
-- мужские (`MASCULINO`): `C9`, `C8`, `C7`, `C6`, `C5`, `C4`, `C9_C8`, `C8_C7`, `C7_C6`, `C6_C5`, `C5_C4`
+- мужские (`MASCULINO`): `C9`, `C8`, `C7`, `C6`, `C5`, `C4`, `C3`, `C9_C8`, `C8_C7`, `C7_C6`, `C6_C5`, `C5_C4`, `C4_C3`
 - женские (`FEMENINO`): `D9`, `D8`, `D7`, `D6`, `D5`, `D4`, `D9_D8`, `D7_D8`, `D7_D6`, `D6_D5`, `D5_D4`
 - микст, сумма категорий пары (`MIXTO`): `SUMA_16`, `SUMA_15`, `SUMA_14`, `SUMA_13`, `SUMA_12`, `SUMA_11`, `SUMA_10`
 - любой формат: `TODOS`, `PRINCIPIANTES`, `SIN_ESPECIFICAR` (дефолт `player_padel_db.nivel_jugador`)
@@ -802,6 +843,9 @@ tournaments_db
 | `CANCELLED` | Отменён |
 
 ### `OwnerRole` — роль администратора
+
+В JPA используется `OwnerAccount.Role`. Имена значений совпадают с перечислением сессии `OwnerRole`.
+
 | Значение | Права |
 |----------|-------|
 | `SUPER_ADMIN` | Полные права |
@@ -904,6 +948,9 @@ tournaments_db
 | v1.68 | `v1.68-additional-points` | Знаковые ручные корректировки по игроку и этапу проведения |
 | v1.69 | `v1.69-playoff-match-start` | Отметки фактического начала и изменения состава матча Team Playoff |
 
+| v1.84 | `v1.84-nivel-c3` | CHECK категорий турнира расширен C3 и C4_C3; существующие значения сохранены |
+| v1.86 | `v1.86-organizer-organization` | Отдельное nullable название организации служебного аккаунта |
+
 ## QR-переходы Reby
 
 ### `marketing_qr_daily_db`
@@ -947,7 +994,9 @@ reby, black_padel, 15cero_villa_crespo, 15cero_saavedra. Структура, PK 
 
 ### Дополнительные очки в проведении
 
-`tournament_additional_points` хранит отдельные знаковые записи игрока по этапам. Номер `0` означает «До первого раунда», для «Короля корта» указан ID проведения. Отмена хранится в той же записи. Снимок проведения включает её состояние, а журнал содержит автора, время и действие. Исторические −10 в накопленной статистике выделяются при чтении по фактически учтённой разнице. Явная запись с тем же стабильным ID заменяет историческое значение.
+За запросы к `tournament_additional_points` для редактора и расчёта отвечает `JdbcAdditionalPoints` в `padel-persistence`. Правила замещения исторического штрафа и суммы по этапам находятся в `padel-application`. [Границы хранения](modular-monolith/phase-6/remaining-storage.md#дополнительные-очки)
+
+`tournament_additional_points` хранит отдельные знаковые записи игрока по этапам. Номер `0` означает «До первого раунда», для «Короля корта» указан ID проведения. Отмена хранится в той же записи. Снимок проведения включает её состояние, а журнал содержит автора, время и действие. Редактор читает историю изменений очков через `ConductVersions.pointsAudit`. [Хранение журнала и снимков](modular-monolith/phase-6/conduct-history-storage.md) Исторические −10 в накопленной статистике выделяются при чтении по фактически учтённой разнице. Явная запись с тем же стабильным ID заменяет историческое значение.
 
 
 ## История отмен регистраций
@@ -1007,7 +1056,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ### Ответы на запрос участия
 
-Миграция `v1.75-participation-requests` создаёт `participation_requests_db` со ссылкой на регистрацию и её версию. Хранятся состояние ответа, причина запроса, допустимый оформитель гостя, время отправки и ответа. Частичный уникальный индекс оставляет один текущий запрос на регистрационную строку. Таблица `pair_proposal_responses_db` хранит исход обработанных предложений пары для повторных открытий.
+Миграция `v1.75-participation-requests` создаёт `participation_requests_db` со ссылкой на регистрацию и её версию. Хранятся состояние ответа, причина запроса, допустимый оформитель гостя, время отправки и ответа. Частичный уникальный индекс оставляет один текущий запрос на регистрационную строку. В `pair_proposal_responses_db` адаптер `JdbcPairProposalResponses` сохраняет первый исход предложения пары и время ответа. При повторном обращении по токену порт `PairProposalResponses` читает сохранённый исход.
 
 #### `participation_requests_db`
 
@@ -1024,3 +1073,37 @@ PK `(registration_id, version)` исключает два факта одног�
 | `responded_at` | TIMESTAMPTZ | Время ответа |
 | `responded_by` | BIGINT | Кто ответил |
 | `superseded_at` | TIMESTAMPTZ | Время закрытия старого запроса |
+
+Миграция v1.81: режим счёта кругового этапа и дополнительные встречи PLACEMENT. Строки прежних проведений не переписываются.
+
+### Одиночные заявки и действия состава
+
+`solo_roster_operations_db`: составной ключ `tournament_id`, `request_id`; `actor_id`, `action`, `request_hash`, `result`, `before_state`, `after_state`, `created_at`. Адаптер `JdbcSoloRosterOperations` в `padel-persistence` записывает журнал в транзакции изменения состава. Составной ключ позволяет найти результат повтора для конкретного турнира. При удалении турнира записи удаляются каскадно. `tournament_registrations_db.partner_attended` — отдельная явка текстового гостевого партнёра, false по умолчанию; существующие отметки основного игрока не копируются.
+
+## Предпочтительная сторона
+
+`player_padel_db.playing_side` — nullable varchar(8), CHECK LEFT/RIGHT/EITHER; NULL означает отсутствие ответа. `playing_side_prompt_after` — nullable timestamptz, следующая допустимая дата показа опроса для аккаунта. Старые профили не заполняются автоматически.
+
+## Telegram для игроков: v1.85
+
+player_telegram_connections хранит проверенную связь player_id и Telegram user_id/chat_id. player_telegram_tokens хранит только SHA-256 одноразовой ссылки и expires_at. player_telegram_deliveries хранит dedupe_key, связи с турниром/регистрацией, состояние и message_id. player_telegram_poll хранит next_offset, lease_id и lease_until. Прежний telegram_chat_id не подтверждает личность. Запросы участия с причиной `ORGANIZER` записывает `JpaParticipationRequests` в `padel-persistence`. Частичный уникальный индекс `uq_participation_current` обеспечивает один действующий запрос на регистрацию. Оплаты не меняются.
+
+Организации организаторов: owners_db.organization_name VARCHAR(120) NULL, новая миграция v1.86. Имя аккаунта и привязки клубов не меняются; исходные значения остаются NULL.
+
+Предпочтение связи: v1.87, `player_contact_preferences` — одна строка на игрока, UNSPECIFIED / TELEGRAM / WHATSAPP. WhatsApp не создаёт автоматических сообщений.
+
+Чеки: v1.89, `payment_receipts` привязывает ограниченный BYTEA (JPEG/PNG/PDF до 5 МиБ) к регистрационному ID и версии отмены. Статусы PENDING/ACCEPTED/REJECTED отделены от платежей; принятие хранит payment_id, организатора и время, отклонение — причину. Уникальность (registration_id, registration_version, sha256) исключает повторное хранение одного файла. `telegram_receipt_uploads` хранит отдельный выбор мероприятия для каждого Telegram update; срок выбора — 20 минут. Непривязанные просроченные контексты очищаются при следующем приёме.
+
+Ручное объединение: v1.90, `guest_profile_claims.contact_resolution` фиксирует выбор KEEP_ACCOUNT/USE_GUEST_PHONE. NULL phone_key допустим только у завершённого ADMIN-объединения с IN_PERSON/OTHER.
+
+## Кампании Telegram — v1.91
+
+`telegram_campaigns`: id UUID PK; owner_id BIGINT и author VARCHAR(255) — снимок автора; tournament_id BIGINT nullable — историческая область; request_id UUID и fingerprint VARCHAR(64) — идемпотентность; source_id UUID nullable — исходник пробы; kind MESSAGE/TEST, state DRAFT/QUEUED/FINISHED; message_text TEXT до 4096 символов; created_at/expires_at/confirmed_at TIMESTAMPTZ (последнее nullable). UNIQUE(owner_id,request_id), индекс истории по created_at.
+
+`telegram_campaign_recipients`: campaign_id UUID FK на кампанию и player_id BIGINT образуют PK; player_name VARCHAR(255), category VARCHAR(30), groups_text VARCHAR(100) — неизменяемый снимок; chat_id BIGINT и connection_at TIMESTAMPTZ nullable — серверный адрес/поколение; state PENDING/IN_FLIGHT/SENT/FAILED/BLOCKED/UNKNOWN/SKIPPED, reason VARCHAR(40), attempt INTEGER, updated_at TIMESTAMPTZ. Индекс очереди по state/updated_at.
+
+`telegram_campaign_actions`: campaign_id UUID FK и request_id UUID образуют PK, created_at TIMESTAMPTZ. Защита повторного запуска FAILED. Исторические owner_id/tournament_id/player_id без FK сохраняют аудит после удаления исходных записей; текущие права и существование проверяются перед отправкой. Клиент не получает chat_id/connection_at/fingerprint.
+
+Приглашение Telegram: v1.94-telegram-invitation-dismissal добавляет telegram_invitation_dismissed BOOLEAN NOT NULL DEFAULT false в player_contact_preferences. Поле независимо от preference; отказ не отключает связь и не назначает канал.
+
+Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).

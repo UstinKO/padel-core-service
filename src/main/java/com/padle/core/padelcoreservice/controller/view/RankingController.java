@@ -2,7 +2,8 @@ package com.padle.core.padelcoreservice.controller.view;
 
 import tools.jackson.databind.ObjectMapper;
 import com.padle.core.padelcoreservice.dto.RankingDto;
-import com.padle.core.padelcoreservice.service.RankingService;
+import com.padle.core.application.ranking.RankingService;
+import com.padle.core.padelcoreservice.mapper.RankingMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
@@ -20,6 +21,7 @@ public class RankingController {
 
     private final RankingService rankingService;
     private final ObjectMapper objectMapper;
+    private final RankingMapper rankingMapper;
 
     @GetMapping
     public String verRanking(Model model) {
@@ -30,10 +32,10 @@ public class RankingController {
 
         try {
             // Obtener ranking completo
-            List<RankingDto> rankingCompleto = rankingService.getRankingCompleto();
+            List<RankingDto> rankingCompleto = rankingMapper.toDtos(rankingService.getRankingCompleto());
 
             // Obtener top 10
-            List<RankingDto> topRanking = rankingService.getTopRanking(10);
+            List<RankingDto> topRanking = rankingMapper.toDtos(rankingService.getTopRanking(10));
 
             // Convertir a JSON para JavaScript
             String rankingJson = objectMapper.writeValueAsString(rankingCompleto);

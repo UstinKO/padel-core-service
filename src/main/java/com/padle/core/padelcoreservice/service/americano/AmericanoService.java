@@ -1,5 +1,13 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.history.ConductSubject;
+import com.padle.core.application.conduct.history.ConductAction;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
@@ -10,25 +18,31 @@ import com.padle.core.padelcoreservice.exception.TournamentRegistrationException
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.padelcoreservice.mapper.americano.AmericanoMapper;
 import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoPlayer;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
 import com.padle.core.padelcoreservice.model.enums.*;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoPlayerRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.AmericanoFinalOrder;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore.ScoreSheet;
+import com.padle.core.application.conduct.points.AdditionalPoints;
+import com.padle.core.application.conduct.points.ScoreSheet;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
-import com.padle.core.padelcoreservice.dto.CancellationHistory.*;
+import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,13 +69,13 @@ public class AmericanoService {
     private final AmericanoPlayerRepository americanoPlayerRepository;
     private final AmericanoRoundRepository americanoRoundRepository;
     private final AmericanoMatchRepository americanoMatchRepository;
-    private final ClubRepository clubRepository;
+    private final InternalClubReadPort clubReads;
     private final AmericanoMapper americanoMapper;
     private final TournamentRegistrationMapper registrationMapper;
     private final PlayerService playerService;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
-    private final AdditionalPointsStore additionalPoints;
+    private final AdditionalPoints additionalPoints;
 
     // ═══════════════════════════════════════════════════════════════════════
     // РЕГИСТРАЦИЯ НА ТУРНИР
@@ -267,7 +281,7 @@ public class AmericanoService {
             tags = {"service=americano", "operation=initialize"}
     )
     @Transactional
-    @ConductChange(ConductChange.Action.START)
+    @ConductChange(ConductAction.START)
     public void initializeAmericanoTournament(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
         log.info("Initializing Americano tournament={} config={}", tournamentId, config);
 
@@ -656,7 +670,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.START_ROUND, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.START_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto startRound(Long roundId, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
@@ -676,7 +690,7 @@ public class AmericanoService {
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.COMPLETE_ROUND, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.COMPLETE_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto completeRound(Long roundId, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
@@ -709,7 +723,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.RESULT, subject = ConductChange.Subject.AMERICANO_RESULT)
+    @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_RESULT)
     public AmericanoMatchDto submitMatchResult(AmericanoMatchResultDto resultDto, Owner currentOwner) {
         log.info("Submitting match result matchId={}", resultDto.getMatchId());
 
@@ -884,7 +898,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(ConductChange.Action.ROSTER)
+    @ConductChange(ConductAction.ROSTER)
     public void dropOutPlayer(Long tournamentId, AmericanoDropoutDto dropoutDto, Owner currentOwner) {
         log.info("Player {} dropping out from tournament {}", dropoutDto.getPlayerId(), tournamentId);
 
@@ -911,7 +925,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     public List<AmericanoPlayerDto> getRanking(Long tournamentId, String sortBy, String sortDirection) {
-        ScoreSheet sheet = additionalPoints.forAmericano(tournamentId);
+        ScoreSheet sheet = additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId));
         return getSortedPlayers(tournamentId, sortBy, "DESC".equalsIgnoreCase(sortDirection), sheet)
                 .stream().map(player -> playerStats(player, sheet)).toList();
     }
@@ -929,7 +943,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        ScoreSheet sheet = additionalPoints.forAmericano(tournamentId);
+        ScoreSheet sheet = additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId));
         List<AmericanoPlayer> players = getSortedPlayers(
                 tournamentId, criteria.getSortBy(), !criteria.isAscending(), sheet);
 
@@ -1081,7 +1095,7 @@ public class AmericanoService {
 
     public AmericanoPlayerDto getPlayerStats(Long tournamentId, Long playerId) {
         return americanoPlayerRepository.findByTournamentIdAndPlayerId(tournamentId, playerId)
-                .map(player -> playerStats(player, additionalPoints.forAmericano(tournamentId)))
+                .map(player -> playerStats(player, additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId))))
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found in tournament"));
     }
 
@@ -1098,7 +1112,7 @@ public class AmericanoService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional
-    @ConductChange(ConductChange.Action.FINISH)
+    @ConductChange(ConductAction.FINISH)
     public AmericanoRankingDto finishTournament(Long tournamentId, RankingCriteria criteria, Owner currentOwner) {
         log.info("Finishing Americano tournament={}", tournamentId);
 
@@ -1200,13 +1214,13 @@ public class AmericanoService {
     }
 
     private String getClubName(Long clubId) {
-        return clubRepository.findById(clubId)
-                .map(Club::getNombre)
+        return clubReads.findById(clubId)
+                .map(ClubDetails::name)
                 .orElse("Club Desconocido");
     }
 
     @Transactional
-    @ConductChange(value = ConductChange.Action.ROUND_SETTINGS, subject = ConductChange.Subject.AMERICANO_ROUND)
+    @ConductChange(value = ConductAction.ROUND_SETTINGS, subject = ConductSubject.AMERICANO_ROUND)
     public void updateRoundPointsLimit(Long roundId, int newLimit, Owner currentOwner) {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));

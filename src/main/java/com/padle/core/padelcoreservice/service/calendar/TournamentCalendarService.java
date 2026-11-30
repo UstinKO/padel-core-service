@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,7 +58,7 @@ public class TournamentCalendarService {
         boolean openFormat = event.getTipo() == TournamentType.CANCHA_ABIERTA || event.getTipo() == TournamentType.PADEL_CLINIC;
         String category = openFormat ? "" : Optional.ofNullable(event.getCategoriaNivel())
                 .filter(level -> !level.isBlank())
-                .map(level -> level.matches("[CD][4-9](?:_[CD][4-9])?") ? level.replace('_', '/')
+                .map(level -> level.matches("[CD][3-9](?:_[CD][3-9])?") ? level.replace('_', '/')
                         : levelLabel(level, locale))
                 .map(level -> " " + level).orElse("");
         String pairs = !openFormat && event.getModalidad() == Modalidad.DOBLES ? " · " + message("calendar.pairs", locale) : "";

@@ -20,6 +20,7 @@
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/admin.css}">
     <link rel="stylesheet" th:href="@{/css/admin-forms.css}">
+    <link rel="stylesheet" th:href="@{/css/organizer-contact.css}">
 </head>
 <body>
 <header th:replace="~{fragments/admin-header :: header(${tournament.id == null} ? #{admin.tournaments.form.title.create} : #{admin.tournaments.form.title.edit})}"></header>
@@ -34,12 +35,13 @@
                 </h1>
                 <h1 th:if="${isCopy != null}">
                     <i class="fas fa-copy"></i>
-                    <span th:text="#{admin.tournaments.form.title.copy}">Copiar Torneo</span>: <span th:text="${tournament.nombre}" style="font-size: 1.5rem; color: var(--admin-primary);">Torneo</span>
+                    <span th:text="#{admin.tournaments.form.title.copy}">Copiar Torneo</span>: <span th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}" style="font-size: 1.5rem; color: var(--admin-primary);">Torneo</span>
                 </h1>
                 <h1 th:unless="${tournament.id == null}">
                     <i class="fas fa-edit"></i>
                     <span th:text="#{admin.tournaments.form.title.edit}">Editar Torneo</span>
                 </h1>
+                <span data-event-help hidden><th:block th:if="${isCopy != null}"><button th:replace="~{fragments/action-help :: help('copy')}"></button></th:block><th:block th:if="${tournament.id != null}"><button th:replace="~{fragments/action-help :: help('edit')}"></button></th:block></span>
                 <p th:text="#{admin.tournaments.form.subtitle}">Complete los detalles del torneo a continuación</p>
             </div>
 
@@ -70,7 +72,7 @@
 
                     <div class="form-grid">
                         <div class="form-group">
-                            <label for="clubId" class="required" th:text="#{admin.tournaments.form.field.club}">Club</label>
+                            <div class="action-help-field-label"><label for="clubId" class="required" th:text="#{admin.tournaments.form.field.club}">Club</label><span data-event-help hidden><button th:replace="~{fragments/action-help :: help('create')}"></button></span></div>
                             <select th:field="*{clubId}"
                                     id="clubId"
                                     class="form-control"
@@ -81,6 +83,8 @@
                                         th:value="${club.id}"
                                         th:text="${club.nombre}"></option>
                             </select>
+                            <p th:if="${isClubAdmin}" class="form-text" th:text="#{club_access.form_help}"></p>
+                            <p th:if="${isClubAdmin == true and #lists.isEmpty(clubs)}" class="alert alert-warning" th:text="#{club_access.no_venues}"></p>
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('clubId')}"
                                  th:errors="*{clubId}" th:text="#{admin.tournaments.form.error.field}">Error en el campo</div>
                         </div>
@@ -96,7 +100,7 @@
 
                     <div class="form-grid">
                         <div class="form-group">
-                            <label for="fechaInicio" class="required" th:text="#{admin.tournaments.form.field.date_start}">Fecha de Inicio</label>
+                            <div class="action-help-field-label"><label for="fechaInicio" class="required" th:text="#{admin.tournaments.form.field.date_start}">Fecha de Inicio</label><span data-event-help hidden><button th:replace="~{fragments/action-help :: help('schedule')}"></button></span></div>
                             <input type="date"
                                    th:field="*{fechaInicio}"
                                    id="fechaInicio"
@@ -176,7 +180,7 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="categoriaNivel" class="required" th:text="#{admin.tournaments.form.field.level}">Categoría / Nivel</label>
+                            <div class="action-help-field-label"><label for="categoriaNivel" class="required" th:text="#{admin.tournaments.form.field.level}">Categoría / Nivel</label><span data-pair-help hidden><button th:replace="~{fragments/action-help :: help('category')}"></button></span><span data-individual-help hidden><button th:replace="~{fragments/action-help :: help('individual-category')}"></button></span></div>
                             <select th:field="*{categoriaNivel}"
                                     id="categoriaNivel"
                                     class="form-control"
@@ -187,10 +191,8 @@
                                         th:unless="${nivel.name() == 'TODOS'}"
                                         th:value="${nivel}"
                                         th:attr="data-genero=${nivel.generoAplicableNombre}"
-                                        th:text="${nivel.display}"></option>
+                                        th:text="${#strings.replace(nivel.display, 'C4_C3', 'C4/C3')}"></option>
                                 <option value="TODOS"
-                                        th:with="openClinic=${tournament.generoFormato?.name() == 'MIXTO' and tournament.tipo?.name() == 'PADEL_CLINIC' and tournament.modalidad?.name() == 'INDIVIDUAL'}"
-                                        th:attr="data-legacy-todos=${!openClinic and tournament.categoriaNivel == 'TODOS'}"
                                         th:text="#{calendar.level.TODOS}">Todos los niveles</option>
                             </select>
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('categoriaNivel')}"
@@ -198,7 +200,7 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="tipo" class="required" th:text="#{admin.tournaments.form.field.type}">Tipo de Torneo</label>
+                            <div class="action-help-field-label"><label for="tipo" class="required" th:text="#{admin.tournaments.form.field.type}">Tipo de Torneo</label><span data-pair-help data-pair-help-chooser hidden><button th:replace="~{fragments/action-help :: help('format')}"></button></span><span data-individual-help hidden><button th:replace="~{fragments/action-help :: help('individual-format')}"></button></span></div>
                             <select th:field="*{tipo}"
                                     id="tipo"
                                     class="form-control"
@@ -212,7 +214,7 @@
                                 <option value="CANCHA_ABIERTA" th:text="#{admin.tournaments.form.field.type.cancha_abierta}">Cancha Abierta</option>
                                 <option value="PADEL_CLINIC" th:text="#{admin.tournaments.form.field.type.padel_clinic}">Clínica de pádel</option>
                             </select>
-                            <div id="tipoHint" style="font-size:.8rem;margin-top:.35rem;color:#64748b"></div>
+                            <div id="tipoHint" th:attr="data-round-robin-hint=#{organizer.contact.round_robin_hint}" style="font-size:.8rem;margin-top:.35rem;color:#64748b"></div>
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('tipo')}"
                                  th:errors="*{tipo}" th:text="#{admin.tournaments.form.error.field}">Error en el campo</div>
                         </div>
@@ -245,9 +247,9 @@
 
                     <div class="form-grid">
                         <div class="form-group">
-                            <label for="cupoMax" id="cupoMaxLabel" class="required"
+                            <div class="action-help-field-label"><label for="cupoMax" id="cupoMaxLabel" class="required"
                                    th:text="#{admin.tournaments.form.field.capacity}"
-                                   th:attr="data-label-individual=#{admin.tournaments.form.field.capacity},data-label-pairs=#{admin.tournaments.form.field.capacity_pairs}">Cupo Máximo</label>
+                                   th:attr="data-label-individual=#{admin.tournaments.form.field.capacity},data-label-pairs=#{admin.tournaments.form.field.capacity_pairs}">Cupo Máximo</label><span data-pair-help hidden><button th:replace="~{fragments/action-help :: help('capacity')}"></button></span><span data-individual-help hidden><button th:replace="~{fragments/action-help :: help('individual-capacity')}"></button></span></div>
                             <input type="number"
                                    th:field="*{cupoMax}"
                                    id="cupoMax"
@@ -346,18 +348,44 @@
                                   th:placeholder="#{admin.tournaments.form.field.description.placeholder}"></textarea>
                     </div>
 
-                    <div class="form-group">
-                        <label for="contactoOrganizador" class="required" th:text="#{admin.tournaments.form.field.contact}">Contacto del Organizador</label>
-                        <input type="text"
-                               th:field="*{contactoOrganizador}"
-                               id="contactoOrganizador"
-                               class="form-control"
-                               th:classappend="${#fields.hasErrors('contactoOrganizador')} ? 'is-invalid' : ''"
-                               th:placeholder="#{admin.tournaments.form.field.contact.placeholder}"
-                               required>
-                        <div class="invalid-feedback" th:if="${#fields.hasErrors('contactoOrganizador')}"
-                             th:errors="*{contactoOrganizador}" th:text="#{admin.tournaments.form.error.field}">Error en el campo</div>
-                    </div>
+                    <fieldset class="organizer-contact-form" id="organizerContactForm"
+                              th:attr="data-event-id=${tournament.id},data-preview-url=@{/admin/api/organizer-contact/preview},data-pending=#{organizer.contact.checking},data-unavailable=#{organizer.contact.preview.unavailable}">
+                        <legend th:text="#{admin.tournaments.form.field.contact}">Contacto del organizador</legend>
+                        <div class="form-group">
+                            <label for="organizerName" th:text="#{organizer.contact.name}">Nombre del organizador</label>
+                            <input type="text" th:field="*{organizerName}" id="organizerName" class="form-control" maxlength="160" autocomplete="section-organizer name">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('organizerName')}" th:errors="*{organizerName}"></div>
+                        </div>
+                        <div class="organizer-contact-grid">
+                            <div class="form-group">
+                                <label for="organizerCountry" th:text="#{organizer.contact.country}">País</label>
+                                <select th:field="*{organizerCountry}" id="organizerCountry" class="form-control" aria-describedby="organizerPhoneExample">
+                                    <option th:each="country : ${organizerCountries}" th:value="${country.code}" th:text="${country.label}" th:attr="data-example=${country.example}"></option>
+                                </select>
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('organizerCountry')}" th:errors="*{organizerCountry}"></div>
+                            </div>
+                            <div class="form-group">
+                                <div class="action-help-field-label"><label for="organizerPhone" class="required" th:text="#{organizer.contact.phone}">WhatsApp del organizador</label><span data-event-help hidden><button th:replace="~{fragments/action-help :: help('contact')}"></button></span></div>
+                                <input type="tel" inputmode="tel" th:field="*{organizerPhone}" id="organizerPhone" class="form-control" maxlength="500" required autocomplete="section-organizer tel"
+                                       aria-describedby="organizerPhoneHelp organizerPhoneExample organizerPhoneError organizerPhoneServerError">
+                            </div>
+                        </div>
+                        <p id="organizerPhoneHelp" class="form-text" th:text="#{organizer.contact.help}"></p>
+                        <p class="form-text" id="organizerPhoneExample"><span th:text="#{organizer.contact.example}">Ejemplo:</span> <span data-phone-example></span></p>
+                        <p id="organizerPhoneServerError" class="organizer-contact-error" th:if="${#fields.hasErrors('organizerPhone')}" th:errors="*{organizerPhone}"></p>
+                        <p class="organizer-contact-error" th:if="${#fields.hasErrors('contactoOrganizador')}" th:errors="*{contactoOrganizador}"></p>
+                        <div th:if="${tournament.organizerContact != null and tournament.organizerContact.needsReview}" class="organizer-contact-legacy" role="note">
+                            <strong th:text="#{organizer.contact.review}"></strong>
+                            <p th:text="#{organizer.contact.original}"></p>
+                            <p class="organizer-contact-original" th:text="${tournament.organizerContactOriginal}"></p>
+                        </div>
+                        <p id="organizerPhoneError" class="organizer-contact-error" aria-live="polite" hidden></p>
+                        <div class="organizer-contact-preview" data-contact-preview hidden>
+                            <strong data-contact-number></strong>
+                            <a class="btn btn-outline-primary" data-contact-link target="_blank" rel="noopener noreferrer" th:text="#{organizer.contact.test}">Probar enlace de WhatsApp</a>
+                            <small th:text="#{organizer.contact.format_only}"></small>
+                        </div>
+                    </fieldset>
 
                     <div class="form-group">
                         <label for="faqUrl" th:text="#{admin.tournaments.form.field.faq}">URL de Preguntas Frecuentes</label>
@@ -379,7 +407,7 @@
 
                     <!--/* Доступ: публичный / только по ссылке */-->
                     <div class="form-group">
-                        <label for="visibilidad" th:text="#{admin.tournaments.form.field.visibility}">Modo de acceso</label>
+                        <div class="action-help-field-label"><label for="visibilidad" th:text="#{admin.tournaments.form.field.visibility}">Modo de acceso</label><span data-event-help hidden><button th:replace="~{fragments/action-help :: help('visibility')}"></button></span></div>
                         <select th:field="*{visibilidad}"
                                 id="visibilidad"
                                 class="form-control">
@@ -410,6 +438,7 @@
 <!-- Admin JavaScript -->
 <script th:src="@{/js/admin.js}"></script>
 <script th:src="@{/js/calendar-duration.js}"></script>
+<script th:src="@{/js/tournament-form-language.js}"></script>
 
 <!-- Скрипт для автоматического расчета даты отмены -->
 <script>
@@ -421,9 +450,6 @@
             return;
         }
         const genero = generoSelect.value;
-        const openClinic = genero === 'MIXTO'
-            && document.getElementById('tipo').value === 'PADEL_CLINIC'
-            && document.getElementById('modalidad').value === 'INDIVIDUAL';
         let selectedStillVisible = false;
 
         Array.from(nivelSelect.options).forEach(function (opt) {
@@ -431,9 +457,7 @@
                 return; // placeholder "Seleccione nivel"
             }
             const optGenero = opt.getAttribute('data-genero');
-            const visible = opt.value === 'TODOS'
-                ? openClinic || opt.dataset.legacyTodos === 'true'
-                : !genero || !optGenero || optGenero === genero;
+            const visible = opt.value === 'TODOS' || !genero || !optGenero || optGenero === genero;
             opt.hidden = !visible;
             opt.disabled = !visible;
             if (visible && opt.selected) {
@@ -467,9 +491,11 @@
             tipoHint.textContent = 'Formato parejas: Calificación (2 partidos) + Playoff eliminatorio. Modalidad siempre Dobles.';
         } else if (val === 'AMERICANO') {
             modalidadGroup.style.display = 'none';
-            modalidadSelect.value = 'INDIVIDUAL';
+            const existingPairs = !sel && modalidadSelect.value === 'DOBLES';
+            if (!existingPairs) modalidadSelect.value = 'INDIVIDUAL';
             modalidadSelect.required = false;
-            tipoHint.textContent = 'Americano individual (Round Robin clásico). Modalidad siempre Individual.';
+            tipoHint.textContent = existingPairs ? tipoHint.dataset.roundRobinHint
+                : 'Americano individual (Round Robin clásico). Modalidad siempre Individual.';
         } else if (val === 'KING_OF_COURT') {
             modalidadGroup.style.display = 'none';
             modalidadSelect.value = 'INDIVIDUAL';
@@ -563,5 +589,6 @@
     });
 </script>
 <script th:src="@{/js/admin-tournament-list.js}" defer></script>
+<script th:src="@{/js/organizer-contact.js}" defer></script>
 </body>
 </html>

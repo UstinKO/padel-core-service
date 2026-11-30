@@ -1,17 +1,17 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.model.Club;
+import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,6 +53,8 @@ class AdminTournamentCreateStatusTest {
     private ClubRepository clubRepository;
     @Autowired
     private TournamentRepository tournamentRepository;
+    @Autowired
+    private com.padle.core.padelcoreservice.support.OwnerFixtures owners;
 
     @Test
     void createTournament_clubAdmin_estadoDelFormularioIgnorado_siempreRegistroAbierto() {
@@ -117,6 +119,10 @@ class AdminTournamentCreateStatusTest {
     }
 
     private Tournament submitAndFetch(TournamentDto dto, Owner owner) {
+        owner = owners.save(owner);
+        if (owner.isClubAdmin()) {
+            dto.setClubId(owner.getClubId());
+        }
         RedirectAttributes redirectAttributes = new RedirectAttributesModelMap();
         Model model = new ExtendedModelMap();
         String view = adminController.createTournament(
@@ -154,7 +160,7 @@ class AdminTournamentCreateStatusTest {
                 .cupoMax(16)
                 .precio(BigDecimal.TEN)
                 .moneda("ARS")
-                .contactoOrganizador("test@example.com")
+                .contactoOrganizador("+5491123456789")
                 .build();
     }
 }

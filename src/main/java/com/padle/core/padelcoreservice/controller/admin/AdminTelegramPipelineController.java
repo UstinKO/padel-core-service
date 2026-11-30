@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.telegram.TelegramPipelineControl;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TelegramPipelineService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,14 +18,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Slf4j
 public class AdminTelegramPipelineController {
 
-    private final TelegramPipelineService telegramPipelineService;
+    private final TelegramPipelineControl telegramPipelineControl;
 
     @GetMapping
     public String show(Model model, @AuthenticationPrincipal Owner owner) {
         if (!owner.isSuperAdmin()) {
             return "redirect:/admin";
         }
-        model.addAttribute("paused", telegramPipelineService.isPaused());
+        model.addAttribute("paused", telegramPipelineControl.isPaused());
         return "admin/telegram-pipeline";
     }
 
@@ -36,8 +36,8 @@ public class AdminTelegramPipelineController {
                     "No tienes permiso para cambiar el estado del pipeline");
             return "redirect:/admin";
         }
-        log.info("Toggling Telegram pipeline paused state, initiated by {}", owner.getEmail());
-        boolean paused = telegramPipelineService.togglePaused(owner.getEmail());
+        boolean paused = telegramPipelineControl.togglePaused(owner.getEmail());
+        log.info("Telegram-конвейер: paused={} (изменил {})", paused, owner.getEmail());
         redirectAttributes.addFlashAttribute("successMessage",
                 paused ? "Pipeline de Telegram pausado" : "Pipeline de Telegram reanudado");
         return "redirect:/admin/telegram-pipeline";

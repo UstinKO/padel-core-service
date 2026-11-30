@@ -59,26 +59,108 @@ test.beforeEach(async ({ page, context }) => {
   );
 });
 
-test('preview cabinet opens the existing server page without replacing it with registrations', async ({
+for (const language of ['es', 'ru', 'en']) {
+  test(`тестовый адрес кабинета сохраняет язык ${language}, якорь и действующую страницу`, async ({
+    page,
+  }) => {
+    let registrationReads = 0;
+    await page.route('**/api/players/me/events', (route) => {
+      registrationReads++;
+      return route.fulfill({ json: { upcoming: [], history: [] } });
+    });
+    await page.route(
+      (url) => url.pathname === '/players/dashboard',
+      (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<html><body><section id="player-elo">Existing rating cabinet</section></body></html>',
+        }),
+    );
+    await page.goto(
+      `/preview/players/dashboard?lang=${language}&destination=https://example.invalid#player-elo`,
+    );
+    await expect(page).toHaveURL(
+      `http://127.0.0.1:4173/players/dashboard?lang=${language}#player-elo`,
+    );
+    await expect(page.locator('#player-elo')).toHaveText('Existing rating cabinet');
+    expect(registrationReads).toBe(0);
+  });
+
+  for (const history of [false, true]) {
+    test(`ссылка из ${history ? 'истории' : 'заявки'} сохраняет тестовую версию и язык ${language}`, async ({
+      page,
+    }) => {
+      await page.route('**/api/players/me/events', (route) =>
+        route.fulfill({
+          json: { upcoming: history ? [] : [entry], history: history ? [entry] : [] },
+        }),
+      );
+      await page.goto(`/preview/players/events?lang=${language}`);
+      if (history) {
+        await page.getByRole('button', { name: /^(История|Historial|History)$/ }).click();
+      }
+      const event = page.getByRole('link', { name: entry.event.name, exact: true });
+      await expect(event).toHaveAttribute('href', `/preview/torneo/180?lang=${language}`);
+      await event.click();
+      await expect(page).toHaveURL(`http://127.0.0.1:4173/preview/torneo/180?lang=${language}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+    });
+  }
+
+  test(`ссылки шапки ведут в действующие кабинет и профиль на языке ${language}`, async ({
+    page,
+  }) => {
+    await page.route('**/api/players/me/events', (route) =>
+      route.fulfill({ json: { upcoming: [], history: [] } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/perfil',
+      (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Existing profile</h1>' }),
+    );
+    await page.goto(`/preview/players/events?lang=${language}`);
+    await expect(page.locator('header a[href^="/players/dashboard"]')).toHaveAttribute(
+      'href',
+      `/players/dashboard?lang=${language}`,
+    );
+    await page.locator('header a[href^="/perfil"]').click();
+    await expect(page).toHaveURL(`http://127.0.0.1:4173/perfil?lang=${language}`);
+    await expect(page.getByRole('heading')).toHaveText('Existing profile');
+  });
+}
+
+test('перенаправление кабинета отбрасывает неизвестный язык и произвольные параметры', async ({
   page,
 }) => {
-  let registrationReads = 0;
-  await page.route('**/api/players/me/events', (route) => {
-    registrationReads++;
-    return route.fulfill({ json: { upcoming: [], history: [] } });
-  });
   await page.route(
     (url) => url.pathname === '/players/dashboard',
-    (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: '<html><body><section id="player-elo">Existing rating cabinet</section></body></html>',
-      }),
+    (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Existing cabinet</h1>' }),
   );
-  await page.goto('/preview/players/dashboard?lang=ru');
-  await expect(page).toHaveURL(/\/players\/dashboard\?lang=ru$/);
-  await expect(page.locator('#player-elo')).toHaveText('Existing rating cabinet');
-  expect(registrationReads).toBe(0);
+  await page.goto('/preview/players/dashboard?lang=invalid&destination=//example.invalid');
+  await expect(page).toHaveURL('http://127.0.0.1:4173/players/dashboard');
+  await expect(page.getByRole('heading')).toHaveText('Existing cabinet');
+});
+
+test('обычный React-маршрут сохраняет прежние адреса без префикса тестовой версии', async ({
+  page,
+}) => {
+  await page.route('**/api/players/me/events', (route) =>
+    route.fulfill({ json: { upcoming: [entry], history: [] } }),
+  );
+  await page.route(
+    (url) => url.pathname === '/players/dashboard',
+    async (route) => {
+      const response = await route.fetch({ url: 'http://127.0.0.1:4173/preview/' });
+      await route.fulfill({ response });
+    },
+  );
+  await page.goto('/players/dashboard');
+  await expect(page).toHaveURL('http://127.0.0.1:4173/players/dashboard');
+  const event = page.getByRole('link', { name: entry.event.name, exact: true });
+  await expect(event).toHaveAttribute('href', '/torneo/180?lang=en');
+  await event.click();
+  await expect(page).toHaveURL('http://127.0.0.1:4173/torneo/180?lang=en');
 });
 
 test('displays empty states and allows retry after a server error', async ({ page }) => {

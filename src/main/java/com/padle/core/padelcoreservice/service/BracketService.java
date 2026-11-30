@@ -2,12 +2,13 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.BracketMatchDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
-import com.padle.core.padelcoreservice.model.Match;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.enums.MatchStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.persistence.conduct.bracket.Match;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.conduct.bracket.MatchStatus;
+import com.padle.core.application.conduct.bracket.MatchType;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.conduct.bracket.MatchRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -110,8 +111,8 @@ public class BracketService {
                     .ronda(1)
                     .partidoNumero(i + 1)
                     .tipo(tournament.getTipo() == TournamentType.KING_OF_COURT ?
-                            com.padle.core.padelcoreservice.model.enums.MatchType.INDIVIDUAL :
-                            com.padle.core.padelcoreservice.model.enums.MatchType.PAREJAS)
+                            MatchType.INDIVIDUAL :
+                            MatchType.PAREJAS)
                     .player1Id(player1Id)
                     .player2Id(player2Id)
                     .estado(MatchStatus.PROGRAMADO)
@@ -130,8 +131,8 @@ public class BracketService {
                         .ronda(ronda)
                         .partidoNumero(i + 1)
                         .tipo(tournament.getTipo() == TournamentType.KING_OF_COURT ?
-                                com.padle.core.padelcoreservice.model.enums.MatchType.INDIVIDUAL :
-                                com.padle.core.padelcoreservice.model.enums.MatchType.PAREJAS)
+                                MatchType.INDIVIDUAL :
+                                MatchType.PAREJAS)
                         .estado(MatchStatus.PROGRAMADO)
                         .build();
 

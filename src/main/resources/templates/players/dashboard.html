@@ -47,6 +47,7 @@
     </style>
     <th:block th:replace="~{fragments/analytics :: ga4}"></th:block>
     <th:block th:replace="~{fragments/analytics :: cookie-consent}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/contact-check.css}">
 </head>
 <body th:classappend="${previewEloByPlayer != null and previewEloByPlayer.get(player.id) != null} ? 'elo-cabinet' : ''">
 <!-- Header con navegación para usuarios autenticados -->
@@ -127,6 +128,8 @@
                      th:insert="~{fragments/elo-preview :: playerCard}"></section>
         </th:block>
 
+        <section th:replace="~{fragments/player-telegram :: invitation}"></section>
+
         <!-- Stats Cards -->
         <div class="stats-grid">
 <!--            <div class="stat-card">-->
@@ -173,10 +176,6 @@
         <div id="pairReplacementNotices" aria-live="polite"></div>
 
         <!-- Mis torneos / Todos / Historial -->
-        <p th:if="${#arrays.contains(@environment.activeProfiles, 'preview')}">
-            <a class="btn btn-outline" th:href="@{/preview/players/events}"
-               th:text="#{dashboard.registration_actions}">Управление заявками</a>
-        </p>
         <div class="dashboard-card">
             <div class="card-header">
                 <div class="dashboard-tabs">
@@ -222,6 +221,7 @@
                         </label>
                         <select id="dashboardNivel" class="filter-select">
                             <option value="todos" th:text="#{filter.nivel.all}">Todos</option>
+                            <option value="TODOS" th:text="#{calendar.level.TODOS}">Todos los niveles</option>
                             <option value="Principiante">Principiante</option>
                             <option value="C9">C9</option>
                             <option value="C8">C8</option>
@@ -229,6 +229,8 @@
                             <option value="C6">C6</option>
                             <option value="C5">C5</option>
                             <option value="C4">C4</option>
+                            <option value="C3">C3</option>
+                            <option value="C4_C3">C4/C3</option>
                             <option value="D9">D9</option>
                             <option value="D8">D8</option>
                             <option value="D7">D7</option>
@@ -633,11 +635,19 @@
 <script th:src="@{/js/main.js}"></script>
 <script th:src="@{/js/pair-terms.js}"></script>
 <script th:src="@{/js/pair-registration-response.js}"></script>
+<script th:src="@{/js/level-utils.js}"></script>
 <script th:src="@{/js/dashboard.js}"></script>
 <script th:if="${previewEloByPlayer != null}" th:src="@{/js/elo-preview-evolution.js}" defer></script>
 <script th:src="@{/js/participation.js}" defer></script>
+<script th:src="@{/js/vendor/libphonenumber/libphonenumber-max.js}"></script>
+<script th:src="@{/js/vendor/libphonenumber/examples.mobile.js}"></script>
+<script th:src="@{/js/contact-fields.js}"></script>
 <script th:src="@{/js/contact-check.js}"></script>
 <script th:src="@{/js/level-check.js}"></script>
 <script th:if="${previewEloByPlayer != null}" th:src="@{/js/elo-feedback.js}" defer></script>
+<th:block th:replace="~{fragments/playing-side :: survey}"></th:block>
+<th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
+<th:block th:replace="~{fragments/player-telegram :: registration}"></th:block>
+<th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
 </body>
 </html>

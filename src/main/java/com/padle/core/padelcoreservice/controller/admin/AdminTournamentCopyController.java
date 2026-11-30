@@ -1,9 +1,17 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.padelcoreservice.service.TournamentAccessService;
+import com.padle.core.padelcoreservice.service.ClubAccountService;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.application.tournament.TournamentVisibility;
 import com.padle.core.padelcoreservice.service.ClubService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +32,8 @@ public class AdminTournamentCopyController {
 
     private final TournamentService tournamentService;
     private final ClubService clubService;
+    private final TournamentAccessService tournamentAccessService;
+    private final ClubAccountService clubAccounts;
 
     @GetMapping("/{id}/copy")
     public String copyTournament(@PathVariable Long id, Model model,
@@ -33,6 +43,7 @@ public class AdminTournamentCopyController {
             redirectAttributes.addFlashAttribute("errorMessage", "No tienes permiso para copiar torneos");
             return "redirect:/admin/tournaments";
         }
+        tournamentAccessService.assertCanManageTournament(owner, id);
         log.info("Copying tournament with id: {}", id);
 
         // Получаем существующий турнир
@@ -60,6 +71,11 @@ public class AdminTournamentCopyController {
         newTournament.setDeadlineCancelacion(sourceTournament.getDeadlineCancelacion());
         newTournament.setInfoDetallada(sourceTournament.getInfoDetallada());
         newTournament.setContactoOrganizador(sourceTournament.getContactoOrganizador());
+        newTournament.setOrganizerName(sourceTournament.getOrganizerName());
+        newTournament.setOrganizerPhone(sourceTournament.getOrganizerPhone());
+        newTournament.setOrganizerCountry(sourceTournament.getOrganizerCountry());
+        newTournament.setOrganizerContactOriginal(sourceTournament.getOrganizerContactOriginal());
+        newTournament.setOrganizerContact(sourceTournament.getOrganizerContact());
         newTournament.setFaqUrl(sourceTournament.getFaqUrl());
         newTournament.setVisibilidad(sourceTournament.getVisibilidad());
 
@@ -68,7 +84,7 @@ public class AdminTournamentCopyController {
 
         // Добавляем данные в модель
         model.addAttribute("tournament", newTournament);
-        model.addAttribute("clubs", clubService.getAllClubs());
+        model.addAttribute("clubs", clubAccounts.availableClubs(owner));
         model.addAttribute("genderFormats", GenderFormat.values());
         // Legacy-значение исходного турнира сохраняется в копии (не пропадает из <select>),
         // но другие legacy-значения не предлагаются.

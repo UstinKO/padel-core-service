@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.controller;
 
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.persistence.identity.PlayerRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -79,11 +79,17 @@ class TournamentAuditExportIntegrationTest {
                 .andExpect(result -> {
                     var body = result.getResponse().getContentAsString();
                     var export = JsonMapper.builder().build().readTree(body);
+                    assertThat(export.propertyNames()).containsExactlyInAnyOrder("schemaVersion", "capturedAt",
+                            "events", "profiles", "duplicateGroups", "registrations", "kingRuns", "kingMatches",
+                            "americanoMatches", "teams", "legacyMatches", "versions", "versionAmericanoMatches",
+                            "versionKingMatches");
                     assertThat(export.path("schemaVersion").asInt()).isEqualTo(1);
                     assertThat(export.path("americanoMatches").isArray()).isTrue();
                     assertThat(export.path("versionKingMatches").isArray()).isTrue();
                     assertThat(export.path("versionAmericanoMatches").isArray()).isTrue();
                     var profiles = export.path("profiles");
+                    profiles.forEach(profile -> assertThat(profile.propertyNames())
+                            .containsExactlyInAnyOrder("id", "guest", "current_level"));
                     assertThat(StreamSupport.stream(profiles.spliterator(), false))
                             .anyMatch(profile -> profile.path("id").asLong() == guest.getId()
                                     && profile.path("guest").asBoolean());

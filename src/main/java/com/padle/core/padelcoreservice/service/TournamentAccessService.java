@@ -1,16 +1,17 @@
 package com.padle.core.padelcoreservice.service;
 
+import java.util.Objects;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.KingOfCourtRoundRepository;
-import com.padle.core.padelcoreservice.repository.KingOfCourtMatchResultRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Единая точка принятия решения "может ли этот Owner управлять этим турниром".
  * SUPER_ADMIN/ADMIN — доступ ко всем турнирам.
- * CLUB_ADMIN — доступ только если Owner.clubId совпадает с Tournament.clubId (оба не null).
+ * CLUB_ADMIN — доступ только к собственным турнирам; площадки проверяются при создании/переносе.
  * Остальные (OWNER/ORGANIZER) — доступ только если Tournament.ownerId совпадает с Owner.id.
  * Резолверы по производным ID разворачивают их до турнира через существующие JPA-связи
  * и делегируют в основную проверку.
@@ -32,7 +33,8 @@ public class TournamentAccessService {
     private static final String ACCESS_DENIED_MESSAGE = "No tienes permiso para gestionar este torneo";
 
     private final TournamentRepository tournamentRepository;
-    private final MatchRepository matchRepository;
+    private final ClubAccountService clubAccounts;
+    private final BracketMatchLookup bracketMatches;
     private final TournamentKingOfCourtRepository kingRepository;
     private final KingOfCourtRoundRepository kingRoundRepository;
     private final KingOfCourtMatchResultRepository kingResultRepository;
@@ -43,9 +45,6 @@ public class TournamentAccessService {
     public boolean canManage(Owner owner, Long tournamentOwnerId, Long tournamentClubId) {
         if (owner.canViewAllTournaments()) {
             return true;
-        }
-        if (owner.isClubAdmin()) {
-            return owner.getClubId() != null && owner.getClubId().equals(tournamentClubId);
         }
         return tournamentOwnerId != null && tournamentOwnerId.equals(owner.getId());
     }
@@ -58,6 +57,9 @@ public class TournamentAccessService {
         if (!canManage(owner, tournament.getOwnerId(), clubId)) {
             throw new AccessDeniedException(ACCESS_DENIED_MESSAGE);
         }
+        if (!Objects.equals(clubId, tournament.getClubId())) {
+            clubAccounts.assertCanCreateAt(owner, clubId);
+        }
     }
 
     public void assertCanManageTournament(Owner owner, Long tournamentId) {
@@ -68,9 +70,8 @@ public class TournamentAccessService {
 
     /** Bracket-матч (Match) — хранит tournamentId напрямую. */
     public void assertCanManageMatch(Owner owner, Long matchId) {
-        Long tournamentId = matchRepository.findById(matchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId))
-                .getTournamentId();
+        Long tournamentId = bracketMatches.findTournamentId(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
         assertCanManageTournament(owner, tournamentId);
     }
 

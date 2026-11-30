@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.dto;
 
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentType;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -24,8 +25,6 @@ public record TournamentSocialDraft(
         TournamentType type,
         boolean rankingByWins
 ) {
-    public enum Format { TEAM_PLAYOFF, KING_OF_COURT, AMERICANO, GENERAL }
-
     public record Place(int rank, String name, long points) {}
 
     public record Upcoming(Long id, TournamentType type, Modalidad modality, LocalDate date,

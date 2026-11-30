@@ -1,13 +1,15 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.RegistrationStatus;
-import com.padle.core.padelcoreservice.repository.PaymentRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.persistence.tournament.PaymentRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+import com.padle.core.padelcoreservice.mapper.PaymentMapper;
 
 import java.util.List;
 
@@ -24,7 +26,7 @@ class PaymentServiceReserveTest {
     private final PaymentRepository paymentRepository = mock(PaymentRepository.class);
 
     private final PaymentService paymentService = new PaymentService(
-            paymentRepository, registrationRepository, null, null, null);
+            paymentRepository, registrationRepository, Mappers.getMapper(PaymentMapper.class), null, null);
 
     @Test
     void getPaymentManagementData_incluyeParejaEnReservaConFlagIsReserve() {

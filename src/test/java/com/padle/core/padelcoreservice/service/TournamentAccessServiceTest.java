@@ -1,31 +1,31 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.model.Club;
-import com.padle.core.padelcoreservice.model.Match;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.conduct.bracket.Match;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.model.americano.AmericanoMatch;
-import com.padle.core.padelcoreservice.model.americano.AmericanoRound;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.MatchType;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.conduct.bracket.MatchType;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.MatchRepository;
-import com.padle.core.padelcoreservice.repository.OwnerRepository;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.conduct.bracket.MatchRepository;
+import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -69,7 +69,7 @@ class TournamentAccessServiceTest {
     @Autowired
     private ClubRepository clubRepository;
     @Autowired
-    private OwnerRepository ownerRepository;
+    private OwnerFixtures ownerRepository;
     @Autowired
     private PlayerRepository playerRepository;
     @Autowired
@@ -110,6 +110,7 @@ class TournamentAccessServiceTest {
         Club club = createClub();
         Tournament tournament = createTournament(club.getId(), null);
         Owner clubAdmin = createOwner(OwnerRole.CLUB_ADMIN, club.getId());
+        tournament.setOwnerId(clubAdmin.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageTournament(clubAdmin, tournament.getId()))
                 .doesNotThrowAnyException();
@@ -172,6 +173,7 @@ class TournamentAccessServiceTest {
                 .build());
 
         Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
+        tournament.setOwnerId(clubAdminA.getId());
         Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageMatch(clubAdminA, match.getId()))
@@ -197,6 +199,7 @@ class TournamentAccessServiceTest {
         TournamentKingOfCourt king = kingRepository.save(newKing);
 
         Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
+        tournament.setOwnerId(clubAdminA.getId());
         Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageKing(clubAdminA, king.getId()))
@@ -229,6 +232,7 @@ class TournamentAccessServiceTest {
                 .build());
 
         Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
+        tournament.setOwnerId(clubAdminA.getId());
         Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageAmericanoMatch(clubAdminA, match.getId()))
@@ -251,6 +255,7 @@ class TournamentAccessServiceTest {
                 .build());
 
         Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
+        tournament.setOwnerId(clubAdminA.getId());
         Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageAmericanoTeam(clubAdminA, team.getId()))
@@ -266,8 +271,8 @@ class TournamentAccessServiceTest {
         Club club = createClub();
         Owner clubAdmin = createOwner(OwnerRole.CLUB_ADMIN, club.getId());
 
-        assertThat(tournamentAccessService.canManage(clubAdmin, null, club.getId())).isTrue();
-        assertThat(tournamentAccessService.canManage(clubAdmin, null, club.getId() + 1)).isFalse();
+        assertThat(tournamentAccessService.canManage(clubAdmin, clubAdmin.getId(), club.getId())).isTrue();
+        assertThat(tournamentAccessService.canManage(clubAdmin, clubAdmin.getId() + 1, club.getId())).isFalse();
     }
 
     // ==================== helpers ====================

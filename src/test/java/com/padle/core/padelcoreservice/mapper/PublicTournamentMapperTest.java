@@ -2,8 +2,8 @@ package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.PublicTournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -61,6 +61,7 @@ class PublicTournamentMapperTest {
         PublicTournamentDto result = mapper.toPublicDto(source, "https://1-padel.com");
 
         assertThat(result.occupied()).isZero();
+        assertThat(result.available()).isZero();
         assertThat(result.waitlistCount()).isZero();
     }
 

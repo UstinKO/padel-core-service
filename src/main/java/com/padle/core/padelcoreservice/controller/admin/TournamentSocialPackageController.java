@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
-import com.padle.core.padelcoreservice.dto.TournamentSocialDraft.Format;
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentSocialPackageService;
 import com.padle.core.padelcoreservice.service.TournamentSocialPackageService.Download;

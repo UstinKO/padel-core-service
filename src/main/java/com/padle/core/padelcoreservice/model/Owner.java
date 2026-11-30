@@ -1,20 +1,19 @@
 package com.padle.core.padelcoreservice.model;
 
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.io.Serial;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
-@Entity
-@Table(name = "owners_db")
+/** Действующий владелец в Spring Security и MVC. Имя класса и поля входят в формат сессии. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -22,47 +21,37 @@ import java.util.Collections;
 @Builder
 public class Owner implements UserDetails {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Serial
+    private static final long serialVersionUID = 8872565096194256998L;
+
     private Long id;
 
-    @Column(name = "email", nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password", nullable = false)
     private String password;
 
-    @Column(name = "first_name", nullable = false)
     private String firstName;
 
-    @Column(name = "last_name", nullable = false)
     private String lastName;
 
-    @Column(name = "phone")
     private String phone;
 
-    @Column(name = "role", nullable = false)
-    @Enumerated(EnumType.STRING)
+    private String organizationName;
+
     @Builder.Default
     private OwnerRole role = OwnerRole.ORGANIZER;
 
-    // Клуб, к которому привязан клубный аккаунт (CLUB_ADMIN); NULL — глобальный аккаунт,
-    // сырой Long без FK — тот же паттерн, что Tournament.clubId (см. PROJECT.md)
-    @Column(name = "club_id")
     private Long clubId;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Builder.Default
+    private Set<Long> clubIds = new HashSet<>();
+
     private LocalDateTime createdAt;
 
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
-    @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
 

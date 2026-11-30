@@ -1,32 +1,36 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductVersions.Version;
+import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.CourtDTO;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.padelcoreservice.dto.WebSocketMessage;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
 import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsService.Change;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchResultDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
-import com.padle.core.padelcoreservice.model.Club;
+import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.americano.AmericanoTeam;
-import com.padle.core.padelcoreservice.model.enums.GenderFormat;
-import com.padle.core.padelcoreservice.model.enums.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.Nivel;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.model.enums.RegistrationStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentStatus;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.americano.AmericanoTeamRepository;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
@@ -37,6 +41,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +56,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest
 @TestPropertySource(properties = {
@@ -75,6 +87,7 @@ class TournamentConductHistoryIntegrationTest {
     @Autowired private TournamentRegistrationRepository registrations;
     @Autowired private AmericanoTeamRepository teams;
     @Autowired private EntityManager entityManager;
+    @MockitoBean private SimpMessagingTemplate broker;
 
     private final Owner owner = Owner.builder().id(90001L).firstName("Test").role(OwnerRole.SUPER_ADMIN).build();
 
@@ -98,7 +111,7 @@ class TournamentConductHistoryIntegrationTest {
 
         points.add(event, false, new Change(player, 1, 5, "Private note"), owner);
         assertThat(kingPlayer(king, player).getTotalPoints()).isEqualTo(-5);
-        long initialAdjustment = version(event, ConductChange.Action.ADD_POINTS);
+        long initialAdjustment = version(event, ConductAction.ADD_POINTS);
         var editId = points.editor(event, false, owner).entries().stream()
                 .filter(entry -> entry.delta() == 5).findFirst().orElseThrow().id();
         points.edit(event, false, editId, new Change(other, 1, 3, "Corrected"), owner);
@@ -244,19 +257,44 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(reset.getCourts().get(0).getTeams()).isEqualTo(second.getCourts().get(0).getTeams());
         assertThat(reset.getCourts().get(0).getResult()).isNull();
 
-        restore(event, version(event, ConductChange.Action.CHECKPOINT_RESET_ROUND));
+        restore(event, version(event, ConductAction.CHECKPOINT_RESET_ROUND));
         assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison()
                 .isEqualTo(second);
         kingOfCourt.finishTournament(king);
         kingOfCourt.resetTournament(king);
         long replacement = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
         assertThat(replacement).isNotEqualTo(king);
-        restore(event, version(event, ConductChange.Action.CHECKPOINT_RESTART));
+        restore(event, version(event, ConductAction.CHECKPOINT_RESTART));
         assertThat(kingOfCourt.getCurrentState(king).getIsFinished()).isTrue();
         assertThat(kingOfCourt.getCurrentState(king).getHistory()).isEqualTo(second.getHistory());
-        assertThat(history.list(event, owner)).extracting(TournamentConductHistory.Version::action)
-                .contains(ConductChange.Action.RESET_ROUND, ConductChange.Action.CHECKPOINT_RESTORE,
-                        ConductChange.Action.FINISH, ConductChange.Action.RESTART, ConductChange.Action.RESTORE);
+        assertThat(history.list(event, owner)).extracting(Version::action)
+                .contains(ConductAction.RESET_ROUND, ConductAction.CHECKPOINT_RESTORE,
+                        ConductAction.FINISH, ConductAction.RESTART, ConductAction.RESTORE);
+    }
+
+    @Test
+    void kingResultHistoryAndNotificationsRollBackTogether() {
+        long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
+        registerFourPlayers(event);
+        long king = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var before = kingOfCourt.getCurrentState(king);
+        long revision = history.revision(event);
+
+        TestTransaction.start();
+        score(king, 12, 9);
+        assertThat(history.revision(event)).isGreaterThan(revision);
+        assertThat(kingOfCourt.getCurrentState(king).getCourts().get(0).getResult()).isNotNull();
+        verifyNoInteractions(broker);
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison().isEqualTo(before);
+        assertThat(history.revision(event)).isEqualTo(revision);
+        verifyNoInteractions(broker);
     }
 
     @Test
@@ -269,7 +307,7 @@ class TournamentConductHistoryIntegrationTest {
         var round = americano.getRounds(event).get(0);
         long match = americano.getMatchesByRound(round.getId()).get(0).getId();
         americano.submitMatchResult(result(match, 12), owner);
-        long original = version(event, ConductChange.Action.RESULT);
+        long original = version(event, ConductAction.RESULT);
         var originalRanking = americano.getRanking(event, "totalScore", "desc");
         americano.submitMatchResult(result(match, 16), owner);
         assertThat(americano.getMatch(match).getTeam1Score()).isEqualTo(16);
@@ -300,7 +338,7 @@ class TournamentConductHistoryIntegrationTest {
         teamAmericano.initialize(eventId, config);
         var first = americano.getMatches(eventId).get(0);
         teamAmericano.submitMatchResult(first.getId(), 13, 8);
-        long original = version(eventId, ConductChange.Action.RESULT);
+        long original = version(eventId, ConductAction.RESULT);
         teamAmericano.submitMatchResult(first.getId(), 16, 5);
 
         restore(eventId, original);
@@ -317,8 +355,8 @@ class TournamentConductHistoryIntegrationTest {
         long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
         var first = addTeam(event);
         var second = addTeam(event);
-        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId());
-        long queued = version(event, ConductChange.Action.QUEUE_MATCH);
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
+        long queued = version(event, ConductAction.QUEUE_MATCH);
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
         var paidTeam = teams.findById(first.getId()).orElseThrow();
@@ -340,11 +378,64 @@ class TournamentConductHistoryIntegrationTest {
     }
 
     @Test
+    void teamPlayoffRestorePublishesBothTopicsOnlyAfterCommit() {
+        long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
+        var first = addTeam(event);
+        var second = addTeam(event);
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
+        long queued = version(event, ConductAction.QUEUE_MATCH);
+        playoff.assignCourtToQueuedMatch(match.getId(), 1);
+        playoff.submitQualResult(match.getId(), 6, 3);
+
+        restore(event, queued);
+        assertThat(playoff.getQueue(event)).singleElement()
+                .satisfies(restored -> assertThat(restored.getTeam1Games()).isNull());
+        verifyNoInteractions(broker);
+
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        verify(broker).convertAndSend(eq("/topic/team-playoff/" + event),
+                argThat((WebSocketMessage message) -> message.getType().equals("STATE_UPDATED")
+                        && message.getTournamentId().equals(event) && message.getData() == null));
+        verify(broker).convertAndSend("/topic/public/live/" + event, new Invalidation(event, "CHANGED"));
+    }
+
+    @Test
+    void rolledBackTeamPlayoffRestoreDoesNotPublishEitherTopic() {
+        long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
+        var first = addTeam(event);
+        var second = addTeam(event);
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
+        long queued = version(event, ConductAction.QUEUE_MATCH);
+        playoff.assignCourtToQueuedMatch(match.getId(), 1);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var versions = history.list(event, owner);
+        TestTransaction.start();
+        restore(event, queued);
+        assertThat(playoff.getQueue(event)).singleElement().satisfies(row -> assertThat(row.getId()).isEqualTo(match.getId()));
+        assertThat(history.list(event, owner)).hasSize(versions.size() + 2);
+        verifyNoInteractions(broker);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(history.list(event, owner)).isEqualTo(versions);
+        assertThat(playoff.getQueue(event)).isEmpty();
+        assertThat(jdbc.sql("SELECT court_number FROM americano_matches_db WHERE id = :id")
+                .param("id", match.getId()).query(Integer.class).single()).isEqualTo(1);
+        verifyNoInteractions(broker);
+    }
+
+    @Test
     void changedRegistrationBlocksRestoreAndOtherClubsCannotReadHistory() {
         long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
         registerFourPlayers(event);
         kingOfCourt.initializeTournament(owner, event, 1, 1);
-        long version = version(event, ConductChange.Action.START);
+        long version = version(event, ConductAction.START);
         var registration = registrations.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(event).get(0);
         registration.setStatus(RegistrationStatus.CANCELLED);
         registrations.saveAndFlush(registration);
@@ -402,7 +493,7 @@ class TournamentConductHistoryIntegrationTest {
         return AmericanoMatchResultDto.builder().matchId(match).team1Score(score).team2Score(21 - score).build();
     }
 
-    private long version(long event, ConductChange.Action action) {
+    private long version(long event, ConductAction action) {
         return history.list(event, owner).stream().filter(item -> item.action() == action).findFirst().orElseThrow().id();
     }
 

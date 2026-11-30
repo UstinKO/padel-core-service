@@ -82,9 +82,10 @@ const router = createBrowserRouter(
             const url = new URL(request.url);
             const lang = url.searchParams.get('lang');
             const query = lang && ['es', 'ru', 'en'].includes(lang) ? `?lang=${lang}` : '';
-            return redirectDocument(
-              new URL(`/players/dashboard${query}${url.hash}`, url.origin).href,
-            );
+            // Request загрузчика не переносит якорь входящего документа.
+            const hash =
+              window.location.pathname === url.pathname ? window.location.hash : url.hash;
+            return redirectDocument(new URL(`/players/dashboard${query}${hash}`, url.origin).href);
           },
           element: (
             <Suspense fallback={<p role="status">…</p>}>

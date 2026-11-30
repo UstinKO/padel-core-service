@@ -4,9 +4,20 @@ const fixture = JSON.parse(await fs.readFile(process.argv[2], 'utf8'));
 const { origin, gatewayPassword, password } = fixture;
 const browser = await chromium.launch({ headless: true });
 const require = (condition, message) => { if (!condition) throw new Error(message); };
+let nextApiRequest = 0;
 async function context(authenticated = true) {
   const context = await browser.newContext(authenticated ? {httpCredentials: {username: 'preview', password: gatewayPassword}} : {});
-  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname.startsWith('/api/')) {
+      // Несколько браузерных сессий используют общий серверный лимит одного IP.
+      const scheduled = Math.max(Date.now(), nextApiRequest);
+      nextApiRequest = scheduled + 750;
+      await new Promise(resolve => setTimeout(resolve, scheduled - Date.now()));
+    }
+    return route.continue();
+  });
   return context;
 }
 async function login(context, email) {
@@ -24,15 +35,26 @@ async function csrf(context) {
 try {
   require(['registrations', 'playoff'].includes(fixture.fixtureSet), 'Неизвестный набор данных smoke');
   const external = await context(false);
-  for (const path of ['/__preview', '/api/public/config', '/web/index.html', '/app/', '/login', '/actuator/health/readiness', '/__preview/mail']) {
+  for (const path of ['/__preview', '/preview/torneos', '/api/public/config', '/web/index.html', '/app/', '/login', '/actuator/health/readiness', '/__preview/mail']) {
     const response = await external.request.get(origin + path);
     require(response.status() === 401, 'Нет внешнего барьера: ' + path);
     require(response.headers()['x-robots-tag']?.includes('noindex'), 'Нет noindex: ' + path);
   }
   const guest = await context();
   const guestPage = await guest.newPage();
-  await guestPage.goto(origin + '/preview/torneos');
-  require(new URL(guestPage.url()).pathname === '/preview/torneos', 'Публичный каталог закрытого контура недоступен');
+  require((await guestPage.goto(origin + '/preview/torneos')).status() === 200,
+    'Каталог закрытого стенда недоступен за внешним паролем');
+  require((await guestPage.reload()).status() === 200, 'Refresh каталога гостя отклонён');
+  for (const path of ['/preview', '/preview/clubs', '/preview/terminos', '/preview/privacidad',
+    '/preview/cookies', '/preview/login', '/preview/players/registro', '/preview/recuperar-password']) {
+    require((await guest.request.get(origin + path)).status() === 200, 'Прямой GET закрытого стенда отклонён: ' + path);
+    require((await guest.request.head(origin + path)).status() === 200, 'HEAD закрытого стенда отклонён: ' + path);
+  }
+  for (const path of ['/preview/perfil', '/preview/players/dashboard', '/preview/players/events']) {
+    const response = await guest.request.get(origin + path, {maxRedirects: 0});
+    require(response.status() === 302 && new URL(response.headers().location, origin).pathname === '/login',
+      'Личная страница разрешена без входа: ' + path);
+  }
   const player = await context();
   const playerPage = await login(player, 'preview-player-0@example.test');
   const forbidden = await player.request.get(origin + '/api/internal/ui-preview');
@@ -42,21 +64,49 @@ try {
   const preview = await playerPage.goto(origin + '/preview/torneos');
   require(preview.status() === 200, 'Неожиданный ответ preview для игрока: HTTP ' + preview.status()
     + ', путь ' + new URL(preview.url()).pathname);
+  require((await playerPage.reload()).status() === 200, 'Refresh каталога игрока отклонён');
   if (fixture.fixtureSet === 'registrations') {
     require(Array.isArray(fixture.tournamentIds) && fixture.tournamentIds.length === 6
       && fixture.tournamentIds.every(Number.isSafeInteger), 'Нужны шесть ID мероприятий регистрационного набора');
     const booking = await playerPage.goto(origin + '/preview/torneo/' + fixture.tournamentIds[1]);
     require(booking.status() === 200, 'Карточка React недоступна синтетическому игроку');
+    await playerPage.locator('header a[href="/preview/torneos"]').click();
+    await playerPage.waitForURL(origin + '/preview/torneos');
+    require((await playerPage.reload()).status() === 200, 'Переход из карточки в каталог ломается при refresh');
+    await playerPage.getByRole('heading', {level: 1}).waitFor();
+    await playerPage.screenshot({path: 'target/ui-preview-qa/catalog-refresh.png', fullPage: true});
+    const requests = await playerPage.goto(origin + '/preview/players/events');
+    require(requests.status() === 200, 'Панель заявок возвращает ошибочный HTTP-статус');
+    require((await player.request.head(origin + '/preview/players/events')).status() === 200,
+      'HEAD панели заявок возвращает ошибочный HTTP-статус');
     const profile = await playerPage.goto(origin + '/preview/perfil');
     require(profile.status() === 200, 'Профиль React недоступен синтетическому игроку');
+    for (const path of ['/preview/torneo/0', '/preview/torneo/not-an-id', '/preview/torneo/1/edit', '/preview/admin', '/preview/unknown']) {
+      require((await player.request.get(origin + path)).status() === 403, 'Игроку открыт соседний preview-маршрут: ' + path);
+    }
+    require((await player.request.post(origin + '/preview/perfil', {headers: await csrf(player)})).status() === 403,
+      'Разрешение чтения preview допускает запись');
     await playerPage.goto(origin + '/preview/players/dashboard?lang=ru');
-    await playerPage.waitForURL(url => url.pathname === '/players/dashboard');
+    await playerPage.waitForURL(url => url.pathname === '/players/dashboard' && url.searchParams.get('lang') === 'ru');
     await playerPage.locator('#tabMisTorneos').waitFor();
     require(await playerPage.locator('#root').count() === 0, 'Текущий кабинет заменён React-экраном');
-    await playerPage.locator('a[href="/preview/players/events"]').click();
-    const cabinet = await playerPage.goto(origin + '/preview/players/events');
+    require(await playerPage.locator('a[href="/preview/players/events"]').count() === 0,
+      'В текущий кабинет добавлен отдельный переход к заявкам');
+    const cabinet = await playerPage.goto(origin + '/preview/players/events?lang=ru');
     require(cabinet.status() === 200, 'Кабинет React недоступен синтетическому игроку');
-    await playerPage.getByRole('heading', {name: /Заявки на мероприятия|Inscripciones a eventos|Event registrations/}).waitFor();
+    await playerPage.getByRole('heading', {name: /Мои мероприятия|Mis eventos|My events/}).waitFor();
+    const eventLink = playerPage.getByRole('link', {name: 'Preview 1', exact: true});
+    const eventPath = '/preview/torneo/' + fixture.tournamentIds[1];
+    require(await eventLink.getAttribute('href') === eventPath + '?lang=ru',
+      'Ссылка заявки теряет закрытый адрес или язык');
+    await eventLink.click();
+    await playerPage.waitForURL(url => url.pathname === eventPath && url.searchParams.get('lang') === 'ru');
+    require((await playerPage.reload()).status() === 200, 'Обновление карточки из заявки отклонено');
+    await playerPage.getByRole('heading', {name: 'Preview 1', exact: true}).waitFor();
+    await playerPage.locator('header a[href="/players/dashboard?lang=ru"]').click();
+    await playerPage.waitForURL(url => url.pathname === '/players/dashboard');
+    await playerPage.locator('#tabMisTorneos').waitFor();
+    await playerPage.goto(origin + '/preview/players/events?lang=ru');
     const searchCard = playerPage.locator('article').filter({has: playerPage.getByRole('heading', {name: 'Preview 3', exact: true})});
     const consent = searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/});
     await consent.click();
@@ -71,6 +121,14 @@ try {
     await pairCard.waitFor({state: 'hidden'});
     await playerPage.getByRole('button', {name: /История|Historial|History/}).click();
     await pairCard.getByText(/Пара снялась|Se retiró la pareja|Pair withdrew/).waitFor();
+    const historyLink = pairCard.getByRole('link', {name: 'Preview 2', exact: true});
+    const historyPath = '/preview/torneo/' + fixture.tournamentIds[2];
+    require(await historyLink.getAttribute('href') === historyPath + '?lang=ru',
+      'Ссылка истории теряет закрытый адрес или язык');
+    await historyLink.click();
+    await playerPage.waitForURL(url => url.pathname === historyPath && url.searchParams.get('lang') === 'ru');
+    require((await playerPage.reload()).status() === 200, 'Обновление карточки из истории отклонено');
+    await playerPage.getByRole('heading', {name: 'Preview 2', exact: true}).waitFor();
     const playerEvents = await player.request.get(origin + '/api/players/me/events');
     const overview = await playerEvents.json();
     require(playerEvents.status() === 200 && overview.history.some(entry => entry.event.name === 'Preview 2'
@@ -85,6 +143,7 @@ try {
     await promotedCard.getByText(/Preview Player 2 · (Подтверждено|Confirmada|Confirmed)/).waitFor();
     console.log('Кабинет React: согласие на показ контактов, отмена пары в истории и подтверждение после продвижения из резерва проверены');
   }
+  console.log('Preview: меню, прямой вход, refresh и HEAD согласованы; внешний пароль, личные страницы и административные запреты сохранены');
   const admin = await context();
   const page = await login(admin, 'preview-admin@example.test');
   const status = await admin.request.get(origin + '/api/internal/ui-preview');

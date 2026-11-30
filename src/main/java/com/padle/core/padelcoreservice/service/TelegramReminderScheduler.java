@@ -1,13 +1,14 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.logging.TelegramAlertQueue;
-import com.padle.core.padelcoreservice.model.Club;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.enums.RegistrationStatus;
-import com.padle.core.padelcoreservice.repository.ClubRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +34,10 @@ import java.util.stream.Collectors;
 public class TelegramReminderScheduler {
 
     private final TelegramService telegramService;
+    private final PlayerTelegramAccess playerAccess;
     private final TournamentRepository tournamentRepository;
     private final TournamentRegistrationRepository registrationRepository;
-    private final ClubRepository clubRepository;
+    private final InternalClubReadPort clubReads;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -93,8 +95,8 @@ public class TelegramReminderScheduler {
     }
 
     private void sendReminderForTournament(Tournament tournament) {
-        String clubName = clubRepository.findById(tournament.getClubId())
-                .map(Club::getNombre)
+        String clubName = clubReads.findById(tournament.getClubId())
+                .map(ClubDetails::name)
                 .orElse("el club");
         String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
 
@@ -134,7 +136,7 @@ public class TelegramReminderScheduler {
         int dmSent = 0;
         for (TournamentRegistration reg : confirmed) {
             Long playerChatId = reg.getPlayer().getTelegramChatId();
-            if (playerChatId != null) {
+            if (playerChatId != null && !playerAccess.allowsPlayer(reg.getPlayer().getId())) {
                 telegramService.sendDm(playerChatId, text.toString(), keyboard);
                 dmSent++;
             }

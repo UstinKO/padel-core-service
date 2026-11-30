@@ -1,21 +1,21 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.mapper.KingOfCourtMapperImpl;
-import com.padle.core.padelcoreservice.model.CourtTeam;
-import com.padle.core.padelcoreservice.model.KingOfCourtCourt;
-import com.padle.core.padelcoreservice.model.KingOfCourtMatchResult;
-import com.padle.core.padelcoreservice.model.KingOfCourtPlayerStats;
-import com.padle.core.padelcoreservice.model.KingOfCourtRound;
-import com.padle.core.padelcoreservice.model.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.TournamentKingOfCourt;
-import com.padle.core.padelcoreservice.repository.KingOfCourtCourtRepository;
-import com.padle.core.padelcoreservice.repository.KingOfCourtMatchResultRepository;
-import com.padle.core.padelcoreservice.repository.KingOfCourtPlayerStatsRepository;
-import com.padle.core.padelcoreservice.repository.KingOfCourtRoundRepository;
-import com.padle.core.padelcoreservice.repository.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
+import com.padle.core.persistence.conduct.kingofcourt.CourtTeam;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourt;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResult;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStats;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRound;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,7 +55,7 @@ class KingOfCourtServiceNextRoundTest {
     @Mock private WebSocketService webSocketService;
     @Mock private TournamentAccessService tournamentAccessService;
 
-    @Mock private com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore additionalPoints;
+    @Mock private com.padle.core.application.conduct.points.AdditionalPoints additionalPoints;
 
     private KingOfCourtService kingOfCourtService;
 

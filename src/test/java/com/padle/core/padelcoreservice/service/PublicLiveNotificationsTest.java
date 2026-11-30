@@ -1,10 +1,10 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
-import com.padle.core.padelcoreservice.model.Tournament;
-import com.padle.core.padelcoreservice.model.enums.TournamentType;
-import com.padle.core.padelcoreservice.repository.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.conduct.KingOfCourtInstances;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -17,13 +17,17 @@ import static org.mockito.Mockito.*;
 class PublicLiveNotificationsTest {
     private final TournamentRepository events=mock(TournamentRepository.class);
     private final SimpMessagingTemplate broker=mock(SimpMessagingTemplate.class);
-    private final PublicLiveNotifications notifications=new PublicLiveNotifications(mock(TournamentKingOfCourtRepository.class),events,broker);
+    private final KingOfCourtInstances kings = mock(KingOfCourtInstances.class);
+    private final PublicLiveNotifications notifications = new PublicLiveNotifications(kings, events, broker);
     private final TransactionTemplate transaction=new TransactionTemplate(new TestTransactionManager());
 
     @Test void oneSafeInvalidationAfterCommitEvenWithSeveralMutationPaths() {
         when(events.findById(42L)).thenReturn(Optional.of(Tournament.builder().tipo(TournamentType.KING_OF_COURT).build()));
+        when(kings.tournamentId(19L)).thenReturn(Optional.of(42L));
         transaction.executeWithoutResult(status -> {
-            notifications.changed(42); notifications.changed(42); verifyNoInteractions(broker);
+            notifications.kingChanged(19);
+            notifications.changed(42);
+            verifyNoInteractions(broker);
         });
         verify(broker).convertAndSend("/topic/public/live/42",new Invalidation(42,"CHANGED"));
         verifyNoMoreInteractions(broker);
