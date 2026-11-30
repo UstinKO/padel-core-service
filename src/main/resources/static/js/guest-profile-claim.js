@@ -264,6 +264,7 @@
                 if (!context.reference) {
                     data.accountId = review.account.id;
                     data.contactChoice = contact.value;
+                    data.revision = review.revision;
                 }
                 fields.disabled = true;
                 try {
