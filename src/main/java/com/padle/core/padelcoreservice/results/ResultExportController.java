@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.results;
 
+import com.padle.core.application.results.ResultExportAudit;
+import com.padle.core.application.results.ResultExportFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -39,19 +41,20 @@ public class ResultExportController {
         var type=format(format);
         var report=snapshots.read(id,contacts);
         var body=files.write(report,type);
-        audit.generated(principal.getName(),report,type);
-        var extension=type==ResultFiles.Format.XLSX?"xlsx":"zip";
+        audit.record(new ResultExportAudit.Entry(principal.getName(), report.tournament().id(), type,
+                report.contacts(), report.participants().size(), report.matches().size()));
+        var extension=type==ResultExportFormat.XLSX?"xlsx":"zip";
         var filename="1padel-results-"+id+"-"+(report.preliminary()?"provisional":"final")+(contacts?"-contacts":"")+"."+extension;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .contentType(MediaType.parseMediaType(type==ResultFiles.Format.XLSX?
+                .contentType(MediaType.parseMediaType(type==ResultExportFormat.XLSX?
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"application/zip"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(filename).build().toString())
                 .header("X-Content-Type-Options","nosniff").header("X-Results-State",report.preliminary()?"PROVISIONAL":"FINAL")
                 .body(body);
     }
 
-    private ResultFiles.Format format(String value) {
-        try {return ResultFiles.Format.valueOf(value.toUpperCase(Locale.ROOT));}
+    private ResultExportFormat format(String value) {
+        try {return ResultExportFormat.valueOf(value.toUpperCase(Locale.ROOT));}
         catch(IllegalArgumentException invalid) {throw new ResponseStatusException(BAD_REQUEST,"RESULT_EXPORT_INVALID_FORMAT");}
     }
 }

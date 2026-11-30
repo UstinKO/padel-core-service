@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.results;
 
+import com.padle.core.application.results.ResultExportFormat;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ResultFilesTest {
     @Test void spreadsheetKeepsUntrustedTextAsTextAndUnknownScoresBlank() throws Exception {
-        var file=new ResultFiles().write(report(),ResultFiles.Format.XLSX);
+        var file=new ResultFiles().write(report(), ResultExportFormat.XLSX);
         try(var workbook=WorkbookFactory.create(new ByteArrayInputStream(file))) {
             var participants=workbook.getSheet("Participants");
             assertThat(participants.getRow(1).getCell(1).getCellType()).isEqualTo(CellType.STRING);
@@ -30,7 +31,7 @@ class ResultFilesTest {
     }
 
     @Test void csvQuotesSeparatorsNewlinesAndNeutralizesFormulaPrefixes() throws Exception {
-        var file=new ResultFiles().write(report(),ResultFiles.Format.CSV);
+        var file=new ResultFiles().write(report(), ResultExportFormat.CSV);
         try(var zip=new ZipInputStream(new ByteArrayInputStream(file),StandardCharsets.UTF_8)) {
             zip.getNextEntry();zip.readAllBytes();zip.getNextEntry();
             var csv=new String(zip.readAllBytes(),StandardCharsets.UTF_8);

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.results;
 
+import com.padle.core.application.results.ResultExportAudit;
+import com.padle.core.application.results.ResultExportFormat;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,7 @@ class ResultExportIntegrationTest {
         for(var format:List.of("XLSX","CSV")) mvc.perform(post(url(id)).with(csrf()).with(user("qa").roles(role))
                 .param("format",format).param("contacts","true").param("acknowledged","true"))
                 .andExpect(redirectedUrl("/error/403")).andExpect(header().doesNotExist("Content-Disposition"));
+        assertThat(auditEntries(id)).isEmpty();
     }
 
     @Test void requiresLoginCsrfAndExplicitContactAcknowledgement() throws Exception {
@@ -90,7 +93,9 @@ class ResultExportIntegrationTest {
             assertThat(stream.getNextEntry()).isNull();
         }
         assertThat(fingerprint(id)).isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tournament_result_exports WHERE tournament_id=?",Integer.class,id)).isEqualTo(2);
+        assertThat(auditEntries(id)).containsExactly(
+                new ResultExportAudit.Entry("export-qa", id, ResultExportFormat.XLSX, false, 6, report.matches().size()),
+                new ResultExportAudit.Entry("export-qa", id, ResultExportFormat.CSV, false, 6, report.matches().size()));
         if("SETS".equals(kind)) {
             var winner=report.participants().stream().filter(p->java.util.Objects.equals(p.person().id(),sample.players().get(2).getId())).findFirst().orElseThrow();
             assertThat(winner.finalPlace()).isEqualTo(1);
@@ -124,7 +129,8 @@ class ResultExportIntegrationTest {
             assertThat(sheet.getRow(1).getCell(3).getStringCellValue()).isEmpty();
             assertThat(sheet.getRow(2).getCell(3).getStringCellValue()).isEqualTo("+5491155500001");
         }
-        assertThat(jdbc.queryForObject("SELECT contacts FROM tournament_result_exports WHERE tournament_id=?",Boolean.class,id)).isTrue();
+        assertThat(auditEntries(id)).containsExactly(new ResultExportAudit.Entry(
+                "qa", id, ResultExportFormat.XLSX, true, report.participants().size(), report.matches().size()));
     }
 
     @Test void preliminaryResultsNeverBecomeFinalPlacesAndCancelledMatchesHaveNoWinner() {
@@ -164,6 +170,15 @@ class ResultExportIntegrationTest {
         var game=snapshots.read(id,false).matches().get(0);
         assertThat(game.scoreUnit()).isEqualTo("POINTS");assertThat(game.score1()).isEqualTo(20);
         assertThat(game.sets()).isEqualTo("6:4");
+    }
+
+    private List<ResultExportAudit.Entry> auditEntries(long tournamentId) {
+        return jdbc.query("""
+                SELECT actor, tournament_id, file_format, contacts, participant_count, match_count
+                FROM tournament_result_exports WHERE tournament_id = ? ORDER BY id
+                """, (rs, index) -> new ResultExportAudit.Entry(rs.getString("actor"), rs.getLong("tournament_id"),
+                ResultExportFormat.valueOf(rs.getString("file_format")), rs.getBoolean("contacts"),
+                rs.getInt("participant_count"), rs.getInt("match_count")), tournamentId);
     }
 
     private String fingerprint(long id) { return jdbc.queryForObject("""
