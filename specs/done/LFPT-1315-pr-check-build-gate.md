@@ -1,7 +1,7 @@
 # LFPT-1315: Fix итоговый check build — учитывать все обязательные проверки PR Check
 
 ## Статус
-
+done
 approved
 
 ## Источник
