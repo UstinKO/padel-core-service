@@ -12,6 +12,7 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
             for name in ['PublicClub', 'PublicClubQuery', 'ClubReadPort', 'ClubDetails', 'InternalClubReadPort',
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
+REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',

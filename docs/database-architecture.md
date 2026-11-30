@@ -750,7 +750,7 @@ tournaments_db
 
 ### `telegram_pipeline_state_db`
 
-Выключатель Telegram-входа в SDD-конвейер (одна строка, admin-страница `/admin/telegram-pipeline`).
+Пауза Telegram-конвейера хранится в строке с `id = 1`, которую создаёт миграция v1.46. Страница `/admin/telegram-pipeline` переключает флаг через порт `TelegramPipelineControl`. Адаптер `JdbcTelegramPipelineControl` обновляет флаг, автора и время одной командой PostgreSQL.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
