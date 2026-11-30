@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
@@ -37,7 +38,7 @@ public class TournamentNotificationService {
                 status == RegistrationStatus.WAITLIST, locale));
     }
 
-    public void sendPartnerReplacedNotice(PlayerPadel player, PairReplacementNoticeService.Notice notice) {
+    public void sendPartnerReplacedNotice(PlayerPadel player, PairReplacementNotices.Notice notice) {
         String email = player.getEmail();
         if (email == null || email.isBlank() || PlayerPadel.isGuestEmail(email)) return;
         Locale locale = player.getLocale();

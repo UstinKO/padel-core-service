@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
@@ -100,6 +101,7 @@ class RegistrationCancellationIntegrationTest {
     @Autowired RegistrationCancellationService cancellationHistory;
     @Autowired MockMvc mvc;
     @Autowired SpringTemplateEngine templates;
+    @Autowired PairReplacementNotices replacementNotices;
     @Autowired PairTermsService pairTerms;
     @Autowired TournamentParticipationService participation;
     @Autowired ParticipationRequestRepository participationRequests;
@@ -874,6 +876,29 @@ class RegistrationCancellationIntegrationTest {
         mvc.perform(post(path).with(playerUser(booker.getPlayer())).with(csrf())
                         .contentType("application/json").content(body))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void replacementInboxReturnsNewestTwentyAndKeepsFirstDismissal() {
+        var event = tournament(4);
+        long playerId = registration(event, RegistrationStatus.CONFIRMED).getPlayer().getId();
+        var sent = new ArrayList<PairReplacementNotices.Notice>();
+        for (int i = 0; i < 21; i++) {
+            sent.add(0, replacementNotices.record(new PairReplacementNotices.NewNotice(
+                    playerId, event.getId(), event.getNombre(), "Booker", "Partner " + i)));
+        }
+        assertThat(replacementNotices.unread(playerId)).containsExactlyElementsOf(sent.subList(0, 20));
+
+        long latest = sent.get(0).id();
+        replacementNotices.dismiss(playerId, latest);
+        assertThat(replacementNotices.unread(playerId)).containsExactlyElementsOf(sent.subList(1, 21));
+
+        // PostgreSQL возвращает один CURRENT_TIMESTAMP на всю тестовую транзакцию.
+        var earlier = java.sql.Timestamp.valueOf("2020-01-02 10:00:00");
+        jdbc.update("UPDATE pair_replacement_notices_db SET dismissed_at = ? WHERE id = ?", earlier, latest);
+        replacementNotices.dismiss(playerId, latest);
+        assertThat(jdbc.queryForObject("SELECT dismissed_at FROM pair_replacement_notices_db WHERE id = ?",
+                java.sql.Timestamp.class, latest)).isEqualTo(earlier);
     }
 
     @Test
