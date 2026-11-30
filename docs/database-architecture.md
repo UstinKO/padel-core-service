@@ -1076,7 +1076,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ### Одиночные заявки и действия состава
 
-`solo_roster_operations_db`: составной ключ `tournament_id`, `request_id`; `actor_id`, `action`, `request_hash`, `result`, `before_state`, `after_state`, `created_at`. Журнал и постоянная защита повторного запроса; удаляется вместе с турниром. `tournament_registrations_db.partner_attended` — отдельная явка текстового гостевого партнёра, false по умолчанию; существующие отметки основного игрока не копируются.
+`solo_roster_operations_db`: составной ключ `tournament_id`, `request_id`; `actor_id`, `action`, `request_hash`, `result`, `before_state`, `after_state`, `created_at`. Адаптер `JdbcSoloRosterOperations` в `padel-persistence` записывает журнал в транзакции изменения состава. Составной ключ позволяет найти результат повтора для конкретного турнира. При удалении турнира записи удаляются каскадно. `tournament_registrations_db.partner_attended` — отдельная явка текстового гостевого партнёра, false по умолчанию; существующие отметки основного игрока не копируются.
 
 ## Предпочтительная сторона
 

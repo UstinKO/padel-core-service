@@ -17,7 +17,9 @@ import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.repository.*;
+import com.padle.core.application.registration.SoloRosterOperations;
+import com.padle.core.application.registration.SoloRosterOperations.Action;
+import com.padle.core.application.registration.SoloRosterOperations.NewOperation;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
@@ -113,8 +115,8 @@ public class SoloRosterService {
         var changed = registrations.findByTournamentId(eventId).stream()
                 .filter(row -> Objects.equals(row.getId(), result.registrationId())
                         || Objects.equals(row.getId(), result.partnerRegistrationId())).map(this::participant).toList();
-        operations.save(eventId, command.requestId(), owner.getId(), command.action().name(), hash,
-                json.writeValueAsString(result), before, json.writeValueAsString(changed));
+        operations.save(new NewOperation(eventId, command.requestId(), owner.getId(), command.action(), hash,
+                json.writeValueAsString(result), before, json.writeValueAsString(changed)));
         return result;
     }
 

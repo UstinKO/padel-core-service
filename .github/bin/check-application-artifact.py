@@ -35,7 +35,9 @@ REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
     'ClassicRankings', 'ClassicRankings$Standing', 'ClassicMatchScore', 'RankingService', 'RankingStatistics'))
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
-    'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response'))
+    'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
+    'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
+    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
