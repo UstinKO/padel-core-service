@@ -1,0 +1,49 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.99-registered-profile-merge
+      author: padel
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE guest_profile_claims ADD COLUMN merge_snapshot jsonb;
+              ALTER TABLE guest_profile_claims ADD COLUMN review_revision varchar(64);
+              ALTER TABLE guest_profile_claims ADD COLUMN side_resolution varchar(10);
+              DROP INDEX uq_guest_profile_claim_approved;
+              CREATE UNIQUE INDEX uq_guest_profile_claim_approved ON guest_profile_claims(guest_id)
+                WHERE approved_at IS NOT NULL AND resolved_player_id<>guest_id;
+              CREATE UNIQUE INDEX uq_guest_profile_activation ON guest_profile_claims(guest_id)
+                WHERE approved_at IS NOT NULL AND resolved_player_id=guest_id;
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION guest_claim_canonical_id(profile_id bigint) RETURNS bigint
+              LANGUAGE sql STABLE STRICT AS $$
+                WITH RECURSIVE chain(id,path) AS (
+                  SELECT profile_id, ARRAY[profile_id]
+                  UNION ALL
+                  SELECT c.resolved_player_id, chain.path || c.resolved_player_id
+                  FROM chain JOIN guest_profile_claims c ON c.guest_id=chain.id
+                  WHERE c.approved_at IS NOT NULL AND NOT c.resolved_player_id=ANY(chain.path)
+                ) SELECT id FROM chain ORDER BY cardinality(path) DESC LIMIT 1
+              $$;
+      rollback:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $$ BEGIN
+                IF EXISTS(SELECT 1 FROM guest_profile_claims WHERE merge_snapshot IS NOT NULL) THEN
+                  RAISE EXCEPTION 'Profile merge audit must be preserved; explicit rollback plan required';
+                END IF;
+              END $$;
+              ALTER TABLE guest_profile_claims DROP COLUMN merge_snapshot;
+              ALTER TABLE guest_profile_claims DROP COLUMN review_revision;
+              ALTER TABLE guest_profile_claims DROP COLUMN side_resolution;
+              DROP INDEX uq_guest_profile_activation;
+              DROP INDEX uq_guest_profile_claim_approved;
+              CREATE UNIQUE INDEX uq_guest_profile_claim_approved ON guest_profile_claims(guest_id)
+                WHERE approved_at IS NOT NULL;
+              CREATE OR REPLACE FUNCTION guest_claim_canonical_id(profile_id bigint) RETURNS bigint
+              LANGUAGE sql STABLE STRICT AS $$
+                SELECT coalesce((SELECT resolved_player_id FROM guest_profile_claims
+                  WHERE guest_id=profile_id AND approved_at IS NOT NULL),profile_id)
+              $$;

@@ -305,3 +305,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.98-persistent-web-sessions.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.99-registered-profile-merge.yaml
+      relativeToChangelogFile: true

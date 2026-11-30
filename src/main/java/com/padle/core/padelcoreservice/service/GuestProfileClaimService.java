@@ -11,6 +11,7 @@ import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.identity.GuestProfileClaims;
 import com.padle.core.application.identity.GuestProfileClaims.Claim;
 import com.padle.core.application.identity.GuestProfileHistory;
+import com.padle.core.application.identity.ProfileMergePreparation;
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.persistence.identity.PlayerRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import io.micrometer.core.annotation.Timed;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +39,8 @@ public class GuestProfileClaimService {
     private final GuestProfileHistory history;
     private final PasswordResetTokens resetTokens;
     private final PasswordEncoder passwordEncoder;
+    private final ProfileMergePreparation preparation;
+    private final jakarta.persistence.EntityManager entityManager;
 
     @Transactional
     public RequestReceipt request(PlayerPadel account, Request input) {
@@ -86,6 +90,12 @@ public class GuestProfileClaimService {
         return claims.profileChoices(search.strip(), guest);
     }
 
+    @Timed("player.profile.merge.search")
+    public List<ProfileChoice> sourceChoices(String search) {
+        return claims.sourceChoices(search.strip());
+    }
+
+    @Timed("player.profile.merge.review")
     public Review manualReview(long guestId, long accountId) {
         var guest = players.findById(guestId).orElseThrow(GuestProfileClaimService::missing);
         var account = players.findById(accountId).orElseThrow(GuestProfileClaimService::missing);
@@ -94,7 +104,14 @@ public class GuestProfileClaimService {
             return comparison(0, Status.MERGED, null, account, guest, List.of(), null);
         }
         String phone = players.claimPhoneKey(guest.getTelefono()).orElse(null);
-        return comparison(0, Status.PENDING, phone, account, guest, profileBlockers(guest, account), null);
+        var profileConflicts = manualProfileBlockers(guest, account);
+        var plan = preparation.inspect(guestId, accountId);
+        var result = comparison(0, Status.PENDING, phone, account, guest,
+                java.util.stream.Stream.concat(profileConflicts.stream(), plan.conflicts().stream()).distinct().toList(), null);
+        return new Review(result.accountId(), result.accountEmail(), result.approved(), result.number(), result.status(),
+                result.submittedPhone(), result.account(), result.guest(), result.conflicts(),
+                java.util.stream.Stream.concat(result.differences().stream(), plan.differences().stream()).toList(),
+                result.reviewReason(), result.readiness(), plan.revision());
     }
 
     private Review comparison(long number, Status status, String phone, PlayerPadel account, PlayerPadel guest,
@@ -118,7 +135,7 @@ public class GuestProfileClaimService {
         }
         return new Review(account.getId(), account.getEmail(), status == Status.MERGED, number, status, phone,
                 profile(account), guest == null ? null : profile(guest), blockers, List.copyOf(differences), reviewReason,
-                readiness(status, guest, blockers, differences));
+                readiness(status, guest, blockers, differences), null);
     }
 
     private Readiness readiness(Status status, PlayerPadel guest, List<String> blockers, List<String> differences) {
@@ -185,28 +202,30 @@ public class GuestProfileClaimService {
         requireVerified(input.verified());
         if (input.guestId() == input.accountId()) throw conflict("GUEST_CLAIM_SAME_PROFILE");
         var guest = players.findById(input.guestId()).orElseThrow(GuestProfileClaimService::missing);
-        var previous = claims.resolved(input.guestId());
+        var previous = claims.resolved(input.guestId()).filter(id -> id != input.guestId());
         if (previous.isPresent()) return alreadyMerged(previous.orElseThrow(), input.accountId());
         String phone = players.claimPhoneKey(guest.getTelefono()).orElse(null);
         if (phone != null) players.acquireContactLock(PlayerPhoneGuard.LOCK_PREFIX + phone);
         var openClaim = phone == null ? Optional.<Claim>empty()
                 : claims.matchingRequest(input.accountId(), phone, true)
                     .filter(claim -> claim.status() == Status.PENDING || claim.status() == Status.NEEDS_DETAILS);
+        preparation.lockHistory();
         var pair = lockPair(input.guestId(), input.accountId());
-        previous = claims.resolved(input.guestId());
+        previous = claims.resolved(input.guestId()).filter(id -> id != input.guestId());
         if (previous.isPresent()) return alreadyMerged(previous.orElseThrow(), input.accountId());
         if (!Objects.equals(phone, players.claimPhoneKey(pair.guest().getTelefono()).orElse(null))) {
             throw conflict("GUEST_CLAIM_REVIEW_CHANGED");
         }
-        var blockers = profileBlockers(pair.guest(), pair.account());
-        if (!blockers.isEmpty()) throw conflict(blockers.get(0));
+        var plan = reviewedPlan(input, pair);
         ContactChoice choice = manualContact(input, pair, phone);
         if (input.verificationMethod() == Verification.WHATSAPP && phone == null) {
             throw conflict("GUEST_CLAIM_PHONE_VERIFICATION_UNAVAILABLE");
         }
         requireSender(null, input.verificationMethod(), input.whatsappSenderPhone(), phone, ownerId);
         String keptPhone = choice == ContactChoice.KEEP_ACCOUNT ? pair.account().getTelefono() : pair.guest().getTelefono();
-        merge(pair, input.sideChoice(), keptPhone);
+        preparation.beforeTransfer(input.guestId(), input.accountId());
+        var side = input.sideChoice() == null && !pair.guest().isGuestAccount() ? SideChoice.ACCOUNT : input.sideChoice();
+        merge(pair, side, keptPhone);
         if (openClaim.isPresent()) {
             claims.approve(openClaim.orElseThrow().reference(), input.guestId(), input.accountId(), ownerId,
                     input.verificationMethod(), true);
@@ -215,7 +234,19 @@ public class GuestProfileClaimService {
                     input.verificationMethod());
         }
         claims.contactResolution(input.guestId(), choice);
+        preparation.finish(input.guestId(), input.accountId(), plan, side == null ? "ACCOUNT" : side.name());
         return new Result(input.accountId());
+    }
+
+    private ProfileMergePreparation.Plan reviewedPlan(ManualMerge input, ProfilePair pair) {
+        var blockers = manualProfileBlockers(pair.guest(), pair.account());
+        var plan = preparation.inspect(input.guestId(), input.accountId());
+        if (!Objects.equals(input.revision(), plan.revision())) {
+            throw conflict("GUEST_CLAIM_REVIEW_CHANGED");
+        }
+        if (!plan.conflicts().isEmpty()) throw conflict(plan.conflicts().get(0).split(":",2)[0]);
+        if (!blockers.isEmpty()) throw conflict(blockers.get(0));
+        return plan;
     }
 
     private Result alreadyMerged(long resolvedId, long accountId) {
@@ -253,6 +284,14 @@ public class GuestProfileClaimService {
         return new NeedsDetails(reason);
     }
 
+    private List<String> manualProfileBlockers(PlayerPadel source, PlayerPadel account) {
+        if (Objects.equals(source.getId(), account.getId())) return List.of("GUEST_CLAIM_SAME_PROFILE");
+        if (!source.isActivo()) return List.of("GUEST_CLAIM_GUEST_INACTIVE");
+        if (account.isGuestAccount()) return List.of("GUEST_CLAIM_ACCOUNT_IS_GUEST");
+        if (!account.isActivo()) return List.of("GUEST_CLAIM_ACCOUNT_INACTIVE");
+        return List.of();
+    }
+
     private List<String> profileBlockers(PlayerPadel guest, PlayerPadel account) {
         if (Objects.equals(guest.getId(), account.getId())) return List.of("GUEST_CLAIM_SAME_PROFILE");
         if (!guest.isGuestAccount()) return List.of("GUEST_CLAIM_NOT_GUEST");
@@ -288,6 +327,7 @@ public class GuestProfileClaimService {
 
     private ProfilePair lockPair(long guestId, long accountId) {
         var locked = players.lockPlayers(List.of(guestId, accountId));
+        locked.forEach(entityManager::refresh);
         return new ProfilePair(locked.stream().filter(p -> p.getId() == guestId).findFirst()
                         .orElseThrow(GuestProfileClaimService::missing),
                 locked.stream().filter(p -> p.getId() == accountId).findFirst()
@@ -305,10 +345,14 @@ public class GuestProfileClaimService {
         if (account.getPlayingSide() == null || (sideConflict(guest, account) && sideChoice == SideChoice.GUEST)) {
             account.setPlayingSide(guest.getPlayingSide());
         }
+        var telegram = Optional.ofNullable(guest.getTelegramUsername())
+                .filter(value -> value.matches("@?[A-Za-z0-9_]{5,32}"))
+                .filter(value -> !hasText(account.getTelegramUsername()));
         history.transfer(guest.getId(), account.getId(), account.getEmail());
         retireGuest(guest);
         players.flush(); // Освобождаем уникальный контакт гостя до записи его основному аккаунту.
         account.setTelefono(phone);
+        telegram.ifPresent(account::setTelegramUsername);
     }
 
     private boolean sideConflict(PlayerPadel guest, PlayerPadel account) {

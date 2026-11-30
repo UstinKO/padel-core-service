@@ -103,6 +103,295 @@ class GuestProfileClaimIntegrationTest {
     @MockitoBean RecaptchaService captcha;
     @MockitoSpyBean GuestClaimContact support;
     @MockitoSpyBean GuestProfileClaims claimRecords;
+    @Autowired com.padle.core.application.identity.PasswordResetTokens resetTokens;
+    @Autowired com.padle.core.padelcoreservice.service.PasswordResetService passwordResets;
+    @Autowired com.padle.core.padelcoreservice.security.oauth2.OAuth2UserManagementService oauthUsers;
+    @Autowired com.padle.core.padelcoreservice.security.JwtService jwt;
+
+    @Test
+    void registeredProfilesKeepAccountHistoryPaymentAttendanceAndMainCredentials() throws Exception {
+        var source = player(false, MOBILE);
+        var account = player(false, OTHER);
+        var partner = player(false, null);
+        source.setNivelJugador(Nivel.C8);
+        source.setPlayingSide(com.padle.core.application.identity.PlayingSide.LEFT);
+        account.setPlayingSide(com.padle.core.application.identity.PlayingSide.RIGHT);
+        account.setProvider("google");
+        account.setOauth2User(true);
+        String email = account.getEmail();
+        String password = account.getPasswordHash();
+        var first = tournament();
+        var second = tournament();
+        var sourceRegistration = registration(first, source, partner);
+        sourceRegistration.setAttended(true);
+        sourceRegistration.setParticipationConfirmed(true);
+        var accountRegistration = registration(second, account, null);
+        var payment = payments.saveAndFlush(Payment.builder().registration(sourceRegistration)
+                .amount(new BigDecimal("1234.50")).status(PaymentStatus.PAID).build());
+        var match = matches.saveAndFlush(Match.builder().tournamentId(first.getId()).ronda(1).partidoNumero(1)
+                .tipo(MatchType.INDIVIDUAL).estado(MatchStatus.FINALIZADO).player1Id(source.getId())
+                .player2Id(partner.getId()).ganadorId(source.getId()).perdedorId(partner.getId())
+                .set1Equipo1(6).set1Equipo2(3).build());
+        em.flush();
+        for (var p : List.of(source, account)) {
+            jdbc.sql("INSERT INTO ranking_db(player_id,puntos,nivel_actual) VALUES (:id,1000,'C9')")
+                    .param("id", p.getId()).update();
+        }
+        var review = claims.manualReview(source.getId(), account.getId());
+        assertThat(review.conflicts()).isEmpty();
+        assertThat(review.differences()).contains("LEVEL_DIFFERS", "PLAYING_SIDE_DIFFERS", "REGISTERED_SOURCE");
+        var input = new ManualMerge(source.getId(), account.getId(), true, Verification.IN_PERSON,
+                null, false, null, ContactChoice.KEEP_ACCOUNT, review.revision());
+        assertThat(claims.manualMerge(input, 9876L).playerId()).isEqualTo(account.getId());
+        assertThat(claims.manualMerge(input, 9876L).playerId()).isEqualTo(account.getId());
+        em.flush();
+        em.clear();
+        var main = players.findById(account.getId()).orElseThrow();
+        assertThat(main.getEmail()).isEqualTo(email);
+        assertThat(main.getPasswordHash()).isEqualTo(password);
+        assertThat(main.isEmailConfirmado()).isTrue();
+        assertThat(main.getProvider()).isEqualTo("google");
+        assertThat(main.isOauth2User()).isTrue();
+        assertThat(main.getNivelJugador()).isEqualTo(Nivel.C7);
+        assertThat(main.getPlayingSide()).isEqualTo(com.padle.core.application.identity.PlayingSide.RIGHT);
+        assertThat(main.getTelefono()).isEqualTo(OTHER);
+        var registration = registrations.findById(sourceRegistration.getId()).orElseThrow();
+        assertThat(registration.getPlayer().getId()).isEqualTo(account.getId());
+        assertThat(registration.getPartner().getId()).isEqualTo(partner.getId());
+        assertThat(registration.getAttended()).isTrue();
+        assertThat(registration.getParticipationConfirmed()).isTrue();
+        assertThat(payments.findById(payment.getId()).orElseThrow().getAmount()).isEqualByComparingTo("1234.50");
+        assertThat(matches.findById(match.getId()).orElseThrow().getGanadorId()).isEqualTo(account.getId());
+        assertThat(registrations.findById(accountRegistration.getId())).isPresent();
+        assertThat(jdbc.sql("SELECT count(*) FROM ranking_db WHERE player_id IN (:s,:a)")
+                .param("s", source.getId()).param("a", account.getId()).query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT puntos FROM ranking_db WHERE player_id=:id")
+                .param("id", account.getId()).query(Integer.class).single()).isEqualTo(1060);
+        assertThat(jdbc.sql("SELECT merge_snapshot->'source'->>'email' FROM guest_profile_claims WHERE guest_id=:id")
+                .param("id", source.getId()).query(String.class).single()).isEqualTo(source.getEmail());
+        assertThat(players.findById(source.getId()).orElseThrow().isActivo()).isFalse();
+        assertThat(jdbc.sql("SELECT count(*) FROM payments_db WHERE registration_id=:id")
+                .param("id", sourceRegistration.getId()).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void registeredMergeRejectsOldSessionPasswordGoogleJwtRefreshAndReset() throws Exception {
+        var source = player(false, null);
+        var account = player(false, null);
+        var sourcePrincipal = com.padle.core.padelcoreservice.support.PlayerFixtures.principal(source);
+        String access = jwt.generateToken(sourcePrincipal, source.getId(), source.getNombreCompleto());
+        String refresh = jwt.generateRefreshToken(sourcePrincipal, source.getId());
+        resetTokens.issue(source.getId(), "merge-reset", java.time.LocalDateTime.now().plusHours(1));
+        var login = mvc.perform(post("/login").with(csrf()).param("username", source.getEmail())
+                        .param("password", "guest-old-password")).andExpect(status().is3xxRedirection()).andReturn();
+        var oldSession = (org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false);
+        assertThat(oldSession).isNotNull();
+        claims.manualMerge(registeredInput(source, account), 9876L);
+        em.flush();
+        mvc.perform(get("/api/auth/session").session(oldSession))
+                .andExpect(jsonPath("$.authenticated").value(false));
+        mvc.perform(get("/api/players/me").header("Authorization", "Bearer " + access)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").with(csrf()).contentType("application/json")
+                        .content(json.writeValueAsString(new com.padle.core.padelcoreservice.dto.RefreshTokenRequest(refresh))))
+                .andExpect(status().isBadRequest());
+        assertThat(passwordResets.validateToken("merge-reset")).isFalse();
+        assertThatThrownBy(() -> oauthUsers.createOrUpdateUser(source.getEmail(), "Changed", "Name", "google"))
+                .isInstanceOf(org.springframework.security.oauth2.core.OAuth2AuthenticationException.class);
+        mvc.perform(post("/login").with(csrf()).param("username", source.getEmail()).param("password", "guest-old-password"))
+                .andExpect(redirectedUrlPattern("/login?error*"));
+        mvc.perform(post("/login").with(csrf()).param("username", account.getEmail()).param("password", "guest-old-password"))
+                .andExpect(redirectedUrl("/players/dashboard"));
+        assertThat(players.existsByEmailIgnoreCase(source.getEmail())).isTrue();
+        assertThat(players.findById(source.getId()).orElseThrow().isActivo()).isFalse();
+    }
+
+    @Test
+    void exactEmailSearchReturnsBothProfileTypesAndExactEmailFirst() throws Exception {
+        var source = player(false, null);
+        var guest = player(true, null);
+        var partial = player(false, null);
+        partial.setNombre("Aaa");
+        partial.setEmail("x" + source.getEmail());
+        em.flush();
+        var admin = owner(OwnerRole.SUPER_ADMIN);
+        mvc.perform(get("/api/admin/guest-profile-claims/profiles").with(user(admin))
+                        .param("source", "true").param("search", source.getEmail().toUpperCase()))
+                .andExpect(jsonPath("$[0].id").value(source.getId().intValue()))
+                .andExpect(jsonPath("$[0].email").value(source.getEmail()))
+                .andExpect(jsonPath("$[0].guest").value(false));
+        mvc.perform(get("/api/admin/guest-profile-claims/profiles").with(user(admin))
+                        .param("source", "true").param("search", guest.getId().toString()))
+                .andExpect(jsonPath("$[0].guest").value(true));
+    }
+
+    @Test
+    void registeredReviewRejectsStaleSnapshotAndRequiresRevision() {
+        var source = player(false, null);
+        var account = player(false, null);
+        var input = registeredInput(source, account);
+        account.setPlayingSide(com.padle.core.application.identity.PlayingSide.RIGHT);
+        em.flush();
+        assertThatThrownBy(() -> claims.manualMerge(input, 9876L)).isInstanceOf(AccountException.class)
+                .hasMessageContaining("GUEST_CLAIM_REVIEW_CHANGED");
+        assertThat(players.findById(source.getId()).orElseThrow().isActivo()).isTrue();
+    }
+
+    @Test
+    void registeredIntersectionShowsExactRegistrationsAndBlocksSelfPartner() {
+        var source = player(false, null);
+        var account = player(false, null);
+        var event = tournament();
+        var first = registration(event, source, account);
+        var second = registration(event, account, source);
+        var review = claims.manualReview(source.getId(), account.getId());
+        assertThat(review.conflicts()).contains("PROFILE_MERGE_REGISTRATION:" + event.getId() + ":" + first.getId()
+                + ":WAITLIST:" + second.getId() + ":WAITLIST", "PROFILE_MERGE_SELF_PARTNER:" + event.getId());
+        assertThatThrownBy(() -> claims.manualMerge(registeredInput(source, account), 9876L))
+                .isInstanceOf(AccountException.class).hasMessageContaining("GUEST_CLAIM_HISTORY_CONFLICT");
+        assertThat(registrations.count()).isGreaterThanOrEqualTo(2);
+    }
+
+    private ManualMerge registeredInput(PlayerPadel source, PlayerPadel account) {
+        return new ManualMerge(source.getId(), account.getId(), true, Verification.IN_PERSON,
+                null, false, null, ContactChoice.KEEP_ACCOUNT,
+                claims.manualReview(source.getId(), account.getId()).revision());
+    }
+
+    @Test
+    void activationAuditAndEarlierGuestAliasSurviveRegisteredMerge() {
+        var earlierGuest = player(true, null);
+        var activatedGuest = player(true, MOBILE);
+        var account = player(false, null);
+        var activatedEmail = UUID.randomUUID() + "@gmail.com";
+        claims.activate(activatedGuest.getId(), new com.padle.core.padelcoreservice.dto.GuestProfileClaimDtos.Activation(
+                LOCAL, activatedEmail), 9876L);
+        claims.manualMerge(registeredInput(earlierGuest, activatedGuest), 9876L);
+        claims.manualMerge(registeredInput(activatedGuest, account), 9876L);
+        for (long oldId : List.of(earlierGuest.getId(), activatedGuest.getId())) {
+            assertThat(jdbc.sql("SELECT guest_claim_canonical_id(:id)").param("id", oldId)
+                    .query(Long.class).single()).isEqualTo(account.getId());
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM guest_profile_claims WHERE guest_id=:id")
+                .param("id", activatedGuest.getId()).query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    void paymentChangeAfterReviewRequiresAnotherReview() {
+        var source = player(false, null);
+        var account = player(false, null);
+        var row = registration(tournament(), source, null);
+        var input = registeredInput(source, account);
+        payments.saveAndFlush(Payment.builder().registration(row).amount(BigDecimal.TEN).status(PaymentStatus.PAID).build());
+        assertThatThrownBy(() -> claims.manualMerge(input, 9876L)).isInstanceOf(AccountException.class)
+                .hasMessageContaining("GUEST_CLAIM_REVIEW_CHANGED");
+        assertThat(players.findById(source.getId()).orElseThrow().isActivo()).isTrue();
+    }
+
+    @Test
+    void unknownPlayerRelationshipRequiresExplicitTransferRule() {
+        var source = player(false, null);
+        var account = player(false, null);
+        jdbc.sql("CREATE TABLE merge_relationship_probe(id bigint PRIMARY KEY, player_id bigint REFERENCES player_padel_db(id))").update();
+        jdbc.sql("INSERT INTO merge_relationship_probe VALUES (1,:id)").param("id", source.getId()).update();
+        assertThat(claims.manualReview(source.getId(), account.getId()).conflicts())
+                .contains("PROFILE_MERGE_UNSUPPORTED_LINK:merge_relationship_probe:player_id");
+    }
+
+    @Test
+    void mergingDoesNotTransferAdministrativeOwnership() {
+        var source = player(false, null);
+        var account = player(false, null);
+        long owner = jdbc.sql("""
+                INSERT INTO owners_db(email,password,first_name,last_name,role,is_active)
+                VALUES (:email,'test-only-hash','Test','Staff','CLUB_ADMIN',true) RETURNING id
+                """).param("email", source.getEmail()).query(Long.class).single();
+        assertThat(claims.manualReview(source.getId(), account.getId()).conflicts())
+                .contains("PROFILE_MERGE_STAFF_ACCOUNT:" + owner);
+        assertThatThrownBy(() -> claims.manualMerge(registeredInput(source, account), 9876L))
+                .isInstanceOf(AccountException.class).hasMessageContaining("PROFILE_MERGE_STAFF_ACCOUNT");
+    }
+
+    @Test
+    void persistentSessionsAreRemovedAndMergedIdentityCannotBeReactivatedForLogin() throws Exception {
+        var source = player(false, null);
+        var account = player(false, null);
+        for (var player : List.of(source, account)) {
+            String id = UUID.randomUUID().toString();
+            jdbc.sql("""
+                    INSERT INTO spring_session(primary_id,session_id,creation_time,last_access_time,max_inactive_interval,
+                        expiry_time,principal_name) VALUES (:id,:id,1,1,43200,9999999999999,:email)
+                    """).param("id", id).param("email", player.getEmail()).update();
+        }
+        claims.manualMerge(registeredInput(source, account), 9876L);
+        assertThat(jdbc.sql("SELECT count(*) FROM spring_session WHERE principal_name=:email")
+                .param("email", source.getEmail()).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM spring_session WHERE principal_name=:email")
+                .param("email", account.getEmail()).query(Long.class).single()).isEqualTo(1);
+        source.setActivo(true);
+        players.saveAndFlush(source);
+        assertThat(players.existsUsableIdentity(source.getId(), source.getEmail())).isFalse();
+        resetTokens.issue(source.getId(), "merged-reset-probe", java.time.LocalDateTime.now().plusHours(1));
+        assertThat(passwordResets.validateToken("merged-reset-probe")).isFalse();
+        assertThatThrownBy(() -> oauthUsers.createOrUpdateUser(source.getEmail(), "Old", "Profile", "google"))
+                .isInstanceOf(org.springframework.security.oauth2.core.OAuth2AuthenticationException.class);
+        mvc.perform(post("/login").with(csrf()).param("username", source.getEmail()).param("password", "guest-old-password"))
+                .andExpect(redirectedUrlPattern("/login?error*"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"@LeadgenMe,true", "broken contact,false"})
+    void onlyValidMissingTelegramContactCanBeFilledWithoutCopyingInvalidPhone(String handle, boolean copied) {
+        var source = player(false, "@NotAPhone");
+        var account = player(false, null);
+        source.setTelegramUsername(handle);
+        players.saveAndFlush(source);
+        claims.manualMerge(registeredInput(source, account), 9876L);
+        em.flush();
+        em.clear();
+        var main = players.findById(account.getId()).orElseThrow();
+        assertThat(main.getTelefono()).isNull();
+        assertThat(main.getTelegramUsername()).isEqualTo(copied ? handle : null);
+    }
+
+    @Test
+    void earlierRequestsRemainInCanonicalHistoryButSourcePendingRequestIsClosed() {
+        var source = player(false, null);
+        var account = player(false, null);
+        var pending = claims.request(source, new Request(MOBILE));
+        claims.manualMerge(registeredInput(source, account), 9876L);
+        assertThat(claims.ownRequests(account)).anySatisfy(receipt -> {
+            assertThat(receipt.reference()).isEqualTo(pending.reference());
+            assertThat(receipt.status()).isEqualTo(GuestProfileClaims.Status.REJECTED);
+        });
+        assertThat(claims.review(pending.reference()).reviewReason()).isEqualTo("PROFILE_MERGE_SOURCE_RETIRED");
+    }
+
+    @Test
+    void incompleteRankingScoreIsExplainedBeforeAnyTransfer() {
+        var source = player(false, null);
+        var account = player(false, null);
+        var opponent = player(false, null);
+        var event = tournament();
+        matches.saveAndFlush(Match.builder().tournamentId(event.getId()).ronda(1).partidoNumero(1)
+                .tipo(MatchType.INDIVIDUAL).estado(MatchStatus.FINALIZADO).player1Id(source.getId())
+                .player2Id(opponent.getId()).ganadorId(source.getId()).set1Equipo1(6).build());
+        jdbc.sql("INSERT INTO ranking_db(player_id,puntos,nivel_actual) VALUES (:id,1000,'C9')")
+                .param("id", source.getId()).update();
+        assertThat(claims.manualReview(source.getId(), account.getId()).conflicts())
+                .contains("PROFILE_MERGE_RANKING_BASIS:" + source.getId());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void manualMergeAlwaysRequiresTheDisplayedReviewRevision(boolean guestProfile) {
+        var source = player(guestProfile, null);
+        var account = player(false, null);
+        var withoutReview = new ManualMerge(source.getId(), account.getId(), true,
+                Verification.IN_PERSON, null, false, null, ContactChoice.KEEP_ACCOUNT);
+        assertThatThrownBy(() -> claims.manualMerge(withoutReview, 9876L)).isInstanceOf(AccountException.class)
+                .hasMessageContaining("GUEST_CLAIM_REVIEW_CHANGED");
+        assertThat(players.findById(source.getId()).orElseThrow().isActivo()).isTrue();
+    }
 
     @Test
     void phoneClaimIndexAndNormalizationWorkWithRestoreSearchPath() {
@@ -204,15 +493,16 @@ class GuestProfileClaimIntegrationTest {
         mvc.perform(get(URL).with(user(organizer)).param("guestId", guest.getId().toString())
                         .param("accountId", account.getId().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.differences[0]").value("PHONE_DIFFERS"));
+        String revision = claims.manualReview(guest.getId(), account.getId()).revision();
         String payload = """
-                {"guestId":%d,"accountId":%d,"verified":true,"verificationMethod":"OTHER","replacePhone":%s}
+                {"guestId":%d,"accountId":%d,"verified":true,"verificationMethod":"OTHER","replacePhone":%s,"revision":"%s"}
                 """;
         mvc.perform(post(URL).with(user(organizer)).with(csrf()).contentType("application/json")
-                        .content(payload.formatted(guest.getId(), account.getId(), false)))
+                        .content(payload.formatted(guest.getId(), account.getId(), false, revision)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GUEST_CLAIM_ACCOUNT_PHONE_DIFFERS"));
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(URL).with(user(organizer)).with(csrf()).contentType("application/json")
-                            .content(payload.formatted(guest.getId(), account.getId(), true)))
+                            .content(payload.formatted(guest.getId(), account.getId(), true, revision)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.playerId").value(account.getId().intValue()));
         }
         assertThat(jdbc.sql("""
@@ -436,7 +726,8 @@ class GuestProfileClaimIntegrationTest {
                 .andExpect(jsonPath("$.differences[1]").value("LEVEL_DIFFERS"));
         var input = new ManualMerge(
                 guest.getId(), account.getId(), true,
-                Verification.OTHER, null, false);
+                Verification.OTHER, null, false, null, null,
+                claims.manualReview(guest.getId(), account.getId()).revision());
         mvc.perform(post(url).with(user(organizer)).with(csrf()).contentType("application/json")
                         .content(json.writeValueAsString(input)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GUEST_CLAIM_CONTACT_CHOICE_REQUIRED"));
@@ -528,20 +819,22 @@ class GuestProfileClaimIntegrationTest {
         var guest = player(true, LOCAL);
         mvc.perform(get(url, reference).with(user(admin)))
                 .andExpect(jsonPath("$.conflicts[0]").value("GUEST_CLAIM_PHONE_AMBIGUOUS"));
-        mvc.perform(get("/api/admin/guest-profile-claims/manual").with(user(admin))
+        var manualReview = mvc.perform(get("/api/admin/guest-profile-claims/manual").with(user(admin))
                         .param("guestId", ordinary.getId().toString()).param("accountId", account.getId().toString()))
-                .andExpect(jsonPath("$.conflicts[0]").value("GUEST_CLAIM_NOT_GUEST"));
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(manualReview).path("conflicts").size()).isZero();
         mvc.perform(post("/api/admin/guest-profile-claims/manual").with(user(admin)).with(csrf())
                         .contentType("application/json").content(manualPayload(guest, account, "OTHER", true)))
                 .andExpect(status().isOk());
         assertThat(players.findById(ordinary.getId()).orElseThrow().getTelefono()).isEqualTo(MOBILE);
     }
 
-    @Test
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void manualTransferRollsBackWhenAuditWriteFails() {
+    void manualTransferRollsBackWhenAuditWriteFails(boolean guestProfile) {
         var fixture = transaction.execute(status -> {
-            var guest = player(true, "@RollbackFixture");
+            var guest = player(guestProfile, "@RollbackFixture");
             var account = player(false, null);
             var event = tournament();
             var row = registration(event, guest, null);
@@ -552,7 +845,7 @@ class GuestProfileClaimIntegrationTest {
         try {
             var input = new ManualMerge(fixture.get(0), fixture.get(1), true,
                     Verification.OTHER, null, false, null,
-                    ContactChoice.KEEP_ACCOUNT);
+                    ContactChoice.KEEP_ACCOUNT, claims.manualReview(fixture.get(0), fixture.get(1)).revision());
             assertThatThrownBy(() -> claims.manualMerge(input, 9876L))
                     .isInstanceOf(InvalidDataAccessApiUsageException.class)
                     .hasMessageContaining("Synthetic audit failure");
@@ -573,13 +866,14 @@ class GuestProfileClaimIntegrationTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void parallelManualRequestsWithoutPhoneMergeOnlyOnce() throws Exception {
-        var fixture = transaction.execute(status -> List.of(player(true, null).getId(), player(false, null).getId()));
+    void parallelManualRequestsWithoutPhoneMergeOnlyOnce(boolean guestProfile) throws Exception {
+        var fixture = transaction.execute(status -> List.of(player(guestProfile, null).getId(), player(false, null).getId()));
         var input = new ManualMerge(fixture.get(0), fixture.get(1), true,
                 Verification.IN_PERSON, null, false, null,
-                ContactChoice.KEEP_ACCOUNT);
+                ContactChoice.KEEP_ACCOUNT, claims.manualReview(fixture.get(0), fixture.get(1)).revision());
         var executor = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
         try {
@@ -601,8 +895,9 @@ class GuestProfileClaimIntegrationTest {
 
     private String manualPayload(PlayerPadel guest, PlayerPadel account, String method, boolean verified) {
         return """
-                {"guestId":%d,"accountId":%d,"verified":%s,"verificationMethod":"%s","contactChoice":"KEEP_ACCOUNT"}
-                """.formatted(guest.getId(), account.getId(), verified, method);
+                {"guestId":%d,"accountId":%d,"verified":%s,"verificationMethod":"%s","contactChoice":"KEEP_ACCOUNT","revision":"%s"}
+                """.formatted(guest.getId(), account.getId(), verified, method,
+                        claims.manualReview(guest.getId(), account.getId()).revision());
     }
 
     private String approveInTransaction(UUID reference) {
