@@ -350,7 +350,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 
 #### Соло-регистрация на парный турнир (ROLE_PLAYER)
 
-Статусы `SOLO_ADD_LATER` / `SOLO_SEARCH` / `SOLO_EXPIRED`; напоминания и автосведение — `SoloRegistrationSchedulerService`.
+`SoloRegistrationSchedulerService` каждый час проверяет заявки «Добавлю партнёра позже» на турниры послезавтра. Каждые пять минут он проверяет неполные заявки `WAITLIST`, `SOLO_ADD_LATER` и `SOLO_SEARCH` в пределах трёх часов до старта. Финальное письмо содержит ссылки для подтверждения актуальности и отмены заявки. [Хранение напоминаний](modular-monolith/phase-6/remaining-storage.md#напоминания-по-одиночным-заявкам)
 
 | Метод | URL | Тип | Auth | Описание |
 |-------|-----|-----|------|----------|

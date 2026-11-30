@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.PartnerActionTokens;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -874,11 +875,6 @@ public class DoubleTournamentRegistrationService {
         }
     }
 
-    // Токен self-service действий (подтвердить/отменить) для резервной заявки без партнёра
-    private String generatePartnerActionToken() {
-        return "PAT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
-    }
-
     private void sendPartnerReserveEmail(TournamentRegistration reg, Tournament tournament) {
         String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String timeStr = tournament.getHoraInicio() != null
@@ -937,7 +933,7 @@ public class DoubleTournamentRegistrationService {
                 .isActive(true)
                 .isDoubleRegistration(false)
                 .shareContacts(Boolean.TRUE.equals(dto.getShareContacts()))
-                .partnerActionToken(generatePartnerActionToken())
+                .partnerActionToken(PartnerActionTokens.generate())
                 .build();
 
         TournamentRegistration reg = saveNewOrCancelledRegistration(candidate);
