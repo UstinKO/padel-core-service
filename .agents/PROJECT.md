@@ -422,6 +422,7 @@ Both implement `UserDetails` and live in separate tables:
 ### Authentication Flow
 
 - **Web UI**: form login → Spring session cookie. В prod `PersistentWebSessionConfiguration` сохраняет сессии в PostgreSQL через Spring Session JDBC. `AdminSessionPolicy` и `AdminSessionFilter` ограничивают Owner 12 часами от входа, проверяют актуальные пароль, роль и назначения; активность срок не продлевает, 30-дневный remember-me для Owner отключён. При успехе: admin → `/admin`, player → `/players/dashboard`.
+- **Повторный вход Owner**: `admin-session.js` в административном заголовке показывает уведомление без перезагрузки страницы и возвращает через обычную форму входа на текущий маршрут. Offline/5xx не означает logout; POST не повторяется автоматически. Черновики Team Playoff и индивидуального Americano разделены по ID владельца. Браузерная проверка четырёх ролей RU/ES/EN: `AdminSessionBrowserTest`; длительная проверка на отдельной локальной базе: `tests/admin-session-soak.py`.
 - **API**: `JwtAuthenticationFilter` извлекает Bearer-токен и устанавливает `SecurityContext`. `JwtService` выпускает access (24h) и refresh (7d) токены с claims: `userId`, `fullName`, `role`, `tokenType`.
 - **React web**: использует ту же form-login/remember-me сессию и CSRF cookie; состояние читает
   через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`; в изолированном профиле `preview` игроку разрешены GET/HEAD точных адресов кабинета, профиля и карточки турнира. В обычных профилях это исключение не действует.

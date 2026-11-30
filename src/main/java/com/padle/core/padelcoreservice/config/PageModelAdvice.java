@@ -18,6 +18,9 @@ public class PageModelAdvice {
 
     private final String baseUrl;
 
+    @Value("${app.security.persistent-web-sessions:false}")
+    private boolean adminSessionMonitoringEnabled;
+
     public PageModelAdvice(@Value("${app.base-url}") String baseUrl) {
         this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
@@ -43,6 +46,7 @@ public class PageModelAdvice {
         if (request.getUserPrincipal() instanceof Authentication authentication
                 && authentication.getPrincipal() instanceof Owner owner) {
             model.addAttribute("adminSessionOwnerId", owner.getId());
+            model.addAttribute("adminSessionMonitoringEnabled", adminSessionMonitoringEnabled);
         }
     }
 }

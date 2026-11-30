@@ -45,6 +45,10 @@
                 <p class="auth-entry-divider" th:text="#{auth.entry.login.email}">o iniciá sesión con email</p>
 
                 <form th:action="@{/login}" method="post" class="auth-form">
+                    <p th:if="${param.expired != null and param.expired[0] == 'true'}" class="alert alert-warning"
+                       role="status" data-session-expired-message th:text="#{admin.session.login_expired}"></p>
+                    <p th:if="${param.destination != null and param.expired == null}" class="alert alert-info"
+                       th:text="#{admin.session.resume}"></p>
                     <input type="hidden" name="destination" th:if="${param.destination != null}" th:value="${param.destination[0]}">
                     <input type="hidden" name="tournamentId" th:if="${tournamentId != null}" th:value="${tournamentId}">
 
@@ -148,9 +152,11 @@
 
                     <!-- Opciones -->
                     <div class="form-options">
-                        <div class="form-checkbox">
+                        <div class="form-checkbox" th:unless="${param.expired != null or (param.destination != null
+                             and (#strings.startsWith(param.destination[0], '/admin')
+                             or #strings.contains(param.destination[0], '/admin/')))}">
                             <input type="checkbox" id="remember-me" name="remember-me">
-                            <label for="remember-me" th:text="#{login.remember_me}">Recordarme</label>
+                            <label for="remember-me" th:text="#{admin.session.remember_player}">Recordarme</label>
                         </div>
                         <a href="/recuperar-password" class="forgot-password" th:text="#{login.forgot_password}">
                             ¿Olvidaste tu contraseña?
