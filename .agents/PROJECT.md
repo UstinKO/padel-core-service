@@ -139,7 +139,7 @@ docker compose up -d
 | `GET /threads` | — (redirect) | `MarketingRedirectController` — главная со списком турниров; `threads / social`, кампания `threads_profile` |
 | `GET /app/` (`/app` → редирект) | `static/app/index.html` (forward) | `MobileAppViewController` — веб-версия клиента 1Padel.App, анонимно; сюда же возвращается Google-вход из приложения (LFPT-0637, LFPT-0643) |
 | `GET\|HEAD /web/**` | `static/web/**` | Статика React UI v2; shell `no-cache`, versioned assets `immutable`, независимо от Expo `/app/**` |
-| `GET\|HEAD /preview`, `/preview/**` | `static/web/index.html` (forward) | Закрытый preview React, только `ROLE_SUPER_ADMIN`; production routes включаются явным `app.spa.routes`, пустым по умолчанию |
+| `GET\|HEAD /preview`, `/preview/**` | `static/web/index.html` (forward) | Закрытый preview React: только `ROLE_SUPER_ADMIN` вне профиля `preview`; точный допуск изолированного стенда — [в описании](../docs/ui-v2-preview.md). Production routes включаются явным `app.spa.routes`, пустым по умолчанию |
 
 ### Player Area (`ROLE_PLAYER`)
 
@@ -425,7 +425,7 @@ Both implement `UserDetails` and live in separate tables:
 - **Повторный вход Owner**: `admin-session.js` в административном заголовке показывает уведомление без перезагрузки страницы и возвращает через обычную форму входа на текущий маршрут. Offline/5xx не означает logout; POST не повторяется автоматически. Черновики Team Playoff и индивидуального Americano разделены по ID владельца. Браузерная проверка четырёх ролей RU/ES/EN: `AdminSessionBrowserTest`; длительная проверка на отдельной локальной базе: `tests/admin-session-soak.py`.
 - **API**: `JwtAuthenticationFilter` извлекает Bearer-токен и устанавливает `SecurityContext`. `JwtService` выпускает access (24h) и refresh (7d) токены с claims: `userId`, `fullName`, `role`, `tokenType`.
 - **React web**: использует ту же form-login/remember-me сессию и CSRF cookie; состояние читает
-  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`; в изолированном профиле `preview` игроку разрешены GET/HEAD точных адресов кабинета, профиля и карточки турнира. В обычных профилях это исключение не действует.
+  через `GET /api/auth/session`. `/preview/**` проверяется сервером на `ROLE_SUPER_ADMIN`; в изолированном профиле `preview` GET/HEAD согласованных публичных страниц доступны за внешним паролем, а личные страницы кабинета, профиля и заявок — PLAYER/SUPER_ADMIN. Служебные страницы остаются административными. В обычных профилях исключение не действует.
 - **Google OAuth2**: `CustomOAuth2UserService` создаёт/обновляет `PlayerPadel` при первом входе; `OAuth2AuthenticationSuccessHandler` выпускает JWT и делает redirect.
 - **Rate limiting**: `RateLimitFilter` (Bucket4j + Guava cache) блокирует IP, превышающие порог попыток регистрации.
 
