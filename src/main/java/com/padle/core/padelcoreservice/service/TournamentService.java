@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.TournamentListDetails;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.application.clubs.ClubDetails;
@@ -8,14 +9,6 @@ import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.service.contact.OrganizerContacts;
 import com.padle.core.padelcoreservice.exception.OrganizerContactException;
 
-import com.padle.core.padelcoreservice.dto.PublicCatalogFilter;
-import com.padle.core.padelcoreservice.repository.PublicCatalogSpecification;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
-import java.time.ZoneId;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.padelcoreservice.annotation.Counted;
@@ -106,6 +99,7 @@ public class TournamentService {
     private final MessageSource messageSource;
     private final PairTermsService pairTerms;
     private final ParticipationRequests participationRequests;
+    private final TournamentListDetails listDetails;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -1251,51 +1245,13 @@ public class TournamentService {
         return dto;
     }
 
-    /**
-     * Батч-версия mapToDtoWithDetails для списков: один запрос на клубы + один на счётчики
-     * регистраций вместо N+1. Переиспользует mapToDtoWithBatchedData —
-     * тот же паттерн, что и getActiveTournamentsForHome.
-     */
     private List<TournamentDto> mapToDtoWithDetails(List<Tournament> tournaments) {
-        if (tournaments.isEmpty()) {
-            return new ArrayList<>();
-        }
-
-        List<Long> ids = tournaments.stream().map(Tournament::getId).collect(Collectors.toList());
-
-        Set<Long> clubIds = tournaments.stream()
-                .map(Tournament::getClubId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, ClubDetails> clubsById = clubReads.findByIds(clubIds);
-
-        Map<Long, Map<RegistrationStatus, Long>> singlesCounts = new HashMap<>();
-        for (Object[] row : registrationRepository.countStatusesByTournamentIds(
-                ids, List.of(RegistrationStatus.CONFIRMED, RegistrationStatus.WAITLIST))) {
-            Long tid = (Long) row[0];
-            RegistrationStatus status = (RegistrationStatus) row[1];
-            Long count = (Long) row[2];
-            singlesCounts.computeIfAbsent(tid, k -> new HashMap<>()).put(status, count);
-        }
-
-        List<Long> doublesIds = tournaments.stream()
-                .filter(t -> t.getModalidad() == Modalidad.DOBLES)
-                .map(Tournament::getId)
-                .collect(Collectors.toList());
-        Map<Long, Long> confirmedPairsById = new HashMap<>();
-        Map<Long, Long> waitlistPairsById = new HashMap<>();
-        if (!doublesIds.isEmpty()) {
-            for (Object[] row : registrationRepository.countConfirmedPairsByTournamentIds(doublesIds)) {
-                confirmedPairsById.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-            }
-            for (Object[] row : registrationRepository.countWaitlistPairsByTournamentIds(doublesIds)) {
-                waitlistPairsById.put((Long) row[0], (Long) row[1]);
-            }
-        }
-
-        return tournaments.stream()
-                .map(t -> mapToDtoWithBatchedData(t, clubsById, singlesCounts, confirmedPairsById, waitlistPairsById))
-                .collect(Collectors.toList());
+        var details = listDetails.load(tournaments.stream().map(tournamentMapper::listKey).toList());
+        return tournaments.stream().map(event -> {
+            var dto = tournamentMapper.toDto(event);
+            tournamentMapper.applyListDetails(details.get(event.getId()), dto);
+            return dto;
+        }).collect(Collectors.toList());
     }
 
     @Transactional
@@ -1537,68 +1493,8 @@ public class TournamentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TournamentDto> getPublicCatalog(PublicCatalogFilter filter, Pageable pageable) {
-        return publicCatalogPage(PublicCatalogSpecification.matching(filter), pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public List<TournamentDto> getPublicCalendarEvents(LocalDate from, LocalDate to) {
-        var filter = new PublicCatalogFilter(null, null, null, null, null, null, from, to);
-        return mapToDtoWithDetails(tournamentRepository.findAll(PublicCatalogSpecification.matching(filter),
-                Sort.by("fechaInicio", "horaInicio", "id")));
-    }
-
-    @Transactional(readOnly = true)
-    public Page<TournamentDto> getPublicHomeCatalog(Pageable pageable) {
-        var filter = new PublicCatalogFilter(null, null, null, null, null, null,
-                LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires")), null);
-        var specification = PublicCatalogSpecification.matching(filter).and((root, query, builder) ->
-                root.get("estado").in(TournamentStatus.PUBLICADO, TournamentStatus.REGISTRO_ABIERTO));
-        return publicCatalogPage(specification, pageable);
-    }
-
-    private Page<TournamentDto> publicCatalogPage(Specification<Tournament> specification, Pageable pageable) {
-        var page = tournamentRepository.findAll(specification, pageable);
-        return new PageImpl<>(mapToDtoWithDetails(page.getContent()), pageable, page.getTotalElements());
-    }
-
-    @Transactional(readOnly = true)
     public List<TournamentDto> getActiveTournamentsForHome() {
         return filterPublicOnly(mapToDtoWithDetails(tournamentRepository.findActiveForHome()));
-    }
-
-    private TournamentDto mapToDtoWithBatchedData(
-            Tournament tournament,
-            Map<Long, ClubDetails> clubsById,
-            Map<Long, Map<RegistrationStatus, Long>> singlesCounts,
-            Map<Long, Long> confirmedPairsById,
-            Map<Long, Long> waitlistPairsById) {
-
-        TournamentDto dto = tournamentMapper.toDto(tournament);
-
-        ClubDetails club = clubsById.get(tournament.getClubId());
-        if (club != null) {
-            dto.setClubNombre(club.name());
-            dto.setClubDireccion(club.formattedAddress());
-        }
-
-        long confirmedSpots;
-        long waitlistCount;
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            confirmedSpots = confirmedPairsById.getOrDefault(tournament.getId(), 0L);
-            waitlistCount = waitlistPairsById.getOrDefault(tournament.getId(), 0L);
-        } else {
-            Map<RegistrationStatus, Long> counts = singlesCounts.getOrDefault(tournament.getId(), Map.of());
-            confirmedSpots = counts.getOrDefault(RegistrationStatus.CONFIRMED, 0L);
-            waitlistCount = counts.getOrDefault(RegistrationStatus.WAITLIST, 0L);
-        }
-
-        dto.setInscritosActuales((int) confirmedSpots);
-        dto.setWaitlistCount((int) waitlistCount);
-        dto.setDisponibles(Math.max(tournament.getCupoMax() - (int) confirmedSpots, 0));
-
-        return dto;
     }
 
     @Transactional(readOnly = true)

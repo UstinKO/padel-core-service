@@ -27,7 +27,6 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;

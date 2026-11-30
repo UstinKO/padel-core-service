@@ -65,7 +65,7 @@
 | `id`, `name` | ID и название турнира |
 | `club` | `{id, name, address}` |
 | `type`, `modality`, `gender`, `level` | `TournamentType`, `Modalidad`, `GenderFormat`; `level` (`categoriaNivel`) может быть `null` |
-| `startsAt`, `timeZone` | ISO-8601 со смещением; `timeZone` всегда `America/Argentina/Buenos_Aires` — модель хранит местное аргентинское время, турнир хранит `fechaInicio`/`horaInicio` без явной зоны |
+| `startsAt`, `timeZone` | ISO-8601 со смещением; `timeZone` — зона турнира. Для старых записей без зоны используется `America/Argentina/Buenos_Aires` |
 | `duration` | Текст продолжительности (`duracion`), может быть `null` |
 | `price`, `currency` | Число и код валюты (`precio`/`moneda`) |
 | `status`, `registrationOpen` | `TournamentStatus` и флаг, разрешена ли запись (`isRegistrationOpen()`) |
@@ -98,7 +98,7 @@
 
 Два клубных GET и счётчик активных клубов `totalClubs` главной используют `PublicClubQuery` в application и `ClubReadPort`; legacy-адаптер сохраняет активный фильтр и сортировку nombre,id. HTTP-маппинг/canonicalUrl, девять wire-полей generated `Club` из api-contract, nullable-значения и прежние ошибки остаются в web-коде bootstrap. Catalog/home не перенесены. [Владельцы application-типов](../modular-monolith/phase-2/application-club-read.md), [канонический OpenAPI, генерация и проверки](../modular-monolith/phase-2/contract-adoption.md).
 
-Каталог и карточка турнира обогащают сведения о месте проведения через `InternalClubReadPort`. Каталог читает клубы одним пакетом, карточка читает по ID. Имя и полный адрес сохраняются для турнира выключенного клуба. [Внутреннее чтение клубов](../modular-monolith/phase-6/internal-club-reads.md)
+Каталог и карточка турнира обогащают сведения о месте проведения через `InternalClubReadPort`. Адаптер `JpaPublicTournamentCatalog` выбирает страницу в БД, а `JpaTournamentListDetails` одним пакетом загружает клубы и считает места для выбранных турниров. Карточка турнира читает клуб по ID. Имя и полный адрес сохраняются для турнира выключенного клуба. [Внутреннее чтение клубов](../modular-monolith/phase-6/internal-club-reads.md)
 
 Новые ошибки — локализованный `application/problem+json`: 400 `INVALID_CATALOG_FILTER`, 404 `CLUB_NOT_FOUND`, 503 `PUBLIC_DATA_UNAVAILABLE`. Мобильный контракт ошибок не изменён. Контакты игроков и административные поля в новые DTO не входят.
 

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
+import com.padle.core.application.tournament.DeclaredEventLevel;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
@@ -42,7 +43,9 @@ public class AdminCalendarService {
     @Timed(name = "admin.calendar.month", tags = {"type=calendar"})
     public AdminCalendarMonth month(Owner owner, YearMonth month, Filters filters) {
         List<TournamentDto> visible = tournaments.getTournamentsForOwner(owner.getId(), owner.canViewAllTournaments());
-        Map<Long, OrganizerOrganization> organizers = organizations.forEvents(visible).stream().collect(Collectors.toMap(OrganizerOrganization::id, Function.identity()));
+        var ownerIds = visible.stream().map(TournamentDto::getOwnerId).toList();
+        Map<Long, OrganizerOrganization> organizers = organizations.forOwners(ownerIds).stream()
+                .collect(Collectors.toMap(OrganizerOrganization::id, Function.identity()));
         List<Event> period = visible.stream().filter(event -> event.getFechaInicio() != null)
                 .map(source -> event(source, organizers)).filter(event -> overlaps(event, month))
                 .sorted(Comparator.comparing(Event::date)

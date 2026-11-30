@@ -253,22 +253,31 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
 
     // ── Batch queries for home page (N+1 fix) ────────────────────────────────
 
-    @Query("SELECT tr.tournament.id, tr.status, COUNT(tr) " +
+    interface TournamentCount {
+        Long getTournamentId();
+        long getTotal();
+    }
+
+    interface StatusCount extends TournamentCount {
+        RegistrationStatus getStatus();
+    }
+
+    @Query("SELECT tr.tournament.id AS tournamentId, tr.status AS status, COUNT(tr) AS total " +
             "FROM TournamentRegistration tr " +
             "WHERE tr.tournament.id IN :ids " +
             "AND tr.status IN :statuses " +
             "AND tr.isActive = true " +
             "GROUP BY tr.tournament.id, tr.status")
-    List<Object[]> countStatusesByTournamentIds(
+    List<StatusCount> countStatusesByTournamentIds(
             @Param("ids") List<Long> ids,
             @Param("statuses") List<RegistrationStatus> statuses);
 
     @Query(nativeQuery = true, value =
-            "SELECT tournament_id, COUNT(DISTINCT " + OCCUPIED_PAIR_KEY + ") FROM tournament_registrations_db" +
+            "SELECT tournament_id AS \"tournamentId\", COUNT(DISTINCT " + OCCUPIED_PAIR_KEY + ") AS total FROM tournament_registrations_db" +
             " WHERE tournament_id IN :ids" + OCCUPIED_PAIR_FILTER + " GROUP BY tournament_id")
-    List<Object[]> countConfirmedPairsByTournamentIds(@Param("ids") List<Long> ids);
+    List<TournamentCount> countConfirmedPairsByTournamentIds(@Param("ids") List<Long> ids);
 
-    @Query("SELECT tr.tournament.id, COUNT(DISTINCT tr.mainPlayerId) " +
+    @Query("SELECT tr.tournament.id AS tournamentId, COUNT(DISTINCT tr.mainPlayerId) AS total " +
             "FROM TournamentRegistration tr " +
             "WHERE tr.tournament.id IN :ids " +
             "AND tr.status = 'WAITLIST' " +
@@ -276,7 +285,7 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
             "AND tr.isActive = true " +
             "AND tr.mainPlayerId IS NOT NULL " +
             "GROUP BY tr.tournament.id")
-    List<Object[]> countWaitlistPairsByTournamentIds(@Param("ids") List<Long> ids);
+    List<TournamentCount> countWaitlistPairsByTournamentIds(@Param("ids") List<Long> ids);
 
     // ── Соло-регистрации на парный турнир ────────────────────────────────────
 

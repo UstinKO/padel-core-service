@@ -6,7 +6,6 @@ import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.persistence.identity.PasswordResetToken;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.identity.PlayingSide;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.identity.PasswordResetTokenRepository;
 import com.padle.core.padelcoreservice.service.*;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;

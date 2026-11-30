@@ -24,8 +24,4 @@ public record PublicCalendarRange(YearMonth month, LocalDate from, LocalDate to)
             throw new PublicDiscoveryException("INVALID_CATALOG_FILTER");
         }
     }
-
-    public boolean contains(LocalDate date) {
-        return !date.isBefore(from) && !date.isAfter(to);
-    }
 }

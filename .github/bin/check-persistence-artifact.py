@@ -29,7 +29,8 @@ TOURNAMENT_ENTITIES = {
 TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
     PERSISTENCE + 'tournament/' + name + '.class'
     for name in ('TournamentRepository', 'TournamentRegistrationRepository', 'PaymentRepository',
-                 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
+                 'PublicCatalogSpecification', 'JpaPublicTournamentCatalog', 'JpaTournamentListDetails',
+                 'CatalogEventMapper', 'CatalogEventMapperImpl', 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
                  'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements')
 }
 KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
@@ -81,7 +82,7 @@ LEGACY_STORAGE = {
                  'model/PasswordResetToken', 'repository/PasswordResetTokenRepository', 'repository/OwnerRepository',
                  'repository/PlayerRepository', 'repository/GuestProfileClaimRepository',
                  'repository/GuestProfileHistoryRepository', 'model/Tournament', 'model/TournamentRegistration',
-                 'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
+                 'repository/PublicCatalogSpecification', 'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
                  'repository/PaymentRepository', 'repository/CancellationHistoryRepository', 'service/PairReplacementNoticeService',
                  'marketing/MarketingEntityListener', 'marketing/MarketingJournal')
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
@@ -100,6 +101,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
@@ -174,6 +176,11 @@ def check_archive(path, source):
                 code = app.read(name)
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
+                if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
+                        marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
+                                                      b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',
+                                                      b'countWaitlistPairsByTournamentIds')):
+                    raise ValueError('Каталожные Criteria или пакетные запросы остались в TournamentService')
                 if b'pair_replacement_notices_db' in code or PAIR_NOTICE_ADAPTER.encode() in code:
                     raise ValueError('Bootstrap обращается к уведомлениям о замене партнёра в обход порта: ' + name)
                 if b'solo_roster_operations_db' in code or SOLO_ROSTER_ADAPTER.encode() in code:
