@@ -72,7 +72,8 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
             | {PAIR_NOTICE_ADAPTER + '.class', SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
-               PERSISTENCE + 'results/JdbcResultExportAudit.class', PERSISTENCE + 'PersistenceConfiguration.class'})
+               PERSISTENCE + 'results/JdbcResultExportAudit.class', PERSISTENCE + 'results/JdbcResultExportSource.class',
+               PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -92,7 +93,7 @@ LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
 LEGACY_STORAGE.update(LEGACY + name for name in (
     'model/TelegramPipelineState', 'repository/TelegramPipelineStateRepository', 'service/TelegramPipelineService',
-    'repository/PairProposalResponseRepository', 'repository/SoloRosterOperations', 'results/ResultExportAudit',
+    'repository/PairProposalResponseRepository', 'repository/SoloRosterOperations', 'results/ResultExportAudit', 'results/ResultSource',
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
@@ -101,7 +102,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
-    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService', 'results/ResultExportController',
+    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService', 'results/ResultExportController', 'results/ResultSnapshot',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))

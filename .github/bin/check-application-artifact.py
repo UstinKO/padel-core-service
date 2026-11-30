@@ -14,7 +14,9 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
                          'ClubTournamentUsage']}
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in (
-    'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat'))
+    'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat', 'ResultExportSource',
+    'ResultExportSource$Inputs', 'ResultExportSource$Event', 'ResultExportSource$KingRun',
+    'ResultExportSource$Team', 'ResultExportSource$Profile', 'ResultExportSource$Match'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
