@@ -1,6 +1,5 @@
 package com.padle.core.persistence.marketing;
 
-import com.padle.core.application.marketing.SourceReportData;
 import com.padle.core.application.marketing.SourceReportReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -50,7 +49,7 @@ public class JdbcSourceReportReader implements SourceReportReader {
                 """, parameters, (rs, row) -> new Totals(counts(rs), rs.getLong("measured"), rs.getLong("measured_first"), rs.getLong("measured_pairs")));
         Long groups = jdbc.queryForObject(CTE + "SELECT COUNT(*) FROM (SELECT DISTINCT " + DIMENSIONS
                 + " FROM filtered) g", parameters, Long.class);
-        List<SourceReportData.Row> rows = jdbc.query(CTE + "SELECT " + DIMENSIONS + """
+        List<Row> rows = jdbc.query(CTE + "SELECT " + DIMENSIONS + """
                 ,COUNT(*) FILTER (WHERE unit = 'participant') participants,
                 COUNT(*) FILTER (WHERE unit = 'first') first_registrations,
                 COUNT(*) FILTER (WHERE unit = 'pair') pairs,
@@ -68,17 +67,17 @@ public class JdbcSourceReportReader implements SourceReportReader {
                 COUNT(*) FILTER (WHERE unit = 'pair' AND bucket = 'cancelled') pair_cancelled
                 FROM filtered GROUP BY
                 """ + DIMENSIONS + " ORDER BY participants DESC, source, tournament_id, medium, campaign, content, term, placement LIMIT :limit OFFSET :offset",
-                parameters, (rs, row) -> new SourceReportData.Row(rs.getString("source"),
+                parameters, (rs, row) -> new Row(rs.getString("source"),
                         rs.getString("placement"), rs.getString("medium"), rs.getString("campaign"),
                         rs.getString("content"), rs.getString("term"), rs.getLong("tournament_id"),
                         rs.getString("tournament"), rs.getLong("club_id"), counts(rs)));
         return new Result(totals.counts(), totals.measured(), totals.measuredFirst(), totals.measuredPairs(), groups == null ? 0 : groups, rows);
     }
 
-    private record Totals(SourceReportData.Counts counts, long measured, long measuredFirst, long measuredPairs) { }
+    private record Totals(Counts counts, long measured, long measuredFirst, long measuredPairs) { }
 
-    private static SourceReportData.Counts counts(ResultSet rs) throws SQLException {
-        return new SourceReportData.Counts(rs.getLong("participants"), rs.getLong("first_registrations"),
+    private static Counts counts(ResultSet rs) throws SQLException {
+        return new Counts(rs.getLong("participants"), rs.getLong("first_registrations"),
                 rs.getLong("pairs"), rs.getLong("confirmed"), rs.getLong("waitlist"),
                 rs.getLong("pending"), rs.getLong("cancelled"),
                 rs.getLong("first_confirmed"), rs.getLong("first_waitlist"), rs.getLong("first_pending"), rs.getLong("first_cancelled"), rs.getLong("pair_confirmed"), rs.getLong("pair_waitlist"), rs.getLong("pair_pending"), rs.getLong("pair_cancelled"));
