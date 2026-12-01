@@ -1,6 +1,6 @@
-package com.padle.core.padelcoreservice.repository.marketing;
+package com.padle.core.persistence.marketing;
 
-import com.padle.core.padelcoreservice.service.marketing.QrStats;
+import com.padle.core.application.marketing.QrCounters;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -11,12 +11,8 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
-public class QrStatsRepository {
+public class JdbcQrCounters implements QrCounters {
     private final JdbcTemplate jdbc;
-
-    public void increment(LocalDate date, String destination) {
-        increment(date, "reby", destination);
-    }
 
     public void increment(LocalDate date, String source, String destination) {
         jdbc.update("""
@@ -27,11 +23,7 @@ public class QrStatsRepository {
                 """, Date.valueOf(date), source, destination);
     }
 
-    public List<QrStats.Day> findDays(LocalDate from, LocalDate to) {
-        return findDays(from, to, "reby");
-    }
-
-    public List<QrStats.Day> findDays(LocalDate from, LocalDate to, String source) {
+    public List<Day> findDays(LocalDate from, LocalDate to, String source) {
         return jdbc.query("""
                 SELECT fecha,
                        SUM(CASE WHEN destino = 'site' THEN aperturas ELSE 0 END) AS site,
@@ -39,7 +31,7 @@ public class QrStatsRepository {
                 FROM marketing_qr_daily_db
                 WHERE origen = ? AND fecha BETWEEN ? AND ?
                 GROUP BY fecha ORDER BY fecha
-                """, (rs, row) -> new QrStats.Day(rs.getDate("fecha").toLocalDate(),
+                """, (rs, row) -> new Day(rs.getDate("fecha").toLocalDate(),
                         rs.getLong("site"), rs.getLong("telegram")),
                 source, Date.valueOf(from), Date.valueOf(to));
     }

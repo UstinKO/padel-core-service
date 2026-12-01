@@ -480,8 +480,6 @@ model/
 ├── Owner и формат чтения старых сессий PlayerPadel
 └── enums/ → OwnerRole, …
 
-repository/
-└── marketing/QrStatsRepository
 ```
 
 `padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)
@@ -616,7 +614,7 @@ Push в `master` запускает `.github/workflows/deploy.yml`: сборка
 | `GET /qr/reby/telegram` | Публичный | RebyQrController, фиксированный 302, telegram |
 | `GET /api/admin/marketing/qr-stats` | SUPER_ADMIN | Отчёт за период по marketing_qr_daily_db |
 
-Счётчики: QrStatsService / QrStatsRepository, атомарный PostgreSQL upsert,
+Счётчики: QrStatsService в bootstrap, порт QrCounters в application и JdbcQrCounters в persistence; атомарный PostgreSQL upsert,
 даты America/Argentina/Buenos_Aires. Подробности — docs/domain-overview.md.
 
 ## Измерение рекламы Meta
