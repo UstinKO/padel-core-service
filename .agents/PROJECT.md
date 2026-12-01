@@ -11,7 +11,9 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
-Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/features/LFPT-1190-preview-navigation.md).
+Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/features/LFPT-1227-dashboard-card-actions.md).
+
+Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/done/LFPT-1190-preview-navigation.md).
 
 `TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
 

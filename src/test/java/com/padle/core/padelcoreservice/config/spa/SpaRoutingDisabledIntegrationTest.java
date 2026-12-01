@@ -67,7 +67,7 @@ class SpaRoutingDisabledIntegrationTest {
 
     @Test
     @Transactional
-    void signedInPlayerSeesOriginalCabinetWithParticipationPanel() throws Exception {
+    void signedInPlayerSeesOriginalCabinetWithCardActions() throws Exception {
         var player = players.save(PlayerPadel.builder()
                 .nombre("Preview").apellido("Player").email(UUID.randomUUID() + "@example.test")
                 .passwordHash("fixture").nivelJugador(Nivel.C7).preferredLocale("es")
@@ -77,8 +77,11 @@ class SpaRoutingDisabledIntegrationTest {
                 .andExpect(view().name("players/dashboard"))
                 .andReturn().getResponse();
         assertThat(response.getContentAsString())
-                .contains("id=\"tabMisTorneos\"", "id=\"tabHistorial\"", "id=\"participationRequests\"")
-                .doesNotContain("id=\"root\"");
+                .contains("id=\"tabMisTorneos\"", "id=\"tabHistorial\"", "id=\"dashboardEventActions\"")
+                .containsPattern("/css/dashboard-event-actions(?:-[a-f0-9]{32})?\\.css")
+                .containsPattern("/js/dashboard-event-actions(?:-[a-f0-9]{32})?\\.js")
+                .doesNotContain("id=\"root\"", "id=\"participationRequests\"")
+                .doesNotContainPattern("/js/participation(?:-[a-f0-9]{32})?\\.js");
     }
 
     @Test
