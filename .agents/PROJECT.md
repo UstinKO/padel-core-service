@@ -770,4 +770,4 @@ LFPT-1487: общий action-help используется на этапах Kin
 
 `fragments/conduct-history.html` и `admin/tournaments/conduct-history.html` используют девять тем общего action-help; узкая вёрстка — `conduct-history-help.css`. Серверные восстановление, права и снимки не меняются. `ConductHistoryActionHelpTest` проверяет HTML/доступ, `ConductHistoryHelpBrowserTest` — четыре роли, три языка, 1440/390/320, черновики и отсутствие записи от помощи на отдельной PostgreSQL; включён в browser-marketing. [Сопровождение и запуск](../docs/organizer-action-help.md).
 
-Ожидание Team Playoff: TeamWaiting (engines), TeamQualificationScheduling и защищённый court-board; ready_at, замороженный плановый старт, первый старт/окончание. Реестры v1.100 переживают историю; общие DTO не сериализуют метрики. [Контракт](../specs/features/LFPT-1541-team-waiting-timeline.md).
+Ожидание Team Playoff: TeamWaiting (engines), TeamQualificationScheduling и защищённый court-board; ready_at, замороженный плановый старт, первый старт/окончание. Реестры v1.100 переживают историю; общие DTO не сериализуют метрики. [Контракт](../specs/done/LFPT-1541-team-waiting-timeline.md).

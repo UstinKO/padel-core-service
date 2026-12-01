@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from codex_executor import ExecutionDetails
 import engine as eng
 from phase_six import ISSUES, PhaseSix
 import relay
@@ -27,6 +28,7 @@ class GitHub:
         self.issues = {n: issue(n) for n in (*ISSUES, 1051, 1443, 1446)}
         self.dependencies = {}
         self.pulls = {}
+        self.related_pulls = {}
         self.checks = {}
         self.runs = [run(10)]
         self.halt = []
@@ -44,6 +46,12 @@ class GitHub:
 
     def feature_pulls(self, number):
         return self.pulls.get(number, [])
+
+    def prs_closing(self, number):
+        return self.related_pulls.get(number, [])
+
+    def pull(self, number):
+        return next(pr for prs in self.related_pulls.values() for pr in prs if pr["number"] == number)
 
     def pr_check(self, sha):
         return self.checks.get(sha)
@@ -73,6 +81,7 @@ class PhaseSixTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db_path = str(Path(self.tmp.name) / "engine.db")
         self.sent = []
+        self.edits = []
         self.launched = []
         self.paused = False
         self.gh = GitHub()
@@ -81,7 +90,7 @@ class PhaseSixTest(unittest.TestCase):
     def open_engine(self):
         self.store = eng.Store(self.db_path)
         self.addCleanup(self.store.db.close)
-        telegram = eng.Telegram(send=self.send, edit=lambda *_args, **_kw: True)
+        telegram = eng.Telegram(send=self.send, edit=self.edit)
         self.engine = eng.Engine(eng.EngineConfig(repo=self.gh.repo, max_parallel=1), self.store, telegram,
                                  self.gh, fire=self.fire, is_paused=lambda: self.paused)
         self.phase = PhaseSix(self.engine)
@@ -89,6 +98,10 @@ class PhaseSixTest(unittest.TestCase):
     def send(self, message, **_kw):
         self.sent.append(message)
         return 800 + len(self.sent)
+
+    def edit(self, _id, text, **_kw):
+        self.edits.append(text)
+        return True
 
     def fire(self, prompt):
         self.launched.append(prompt)
@@ -181,6 +194,169 @@ class PhaseSixTest(unittest.TestCase):
         self.engine.tick(force_github=False)
         self.assertEqual(self.task_id(1615), queued)
         self.assertEqual(len(self.launched), 2)
+
+    def configure_executor(self):
+        self.engine.execution_status = lambda key: self.executions.get(key, ("failed", ExecutionDetails()))[0]
+        self.engine.execution_details = lambda key: self.executions.get(key, ("failed", ExecutionDetails()))[1]
+        self.engine.launch_phase_six = self.launch_phase_six
+
+    def launch_phase_six(self, prompt, key, previous):
+        if key not in self.executions:
+            self.launched.append((prompt, key, previous))
+            self.executions[key] = "running", ExecutionDetails(activity_at=self.engine.now())
+        return "ok", {"execution_id": key}, None
+
+    def test_existing_timeout_retries_once_with_same_card_across_restart(self):
+        self.phase.command("start")
+        with self.store.db:
+            self.store.db.execute("UPDATE phase_six SET results = ?", (json.dumps({"1615": {"pr": 1648}}),))
+        self.executions = {"old": ("failed", ExecutionDetails(timed_out=True, resumable=True))}
+        self.configure_executor()
+        self.store.add_task(6320, "architect", "Тест", "Задача GitHub #1616", 1, 1616)
+        self.store.update(6320, status=eng.FAILED, execution_id="old", fired_at=1, note=eng.WORKER_FAILED)
+        self.phase.command("pause")
+        self.engine.tick(force_github=False)
+        self.assertEqual(self.launched, [])
+        self.assertEqual(self.store.get(6320)["timeout_retry"], eng.TIMEOUT_RETRY_QUEUED)
+
+        self.open_engine()
+        self.configure_executor()
+        self.phase.command("start")
+        self.engine.tick(force_github=False)
+        self.assertEqual(self.task_id(1616), 6320)
+        self.assertEqual(len(self.launched), 1)
+        _, execution, previous = self.launched[0]
+        self.assertEqual(previous, "old")
+        self.assertIn("GitHub #1616 (карточка #6320)", self.sent[-1])
+        self.assertIn("Последняя активность", self.edits[-1])
+        self.assertIn("GitHub #1616 (карточка #6320)", self.phase.command("status"))
+        self.executions[execution] = "failed", ExecutionDetails(timed_out=True, resumable=True)
+        self.engine.tick(force_github=False)
+        self.engine.tick(force_github=False)
+        self.assertEqual(len(self.launched), 1)
+        self.assertEqual(self.store.get(6320)["status"], eng.FAILED)
+        self.assertIn("Автоматическая попытка исчерпана", self.sent[-1])
+        self.assertEqual(sum("Автоматическая попытка исчерпана" in text for text in self.sent), 1)
+
+    def test_timeout_retry_waits_for_current_issue_and_pr_checks(self):
+        self.phase.command("start")
+        self.executions = {}
+        self.configure_executor()
+        self.tick()
+        card = self.task_id(1615)
+        _, previous, _ = self.launched[0]
+        self.executions[previous] = "failed", ExecutionDetails(timed_out=True, resumable=True)
+        self.gh.issues[1615]["labels"] = [{"name": eng.L_NEEDS_INPUT}]
+        self.engine.tick(force_github=False)
+        self.assertEqual(len(self.launched), 1)
+        self.gh.issues[1615]["labels"] = []
+        self.gh.related_pulls[1615] = [{"number": 45, "state": "open", "head": {"sha": "head"}}]
+        self.gh.checks["head"] = run(11, "head", conclusion="failure")
+        self.engine.tick(force_github=False)
+        self.assertEqual(len(self.launched), 1)
+        self.assertIn("PR #45", self.sent[-1])
+        self.gh.checks["head"] = run(12, "head")
+        self.gh.related_pulls[1615][0]["labels"] = [{"name": eng.READY}]
+        self.engine.tick(force_github=False)
+        self.assertEqual(len(self.launched), 1)
+        self.gh.related_pulls[1615][0]["labels"] = []
+        self.engine.tick(force_github=False)
+        self.assertEqual(len(self.launched), 2)
+        self.assertEqual(self.task_id(1615), card)
+        self.assertEqual(self.launched[-1][-1], previous)
+
+    def test_running_worker_does_not_stall_without_a_github_snapshot(self):
+        self.phase.command("start")
+        self.executions = {}
+        self.configure_executor()
+        self.tick()
+        card = self.task_id(1615)
+        self.engine.now = lambda: 1700000000
+        self.store.update(card, fired_at=1, progress_at=1)
+        self.engine._apply(self.store.get(card), eng.Snapshot([], []))
+        self.assertEqual(self.store.get(card)["status"], eng.RUNNING)
+
+    def test_timeout_without_saved_work_is_reported_without_relaunch(self):
+        self.phase.command("start")
+        self.executions = {}
+        self.configure_executor()
+        self.tick()
+        card = self.task_id(1615)
+        _, previous, _ = self.launched[0]
+        self.executions[previous] = "failed", ExecutionDetails(timed_out=True)
+        self.engine.tick(force_github=False)
+        self.assertEqual(self.store.get(card)["status"], eng.FAILED)
+        self.assertIn("Рабочая копия для продолжения недоступна", self.sent[-1])
+        self.assertEqual(len(self.launched), 1)
+
+    def test_existing_dispatched_execution_is_reconciled_before_launch_gates(self):
+        self.phase.command("start")
+        self.executions = {"durable": ("running", ExecutionDetails())}
+        self.configure_executor()
+        self.store.add_task(6320, "architect", "Тест", "Задача GitHub #1615", 1, 1615)
+        self.store.update(6320, launch_key="durable")
+        self.gh.pulls[1615] = [{"number": 45, "state": "open"}]
+        self.phase.command("pause")
+        self.engine.tick(force_github=False)
+        task = self.store.get(6320)
+        self.assertEqual(task["status"], eng.RUNNING)
+        self.assertEqual(task["execution_id"], "durable")
+        self.assertEqual(self.launched, [])
+
+    def test_existing_failed_execution_is_reported_without_relaunch(self):
+        self.phase.command("start")
+        self.executions = {"durable": ("failed", ExecutionDetails(recorded=True))}
+        self.configure_executor()
+        self.store.add_task(6320, "architect", "Тест", "Задача GitHub #1615", 1, 1615)
+        self.store.update(6320, launch_key="durable")
+        self.gh.pulls[1615] = [{"number": 45, "state": "open"}]
+        self.engine.tick(force_github=False)
+        task = self.store.get(6320)
+        self.assertEqual(task["status"], eng.FAILED)
+        self.assertEqual(task["execution_id"], "durable")
+        self.assertEqual(self.launched, [])
+
+    def test_queued_retry_delivers_github_question_and_preserves_checkout_on_reply(self):
+        self.phase.command("start")
+        self.executions = {}
+        self.configure_executor()
+        self.tick()
+        card = self.task_id(1615)
+        _, previous, _ = self.launched[0]
+        self.executions[previous] = "failed", ExecutionDetails(timed_out=True, resumable=True)
+        self.gh.issues[1615]["labels"] = [{"name": eng.L_NEEDS_INPUT}]
+        self.engine.tick(force_github=False)
+        snap = eng.Snapshot([
+            eng.IssueInfo(1615, "Проверка", {eng.L_NEEDS_INPUT}, "open",
+                          [(91, f"{eng.QUESTIONS_MARKER} Вопрос")])
+        ], [])
+        self.engine._apply(self.store.get(card), snap)
+        self.assertEqual(self.store.get(card)["status"], eng.NEEDS_INPUT)
+        self.assertIn("Вопрос", self.sent[-1])
+        self.engine.continue_task(card, "architect", "Тест", "Ответ", 6330)
+        self.assertEqual(len(self.launched), 2)
+        self.assertIn("Ответ", self.launched[-1][0])
+        self.assertEqual(self.launched[-1][-1], previous)
+
+    def test_green_pr_nudge_cannot_bypass_timeout_recovery(self):
+        self.phase.command("start")
+        self.executions = {}
+        self.configure_executor()
+        self.tick()
+        card = self.task_id(1615)
+        _, previous, _ = self.launched[0]
+        self.executions[previous] = "failed", ExecutionDetails(timed_out=True, resumable=True)
+        snap = eng.Snapshot([eng.IssueInfo(1615, "Проверка", set(), "open")], [
+            eng.PrInfo(number=45, title="Проверка", url="https://github.test/pr/45", labels=set(),
+                       state="open", closes={1615}, checks="success")
+        ])
+        self.store.update(card, snapshot_key=snap.key(), progress_at=1)
+        self.engine._apply(self.store.get(card), snap)
+        self.assertNotEqual(self.store.get(card)["status"], eng.QUEUED)
+        self.gh.issues[1615]["labels"] = [{"name": eng.L_NEEDS_INPUT}]
+        self.engine.tick(force_github=False)
+        self.assertEqual(self.store.get(card)["timeout_retry"], eng.TIMEOUT_RETRY_QUEUED)
+        self.assertEqual(len(self.launched), 1)
 
     def test_final_report_waits_for_acceptance_and_parent_closure(self):
         self.phase.command("start")

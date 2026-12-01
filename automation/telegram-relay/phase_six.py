@@ -33,6 +33,7 @@ class PhaseSix:
         self.db = engine.store.db
         self.gh = engine.gh
         self.engine.allow_phase_six_launch = self.allow_launch
+        self.engine.allow_phase_six_timeout_retry = self.allow_timeout_retry
         self.next_poll = 0.0
 
     def state(self):
@@ -58,7 +59,13 @@ class PhaseSix:
             return (f"Фаза 6 завершена. Подтверждено задач — {len(results)}. "
                     f"Отчёт https://github.com/{self.gh.repo}/pull/{results['1447']['pr']}")
         number = self.next_issue(results)
-        current = f" Следующая задача #{number}." if number else " Ожидается подтверждение итогов."
+        card = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
+        if card:
+            current = f" {eng.task_label(card)} — {eng.STATUS_LINE[card['status']]}."
+            if card["note"] and card["status"] in (eng.FAILED, eng.STALLED):
+                current += f" {card['note']}"
+        else:
+            current = f" Следующая задача GitHub #{number}." if number else " Ожидается подтверждение итогов."
         if row["status"] == "paused":
             return f"Очередь фазы 6 приостановлена. Подтверждено {len(results)} из {len(ISSUES)}.{current}"
         status = f"Очередь фазы 6 запущена. Подтверждено {len(results)} из {len(ISSUES)}.{current}"
@@ -87,6 +94,32 @@ class PhaseSix:
         except Exception:
             log.warning("Не удалось подтвердить готовность выпуска для запуска фазы 6")
             return False
+
+    def allow_timeout_retry(self, number: int) -> bool:
+        blocking_labels = {eng.L_FAILED, eng.L_CONFLICT, eng.L_DEPLOY_FAILED, eng.L_NEEDS_INPUT}
+        try:
+            issue = self.gh.issue(number)
+            if issue["state"] != "open" or any(label["name"] in blocking_labels for label in issue.get("labels", [])):
+                self.notice(f"Повтор GitHub #{number} после таймаута ждёт решения по задаче.")
+                return False
+            pulls = {pr["number"]: pr for pr in self.gh.feature_pulls(number)}
+            for related in self.gh.prs_closing(number):
+                if related["number"] not in pulls and related["state"] == "open":
+                    pulls[related["number"]] = self.gh.pull(related["number"])
+            for pr in pulls.values():
+                if pr.get("merged_at") or (pr["state"] == "open" and (
+                        any(label["name"] in blocking_labels | {eng.READY} for label in pr.get("labels", []))
+                        or not self.retryable_pr_check(pr["head"]["sha"]))):
+                    self.notice(f"Повтор GitHub #{number} после таймаута ждёт результата PR #{pr['number']}.")
+                    return False
+            return True
+        except Exception:
+            log.warning("Не удалось проверить GitHub перед повтором задачи фазы 6 после таймаута")
+            return False
+
+    def retryable_pr_check(self, sha: str) -> bool:
+        check = self.gh.pr_check(sha)
+        return check is None or successful(check)
 
     @staticmethod
     def next_issue(results: dict) -> Optional[int]:
@@ -142,10 +175,13 @@ class PhaseSix:
         return any(pr.get("state") == "open" for pr in self.gh.feature_pulls(number))
 
     def start_task(self, number: int, issue: dict) -> None:
-        task = self.db.execute("SELECT status FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
+        task = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
         if task:
             if task["status"] not in WAITING_STATES:
-                self.notice(f"Очередь фазы 6 ожидает решения по #{number}. Проверьте текущую карточку задачи.")
+                self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.STATUS_LINE[task['status']]}.")
+            elif task["status"] == eng.RUNNING and self.state()["notice"]:
+                with self.db:
+                    self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1")
             return
         if {label["name"] for label in issue.get("labels", [])} & {
                 eng.L_FAILED, eng.L_CONFLICT, eng.L_DEPLOY_FAILED, eng.L_NEEDS_INPUT}:
