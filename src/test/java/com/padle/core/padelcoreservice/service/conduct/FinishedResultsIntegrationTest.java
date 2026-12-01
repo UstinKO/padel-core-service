@@ -145,7 +145,7 @@ class FinishedResultsIntegrationTest {
             var team=team(tournament,i+1);
             var other=players.save(PlayerPadel.builder().nombre("QA partner").apellido("Circle")
                     .email(UUID.randomUUID()+"@example.com").passwordHash(UUID.randomUUID().toString()).activo(true)
-                    .emailConfirmado(true).oauth2User(false).nivelJugador(Nivel.C8).build());
+                    .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C8).build());
             registrations.save(TournamentRegistration.builder().tournament(tournament).player(team.getPlayer1())
                     .partner(other).status(RegistrationStatus.CONFIRMED).isDoubleRegistration(true)
                     .mainPlayerId(team.getPlayer1().getId()).position(i+1).build());
@@ -166,7 +166,7 @@ class FinishedResultsIntegrationTest {
         for (int i=0;i<4;i++) {
             var player=players.save(PlayerPadel.builder().nombre("QA individual").apellido("Player")
                     .email(UUID.randomUUID()+"@example.com").passwordHash(UUID.randomUUID().toString()).activo(true)
-                    .emailConfirmado(true).oauth2User(false).nivelJugador(Nivel.C8).build());
+                    .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C8).build());
             registrations.save(TournamentRegistration.builder().tournament(event).player(player)
                     .status(RegistrationStatus.CONFIRMED).position(i+1).build());
         }
@@ -184,7 +184,7 @@ class FinishedResultsIntegrationTest {
     private AmericanoTeam team(Tournament event,int number) {
         var player=players.save(PlayerPadel.builder().nombre("QA "+number).apellido("Player")
                 .email(UUID.randomUUID()+"@example.com").passwordHash(UUID.randomUUID().toString()).activo(true)
-                .emailConfirmado(true).oauth2User(false).nivelJugador(Nivel.C8).build());
+                .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C8).build());
         return teams.save(AmericanoTeam.builder().tournament(event).player1(player).player2Name("Partner "+number)
                 .teamNumber(number).build());
     }
