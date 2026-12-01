@@ -33,4 +33,11 @@ jobs:
                     message = str(e)
                     summary = next((x for x in known if message.startswith(x)), type(e).__name__)
                     print(label + ': FAIL ' + summary)
+            import hashlib
+            env_file = root / '.env'
+            jar_file = root / 'app.jar'
+            manifest = json.loads((adapter.folder(current) / 'manifest.json').read_text())
+            digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
+            print('environment_matches_saved: ' + str(digest(env_file) == current.get('environmentSha256')))
+            print('jar_matches_saved: ' + str(digest(jar_file) == manifest.get('jarSha256')))
             PY
