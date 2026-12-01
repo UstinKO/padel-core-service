@@ -244,6 +244,10 @@ telegram:
       api-key: ${TELEGRAM_TRANSLATION_API_KEY:}
       model: ${TELEGRAM_TRANSLATION_MODEL:gpt-6.1-terra}
     onboarding-enabled: ${TELEGRAM_PLAYERS_ONBOARDING_ENABLED:false}
+    menu:
+      enabled: ${TELEGRAM_PLAYERS_MENU_ENABLED:false}
+      pilot-enabled: ${TELEGRAM_PLAYERS_MENU_PILOT_ENABLED:true}
+      pilot-player-id: ${TELEGRAM_PLAYERS_MENU_PILOT_PLAYER_ID:}
     receipts:
       enabled: ${TELEGRAM_PLAYERS_RECEIPTS_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_RECEIPTS_PILOT_ENABLED:true}
