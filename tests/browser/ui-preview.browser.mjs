@@ -26,6 +26,16 @@ async function login(context, email) {
   await page.locator('#username').fill(email);
   await page.locator('#password').fill(password);
   await Promise.all([page.waitForURL(url => !url.pathname.startsWith('/login')), page.locator('form.auth-form').evaluate(form => form.requestSubmit())]);
+  if (email.startsWith('preview-player-')) {
+    const survey = page.locator('[data-playing-side-survey]');
+    try {
+      await survey.waitFor({state: 'visible', timeout: 5000});
+      await survey.locator('[data-side-later]').first().click();
+      await survey.waitFor({state: 'hidden'});
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || await survey.isVisible()) throw error;
+    }
+  }
   return page;
 }
 async function csrf(context) {
@@ -86,49 +96,84 @@ try {
     }
     require((await player.request.post(origin + '/preview/perfil', {headers: await csrf(player)})).status() === 403,
       'Разрешение чтения preview допускает запись');
-    await playerPage.goto(origin + '/preview/players/dashboard?lang=ru');
-    await playerPage.waitForURL(url => url.pathname === '/players/dashboard' && url.searchParams.get('lang') === 'ru');
-    await playerPage.locator('#tabMisTorneos').waitFor();
-    require(await playerPage.locator('#root').count() === 0, 'Текущий кабинет заменён React-экраном');
-    require(await playerPage.locator('a[href="/preview/players/events"]').count() === 0,
-      'В текущий кабинет добавлен отдельный переход к заявкам');
-    const cabinet = await playerPage.goto(origin + '/preview/players/events?lang=ru');
-    require(cabinet.status() === 200, 'Кабинет React недоступен синтетическому игроку');
-    await playerPage.getByRole('heading', {name: /Мои мероприятия|Mis eventos|My events/}).waitFor();
+    await playerPage.goto(origin + '/preview/players/events?lang=ru');
     const eventLink = playerPage.getByRole('link', {name: 'Preview 1', exact: true});
     const eventPath = '/preview/torneo/' + fixture.tournamentIds[1];
     require(await eventLink.getAttribute('href') === eventPath + '?lang=ru',
-      'Ссылка заявки теряет закрытый адрес или язык');
+      'Ссылка совместимого списка теряет закрытый адрес или язык');
     await eventLink.click();
     await playerPage.waitForURL(url => url.pathname === eventPath && url.searchParams.get('lang') === 'ru');
-    require((await playerPage.reload()).status() === 200, 'Обновление карточки из заявки отклонено');
-    await playerPage.getByRole('heading', {name: 'Preview 1', exact: true}).waitFor();
-    await playerPage.locator('header a[href="/players/dashboard?lang=ru"]').click();
+    require((await playerPage.reload()).status() === 200, 'Обновление карточки из списка отклонено');
+    await playerPage.goto(origin + '/preview/players/dashboard?lang=ru');
     await playerPage.waitForURL(url => url.pathname === '/players/dashboard');
     await playerPage.locator('#tabMisTorneos').waitFor();
-    await playerPage.goto(origin + '/preview/players/events?lang=ru');
-    const searchCard = playerPage.locator('article').filter({has: playerPage.getByRole('heading', {name: 'Preview 3', exact: true})});
-    const consent = searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/});
-    await consent.click();
-    await searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/, pressed: true}).waitFor();
+    require(await playerPage.locator('#root').count() === 0, 'Текущий кабинет заменён React-экраном');
+    require(await playerPage.locator('a[href="/preview/players/events"]').count() === 0, 'Добавлен отдельный переход к заявкам');
+    require(await playerPage.locator('#dashboardEventActions').count() === 1, 'Действия не встроены в кабинет');
+    const cabinet = await playerPage.goto(origin + '/players/dashboard?lang=ru');
+    require(cabinet.status() === 200, 'Кабинет React недоступен синтетическому игроку');
+    await playerPage.locator('#dashboardEventActions').waitFor({state: 'attached'});
+    const searchCard = playerPage.locator('.torneo-card[data-tournament-id="' + fixture.tournamentIds[3] + '"]');
+    await searchCard.locator('[data-registration-status]').waitFor();
+    const searchManagement = searchCard.locator('.dashboard-event-management');
+    require(!await searchManagement.evaluate(element => element.open), 'Управление не свёрнуто по умолчанию');
+    await searchManagement.locator('summary').press('Enter');
+    const consent = searchCard.getByRole('checkbox', {name: /Показывать мои контакты|Compartir mis datos|Show my contact/});
+    const contactSaved = playerPage.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith('/contact-visibility'));
+    await consent.check();
+    require((await contactSaved).ok(), 'Согласие не сохранено');
+    await playerPage.waitForFunction(id => document.querySelector('.torneo-card[data-tournament-id="' + id + '"] input[data-event-action="CHANGE_CONTACT_VISIBILITY"]')?.checked && !document.querySelector('.torneo-card[data-tournament-id="' + id + '"] input[data-event-action="CHANGE_CONTACT_VISIBILITY"]')?.disabled, fixture.tournamentIds[3]);
+    require(await searchManagement.evaluate(element => element.open), 'После сохранения потеряно раскрытие управления');
+    require(await consent.evaluate(element => document.activeElement === element), 'После сохранения потерян фокус переключателя');
     await playerPage.reload();
-    await searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/, pressed: true}).click();
-    await searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/, pressed: false}).waitFor();
+    await searchCard.locator('[data-registration-status]').waitFor();
+    await searchManagement.locator('summary').click();
+    require(await consent.isChecked(), 'Согласие не сохранено после refresh');
+    await consent.uncheck();
+    await playerPage.waitForFunction(id => document.querySelector('.torneo-card[data-tournament-id="' + id + '"] input[data-event-action="CHANGE_CONTACT_VISIBILITY"]')?.checked === false && !document.querySelector('.torneo-card[data-tournament-id="' + id + '"] input[data-event-action="CHANGE_CONTACT_VISIBILITY"]')?.disabled, fixture.tournamentIds[3]);
+    let failedChanges = 0;
+    await playerPage.route('**/contact-visibility', route => {
+      failedChanges++;
+      return route.abort();
+    });
+    await consent.check();
+    await playerPage.waitForFunction(id => {
+      const input = document.querySelector('.torneo-card[data-tournament-id="' + id + '"] input[data-event-action="CHANGE_CONTACT_VISIBILITY"]');
+      return input && !input.checked && !input.disabled;
+    }, fixture.tournamentIds[3]);
+    require(failedChanges === 1, 'Неопределённый результат повторно отправляет изменение контактов');
+    require((await playerPage.locator('[data-event-feedback]').innerText()).includes('Сверьте текущий статус'), 'Ошибка переключателя скрыта');
+    await playerPage.unroute('**/contact-visibility');
 
-    const pairCard = playerPage.locator('article').filter({has: playerPage.getByRole('heading', {name: 'Preview 2', exact: true})});
-    await pairCard.getByRole('button', {name: /Отменить запись пары|Dar de baja a la pareja|Cancel the pair/}).click();
-    await playerPage.getByRole('dialog').getByRole('button', {name: /^(Подтвердить|Confirmar|Confirm)$/}).click();
+    const ownOverview = await (await player.request.get(origin + '/api/players/me/events')).json();
+    const guestOverview = structuredClone(ownOverview);
+    const guestEntry = guestOverview.upcoming.find(entry => entry.event.id === fixture.tournamentIds[4]);
+    guestEntry.participation = [{requestId: 'guest-contract-check', playerName: 'Preview Guest', status: 'PENDING', delegated: true, availableActions: ['CONFIRM', 'DECLINE']}];
+    await playerPage.route('**/api/players/me/events', route => route.fulfill({json: guestOverview}));
+    await playerPage.reload();
+    const guestCard = playerPage.locator('.torneo-card[data-tournament-id="' + fixture.tournamentIds[4] + '"]');
+    await guestCard.getByRole('button', {name: 'Подтвердить за Preview Guest', exact: true}).waitFor();
+    await guestCard.getByRole('button', {name: 'Отказаться за Preview Guest', exact: true}).click();
+    require((await playerPage.getByRole('dialog').innerText()).includes('его участию, а не к вашему'), 'Отказ за гостя смешан с личным ответом');
+    await playerPage.getByRole('dialog').getByRole('button', {name: 'Назад', exact: true}).click();
+    await playerPage.unroute('**/api/players/me/events');
+    await playerPage.reload();
+    await searchCard.locator('[data-registration-status]').waitFor();
+
+    const pairCard = playerPage.locator('.torneo-card[data-tournament-id="' + fixture.tournamentIds[2] + '"]');
+    await pairCard.locator('.dashboard-event-management summary').click();
+    await pairCard.locator('[data-event-action=WITHDRAW]').click();
+    require((await playerPage.getByRole('dialog').innerText()).includes('Партнёр сохранит место'), 'Личный выход снова предлагает снять всю пару');
+    require(await playerPage.getByRole('dialog').getByRole('button', {name: 'Снять всю пару', exact: true}).count() === 0, 'В личный выход добавлена отмена пары');
+    await playerPage.getByRole('dialog').getByRole('button', {name: 'Назад', exact: true}).click();
+    await pairCard.locator('.dashboard-event-management summary').waitFor();
+    if (!await pairCard.locator('details').evaluate(element => element.open)) await pairCard.locator('summary').click();
+    await pairCard.locator('[data-event-action=CANCEL_PAIR]').click();
+    await playerPage.getByRole('dialog').locator('.btn-primary').click();
+    await playerPage.getByRole('dialog').locator('.btn-primary').click();
     await pairCard.waitFor({state: 'hidden'});
-    await playerPage.getByRole('button', {name: /История|Historial|History/}).click();
+    await playerPage.locator('#tabHistorial').click();
     await pairCard.getByText(/Пара снялась|Se retiró la pareja|Pair withdrew/).waitFor();
-    const historyLink = pairCard.getByRole('link', {name: 'Preview 2', exact: true});
-    const historyPath = '/preview/torneo/' + fixture.tournamentIds[2];
-    require(await historyLink.getAttribute('href') === historyPath + '?lang=ru',
-      'Ссылка истории теряет закрытый адрес или язык');
-    await historyLink.click();
-    await playerPage.waitForURL(url => url.pathname === historyPath && url.searchParams.get('lang') === 'ru');
-    require((await playerPage.reload()).status() === 200, 'Обновление карточки из истории отклонено');
-    await playerPage.getByRole('heading', {name: 'Preview 2', exact: true}).waitFor();
     const playerEvents = await player.request.get(origin + '/api/players/me/events');
     const overview = await playerEvents.json();
     require(playerEvents.status() === 200 && overview.history.some(entry => entry.event.name === 'Preview 2'
@@ -137,11 +182,47 @@ try {
 
     const promoted = await context();
     const promotedPage = await login(promoted, 'preview-player-2@example.test');
-    await promotedPage.goto(origin + '/preview/players/events');
-    const promotedCard = promotedPage.locator('article').filter({has: promotedPage.getByRole('heading', {name: 'Preview 2', exact: true})});
-    await promotedCard.getByRole('button', {name: /Подтвердить участие|Confirmar participación|Confirm participation/}).click();
+    await promotedPage.goto(origin + '/players/dashboard?lang=ru');
+    const promotedCard = promotedPage.locator('.torneo-card[data-tournament-id="' + fixture.tournamentIds[2] + '"]');
+    await promotedCard.getByRole('button', {name: /Подтверждаю|Confirmo|I confirm/}).waitFor();
+    require(await promotedCard.locator('[data-event-action=WITHDRAW]').count() === 0, 'Личный отказ дублируется выходом');
+    require(await promotedCard.locator('[data-event-action=CANCEL_PAIR]').isHidden(), 'Отмена пары не свёрнута');
+    await promotedCard.getByRole('button', {name: 'Не смогу сыграть', exact: true}).click();
+    require((await promotedPage.getByRole('dialog').innerText()).includes('своего участия'), 'Отказ не указывает личную область');
+    await promotedPage.getByRole('dialog').getByRole('button', {name: 'Назад', exact: true}).click();
+    await promotedPage.waitForFunction(id => {
+      const control = document.querySelector('.torneo-card[data-tournament-id="' + id + '"] [data-event-action$="-confirm"]');
+      return control && !control.disabled;
+    }, fixture.tournamentIds[2]);
+    let releaseOldRead, markReadReady, held = false, reads = 0, answers = 0;
+    const oldReadGate = new Promise(resolve => { releaseOldRead = resolve; });
+    const oldReadReady = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Не началось фоновое чтение статусов')), 10000);
+      markReadReady = () => { clearTimeout(timer); resolve(); };
+    });
+    await promotedPage.route('**/api/players/me/events', async route => {
+      reads++;
+      if (held) return route.continue();
+      held = true;
+      const response = await route.fetch();
+      markReadReady();
+      await oldReadGate;
+      await route.fulfill({response});
+    });
+    promotedPage.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/players/me/participation/')) answers++;
+    });
+    await promotedPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await oldReadReady;
+    const answerSaved = promotedPage.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname.startsWith('/api/players/me/participation/'));
+    await promotedCard.getByRole('button', {name: /Подтверждаю|Confirmo|I confirm/}).click();
+    require((await answerSaved).ok(), 'Подтверждение не сохранено');
+    releaseOldRead();
     await promotedCard.getByText(/Preview Player 2 · (Подтверждено|Confirmada|Confirmed)/).waitFor();
-    console.log('Кабинет React: согласие на показ контактов, отмена пары в истории и подтверждение после продвижения из резерва проверены');
+    require(reads >= 2 && answers === 1, 'Запоздалое чтение не сверено с сервером либо ответ отправлен повторно');
+    await promotedPage.unroute('**/api/players/me/events');
+    console.log('Привычные карточки: согласие на показ контактов, отмена пары в истории и подтверждение после продвижения из резерва проверены');
   }
   console.log('Preview: меню, прямой вход, refresh и HEAD согласованы; внешний пароль, личные страницы и административные запреты сохранены');
   const admin = await context();
