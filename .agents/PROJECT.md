@@ -11,6 +11,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/features/LFPT-1190-preview-navigation.md).
+
 `TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
 
 Общий вход Telegram UI: `telegram-connect.html` / JS / CSS, `telegram-invitation.js` в действующем редакторе. Кнопка подтверждает профиль только явным POST, окончательная связь — в исходном боте. Fragment очищается, контекст вкладки выбирает публичный UUID request; неизвестный ответ проверяется вручную. Настоящий `PlayerTelegramOnboardingBrowserTest` включён в существующий browser CI. [Проверки](../docs/player-telegram-interface.md).
@@ -480,8 +482,6 @@ model/
 ├── Owner и формат чтения старых сессий PlayerPadel
 └── enums/ → OwnerRole, …
 
-repository/
-└── marketing/QrStatsRepository
 ```
 
 `padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)
@@ -616,7 +616,7 @@ Push в `master` запускает `.github/workflows/deploy.yml`: сборка
 | `GET /qr/reby/telegram` | Публичный | RebyQrController, фиксированный 302, telegram |
 | `GET /api/admin/marketing/qr-stats` | SUPER_ADMIN | Отчёт за период по marketing_qr_daily_db |
 
-Счётчики: QrStatsService / QrStatsRepository, атомарный PostgreSQL upsert,
+Счётчики: QrStatsService в bootstrap, порт QrCounters в application и JdbcQrCounters в persistence; атомарный PostgreSQL upsert,
 даты America/Argentina/Buenos_Aires. Подробности — docs/domain-overview.md.
 
 ## Измерение рекламы Meta

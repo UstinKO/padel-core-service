@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service.marketing;
 
-import com.padle.core.padelcoreservice.repository.marketing.QrStatsRepository;
+import com.padle.core.application.marketing.QrCounters;
 import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,14 +22,14 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class QrStatsService {
     private static final ZoneId ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
-    private final QrStatsRepository repository;
+    private final QrCounters repository;
 
     // Один атомарный SQL выполняется без внешней транзакции: ошибка счётчика
     // не должна откатывать или блокировать пользовательское перенаправление.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void recordClick(String destination) {
         try {
-            repository.increment(businessDate(Instant.now()), destination);
+            repository.increment(businessDate(Instant.now()), "reby", destination);
         } catch (DataAccessException ex) {
             log.error("Не удалось сохранить QR-переход Reby: {}", destination, ex);
         }
@@ -54,10 +54,14 @@ public class QrStatsService {
         }
         var period = period(from, to);
         var reports = sources.stream().map(value -> {
-            var days = repository.findDays(period.from(), period.to(), value);
+            var days = toDays(repository.findDays(period.from(), period.to(), value));
             return aggregate(value, period, days);
         }).toList();
         return new QrSummary(period.from(), period.to(), reports);
+    }
+
+    private List<QrStats.Day> toDays(List<QrCounters.Day> days) {
+        return days.stream().map(day -> new QrStats.Day(day.date(), day.site(), day.telegram())).toList();
     }
 
     private QrStats aggregate(String source, Period period, List<QrStats.Day> days) {
@@ -74,7 +78,7 @@ public class QrStatsService {
 
     public QrStats stats(LocalDate from, LocalDate to) {
         var period = period(from, to);
-        return aggregate("reby", period, repository.findDays(period.from(), period.to()));
+        return aggregate("reby", period, toDays(repository.findDays(period.from(), period.to(), "reby")));
     }
 
     private Period period(LocalDate from, LocalDate to) {
