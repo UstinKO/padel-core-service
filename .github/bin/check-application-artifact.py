@@ -21,6 +21,7 @@ REQUIRED.update(PREFIX + 'publication/TournamentSocialPackages' + suffix + '.cla
                 for suffix in ('', '$Format', '$Slot', '$Metadata', '$Content', '$Card'))
 REQUIRED.update(PREFIX + 'publication/' + name + '.class'
                 for name in ('TournamentSocialDraftSource', 'TournamentSocialDraftSource$PlayoffFinal'))
+REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in ('InternalAttribution', 'MetaAttribution'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
