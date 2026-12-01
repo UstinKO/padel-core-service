@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{finished.editor.title}">Corregir resultados</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <link rel="stylesheet" th:href="@{/css/finished-results.css}">
+    <script th:src="@{/js/finished-results.js}" defer></script>
+</head>
+<body>
+<header th:replace="~{fragments/admin-header :: header(#{finished.editor.title})}"></header>
+<main class="admin-main"><div class="container finished-results" id="finished-results-editor"
+    th:attr="data-url=@{/admin/tournaments/{id}/finished-results/data(id=${tournamentId})}">
+    <h1 th:text="#{finished.editor.title}">Corregir resultados</h1>
+    <div class="finished-results-links">
+        <a th:href="@{/admin/tournaments/{id}(id=${tournamentId})}" th:text="#{admin.koc.btn.back}">Volver al torneo</a>
+        <a th:href="@{/admin/tournaments/{id}/conduct-history(id=${tournamentId})}" th:text="#{conduct.history.title}">Historial</a>
+    </div>
+    <p class="alert alert-info" th:text="#{finished.editor.explanation}"></p>
+    <p id="finished-results-status" role="status" aria-live="polite" tabindex="-1" th:text="#{finished.editor.loading}"></p>
+    <p id="finished-results-error" role="alert" tabindex="-1" hidden></p>
+    <button type="button" id="finished-results-reload" class="btn btn-secondary" th:text="#{finished.editor.reload}"></button>
+    <form id="finished-results-form" hidden>
+        <p id="finished-results-format-note"></p>
+        <div id="finished-results-matches"></div>
+        <div class="finished-results-save admin-card">
+            <label class="finished-results-confirm"><input type="checkbox" id="finished-results-confirm" required>
+                <span th:text="#{finished.editor.confirm}"></span></label>
+            <button type="submit" class="btn btn-primary" id="finished-results-save" th:text="#{finished.editor.save}"></button>
+        </div>
+    </form>
+</div></main>
+<script th:inline="javascript">
+window.finishedResultsText = {
+    loading: /*[[#{finished.editor.loading}]]*/ 'Loading',
+    ready: /*[[#{finished.editor.ready}]]*/ 'Ready',
+    saving: /*[[#{finished.editor.saving}]]*/ 'Saving',
+    saved: /*[[#{finished.editor.saved}]]*/ 'Saved',
+    loadError: /*[[#{finished.editor.load_error}]]*/ 'Cannot load results',
+    uncertain: /*[[#{finished.editor.uncertain}]]*/ 'Check history before retrying',
+    select: /*[[#{finished.editor.select}]]*/ 'Choose a team',
+    first: /*[[#{finished.editor.first}]]*/ 'First team',
+    second: /*[[#{finished.editor.second}]]*/ 'Second team',
+    score: /*[[#{finished.editor.score}]]*/ 'Score',
+    match: /*[[#{finished.editor.match}]]*/ 'Match',
+    round: /*[[#{finished.editor.round}]]*/ 'Round',
+    kingNote: /*[[#{finished.editor.king_note}]]*/ 'Keep winning pairs',
+    playoffNote: /*[[#{finished.editor.playoff_note}]]*/ 'Correct every stage',
+    scoreNote: /*[[#{finished.editor.score_note}]]*/ 'Keep unplayed matches blank',
+    ROUND_OF_16: /*[[#{finished.editor.round16}]]*/ 'Round of 16',
+    QUARTER_FINAL: /*[[#{finished.editor.quarter}]]*/ 'Quarter-final',
+    SEMI_FINAL: /*[[#{finished.editor.semi}]]*/ 'Semi-final',
+    FINAL: /*[[#{finished.editor.final}]]*/ 'Final'
+};
+</script>
+</body>
+</html>
