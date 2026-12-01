@@ -309,3 +309,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.99-registered-profile-merge.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.100-team-waiting-timeline.yaml
+      relativeToChangelogFile: true

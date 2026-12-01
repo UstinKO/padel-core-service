@@ -103,6 +103,31 @@ public class TournamentRegistration {
     @Builder.Default
     private Boolean partnerAttended = false;
 
+    @Column(name = "attended_at")
+    private LocalDateTime attendedAt;
+
+    @Column(name = "partner_attended_at")
+    private LocalDateTime partnerAttendedAt;
+
+    public void setAttended(Boolean value) {
+        if (Boolean.TRUE.equals(value) && !Boolean.TRUE.equals(attended)) attendedAt = LocalDateTime.now();
+        if (!Boolean.TRUE.equals(value)) attendedAt = null;
+        attended = value;
+    }
+
+    public void setPartnerAttended(Boolean value) {
+        if (Boolean.TRUE.equals(value) && !Boolean.TRUE.equals(partnerAttended)) partnerAttendedAt = LocalDateTime.now();
+        if (!Boolean.TRUE.equals(value)) partnerAttendedAt = null;
+        partnerAttended = value;
+    }
+
+    public LocalDateTime pairReadyAt(TournamentRegistration partnerRow) {
+        var partnerTime = partnerRow == null ? partnerAttendedAt : partnerRow.getAttendedAt();
+        if (attendedAt == null || partnerTime == null) return null;
+        return attendedAt.isAfter(partnerTime) ? attendedAt : partnerTime;
+    }
+
+
     @Column(name = "participation_confirmed", nullable = false)
     @Builder.Default
     private Boolean participationConfirmed = false;

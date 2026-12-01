@@ -154,3 +154,5 @@ SITE_KEY, SECRET_KEY
 - [Универсальный экспорт результатов](endpoints/tournament-results-export.md) — Excel / CSV одного мероприятия, только SUPER_ADMIN, контакты по явному выбору.
 
 - [Экспорт результатов в админке](results-export-interface.md) — выбор Excel / CSV и отдельный режим телефонов.
+
+- [Ожидание команд парного турнира](../specs/features/LFPT-1541-team-waiting-timeline.md) — временные границы, исправления и доступ только организаторам.
