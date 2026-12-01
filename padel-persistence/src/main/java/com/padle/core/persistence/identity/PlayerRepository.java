@@ -68,6 +68,19 @@ public interface PlayerRepository extends JpaRepository<PlayerPadel, Long> {
 
     boolean existsByIdAndEmailAndActivoTrue(Long id, String email);
 
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM player_padel_db p WHERE p.id=:id AND p.email=:email AND p.activo)
+              AND NOT EXISTS(SELECT 1 FROM guest_profile_claims c WHERE c.guest_id=:id
+                AND c.approved_at IS NOT NULL AND c.resolved_player_id<>c.guest_id)
+            """, nativeQuery = true)
+    boolean existsUsableIdentity(@Param("id") Long id, @Param("email") String email);
+
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM guest_profile_claims WHERE guest_id=:id
+              AND approved_at IS NOT NULL AND resolved_player_id<>guest_id)
+            """, nativeQuery = true)
+    boolean existsMergedIdentity(@Param("id") Long id);
+
     boolean existsByEmailIgnoreCase(String email);
 
     Optional<PlayerPadel> findByCodigoConfirmacion(String codigoConfirmacion);

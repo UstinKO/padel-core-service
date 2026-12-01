@@ -65,6 +65,8 @@
             save.textContent = copy.swap;
         }
         if (completed(source)) line(preview, copy.historical);
+        else if (chosen == null && source.courtNumber != null) line(preview, window.teamPlayoffSchedule.key('cancel_assignment'));
+        else if (source.courtNumber == null && chosen != null) line(preview, window.teamPlayoffSchedule.key('court_starts'));
         save.disabled = pending || chosen === source.courtNumber
             || !choices.querySelector('input:checked:not(:disabled)');
     }

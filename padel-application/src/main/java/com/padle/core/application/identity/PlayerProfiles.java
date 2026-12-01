@@ -15,6 +15,8 @@ public interface PlayerProfiles {
 
     boolean existsActiveByIdentity(PlayerIdentity identity);
 
+    boolean isMerged(long playerId);
+
     boolean existsByEmail(String email);
 
     boolean existsByTelegramUsername(String username);

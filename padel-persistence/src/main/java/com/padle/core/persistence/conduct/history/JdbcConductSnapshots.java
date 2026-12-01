@@ -226,6 +226,7 @@ public class JdbcConductSnapshots implements ConductSnapshots {
     public void restore(long tournamentId, TournamentType type, String recordedSnapshot) {
         String snapshot = canonicalSnapshot(recordedSnapshot);
         List<SnapshotTable> tables = tables(type);
+        if (type == TournamentType.AMERICANO_TEAMS) cancelUnplayedAssignments(tournamentId, snapshot);
         String youtube = null;
         if (type == TournamentType.KING_OF_COURT) {
             youtube = jdbc.sql("""
@@ -255,6 +256,19 @@ public class JdbcConductSnapshots implements ConductSnapshots {
                   AND (estado = 'FINALIZADO' OR CAST(:snapshot AS jsonb)->>'status' = 'FINALIZADO')
                 """).param("snapshot", snapshot).param("id", tournamentId).update();
         entityManager.clear();
+    }
+
+    private void cancelUnplayedAssignments(long tournamentId, String snapshot) {
+        jdbc.sql("""
+                UPDATE team_playoff_start_time t SET started_at = NULL
+                WHERE t.tournament_id = :id AND t.started_at IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM team_playoff_first_completion c WHERE c.match_id = t.match_id)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(CAST(:snapshot AS jsonb)->'americano_matches_db') item
+                    WHERE (item->>'id')::bigint = t.match_id AND item->>'court_number' IS NOT NULL
+                      AND item->>'status' = 'IN_PROGRESS' AND item->>'started_at' IS NOT NULL
+                  )
+                """).param("id", tournamentId).param("snapshot", snapshot).update();
     }
 
     private List<SnapshotTable> tables(TournamentType type) {

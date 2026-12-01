@@ -1,0 +1,86 @@
+databaseChangeLog:
+  - changeSet:
+      id: team-waiting-timeline
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE americano_teams_db ADD COLUMN ready_at TIMESTAMP;
+              ALTER TABLE americano_teams_db ADD COLUMN waiting_stopped_at TIMESTAMP;
+              ALTER TABLE tournament_registrations_db ADD COLUMN attended_at TIMESTAMP;
+              ALTER TABLE tournament_registrations_db ADD COLUMN partner_attended_at TIMESTAMP;
+              ALTER TABLE tournaments_db ADD COLUMN team_waiting_start_at TIMESTAMP;
+              ALTER TABLE tournaments_db ADD COLUMN team_waiting_finished_at TIMESTAMP;
+              CREATE TABLE team_playoff_arrival_time (
+                team_id BIGINT PRIMARY KEY,
+                tournament_id BIGINT NOT NULL REFERENCES tournaments_db(id) ON DELETE CASCADE,
+                ready_at TIMESTAMP
+              );
+              CREATE TABLE team_playoff_start_time (
+                match_id BIGINT PRIMARY KEY,
+                tournament_id BIGINT NOT NULL REFERENCES tournaments_db(id) ON DELETE CASCADE,
+                started_at TIMESTAMP
+              );
+              INSERT INTO team_playoff_start_time
+                SELECT m.id, m.tournament_id, m.started_at FROM americano_matches_db m
+                JOIN americano_rounds_db r ON r.id = m.round_id
+                WHERE m.started_at IS NOT NULL AND r.phase IN ('QUALIFICATION', 'PLAYOFF');
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE FUNCTION preserve_team_playoff_arrival_time() RETURNS TRIGGER AS $$
+              DECLARE saved_time TIMESTAMP;
+              BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                  IF OLD.ready_at IS NOT NULL AND NEW.ready_at IS NOT NULL THEN NEW.ready_at := OLD.ready_at; END IF;
+                  INSERT INTO team_playoff_arrival_time VALUES (NEW.id, NEW.tournament_id, NEW.ready_at)
+                    ON CONFLICT (team_id) DO UPDATE SET ready_at = EXCLUDED.ready_at;
+                ELSE
+                  INSERT INTO team_playoff_arrival_time VALUES (NEW.id, NEW.tournament_id, NEW.ready_at)
+                    ON CONFLICT (team_id) DO NOTHING;
+                  SELECT ready_at INTO saved_time FROM team_playoff_arrival_time WHERE team_id = NEW.id;
+                  NEW.ready_at := saved_time;
+                END IF;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+              CREATE TRIGGER preserve_team_playoff_arrival_time BEFORE INSERT OR UPDATE ON americano_teams_db
+                FOR EACH ROW EXECUTE FUNCTION preserve_team_playoff_arrival_time();
+              CREATE FUNCTION preserve_team_playoff_start_time() RETURNS TRIGGER AS $$
+              DECLARE saved_time TIMESTAMP;
+              BEGIN
+                IF NOT EXISTS (SELECT 1 FROM americano_rounds_db WHERE id = NEW.round_id
+                    AND phase IN ('QUALIFICATION', 'PLAYOFF')) THEN RETURN NEW; END IF;
+                IF TG_OP = 'UPDATE' AND NEW.started_at IS NULL AND OLD.started_at IS NOT NULL
+                    AND NEW.court_number IS NULL AND NEW.status = 'QUEUED' AND OLD.completed_at IS NULL THEN
+                  INSERT INTO team_playoff_start_time VALUES (NEW.id, NEW.tournament_id, NULL)
+                    ON CONFLICT (match_id) DO UPDATE SET started_at = NULL;
+                ELSIF TG_OP = 'INSERT' THEN
+                  INSERT INTO team_playoff_start_time VALUES (NEW.id, NEW.tournament_id, NEW.started_at)
+                    ON CONFLICT (match_id) DO NOTHING;
+                ELSE
+                  INSERT INTO team_playoff_start_time VALUES (NEW.id, NEW.tournament_id, NEW.started_at)
+                    ON CONFLICT (match_id) DO UPDATE SET started_at = COALESCE(team_playoff_start_time.started_at, EXCLUDED.started_at);
+                END IF;
+                SELECT started_at INTO saved_time FROM team_playoff_start_time WHERE match_id = NEW.id;
+                NEW.started_at := saved_time;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+              CREATE TRIGGER preserve_team_playoff_start_time BEFORE INSERT OR UPDATE ON americano_matches_db
+                FOR EACH ROW EXECUTE FUNCTION preserve_team_playoff_start_time();
+      rollback:
+        - sql:
+            sql: |
+              DROP TRIGGER preserve_team_playoff_start_time ON americano_matches_db;
+              DROP FUNCTION preserve_team_playoff_start_time();
+              DROP TRIGGER preserve_team_playoff_arrival_time ON americano_teams_db;
+              DROP FUNCTION preserve_team_playoff_arrival_time();
+              DROP TABLE team_playoff_start_time;
+              DROP TABLE team_playoff_arrival_time;
+              ALTER TABLE americano_teams_db DROP COLUMN ready_at;
+              ALTER TABLE americano_teams_db DROP COLUMN waiting_stopped_at;
+              ALTER TABLE tournament_registrations_db DROP COLUMN attended_at;
+              ALTER TABLE tournament_registrations_db DROP COLUMN partner_attended_at;
+              ALTER TABLE tournaments_db DROP COLUMN team_waiting_start_at;
+              ALTER TABLE tournaments_db DROP COLUMN team_waiting_finished_at;
