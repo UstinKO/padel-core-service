@@ -125,7 +125,7 @@ class TeamPlayoffEndToEndTest {
     @ParameterizedTest
     @CsvSource({"8,4", "8,5", "9,4", "9,5", "10,4", "10,5", "11,4", "11,5", "12,4", "12,5",
             "13,4", "13,5", "14,4", "14,5", "15,4", "15,5", "16,4", "16,5"})
-    void asynchronousQualificationUsesAllCourtsAndRechecksEveryAssignment(int count, int courts) {
+    void asynchronousFullTournamentUsesAllCourtsAndRechecksEveryAssignment(int count, int courts) {
         long tournament = createTournament(count);
         var teams = createTeams(tournament, count);
         playoffService.initQualification(tournament, courts);
@@ -156,6 +156,25 @@ class TeamPlayoffEndToEndTest {
         assertThat(active).hasSizeLessThanOrEqualTo(courts);
         assertThat(active).allMatch(m -> m.getCourtNumber() != null && m.getCourtNumber() >= 1 && m.getCourtNumber() <= courts);
         assertThat(active.stream().map(AmericanoMatch::getCourtNumber).distinct().count()).isEqualTo(active.size());
+        assertQuarterFinalSeedingMatchesSpecTable(tournament, count);
+        playThroughPlayoff(tournament);
+        assertChampionAndRunnerUpDetermined(tournament);
+        assertNoUnexplainedRematchesInPlayoff(tournament);
+        assertPublicSnapshotMatchesBracket(tournament);
+        assertThat(publicLive.snapshot(tournament).metadata().phase().name()).isEqualTo("FINISHED");
+        assertThat(playoffService.getActiveMatches(tournament)).isEmpty();
+        assertThat(playoffService.getQueue(tournament)).isEmpty();
+        assertThat(playoffService.qualificationSchedulingState(tournament).teams())
+                .allSatisfy(team -> {
+                    assertThat(team.state()).isEqualTo("finished");
+                    assertThat(team.currentSeconds()).isNull();
+                    assertThat(team.intervals()).noneMatch(TeamPlayoffService.TeamPause::current);
+                });
+        assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.PLAYOFF))
+                .allSatisfy(match -> {
+                    assertThat(match.isCompleted()).isTrue();
+                    assertThat(match.getRound().isCompleted()).isTrue();
+                });
     }
 
     @Test
