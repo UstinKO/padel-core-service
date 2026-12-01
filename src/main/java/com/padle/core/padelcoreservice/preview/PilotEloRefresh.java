@@ -57,7 +57,7 @@ public class PilotEloRefresh {
                            @Value("${app.rating.pilot.history}") Path historyPath, JdbcClient jdbc,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff,
                            @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted,
-                           @Value("${app.rating.pilot.exclude-mixed-pairs:false}") boolean excludeMixedPairs)
+                           @Value("${app.rating.pilot.exclude-mixed-pairs:true}") boolean excludeMixedPairs)
             throws IOException {
         try (var input = Files.newInputStream(historyPath)) {
             source = mapper.readValue(input, EloRefreshSource.class);
