@@ -54,6 +54,7 @@ class Config:
             repository=_require_env("CODEX_REPOSITORY"),
             timeout=int(os.environ.get("CODEX_TIMEOUT_SECONDS", "6000")),
             binary=os.environ.get("CODEX_BINARY", "codex"),
+            phase_six_timeout=int(os.environ.get("CODEX_PHASE6_TIMEOUT_SECONDS", "10800")),
         )
         self.state_file = os.environ.get(
             "RELAY_STATE_FILE", "/opt/padel-app/telegram-relay/state.json"
@@ -723,6 +724,8 @@ def main() -> None:
         fire=lambda text: fire_codex(cfg, text),
         execution_status=cfg.executor.status,
         launch_execution=cfg.executor.launch,
+        execution_details=cfg.executor.details,
+        launch_phase_six=cfg.executor.launch_phase_six,
         is_paused=lambda: is_pipeline_paused(cfg),
     )
     phase_six = PhaseSix(engine)
