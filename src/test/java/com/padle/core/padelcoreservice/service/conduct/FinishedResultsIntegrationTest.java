@@ -132,7 +132,8 @@ class FinishedResultsIntegrationTest {
         tournament.setEstado(TournamentStatus.FINALIZADO);
         var editor=service.editor(tournament.getId(),owner);
         var changes=editor.matches().stream().map(row -> new Change(row.id(),row.firstTeamId(),row.secondTeamId(),
-                row.id()==match.getId() ? 14 : row.firstScore(),row.id()==match.getId() ? 7 : row.secondScore())).toList();
+                row.id()==match.getId() ? Integer.valueOf(14) : row.firstScore(),
+                row.id()==match.getId() ? Integer.valueOf(7) : row.secondScore())).toList();
         service.save(tournament.getId(),new Correction(editor.version(),true,changes),owner);
         assertThat(service.editor(tournament.getId(),owner).matches()).anySatisfy(row -> assertThat(row.firstScore()).isNull());
         assertThat(individual.getMatch(match.getId()).getTeam1Score()).isEqualTo(14);
@@ -167,8 +168,9 @@ class FinishedResultsIntegrationTest {
             var player=players.save(PlayerPadel.builder().nombre("QA individual").apellido("Player")
                     .email(UUID.randomUUID()+"@example.com").passwordHash(UUID.randomUUID().toString()).activo(true)
                     .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C8).build());
-            registrations.save(TournamentRegistration.builder().tournament(event).player(player)
+            var registration=registrations.save(TournamentRegistration.builder().tournament(event).player(player)
                     .status(RegistrationStatus.CONFIRMED).position(i+1).build());
+            event.getRegistrations().add(registration);
         }
         registrations.flush();
     }
