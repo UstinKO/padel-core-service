@@ -159,6 +159,27 @@ class TeamPlayoffEndToEndTest {
     }
 
     @Test
+    void recommendsFirstGamesButAllowsASafeManualSecondGame() {
+        long tournament = createTournament(14);
+        var teams = createTeams(tournament, 14);
+        playoffService.initQualification(tournament, 4);
+        for (int index = 0; index < 12; index += 2) {
+            var match = playoffService.createQualificationMatch(tournament, teams.get(index).getId(),
+                    teams.get(index + 1).getId(), 1);
+            playoffService.submitQualResult(match.getId(), 6, 2);
+        }
+        var recommended = playoffService.suggestSecondRoundPairings(tournament).get(0);
+        assertThat(recommended.isFirstMatch()).isTrue();
+        assertThat(List.of(recommended.getTeam1().getId(), recommended.getTeam2().getId()))
+                .containsExactlyInAnyOrder(teams.get(12).getId(), teams.get(13).getId());
+        var manual = playoffService.createQualificationMatch(tournament, teams.get(0).getId(),
+                teams.get(2).getId(), 1);
+        assertThat(manual.getCourtNumber()).isEqualTo(1);
+        assertThat(manual.isInProgress()).isTrue();
+        assertThat(playoffService.suggestSecondRoundPairings(tournament).get(0).isFirstMatch()).isTrue();
+    }
+
+    @Test
     void noShowDoesNotRemainInTheQuarterfinalWinnerSources() {
         long tournament = createTournament(11);
         var teams = createTeams(tournament, 11);

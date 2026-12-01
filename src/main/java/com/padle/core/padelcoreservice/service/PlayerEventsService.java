@@ -13,7 +13,7 @@ import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.persistence.tournament.PaymentRepository;

@@ -1,10 +1,10 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
-import com.padle.core.padelcoreservice.repository.ParticipationRequestRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
@@ -30,7 +30,7 @@ class PlayerTelegramConfirmationTest {
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
     private final PlayerRepository players = mock(PlayerRepository.class);
-    private final ParticipationRequestRepository requests = mock(ParticipationRequestRepository.class);
+    private final ParticipationRequestStore requests = mock(ParticipationRequestStore.class);
     private final TournamentParticipationService participation = mock(TournamentParticipationService.class);
     private final PlayerTelegramAccess access = new PlayerTelegramAccess(PlayerTelegramPilotTest.properties(42L, 10L));
     private PlayerTelegramMessages messages;

@@ -32,7 +32,8 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.*;
+import com.padle.core.application.registration.SoloRosterOperations;
+import com.padle.core.application.registration.SoloRosterOperations.Action;
 import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
@@ -80,6 +81,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class SoloRosterIntegrationTest {
     @Autowired SoloRosterService service;
+    @Autowired SoloRosterOperations operations;
     @Autowired SoloRosterTeams rosterTeams;
     @Autowired TournamentService tournamentService;
     @Autowired PaymentService paymentService;
@@ -140,6 +142,39 @@ class SoloRosterIntegrationTest {
                 c.overrideLevel(),service.preview(e.getId(),o,c).state());
     }
     private Result apply(Tournament e, Owner o, Command c) {return service.apply(e.getId(),o,checked(e,o,c));}
+
+    @Test
+    void historyLimitDoesNotAffectReplayAndRequestIdsAreScopedToTournament() {
+        var organizer = admin();
+        long first = event(2, organizer).getId();
+        long second = event(2, organizer).getId();
+        var oldest = new UUID(0, 1);
+        jdbc.update("""
+                INSERT INTO solo_roster_operations_db
+                    (tournament_id, request_id, actor_id, action, request_hash, result, before_state, after_state, created_at)
+                SELECT ?, lpad(to_hex(i), 32, '0')::uuid, ?, 'ADD', 'original', 'result', '[]', '[]',
+                       timestamp '2025-01-01' + i * interval '1 minute'
+                FROM generate_series(1, 101) AS seq(i)
+                """, first, organizer.getId());
+        assertThat(operations.find(second, oldest)).isEmpty();
+        operations.save(new SoloRosterOperations.NewOperation(second, oldest, organizer.getId(), Action.REMOVE,
+                "second", "other result", "before", "after"));
+
+        var history = operations.history(first);
+        assertThat(history).hasSize(100);
+        assertThat(history).extracting(SoloRosterOperations.History::at).isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(history.get(0).requestId()).isEqualTo(new UUID(0, 101));
+        assertThat(history.get(99).requestId()).isEqualTo(new UUID(0, 2));
+        assertThat(operations.find(first, oldest)).contains(new SoloRosterOperations.Saved("original", "result"));
+        assertThat(operations.find(second, oldest)).contains(new SoloRosterOperations.Saved("second", "other result"));
+        assertThat(operations.history(second)).singleElement().satisfies(entry -> {
+            assertThat(entry.requestId()).isEqualTo(oldest);
+            assertThat(entry.action()).isEqualTo("REMOVE");
+            assertThat(entry.actorId()).isEqualTo(organizer.getId());
+            assertThat(entry.before()).isEqualTo("before");
+            assertThat(entry.after()).isEqualTo("after");
+        });
+    }
 
     @Test void paymentsPresenceIdentityAndAuditSurviveMergeAndReplay() {
         var o=admin();var e=event(2,o);var a=single(e,RegistrationStatus.SOLO_SEARCH);var b=single(e,RegistrationStatus.SOLO_ADD_LATER);

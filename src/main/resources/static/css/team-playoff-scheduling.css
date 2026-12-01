@@ -12,3 +12,19 @@
 .scheduling-wait ol { margin: 0; padding-inline-start: 1.25rem; }
 .scheduling-wait li { margin-block: .5rem; }
 .scheduling-wait li small { display: block; }
+
+.scheduling-table-scroll { max-width:100%; overflow-x:auto; }
+.scheduling-table { width:100%; border-collapse:collapse; font-size:.8125rem; font-variant-numeric:tabular-nums; table-layout:auto; }
+.scheduling-table th, .scheduling-table td { padding:.25rem .375rem; white-space:nowrap; text-align:right; border-bottom:1px solid #e2e8f0; }
+.scheduling-table th:first-child { position:sticky; left:0; z-index:1; text-align:left; background:#fff; }
+.scheduling-table thead th { background:#f1f5f9; font-weight:600; }
+.scheduling-table thead th:first-child { background:#f1f5f9; z-index:2; }
+.scheduling-table button { border:0; background:transparent; color:inherit; font:inherit; padding:.25rem .125rem; cursor:pointer; min-height:32px; }
+.scheduling-table button:focus-visible { outline:2px solid #2563eb; outline-offset:1px; }
+.scheduling-table .scheduling-maximum { color:#b91c1c; font-weight:750; }
+.scheduling-table .scheduling-total { font-weight:700; }
+.scheduling-history { padding:.75rem; border:1px solid #e2e8f0; border-radius:.5rem; margin-top:.5rem; overflow-wrap:anywhere; }
+.scheduling-history summary { cursor:pointer; min-height:32px; }
+.scheduling-history li small { display:block; color:#475569; }
+.scheduling-selected-pause { background:#eff6ff; }
+@media(max-width:600px) { .scheduling-table { min-width:36rem; } .scheduling-table button { min-height:44px; } }

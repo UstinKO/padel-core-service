@@ -234,7 +234,7 @@ try {
         await go(page,conduct(account.event),lang);
         await page.locator('[data-waits-summary]').click();
         assert.equal(await page.locator('[data-team-wait]').count(),2);
-        await page.locator('[data-team-details] summary').first().click();
+        await page.locator('[data-wait-team]').first().click();
         assert.equal(await page.locator('[data-team-details] li').first().isVisible(),true);
         assert.equal((await page.locator('#schedulingWaits').textContent()).includes('team_playoff.schedule.'),false);
     }

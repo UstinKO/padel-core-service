@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentSocialDraftService;
@@ -26,10 +27,10 @@ public class TournamentSocialDraftController {
     public ResponseEntity<TournamentSocialDraft> prepare(@PathVariable Long id, @AuthenticationPrincipal Owner owner,
                                                           @RequestParam(defaultValue = "false") boolean extended) {
         var draft = service.prepare(owner, id);
-        if (!extended && draft.format() == TournamentSocialDraft.Format.GENERAL) {
+        if (!extended && draft.format() == Format.GENERAL) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "INCOMPLETE_RESULT");
         }
-        if (!extended && draft.format() == TournamentSocialDraft.Format.AMERICANO) {
+        if (!extended && draft.format() == Format.AMERICANO) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "UNSUPPORTED_FORMAT");
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(draft);

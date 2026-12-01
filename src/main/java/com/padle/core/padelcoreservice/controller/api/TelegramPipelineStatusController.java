@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.service.TelegramPipelineService;
+import com.padle.core.application.telegram.TelegramPipelineControl;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Внутренний эндпоинт, который опрашивает scripts/telegram-relay/relay.py перед каждым fire.
+ * Внутренний эндпоинт, который опрашивает automation/telegram-relay/relay.py перед приёмом задачи.
  * Защищён общим секретом в заголовке (не пользовательской авторизацией — это не запрос пользователя,
  * а сервер-сервер вызов с того же хоста), см. .agents/GIT_WORKFLOW.md §8.
  */
@@ -20,12 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 public class TelegramPipelineStatusController {
 
-    private final TelegramPipelineService telegramPipelineService;
+    private final TelegramPipelineControl telegramPipelineControl;
     private final String sharedSecret;
 
-    public TelegramPipelineStatusController(TelegramPipelineService telegramPipelineService,
+    public TelegramPipelineStatusController(TelegramPipelineControl telegramPipelineControl,
                                              @Value("${pipeline.shared-secret:}") String sharedSecret) {
-        this.telegramPipelineService = telegramPipelineService;
+        this.telegramPipelineControl = telegramPipelineControl;
         this.sharedSecret = sharedSecret;
     }
 
@@ -36,6 +36,6 @@ public class TelegramPipelineStatusController {
             log.warn("Telegram pipeline status check: неверный или отсутствующий X-Internal-Secret");
             return ResponseEntity.status(403).build();
         }
-        return ResponseEntity.ok(Map.of("paused", telegramPipelineService.isPaused()));
+        return ResponseEntity.ok(Map.of("paused", telegramPipelineControl.isPaused()));
     }
 }

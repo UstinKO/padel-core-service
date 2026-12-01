@@ -86,7 +86,7 @@ public class SecurityBeansConfig {
     @Bean
     public RememberMeServices rememberMeServices() {
         TokenBasedRememberMeServices services =
-                new TokenBasedRememberMeServices(REMEMBER_ME_KEY, compositeUserDetailsService());
+                new OwnerSafeRememberMeServices(REMEMBER_ME_KEY, compositeUserDetailsService());
         services.setTokenValiditySeconds(REMEMBER_ME_VALIDITY_SECONDS);
         return services;
     }

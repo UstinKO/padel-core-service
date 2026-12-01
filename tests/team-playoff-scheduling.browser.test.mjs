@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 test('ожидание и подтверждение исключений RU/ES/EN на телефоне и компьютере', async t => {
     const browser = await chromium.launch();
     try {
-        for (const lang of ['ru', 'es', 'en']) for (const width of [320, 390, 1280]) {
+        for (const lang of ['ru', 'es', 'en']) for (const width of [320, 390, 1280, 1366]) {
             await t.test(`${lang}/${width}`, async () => {
                 const context = await browser.newContext({ viewport: { width, height: 844 }, locale: lang });
                 const page = await context.newPage();
@@ -35,15 +35,33 @@ test('ожидание и подтверждение исключений RU/ES/
                 const copy = await page.evaluate(() => ({ confirm: t('team_playoff.schedule.confirm'), cancel: t('team_playoff.schedule.cancel'), title: t('team_playoff.schedule.wait_title') }));
                 assert.equal(await page.locator('[data-waits-summary]').textContent(), copy.title);
                 await page.locator('[data-waits-summary]').click();
-                await page.locator('[data-team-details="1"] summary').click();
+                await page.locator('[data-wait-team="1"]').click();
                 assert.equal(await page.locator('[data-team-details="1"] li').count(),3);
                 assert.match(await page.locator('[data-team-details="1"] li').first().textContent(),/12/);
                 const done=await page.locator('[data-team-wait="3"] [data-wait-timer]').textContent();
                 await page.clock.fastForward(60000);
                 assert.equal(await page.locator('[data-team-wait="3"] [data-wait-timer]').textContent(),done);
-                assert.match(await page.locator('[data-team-details="1"] [data-pause-index="2"]').textContent(),/11/);
+                assert.match(await page.locator('[data-team-details="1"] [data-history-pause="2"]').textContent(),/11/);
                 assert.match(await page.locator('[data-team-wait="1"] [data-wait-timer]').textContent(), /11/);
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                assert.equal(await page.locator('.scheduling-table tbody tr').count(), 3);
+                assert.equal(await page.locator('[data-team-wait="1"] .scheduling-maximum').textContent(), '15');
+                assert.equal(await page.locator('[data-team-wait="1"] [data-wait-total]').textContent(), '38');
+                await page.evaluate(() => {
+                    const team = {teamId:7,number:7,state:'finished',reason:'finished',complete:false,currentSeconds:null,
+                        maximumSeconds:1200,totalSeconds:4200,intervals:[60,1200,1200,600,null,540,600].map((seconds,index)=>({seconds,current:false,
+                            previousMatchId:index===0?null:index,nextMatchId:index+1,fromStage:index===0?'ARRIVAL':'QUALIFICATION',toStage:'QUALIFICATION'}))};
+                    window.tableFixture={teams:[team]};
+                    window.teamPlayoffSchedule.update(window.tableFixture);
+                });
+                assert.equal(await page.locator('.scheduling-table thead th').count(),9);
+                assert.equal(await page.locator('.scheduling-maximum').count(),2);
+                assert.equal(await page.locator('[data-pause-index="4"]').textContent(),'?');
+                if(width>=1280) assert.equal(await page.locator('.scheduling-table-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+                await page.locator('[data-wait-cell="7:1"]').click();
+                await page.evaluate(()=>window.teamPlayoffSchedule.update(window.tableFixture));
+                assert.equal(await page.locator('[data-team-details="7"]').isVisible(),true);
+                assert.equal(await page.locator('[data-wait-cell="7:1"]').evaluate(el=>el===document.activeElement),true);
                 await page.evaluate(() => window.teamPlayoffSchedule.update({ teams: [], completable: false, affectedTeams: [9,10] }));
                 assert.match(await page.locator('[data-scheduling-warning]').textContent(), /9, 10/);
                 await page.locator('#opener').focus();

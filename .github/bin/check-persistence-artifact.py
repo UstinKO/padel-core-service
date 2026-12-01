@@ -7,6 +7,7 @@ import zipfile
 
 
 CHANGELOG = 'db/changelog/'
+AUDIT_QUERY = 'sql/tournament-audit-export.sql'
 LIB = 'BOOT-INF/lib/'
 CLASSES = 'BOOT-INF/classes/'
 PERSISTENCE = 'com/padle/core/persistence/'
@@ -29,7 +30,8 @@ TOURNAMENT_ENTITIES = {
 TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
     PERSISTENCE + 'tournament/' + name + '.class'
     for name in ('TournamentRepository', 'TournamentRegistrationRepository', 'PaymentRepository',
-                 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
+                 'PublicCatalogSpecification', 'JpaPublicTournamentCatalog', 'JpaTournamentListDetails',
+                 'CatalogEventMapper', 'CatalogEventMapperImpl', 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
                  'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements')
 }
 KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
@@ -54,10 +56,28 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 }
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
+PARTICIPATION = PERSISTENCE + 'registration/'
+PAIR_PROPOSAL_ADAPTER = PARTICIPATION + 'JdbcPairProposalResponses'
+PAIR_NOTICE_ADAPTER = PARTICIPATION + 'JdbcPairReplacementNotices'
+SOLO_ROSTER_ADAPTER = PARTICIPATION + 'JdbcSoloRosterOperations'
+PARTICIPATION_CLASSES = {PARTICIPATION + name + '.class' for name in (
+    'JpaSoloRegistrationReminders', 'SoloReminderMapper', 'SoloReminderMapperImpl',
+    'ParticipationRequest', 'ParticipationRequestRepository', 'JpaParticipationRequests',
+    'ParticipationRequestMapper', 'ParticipationRequestMapperImpl')}
+RANKING = PERSISTENCE + 'ranking/'
+RANKING_CLASSES = {RANKING + name + '.class' for name in (
+    'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
-            | AMERICANO_CLASSES | BRACKET_CLASSES | {PERSISTENCE + 'PersistenceConfiguration.class'})
+            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
+            | {PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
+               PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
+               SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
+               PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
+               PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
+               PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
 LEGACY_STORAGE = {
     LEGACY + name
@@ -67,19 +87,36 @@ LEGACY_STORAGE = {
                  'model/PasswordResetToken', 'repository/PasswordResetTokenRepository', 'repository/OwnerRepository',
                  'repository/PlayerRepository', 'repository/GuestProfileClaimRepository',
                  'repository/GuestProfileHistoryRepository', 'model/Tournament', 'model/TournamentRegistration',
-                 'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
-                 'repository/PaymentRepository', 'repository/CancellationHistoryRepository',
+                 'repository/PublicCatalogSpecification', 'model/Payment', 'repository/TournamentRepository', 'repository/TournamentRegistrationRepository',
+                 'repository/PaymentRepository', 'repository/CancellationHistoryRepository', 'service/PairReplacementNoticeService',
                  'marketing/MarketingEntityListener', 'marketing/MarketingJournal')
 } | {LEGACY + 'model/' + name for name in KING_OF_COURT_MODELS} | {
     LEGACY + 'repository/' + name for name in KING_OF_COURT_REPOSITORIES
 }
-LEGACY_STORAGE.add(LEGACY + 'service/conduct/ConductSnapshotStore')
 LEGACY_STORAGE.update(LEGACY + name for name in (
+    'service/conduct/ConductSnapshotStore', 'service/conduct/AdditionalPointsStore', 'dto/AdditionalPointsDto'))
+LEGACY_STORAGE.update(LEGACY + name for name in (
+    'model/TelegramPipelineState', 'repository/TelegramPipelineStateRepository', 'service/TelegramPipelineService',
+    'repository/PairProposalResponseRepository', 'repository/SoloRosterOperations', 'results/ResultExportAudit', 'results/ResultSource',
+    'service/TournamentAuditExportService',
+    'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
+    'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
+STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'marketing/AttributionRegistrationJournal', 'marketing/InternalAttributionService', 'marketing/MarketingContextService',
+    'service/TournamentSocialDraftService', 'controller/admin/TournamentSocialDraftController',
+    'service/TournamentSocialPackageService', 'controller/admin/TournamentSocialPackageController',
+    'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
+    'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
+    'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
+    'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
+    'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
+DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
+                  b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
 FORBIDDEN = (
@@ -107,10 +144,13 @@ def check_library(library, source):
     names = library.namelist()
     if len(names) != len(set(names)) or any(name.startswith('BOOT-INF/') for name in names):
         raise ValueError('Persistence должна быть обычной библиотекой без повторов записей')
+    if AUDIT_QUERY not in names:
+        raise ValueError('В persistence отсутствует SQL выгрузки турниров для сверки')
     if not REQUIRED.issubset(names):
         raise ValueError('В persistence отсутствуют перенесённые JPA-типы или конфигурация')
     entities = (AMERICANO_ENTITIES | KING_OF_COURT_ENTITIES | TOURNAMENT_ENTITIES
-                | {BRACKET_MATCH, PERSISTENCE + 'identity/PlayerPadel.class'})
+                | {BRACKET_MATCH, RANKING + 'Ranking.class', PARTICIPATION + 'ParticipationRequest.class',
+                   PERSISTENCE + 'identity/PlayerPadel.class'})
     for entity in entities:
         if b'Ljakarta/persistence/Entity;' not in library.read(entity):
             raise ValueError('Ожидалась JPA-сущность в persistence: ' + entity)
@@ -138,10 +178,39 @@ def check_archive(path, source):
         liquibase = [name for name in libraries if name.startswith(LIB + 'liquibase-core-')]
         if len(persistence) != 1 or len(liquibase) != 1:
             raise ValueError('Требуется по одной библиотеке padel-persistence и liquibase-core')
+        if AUDIT_QUERY in names or CLASSES + AUDIT_QUERY in names:
+            raise ValueError('SQL выгрузки турниров для сверки продублирован в bootstrap')
         if changelog_names(app, CLASSES) or changelog_names(app):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
             raise ValueError('В bootstrap осталась копия перенесённого JPA')
+        participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
+        for name in names:
+            if name.startswith(CLASSES) and name.endswith('.class'):
+                code = app.read(name)
+                if b'Ljakarta/persistence/Entity;' in code:
+                    raise ValueError('JPA-сущность в bootstrap: ' + name)
+                if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
+                        marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
+                                                      b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',
+                                                      b'countWaitlistPairsByTournamentIds')):
+                    raise ValueError('Каталожные Criteria или пакетные запросы остались в TournamentService')
+                if b'tournament_social_packages' in code or SOCIAL_PACKAGE_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к комплекту публикации в обход порта: ' + name)
+                if b'tournament_result_exports' in code or (PERSISTENCE + 'results/JdbcResultExportAudit').encode() in code:
+                    raise ValueError('Bootstrap обращается к журналу выгрузок в обход порта: ' + name)
+                if b'pair_replacement_notices_db' in code or PAIR_NOTICE_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к уведомлениям о замене партнёра в обход порта: ' + name)
+                if b'solo_roster_operations_db' in code or SOLO_ROSTER_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к журналу одиночных заявок в обход порта: ' + name)
+                if b'pair_proposal_responses_db' in code or PAIR_PROPOSAL_ADAPTER.encode() in code:
+                    raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
+                if any(marker in code for marker in participation_types):
+                    raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
+        for facade in STORAGE_CLIENTS:
+            code = app.read(facade) if facade in names else b''
+            if any(marker in code for marker in DATABASE_TYPES):
+                raise ValueError('Клиент хранилища обращается к БД в обход порта: ' + facade)
         if OWNER_PRINCIPAL not in names or b'Ljakarta/persistence/Entity;' in app.read(OWNER_PRINCIPAL):
             raise ValueError('Owner в bootstrap должен быть отделённым от JPA principal')
         if PLAYER_SESSION_FORMAT not in names or b'jakarta/persistence/' in app.read(PLAYER_SESSION_FORMAT):
@@ -150,6 +219,8 @@ def check_archive(path, source):
             with zipfile.ZipFile(io.BytesIO(app.read(nested))) as archive:
                 if nested == persistence[0]:
                     count = check_library(archive, source)
+                elif AUDIT_QUERY in archive.namelist():
+                    raise ValueError('SQL выгрузки турниров для сверки продублирован: ' + nested)
                 elif changelog_names(archive) or contains_storage(archive.namelist()):
                     raise ValueError('Ресурс Liquibase или перенесённый JPA продублирован: ' + nested)
         return count

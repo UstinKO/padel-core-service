@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
+import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerRepository;
@@ -12,7 +14,6 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
@@ -157,7 +158,7 @@ class ParticipationBrowserTest {
     private PlayerPadel player(String name, String suffix, String hash, boolean guest) {
         return players.saveAndFlush(PlayerPadel.builder().nombre(name).apellido("QA")
                 .email(name.toLowerCase(java.util.Locale.ROOT) + "-" + suffix + (guest ? "@1padel.guest" : "@example.test"))
-                .passwordHash(hash).activo(true).emailConfirmado(true).preferredLocale("es").nivelJugador(Nivel.C9).build());
+                .passwordHash(hash).activo(true).emailConfirmado(true).preferredLocale("es").nivelJugador(Nivel.C9).playingSide(PlayingSide.EITHER).build());
     }
 
     private void pair(Tournament event, PlayerPadel first, PlayerPadel second, RegistrationStatus status, int position) {

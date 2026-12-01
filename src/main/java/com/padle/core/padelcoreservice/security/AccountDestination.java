@@ -19,6 +19,14 @@ public final class AccountDestination {
         return Optional.ofNullable(path).filter(value -> TOURNAMENT_MANAGEMENT.matcher(value).matches());
     }
 
+    public static Optional<String> sessionManagementPage(String path) {
+        return safe(path).filter(value -> {
+            var localPath = URI.create(value).getPath();
+            return localPath.startsWith("/admin/") || localPath.equals("/admin")
+                    || localPath.matches("/tournaments/(?:team-playoff|team-americano|americano)/admin/[1-9][0-9]*(?:/preview)?");
+        });
+    }
+
     public static Optional<String> safe(String value) {
         if (value == null || value.length() > 2048) return Optional.empty();
         String decoded = value;

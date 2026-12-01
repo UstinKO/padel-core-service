@@ -8,6 +8,6 @@
 
 ## Запись результата
 
-В bootstrap `BracketService` создаёт сетку и продвигает победителей. `MatchService.updateMatchResult` записывает счёт и вызывает `RankingService` в одной транзакции. После успешного сохранения административный контроллер отдельно вызывает `advanceWinner`, если форма передала победителя. `Ranking` и его репозиторий пока находятся в bootstrap. [Маршруты сетки](../../domain-overview.md#bracket-сетка-матчей)
+В bootstrap `BracketService` создаёт сетку и продвигает победителей. `MatchService.updateMatchResult` записывает счёт и вызывает `RankingService` в одной транзакции. После успешного сохранения административный контроллер отдельно вызывает `advanceWinner`, если форма передала победителя. `RankingService` находится в `padel-application` и записывает обе строки рейтинга через `ClassicRankings`. [Хранение классического рейтинга](remaining-storage.md#классический-рейтинг-игроков) · [Маршруты сетки](../../domain-overview.md#bracket-сетка-матчей)
 
 Снимки King of Court, Americano и командного Americano обслуживает общий адаптер. Для классической сетки действуют описанные выше операции `MatchService` и `BracketService`. [Снимки и журнал проведения](conduct-history-storage.md)

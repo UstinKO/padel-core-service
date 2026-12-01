@@ -61,6 +61,7 @@ class PublicTournamentMapperTest {
         PublicTournamentDto result = mapper.toPublicDto(source, "https://1-padel.com");
 
         assertThat(result.occupied()).isZero();
+        assertThat(result.available()).isZero();
         assertThat(result.waitlistCount()).isZero();
     }
 

@@ -36,6 +36,7 @@ public class PasswordResetService {
     @Transactional
     public boolean requestPasswordReset(String email, Optional<String> destination) {
         playerRepository.findByEmail(email).filter(PlayerPadel::isActivo)
+                .filter(player -> !playerRepository.existsMergedIdentity(player.getId()))
                 .filter(player -> !player.isGuestAccount()).ifPresent(player -> {
             tokens.revokeForPlayer(player.getId());
             String token = UUID.randomUUID().toString();
@@ -68,6 +69,7 @@ public class PasswordResetService {
             return Optional.empty();
         }
         return playerRepository.findById(token.playerId()).filter(PlayerPadel::isActivo)
+                .filter(player -> !playerRepository.existsMergedIdentity(player.getId()))
                 .filter(player -> !player.isGuestAccount());
     }
 

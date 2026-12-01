@@ -36,13 +36,17 @@ public final class GuestProfileClaimDtos {
 
     public record ManualMerge(@Positive long guestId, @Positive long accountId, @NotNull Boolean verified,
                               @NotNull Verification verificationMethod, @Size(max = 32) String whatsappSenderPhone,
-                              boolean replacePhone, SideChoice sideChoice, ContactChoice contactChoice) {
+                              boolean replacePhone, SideChoice sideChoice, ContactChoice contactChoice, @Size(max = 64) String revision) {
         public ManualMerge(long guestId, long accountId, Boolean verified, Verification method, String phone, boolean replacePhone) {
-            this(guestId, accountId, verified, method, phone, replacePhone, null, null);
+            this(guestId, accountId, verified, method, phone, replacePhone, null, null, null);
         }
         public ManualMerge(long guestId, long accountId, Boolean verified, Verification method, String phone,
                            boolean replacePhone, SideChoice sideChoice) {
-            this(guestId, accountId, verified, method, phone, replacePhone, sideChoice, null);
+            this(guestId, accountId, verified, method, phone, replacePhone, sideChoice, null, null);
+        }
+        public ManualMerge(long guestId, long accountId, Boolean verified, Verification method, String phone,
+                           boolean replacePhone, SideChoice sideChoice, ContactChoice contactChoice) {
+            this(guestId, accountId, verified, method, phone, replacePhone, sideChoice, contactChoice, null);
         }
     }
 
@@ -62,7 +66,7 @@ public final class GuestProfileClaimDtos {
 
     public record Review(long accountId, String accountEmail, boolean approved, long number, Status status,
                          String submittedPhone, Profile account, Profile guest, List<String> conflicts,
-                         List<String> differences, String reviewReason, Readiness readiness) {}
+                         List<String> differences, String reviewReason, Readiness readiness, String revision) {}
 
     public record Result(long playerId) {}
 }

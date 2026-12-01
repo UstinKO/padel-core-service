@@ -1,6 +1,13 @@
 (() => {
     const messages = {
     "ru": {
+        "team_playoff.schedule.team_column": "Пара",
+        "team_playoff.schedule.before_match": "До {0}-го",
+        "team_playoff.schedule.total_column": "Всего",
+        "team_playoff.schedule.current_wait": "ожидание продолжается",
+        "team_playoff.schedule.maximum_wait": "максимальный перерыв",
+        "team_playoff.schedule.table_help": "Ожидание в минутах: до 1-го матча и между следующими. Красным выделен максимальный перерыв каждой пары. ? — нет данных; * — неполная сумма. Нажмите число или номер пары для деталей.",
+
         "team_playoff.schedule.repeat": "Эти команды уже встречались. Для исключения подтвердите повтор и укажите причину.",
         "team_playoff.schedule.remainder": "После этого назначения оставшуюся квалификацию нельзя завершить без повторов. Проверьте затрагиваемые команды или подтвердите исключение с причиной.",
         "team_playoff.schedule.playoff_remainder": "Эта пара не гарантирует завершение всей сетки без повторов. Требуется другое распределение или явное исключение с причиной.",
@@ -57,6 +64,13 @@
         "team_playoff.schedule.attendance": "Оба пришли"
     },
     "es": {
+        "team_playoff.schedule.team_column": "Pareja",
+        "team_playoff.schedule.before_match": "Antes del {0}º",
+        "team_playoff.schedule.total_column": "Total",
+        "team_playoff.schedule.current_wait": "la espera continúa",
+        "team_playoff.schedule.maximum_wait": "espera máxima",
+        "team_playoff.schedule.table_help": "Espera en minutos antes del primer partido y entre los siguientes. La mayor pausa de cada pareja aparece en rojo. ? — sin datos; * — total parcial. Tocá un número para ver los detalles.",
+
         "team_playoff.schedule.repeat": "Estos equipos ya se enfrentaron. Para hacer una excepción, confirma la repetición e indica el motivo.",
         "team_playoff.schedule.remainder": "Con esta asignación no se puede completar la clasificación sin repetir rivales. Revisa los equipos afectados o confirma una excepción con un motivo.",
         "team_playoff.schedule.playoff_remainder": "Esta pareja no garantiza completar todo el cuadro sin repetir rivales. Elige otra distribución o confirma una excepción con un motivo.",
@@ -113,6 +127,13 @@
         "team_playoff.schedule.attendance": "Llegaron ambos"
     },
     "en": {
+        "team_playoff.schedule.team_column": "Pair",
+        "team_playoff.schedule.before_match": "Before #{0}",
+        "team_playoff.schedule.total_column": "Total",
+        "team_playoff.schedule.current_wait": "still waiting",
+        "team_playoff.schedule.maximum_wait": "longest wait",
+        "team_playoff.schedule.table_help": "Waiting time in minutes before the first match and between subsequent matches. Each pair’s longest wait is red. ? — unknown; * — partial total. Select a value or pair number for details.",
+
         "team_playoff.schedule.repeat": "These teams have already met. Confirm the rematch and provide a reason to make an exception.",
         "team_playoff.schedule.remainder": "This assignment prevents completing qualification without rematches. Review the affected teams or confirm an exception with a reason.",
         "team_playoff.schedule.playoff_remainder": "This pair does not guarantee a rematch-free completion of the bracket. Choose another distribution or confirm an exception with a reason.",

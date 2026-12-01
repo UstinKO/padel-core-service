@@ -20,6 +20,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || '' }}
+      - name: Record checked revision
+        id: revision
+        shell: bash
+        run: |
+          revision=$(git rev-parse HEAD)
+          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -39,16 +45,64 @@ jobs:
       - name: Check frontend
         run: pnpm --dir frontend check
       - name: Проверить публичный и административный календарь
-        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs
+        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
       - name: Install Chromium
         run: pnpm --dir frontend exec playwright install chromium
       - name: Проверить ожидание и ручные исключения Team Playoff
         run: node --test tests/team-playoff-scheduling.browser.test.mjs
       - name: Check preview in desktop and mobile browsers
         run: pnpm --dir frontend test:e2e
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
 
-  build:
+
+  admin-session-soak:
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      && contains(github.event.pull_request.body, 'Session-Soak: 5h')
     needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: admin_session_soak
+          POSTGRES_USER: epadel_user
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U epadel_user -d admin_session_soak"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/admin_session_soak
+      DB_USERNAME: epadel_user
+      DB_PASSWORD: test
+      SPRING_PROFILES_ACTIVE: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Проверить пять реальных часов и час бездействия для четырёх ролей
+        run: ./mvnw -B -Dskip.frontend=true -Dsession.soak.qa=true -Dtest=AdminSessionSoakTest -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Сохранить результат длительной проверки без учётных данных
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-session-soak
+          path: target/admin-session-soak/
+          retention-days: 7
+          if-no-files-found: warn
+
+  backend:
     runs-on: ubuntu-latest
 
     services:
@@ -77,6 +131,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || '' }}
+
+      - name: Record checked revision
+        id: revision
+        shell: bash
+        run: |
+          revision=$(git rev-parse HEAD)
+          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -198,14 +259,15 @@ jobs:
           if [ -f automation/ui-preview/runtime/state.json ]; then
             python3 automation/ui-preview/preview.py stop
           fi
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
 
   browser-marketing:
-    needs: frontend
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
       options: --ipc=host
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:15
@@ -241,6 +303,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || '' }}
+      - name: Record checked revision
+        id: revision
+        shell: bash
+        run: |
+          revision=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
+          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -251,7 +319,7 @@ jobs:
         run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
       - name: Check real browsers against isolated test server
         run: |
-          ./mvnw -Dbrowser.qa=true -Dtest=AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
+          ./mvnw -Dbrowser.qa=true -Dtest=AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,AdminSessionBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
           node --test tests/tournament-publication-link.browser.mjs
       - name: Report browser failure
         if: failure()
@@ -304,5 +372,55 @@ jobs:
             target/individual-action-help-qa/*
             target/admin-section-help-qa/*
             target/conduct-history-help-qa/*
+            target/admin-session-qa/*
           if-no-files-found: ignore
           retention-days: 3
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    needs: [ frontend, backend, browser-marketing ]
+    if: ${{ always() }}
+    steps:
+      - name: Check required jobs and revisions
+        shell: bash
+        env:
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          BROWSER_RESULT: ${{ needs.browser-marketing.result }}
+          FRONTEND_REVISION: ${{ needs.frontend.outputs.revision }}
+          BACKEND_REVISION: ${{ needs.backend.outputs.revision }}
+          BROWSER_REVISION: ${{ needs.browser-marketing.outputs.revision }}
+          REQUESTED_REF: ${{ inputs.ref || '' }}
+          EVENT_REVISION: ${{ github.sha }}
+        run: |
+          printf '%-18s %-10s %s\n' \
+            frontend "$FRONTEND_RESULT" "$FRONTEND_REVISION" \
+            backend "$BACKEND_RESULT" "$BACKEND_REVISION" \
+            browser-marketing "$BROWSER_RESULT" "$BROWSER_REVISION"
+
+            if [[ "$FRONTEND_RESULT" != success ||
+                  "$BACKEND_RESULT" != success ||
+                  "$BROWSER_RESULT" != success ]]; then
+               echo "::error::One or more required jobs did not succeed"
+               exit 1
+            fi
+
+            if [[ -z "$FRONTEND_REVISION" ||
+                     "$FRONTEND_REVISION" != "$BACKEND_REVISION" ||
+                     "$FRONTEND_REVISION" != "$BROWSER_REVISION" ]]; then
+               echo "::error::Required jobs did not report the same checked revision"
+               exit 1
+            fi
+
+            if [[ -z "$REQUESTED_REF" && "$FRONTEND_REVISION" != "$EVENT_REVISION" ]]; then
+               echo "::error::Checked revision differs from the pull request event revision"
+               exit 1
+               fi
+
+            if [[ "$REQUESTED_REF" =~ ^[0-9a-f]{40}$ && "$FRONTEND_REVISION" != "$REQUESTED_REF" ]]; then
+               echo "::error::Checked revision differs from the requested commit"
+               exit 1
+            fi

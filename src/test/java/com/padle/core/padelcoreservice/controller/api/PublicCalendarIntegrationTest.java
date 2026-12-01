@@ -15,7 +15,6 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
@@ -29,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.util.List;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -140,6 +140,32 @@ class PublicCalendarIntegrationTest {
                 .andExpect(jsonPath("$.events[0].occupied").value(1))
                 .andExpect(jsonPath("$.events[0].availability").value("WAITLIST"))
                 .andExpect(jsonPath("$.events[1].availability").value("CLOSED"));
+    }
+
+    @Test
+    void catalogCountsPlayersAndPairsIndependentlyOnAMixedPage() throws Exception {
+        var singles = event(day, LocalTime.NOON, Nivel.C7);
+        singles.setModalidad(Modalidad.INDIVIDUAL);
+        registration(singles, player(), RegistrationStatus.CONFIRMED);
+        registration(singles, player(), RegistrationStatus.WAITLIST);
+        var doubles = event(day, LocalTime.NOON, Nivel.C7);
+        var captain = player();
+        var partner = player();
+        for (var member : List.of(captain, partner)) {
+            var row = registration(doubles, member, RegistrationStatus.WAITLIST);
+            row.setMainPlayerId(captain.getId());
+            row.setPartner(member == captain ? partner : captain);
+            row.setIsDoubleRegistration(true);
+        }
+        registrations.flush();
+        mvc.perform(request("/api/public/catalog").param("clubId", venue.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(singles.getId()))
+                .andExpect(jsonPath("$.items[0].occupied").value(1))
+                .andExpect(jsonPath("$.items[0].waitlistCount").value(1))
+                .andExpect(jsonPath("$.items[1].id").value(doubles.getId()))
+                .andExpect(jsonPath("$.items[1].occupied").value(0))
+                .andExpect(jsonPath("$.items[1].waitlistCount").value(1));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.mapper;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentListDetails;
 import org.mapstruct.AfterMapping;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.MappingTarget;
@@ -13,6 +14,15 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface TournamentMapper {
+
+    TournamentListDetails.Key listKey(Tournament tournament);
+
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "clubNombre", source = "clubNombre")
+    @Mapping(target = "clubDireccion", source = "clubDireccion")
+    @Mapping(target = "inscritosActuales", source = "inscritosActuales")
+    @Mapping(target = "waitlistCount", source = "waitlistCount")
+    void applyListDetails(TournamentListDetails.Details details, @MappingTarget TournamentDto target);
 
     @Mapping(target = "organizerContact", ignore = true)
     @Mapping(target = "clubNombre", ignore = true) // Игнорируем при маппинге из Entity в DTO, будем заполнять отдельно

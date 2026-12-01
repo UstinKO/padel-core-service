@@ -553,7 +553,6 @@
                     </table>
                 </div>
 
-                <div id="schedulingWaits" style="margin:.75rem 1.5rem"></div>
 
                 <!-- Доска кортов: статус каждого корта в реальном времени (T2/T3) -->
                 <details style="border-bottom:1px solid #e2e8f0">
@@ -956,6 +955,7 @@
         </div>
 
     </div>
+    <div id="schedulingWaits" class="card" th:if="${qualStarted}" style="margin-top:1rem;padding:.75rem"></div>
     <dialog id="playoff-exchange" class="playoff-exchange" aria-labelledby="playoff-exchange-title"
             th:attr="data-version=${conductVersion}">
         <div class="action-help-heading">
@@ -1140,13 +1140,13 @@
         const matchId = /^pg[12]-(\d+)$/.exec(inputId)?.[1];
         const pair = matchId ? document.getElementById('pmatch-' + matchId)?.dataset : null;
         const lineup = pair ? '_' + pair.team1Id + '_' + pair.team2Id : '';
-        return 'padel_t' + TOURNAMENT_ID + '_' + inputId + lineup;
+        return window.adminDraftKey?.('padel_t' + TOURNAMENT_ID + '_' + inputId + lineup) || null;
     }
-    function lsSave(id, v)  { try { localStorage.setItem(lsKey(id), v); } catch(e) {} }
-    function lsClear(id)    { try { localStorage.removeItem(lsKey(id)); } catch(e) {} }
+    function lsSave(id, v)  { try { const key = lsKey(id); if (key) localStorage.setItem(key, v); } catch(e) {} }
+    function lsClear(id)    { try { const key = lsKey(id); if (key) localStorage.removeItem(key); } catch(e) {} }
     function lsRestore() {
         document.querySelectorAll('.score-inp[id]').forEach(inp => {
-            try { const v = localStorage.getItem(lsKey(inp.id)); if (v !== null) inp.value = v; } catch(e) {}
+            try { const key = lsKey(inp.id); const v = key ? localStorage.getItem(key) : null; if (v !== null) inp.value = v; } catch(e) {}
         });
     }
     // event delegation — ловит и динамически созданные инпуты (showQualEdit/showPlayoffEdit)
@@ -1161,7 +1161,7 @@
     function togglePrepChecklist() {
         const box = document.getElementById('prepChecklist');
         const collapsed = box.classList.toggle('collapsed');
-        try { localStorage.setItem(prepChecklistCollapseKey(), collapsed ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem(prepChecklistCollapseKey() || 'padel-prep-' + TOURNAMENT_ID, collapsed ? '1' : '0'); } catch (e) {}
     }
 
     function focusPrepTarget(targetId) {
@@ -1179,7 +1179,7 @@
         if (summary) summary.textContent = doneCount + '/4';
 
         let storedCollapsed = null;
-        try { storedCollapsed = localStorage.getItem(prepChecklistCollapseKey()); } catch (e) {}
+        try { storedCollapsed = localStorage.getItem(prepChecklistCollapseKey() || 'padel-prep-' + TOURNAMENT_ID); } catch (e) {}
         const collapsed = storedCollapsed !== null ? storedCollapsed === '1' : QUAL_STARTED;
         box.classList.toggle('collapsed', collapsed);
     }

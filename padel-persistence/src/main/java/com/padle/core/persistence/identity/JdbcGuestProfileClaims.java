@@ -53,7 +53,8 @@ public class JdbcGuestProfileClaims implements GuestProfileClaims {
     @Override
     public List<Claim> forAccount(long accountId) {
         return jdbc.sql("SELECT " + COLUMNS + "\n" + """
-                 FROM guest_profile_claims WHERE account_id = :account OR rejected_account_id = :account
+                 FROM guest_profile_claims WHERE guest_claim_canonical_id(account_id) = :account
+                   OR guest_claim_canonical_id(rejected_account_id) = :account
                  ORDER BY CASE WHEN status IN ('PENDING','NEEDS_DETAILS') THEN 0 ELSE 1 END, created_at DESC, request_number DESC
                  """).param("account", accountId)
                 .query((rs, n) -> claim(rs)).list();
@@ -82,14 +83,27 @@ public class JdbcGuestProfileClaims implements GuestProfileClaims {
 
     @Override
     public List<ProfileChoice> profileChoices(String search, boolean guest) {
+        return choices(search, guest, false);
+    }
+
+    @Override
+    public List<ProfileChoice> sourceChoices(String search) {
+        return choices(search, false, true);
+    }
+
+    private List<ProfileChoice> choices(String search, boolean guest, boolean source) {
         return jdbc.sql("""
-                SELECT id, concat_ws(' ',nombre,apellido) AS name FROM player_padel_db
-                WHERE activo AND (lower(email) LIKE '%@1padel.guest') = :guest
-                  AND (id::text = :search OR (length(:search) >= 2
-                    AND strpos(lower(concat_ws(' ', nombre, apellido, email)), lower(:search)) > 0))
-                ORDER BY CASE WHEN id::text = :search THEN 0 ELSE 1 END, nombre, apellido, id
+                SELECT id, concat_ws(' ',nombre,apellido) AS name, email,
+                       lower(email) LIKE '%@1padel.guest' AS guest FROM player_padel_db
+                WHERE activo AND (:source OR (lower(email) LIKE '%@1padel.guest') = :guest)
+                  AND (id::text = :search OR (length(:search) >= 2 AND (
+                    strpos(lower(concat_ws(' ', nombre, apellido, email, telefono)), lower(:search)) > 0
+                    OR player_claim_phone(telefono) = player_claim_phone(:search))))
+                ORDER BY CASE WHEN lower(email) = lower(:search) THEN 0
+                              WHEN id::text = :search THEN 1 ELSE 2 END, nombre, apellido, id
                 LIMIT 12
-                """).param("search", search).param("guest", guest).query(ProfileChoice.class).list();
+                """).param("search", search).param("guest", guest).param("source", source)
+                .query(ProfileChoice.class).list();
     }
 
     @Override
@@ -103,6 +117,7 @@ public class JdbcGuestProfileClaims implements GuestProfileClaims {
         return jdbc.sql("""
                 SELECT resolved_player_id FROM guest_profile_claims
                 WHERE guest_id = :guest AND approved_at IS NOT NULL
+                ORDER BY CASE WHEN resolved_player_id=guest_id THEN 1 ELSE 0 END LIMIT 1
                 """).param("guest", guestId).query(Long.class).optional();
     }
 
@@ -144,7 +159,7 @@ public class JdbcGuestProfileClaims implements GuestProfileClaims {
 
     @Override
     public void contactResolution(long guestId, ContactChoice choice) {
-        jdbc.sql("UPDATE guest_profile_claims SET contact_resolution = :choice WHERE guest_id = :guest AND status = 'MERGED'")
+        jdbc.sql("UPDATE guest_profile_claims SET contact_resolution = :choice WHERE guest_id = :guest AND status = 'MERGED' AND resolved_player_id<>guest_id")
                 .param("choice", choice.name()).param("guest", guestId).update();
     }
 

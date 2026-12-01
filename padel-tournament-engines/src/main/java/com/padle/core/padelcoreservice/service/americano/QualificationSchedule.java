@@ -77,9 +77,9 @@ final class QualificationSchedule {
             long longest = choices.stream().mapToLong(p -> Math.max(byId.get(p.first()).waitSeconds(),
                     byId.get(p.second()).waitSeconds())).max().orElse(0);
             var chosen = choices.stream().min(Comparator
-                    .comparingInt((Suggestion p) -> Math.max(byId.get(p.first()).waitSeconds(),
+                    .comparingInt((Suggestion p) -> p.firstMatch() ? 0 : p.extra() ? 1 : 2)
+                    .thenComparingInt(p -> Math.max(byId.get(p.first()).waitSeconds(),
                             byId.get(p.second()).waitSeconds()) >= longest - COMPARABLE_WAIT_SECONDS ? 0 : 1)
-                    .thenComparingInt(p -> p.firstMatch() ? 0 : p.extra() ? 1 : 2)
                     .thenComparingInt(p -> p.mixed() ? 1 : 0)
                     .thenComparingInt(p -> -losers(p, byId))
                     .thenComparingLong(p -> -Math.min(byId.get(p.first()).waitSeconds(), byId.get(p.second()).waitSeconds()))
