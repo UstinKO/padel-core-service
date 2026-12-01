@@ -1,0 +1,49 @@
+name: Разовая приёмка объединения профилей LFPT-1602
+on:
+  push:
+    branches: ['qa/LFPT-1602-production']
+permissions:
+  contents: read
+concurrency:
+  group: profile-merge-production-qa-1602
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: github.repository == 'UstinKO/padel-core-service' && github.actor == 'eugenegwork-coder'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      QA_MODE: preflight
+      QA_SUFFIX: '1602ab12cd'
+      EXPECTED_REVISION: 'SET_ONLY_AFTER_VERIFIED_UI_DEPLOY'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверить сценарий перед передачей
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('ops/profile-merge-qa/qa-server.py')
+          compile(p.read_text(),str(p),'exec')
+          PYCODE
+      - name: Передать только два файла разовой проверки
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_KEY_NEW }}
+          source: 'ops/profile-merge-qa/qa-server.py,ops/profile-merge-qa/qa-seed.sql'
+          target: '/opt/padel-app/temp/profile-merge-qa1602/'
+          strip_components: 2
+      - name: Проверить только собственные учебные записи
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_KEY_NEW }}
+          envs: QA_MODE,QA_SUFFIX,EXPECTED_REVISION
+          timeout: 60s
+          command_timeout: 240s
+          script: |
+            set -eu
+            umask 077
+            python3 /opt/padel-app/temp/profile-merge-qa1602/qa-server.py "$QA_MODE" "$QA_SUFFIX"
