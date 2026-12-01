@@ -130,12 +130,48 @@ class GitHub:
 
     def needs_deploy(self, number: int) -> bool:
         if number not in self._files_cache:
-            files = self._get(f"/repos/{self.repo}/pulls/{number}/files?per_page=100")
-            self._files_cache[number] = any(not DOCS_RE.match(f["filename"]) for f in files)
+            path = f"/repos/{self.repo}/pulls/{number}/files?per_page=100"
+            page = 1
+            while True:
+                files = self._get(path if page == 1 else f"{path}&page={page}")
+                if any(not DOCS_RE.match(f["filename"]) for f in files):
+                    self._files_cache[number] = True
+                    break
+                if len(files) < 100:
+                    self._files_cache[number] = False
+                    break
+                page += 1
         return self._files_cache[number]
 
     def deploy_runs(self) -> list[dict]:
         return self._get(f"/repos/{self.repo}/actions/workflows/deploy.yml/runs?per_page=50").get("workflow_runs", [])
+
+    def issue(self, number: int) -> dict:
+        return self._get(f"/repos/{self.repo}/issues/{number}")
+
+    def sub_issues(self, number: int) -> list[dict]:
+        children = []
+        page = 1
+        while True:
+            batch = self._get(f"/repos/{self.repo}/issues/{number}/sub_issues?per_page=100&page={page}")
+            children.extend(batch)
+            if len(batch) < 100:
+                return children
+            page += 1
+
+    def issue_dependencies(self, number: int) -> list[dict]:
+        return self._get(f"/repos/{self.repo}/issues/{number}/dependencies/blocked_by?per_page=100")
+
+    def feature_pulls(self, number: int) -> list[dict]:
+        owner = self.repo.split("/")[0]
+        head = urllib.parse.quote(f"{owner}:feature/LFPT-{number}", safe="")
+        return self._get(f"/repos/{self.repo}/pulls?state=all&base=master&head={head}&per_page=100")
+
+    def pr_check(self, sha: str) -> Optional[dict]:
+        runs = self._get(
+            f"/repos/{self.repo}/actions/workflows/pr-check.yml/runs?head_sha={sha}&per_page=30"
+        ).get("workflow_runs", [])
+        return max(runs, key=lambda run: (run.get("updated_at", ""), run["id"]), default=None)
 
     def comments(self, number: int) -> list[dict]:
         return self._get(f"/repos/{self.repo}/issues/{number}/comments?per_page=100")
@@ -337,6 +373,12 @@ CREATE TABLE IF NOT EXISTS tasks (
     repair_count INTEGER NOT NULL DEFAULT 0,
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS phase_six (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    status TEXT NOT NULL,
+    results TEXT NOT NULL DEFAULT '{}',
+    notice TEXT
+);
 CREATE TABLE IF NOT EXISTS task_messages (
     message_id INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL
@@ -354,16 +396,20 @@ class Store:
             self.db.execute('ALTER TABLE tasks ADD COLUMN execution_id TEXT')
         if 'launch_key' not in columns:
             self.db.execute('ALTER TABLE tasks ADD COLUMN launch_key TEXT')
+        if 'phase_six_issue' not in columns:
+            self.db.execute('ALTER TABLE tasks ADD COLUMN phase_six_issue INTEGER')
+        self.db.execute('CREATE UNIQUE INDEX IF NOT EXISTS phase_six_issue ON tasks (phase_six_issue)')
         self.db.commit()
 
-    def add_task(self, task_id: int, role: str, sender: str, text: str, now: float) -> None:
-        self.db.execute(
-            "INSERT OR REPLACE INTO tasks (id, role, sender, orig_text, next_text, status, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (task_id, role, sender, text, text, QUEUED, now, now),
-        )
-        self.link_message(task_id, task_id)
-        self.db.commit()
+    def add_task(self, task_id: int, role: str, sender: str, text: str, now: float,
+                 phase_six_issue: Optional[int] = None) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT INTO tasks (id, role, sender, orig_text, next_text, status, created_at, updated_at, phase_six_issue)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (task_id, role, sender, text, text, QUEUED, now, now, phase_six_issue),
+            )
+            self.db.execute("INSERT INTO task_messages VALUES (?, ?)", (task_id, task_id))
 
     def get(self, task_id: int) -> Optional[sqlite3.Row]:
         return self.db.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
@@ -438,17 +484,18 @@ class Engine:
         self.now = now
         self.execution_status = execution_status
         self.launch_execution = launch_execution
+        self.allow_phase_six_launch: Callable[[int, bool], bool] = lambda _issue, _started: False
         self._last_poll = 0.0
 
     # ── приём задач ──
 
-    def submit(self, role: str, sender: str, body: str) -> Optional[int]:
+    def submit(self, role: str, sender: str, body: str, phase_six_issue: Optional[int] = None) -> Optional[int]:
         """Новая задача: карточка в чате (её id = id задачи) и постановка в очередь."""
         card_id = self.tg.send("🟡 Принято, ставлю в очередь…")
         if not card_id:
             return None
         header = f"[отправитель: {role}]\n[telegram_launch_message_id: {card_id}]"
-        self.store.add_task(card_id, role, sender, f"{header}\n{body}", self.now())
+        self.store.add_task(card_id, role, sender, f"{header}\n{body}", self.now(), phase_six_issue)
         self.tick(force_github=False)
         return card_id
 
@@ -458,6 +505,8 @@ class Engine:
         task = self.store.get(task_id)
         if task is None:
             return ""
+        if task["phase_six_issue"] is not None and role != "architect":
+            return "Карточку фазы 6 может продолжить архитектор."
         self.store.link_message(message_id, task_id)
         if task["status"] == RUNNING:
             return f"Задача #{task_id} сейчас в работе — вторую сессию не запускаю. Напишите уточнение реплаем, когда она остановится."
@@ -479,6 +528,8 @@ class Engine:
         task = self.store.get(task_id)
         if task is None or task["status"] != QUEUED:
             return "Отменить можно только задачу в очереди"
+        if task["phase_six_issue"] is not None:
+            return "Чтобы остановить очередь фазы 6, используйте /phase6_pause."
         self.store.update(task_id, status=CANCELLED)
         self.render(task_id)
         return "Задача отменена"
@@ -546,6 +597,8 @@ class Engine:
         progress_at = fields.get("progress_at") or task["progress_at"] or task["fired_at"] or now
 
         derived = derive_status(snap)
+        if derived == DONE and task["phase_six_issue"] is not None:
+            derived = MERGING
         status = task["status"]
         stalled = now - progress_at > self.cfg.stall_hours * 3600
         if status == RUNNING and _without_checks(key) == _without_checks(task["fired_key"]) and derived in (CONFLICT, FAILED, NEEDS_INPUT, DEPLOY_FAILED):
@@ -557,7 +610,7 @@ class Engine:
                 status = ANSWERED
             elif status == RUNNING and now - (task["fired_at"] or now) > self.cfg.traceless_stall_minutes * 60:
                 status = STALLED
-        elif derived == RUNNING and stalled and leftover_issues(snap):
+        elif derived == RUNNING and stalled and task["phase_six_issue"] is None and leftover_issues(snap):
             # Всё влито и задеплоено, а оставшиеся issue без PR не меняются STALL_HOURS —
             # роутина над ними не работает: задача готова, остаток перечисляем в итоге.
             status = DONE
@@ -645,6 +698,9 @@ class Engine:
                 continue
             if executing(task):
                 continue
+            if task["phase_six_issue"] is not None and not self.allow_phase_six_launch(
+                    task["phase_six_issue"], bool(task["fired_at"] or task["launch_key"])):
+                continue
             if self.is_paused():
                 if task["note"] != "paused":
                     self.store.update(task["id"], note="paused")
@@ -694,7 +750,7 @@ class Engine:
                     text = body.lstrip()[len(QUESTIONS_MARKER):].strip()
                     out.append((f"q:{cid}", f"❓ Задача #{tid} — нужны ответы, чтобы продолжить:\n\n{text}\n\nОтветьте реплаем на это сообщение.", None))
 
-        if status == DONE and "done" not in sent:
+        if status == DONE and "done" not in sent and task["phase_six_issue"] is None:
             lines = [f"✅ Задача #{tid} реализована и влита на прод — можно проверять."]
             for p in sorted(snap.prs, key=lambda p: p.number):
                 if p.state == "merged":
