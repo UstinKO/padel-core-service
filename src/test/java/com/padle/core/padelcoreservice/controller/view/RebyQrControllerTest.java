@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.view;
 
-import com.padle.core.padelcoreservice.repository.marketing.QrStatsRepository;
+import com.padle.core.application.marketing.QrCounters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RebyQrControllerTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private QrStatsRepository repository;
+    @Autowired private QrCounters repository;
 
     @BeforeEach
     void clearCounts() {
@@ -99,18 +99,24 @@ class RebyQrControllerTest {
         var executor = Executors.newFixedThreadPool(8);
         try {
             var futures = IntStream.range(0, 40).mapToObj(i -> executor.submit(() ->
-                    repository.increment(date, "site"))).toList();
+                    repository.increment(date, i % 2 == 0 ? "reby" : "black_padel",
+                            i % 4 == 0 ? "site" : "telegram"))).toList();
             for (var future : futures) {
                 future.get();
             }
         } finally {
             executor.shutdownNow();
         }
-        repository.increment(date.plusDays(1), "telegram");
-        var persisted = new QrStatsRepository(jdbc).findDays(date, date.plusDays(1));
+        repository.increment(date.plusDays(1), "reby", "telegram");
+        var persisted = repository.findDays(date, date.plusDays(1), "reby");
         assertThat(persisted).hasSize(2);
-        assertThat(persisted.get(0).site()).isEqualTo(40);
-        assertThat(persisted.get(0).telegram()).isZero();
+        assertThat(persisted.get(0).site()).isEqualTo(10);
+        assertThat(persisted.get(0).telegram()).isEqualTo(10);
+        var other = repository.findDays(date, date, "black_padel");
+        assertThat(other).singleElement().satisfies(day -> {
+            assertThat(day.site()).isZero();
+            assertThat(day.telegram()).isEqualTo(20);
+        });
         assertThat(persisted.get(1).telegram()).isEqualTo(1);
     }
 
@@ -148,13 +154,13 @@ class RebyQrControllerTest {
         mvc.perform(get("/qr/reby/site")).andExpect(status().isFound());
         mvc.perform(get("/").param("utm_source", "reby").param("utm_medium", "qr")
                 .param("utm_campaign", "offline_tournaments")).andExpect(status().isOk());
-        assertThat(repository.findDays(LocalDate.now().minusDays(1), LocalDate.now().plusDays(1)).get(0).site()).isEqualTo(1);
+        assertThat(repository.findDays(LocalDate.now().minusDays(1), LocalDate.now().plusDays(1), "reby").get(0).site()).isEqualTo(1);
     }
 
     @Test
     void summarySeparatesSourcesAndPreservesOldReport() throws Exception {
         LocalDate day = LocalDate.of(2026, 11, 1);
-        repository.increment(day, "site");
+        repository.increment(day, "reby", "site");
         repository.increment(day, "black_padel", "site");
         repository.increment(day, "15cero_saavedra", "site");
         mvc.perform(get("/api/admin/marketing/qr-summary").param("from", "2026-11-01")

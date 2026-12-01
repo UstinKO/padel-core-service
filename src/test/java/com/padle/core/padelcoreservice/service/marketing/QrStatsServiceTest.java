@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service.marketing;
 
 import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
-import com.padle.core.padelcoreservice.repository.marketing.QrStatsRepository;
+import com.padle.core.application.marketing.QrCounters;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -14,13 +14,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class QrStatsServiceTest {
-    private final QrStatsRepository repository = mock(QrStatsRepository.class);
+    private final QrCounters repository = mock(QrCounters.class);
     private final QrStatsService service = new QrStatsService(repository);
 
     @Test
     void databaseFailureDoesNotBlockRedirect() {
         doThrow(new DataAccessResourceFailureException("offline"))
-                .when(repository).increment(any(), eq("site"));
+                .when(repository).increment(any(), eq("reby"), eq("site"));
         assertThatCode(() -> service.recordClick("site")).doesNotThrowAnyException();
     }
 
@@ -28,8 +28,8 @@ class QrStatsServiceTest {
     void usesBuenosAiresDateAndDefaultMonth() {
         LocalDate today = LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
         service.recordClick("telegram");
-        verify(repository).increment(today, "telegram");
-        when(repository.findDays(any(), any())).thenReturn(List.of());
+        verify(repository).increment(today, "reby", "telegram");
+        when(repository.findDays(any(), any(), eq("reby"))).thenReturn(List.of());
         var result = service.stats(null, null);
         assertThat(result.from()).isEqualTo(today.withDayOfMonth(1));
         assertThat(result.to()).isEqualTo(today.withDayOfMonth(today.lengthOfMonth()));
@@ -48,8 +48,8 @@ class QrStatsServiceTest {
     @Test
     void aggregatesIndependentDestinations() {
         LocalDate start = LocalDate.of(2026, 11, 1);
-        when(repository.findDays(start, start.plusDays(1))).thenReturn(List.of(
-                new QrStats.Day(start, 3, 0), new QrStats.Day(start.plusDays(1), 2, 7)));
+        when(repository.findDays(start, start.plusDays(1), "reby")).thenReturn(List.of(
+                new QrCounters.Day(start, 3, 0), new QrCounters.Day(start.plusDays(1), 2, 7)));
         var result = service.stats(start, start.plusDays(1));
         assertThat(result.site()).isEqualTo(5);
         assertThat(result.telegram()).isEqualTo(7);
@@ -67,7 +67,7 @@ class QrStatsServiceTest {
 
     @Test
     void unavailableReportIsNotReportedAsZero() {
-        when(repository.findDays(any(), any())).thenThrow(new DataAccessResourceFailureException("offline"));
+        when(repository.findDays(any(), any(), eq("reby"))).thenThrow(new DataAccessResourceFailureException("offline"));
         assertThatThrownBy(() -> service.stats(null, null)).isInstanceOf(DataAccessResourceFailureException.class);
     }
 

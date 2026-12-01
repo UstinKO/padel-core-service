@@ -789,8 +789,8 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 | `GET` | `/qr/reby/telegram` | — | Публичный 302 на `https://t.me/padelarg`; серверный счётчик telegram, no-store. |
 | `GET` | `/api/admin/marketing/qr-stats` | SUPER_ADMIN | JSON отчёт Reby: from/to (ISO даты включительно, до 366 дней), site/telegram и days. Без дат — текущий месяц Buenos Aires. |
 
-Контроллер `RebyQrController`, сервис `QrStatsService`, JDBC-репозиторий
-`QrStatsRepository`. Считаются повторные GET, без JavaScript и analytics cookies.
+Контроллер `RebyQrController` и сервис `QrStatsService` используют порт
+`QrCounters` и JDBC-адаптер `JdbcQrCounters` в persistence. Считаются повторные GET, без JavaScript и analytics cookies.
 HEAD, Purpose/Sec-Purpose с prefetch/preview и User-Agent с подстроками bot,
 spider, crawler, facebookexternalhit, whatsapp, slack, discord, preview,
 headless, curl/, wget/ исключаются. Список ограниченный: гарантии распознавания
