@@ -11,6 +11,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/features/LFPT-1190-preview-navigation.md).
+
 `TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
 
 Общий вход Telegram UI: `telegram-connect.html` / JS / CSS, `telegram-invitation.js` в действующем редакторе. Кнопка подтверждает профиль только явным POST, окончательная связь — в исходном боте. Fragment очищается, контекст вкладки выбирает публичный UUID request; неизвестный ответ проверяется вручную. Настоящий `PlayerTelegramOnboardingBrowserTest` включён в существующий browser CI. [Проверки](../docs/player-telegram-interface.md).

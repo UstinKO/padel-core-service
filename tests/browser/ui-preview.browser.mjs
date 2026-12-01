@@ -4,9 +4,20 @@ const fixture = JSON.parse(await fs.readFile(process.argv[2], 'utf8'));
 const { origin, gatewayPassword, password } = fixture;
 const browser = await chromium.launch({ headless: true });
 const require = (condition, message) => { if (!condition) throw new Error(message); };
+let nextApiRequest = 0;
 async function context(authenticated = true) {
   const context = await browser.newContext(authenticated ? {httpCredentials: {username: 'preview', password: gatewayPassword}} : {});
-  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname.startsWith('/api/')) {
+      // Несколько браузерных сессий используют общий серверный лимит одного IP.
+      const scheduled = Math.max(Date.now(), nextApiRequest);
+      nextApiRequest = scheduled + 750;
+      await new Promise(resolve => setTimeout(resolve, scheduled - Date.now()));
+    }
+    return route.continue();
+  });
   return context;
 }
 async function login(context, email) {
@@ -75,9 +86,27 @@ try {
     }
     require((await player.request.post(origin + '/preview/perfil', {headers: await csrf(player)})).status() === 403,
       'Разрешение чтения preview допускает запись');
-    const cabinet = await playerPage.goto(origin + '/preview/players/dashboard');
+    await playerPage.goto(origin + '/preview/players/dashboard?lang=ru');
+    await playerPage.waitForURL(url => url.pathname === '/players/dashboard' && url.searchParams.get('lang') === 'ru');
+    await playerPage.locator('#tabMisTorneos').waitFor();
+    require(await playerPage.locator('#root').count() === 0, 'Текущий кабинет заменён React-экраном');
+    require(await playerPage.locator('a[href="/preview/players/events"]').count() === 0,
+      'В текущий кабинет добавлен отдельный переход к заявкам');
+    const cabinet = await playerPage.goto(origin + '/preview/players/events?lang=ru');
     require(cabinet.status() === 200, 'Кабинет React недоступен синтетическому игроку');
     await playerPage.getByRole('heading', {name: /Мои мероприятия|Mis eventos|My events/}).waitFor();
+    const eventLink = playerPage.getByRole('link', {name: 'Preview 1', exact: true});
+    const eventPath = '/preview/torneo/' + fixture.tournamentIds[1];
+    require(await eventLink.getAttribute('href') === eventPath + '?lang=ru',
+      'Ссылка заявки теряет закрытый адрес или язык');
+    await eventLink.click();
+    await playerPage.waitForURL(url => url.pathname === eventPath && url.searchParams.get('lang') === 'ru');
+    require((await playerPage.reload()).status() === 200, 'Обновление карточки из заявки отклонено');
+    await playerPage.getByRole('heading', {name: 'Preview 1', exact: true}).waitFor();
+    await playerPage.locator('header a[href="/players/dashboard?lang=ru"]').click();
+    await playerPage.waitForURL(url => url.pathname === '/players/dashboard');
+    await playerPage.locator('#tabMisTorneos').waitFor();
+    await playerPage.goto(origin + '/preview/players/events?lang=ru');
     const searchCard = playerPage.locator('article').filter({has: playerPage.getByRole('heading', {name: 'Preview 3', exact: true})});
     const consent = searchCard.getByRole('button', {name: /Показывать мои контакты|Compartir mis datos|Share my contacts/});
     await consent.click();
@@ -92,6 +121,14 @@ try {
     await pairCard.waitFor({state: 'hidden'});
     await playerPage.getByRole('button', {name: /История|Historial|History/}).click();
     await pairCard.getByText(/Пара снялась|Se retiró la pareja|Pair withdrew/).waitFor();
+    const historyLink = pairCard.getByRole('link', {name: 'Preview 2', exact: true});
+    const historyPath = '/preview/torneo/' + fixture.tournamentIds[2];
+    require(await historyLink.getAttribute('href') === historyPath + '?lang=ru',
+      'Ссылка истории теряет закрытый адрес или язык');
+    await historyLink.click();
+    await playerPage.waitForURL(url => url.pathname === historyPath && url.searchParams.get('lang') === 'ru');
+    require((await playerPage.reload()).status() === 200, 'Обновление карточки из истории отклонено');
+    await playerPage.getByRole('heading', {name: 'Preview 2', exact: true}).waitFor();
     const playerEvents = await player.request.get(origin + '/api/players/me/events');
     const overview = await playerEvents.json();
     require(playerEvents.status() === 200 && overview.history.some(entry => entry.event.name === 'Preview 2'
@@ -100,7 +137,7 @@ try {
 
     const promoted = await context();
     const promotedPage = await login(promoted, 'preview-player-2@example.test');
-    await promotedPage.goto(origin + '/preview/players/dashboard');
+    await promotedPage.goto(origin + '/preview/players/events');
     const promotedCard = promotedPage.locator('article').filter({has: promotedPage.getByRole('heading', {name: 'Preview 2', exact: true})});
     await promotedCard.getByRole('button', {name: /Подтвердить участие|Confirmar participación|Confirm participation/}).click();
     await promotedCard.getByText(/Preview Player 2 · (Подтверждено|Confirmada|Confirmed)/).waitFor();
