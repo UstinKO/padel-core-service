@@ -1,7 +1,7 @@
 # LFPT-1616: Feature многомодульный монолит, фаза 6 — перенести счётчики переходов по QR
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1616](https://github.com/UstinKO/padel-core-service/issues/1616), техническая постановка без клиентского запроса. Родитель: [#1446](https://github.com/UstinKO/padel-core-service/issues/1446).
