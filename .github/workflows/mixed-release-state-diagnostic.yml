@@ -1,41 +1,36 @@
-name: Restore confirmed current release
+name: Mixed release read-only diagnostic
 on:
   pull_request:
-    types: [synchronize]
+    types: [opened, synchronize]
 jobs:
-  recover:
+  inspect:
     if: github.event.pull_request.head.ref == 'diagnostic/mixed-release-state-20261201' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Recover only the confirmed current release
+      - name: Inspect health and release validation without changes
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          timeout: 600s
-          command_timeout: 600s
           script: |
             python3 - <<'PY'
-            import hashlib, json, pathlib, sys
+            import json, pathlib, sys
             root = pathlib.Path('/opt/padel-app')
             sys.path.insert(0, str(root / 'temp' / 'release-runner.pyz'))
             import production
+            current = json.loads((root / 'release-state' / 'current.json').read_text())
             config = production.compose_config(root, root / '.env')
-            adapter = production.Production(root, root / 'releases', config['name'], 'padel-app', timeout=300)
-            releases = production.Releases(root / 'release-state', adapter)
-            expected_previous = '5f53d296a804df4ad2d2190a3150cfd62dfae56b'
-            expected_candidate = '5573d9dc9c47e49649613afd4637f493325937f9'
-            with releases.locked():
-                current, pending = releases.read('current'), releases.read('pending')
-                if not pending or not current or current.get('revision') != expected_previous or pending.get('previous', {}).get('revision') != expected_previous or pending.get('candidate', {}).get('revision') != expected_candidate:
-                    raise SystemExit('Состояние изменилось; восстановление не выполнялось')
-                manifest = json.loads((adapter.folder(current) / 'manifest.json').read_text())
-                digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-                if digest(root / '.env') != current.get('environmentSha256') or digest(root / 'app.jar') != manifest.get('jarSha256'):
-                    raise SystemExit('Текущие файлы отличаются; восстановление не выполнялось')
-                adapter.validate(current)
-                adapter.smoke(current)
-                releases.restore(pending)
-            print('Восстановление проверено')
+            adapter = object.__new__(production.Production)
+            adapter.root, adapter.store, adapter.project = root, root / 'releases', config['name']
+            adapter.service, adapter.http, adapter.timeout = 'padel-app', None, 10
+            known = ('Запущен другой образ', 'Readiness выпуска не подтверждён', 'Backend не соответствует ревизии выпуска', 'Ресурс выпуска недоступен или изменён', 'Публичная главная недоступна', 'Публичная главная должна использовать серверный legacy интерфейс', 'Отсутствующий chunk не возвращает 404', 'Не подтверждена действующая конфигурация Meta', 'Не подтверждена ссылка WhatsApp в контейнере')
+            for label, operation in [('validate', lambda: adapter.validate(current)), ('smoke', lambda: adapter.smoke(current))]:
+                try:
+                    operation()
+                    print(label + ': OK')
+                except Exception as e:
+                    message = str(e)
+                    summary = next((x for x in known if message.startswith(x)), type(e).__name__)
+                    print(label + ': FAIL ' + summary)
             PY
