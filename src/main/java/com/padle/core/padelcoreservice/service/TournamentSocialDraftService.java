@@ -1,22 +1,17 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.publication.TournamentSocialDraftSource;
 import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
-import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,10 +38,8 @@ public class TournamentSocialDraftService {
 
     private final TournamentAccessService accessService;
     private final TournamentService tournamentService;
-    private final TeamPlayoffService playoffService;
-    private final TournamentKingOfCourtRepository kingRepository;
+    private final TournamentSocialDraftSource source;
     private final KingOfCourtService kingService;
-    private final TournamentRepository tournamentRepository;
     private final AmericanoService americanoService;
 
     public TournamentSocialDraft prepare(Owner owner, Long tournamentId) {
@@ -104,20 +97,17 @@ public class TournamentSocialDraftService {
             return Optional.empty();
         }
         Long tournamentId = tournament.getId();
-        List<AmericanoMatch> finals = playoffService.getPlayoffMatches(tournamentId).stream()
-                .filter(match -> match.getPlayoffStage() == PlayoffStage.FINAL)
-                .toList();
-        if (finals.size() != 1 || !finals.get(0).isCompleted()) {
+        var match = source.findCompletedFinal(tournamentId).orElse(null);
+        if (match == null) {
             return Optional.empty();
         }
-        var match = playoffService.toMatchDto(finals.get(0));
-        Integer left = match.getTeam1Games();
-        Integer right = match.getTeam2Games();
+        Integer left = match.team1Games();
+        Integer right = match.team2Games();
         if (left == null || right == null || left < 0 || right < 0 || left.equals(right)) {
             return Optional.empty();
         }
-        var names = Stream.of(match.getTeam1Player1Name(), match.getTeam1Player2Name(),
-                        match.getTeam2Player1Name(), match.getTeam2Player2Name())
+        var names = Stream.of(match.team1Player1(), match.team1Player2(),
+                        match.team2Player1(), match.team2Player2())
                 .map(TournamentSocialDraftService::normalizeName)
                 .toList();
         if (names.stream().anyMatch(name -> !publishableName(name))
@@ -135,13 +125,11 @@ public class TournamentSocialDraftService {
     }
 
     private Optional<TournamentSocialDraft> prepareKing(TournamentDto tournament) {
-        var king = kingRepository.findFirstByTournamentIdOrderByIsActiveDescIdDesc(tournament.getId())
-                .filter(run -> Boolean.TRUE.equals(run.getIsFinished()) && !Boolean.TRUE.equals(run.getIsActive()))
-                .orElse(null);
-        if (king == null) {
+        var kingId = source.findFinishedKingRun(tournament.getId()).orElse(null);
+        if (kingId == null) {
             return Optional.empty();
         }
-        var played = kingService.getRanking(king.getId()).stream()
+        var played = kingService.getRanking(kingId).stream()
                 .filter(row -> row.getGamesPlayed() != null && row.getGamesPlayed() > 0)
                 .limit(3).toList();
         if (played.size() < 2) {
@@ -166,11 +154,11 @@ public class TournamentSocialDraftService {
                 List.of(), List.of(), null, null, List.of(
                         new TournamentSocialDraft.Place(1, firstName, first.getTotalPoints()),
                         new TournamentSocialDraft.Place(2, secondName, second.getTotalPoints())),
-                "/tournaments/king-of-court/" + king.getId(), upcoming(tournament), tournament.getNombre(), tournament.getTipo(), false));
+                "/tournaments/king-of-court/" + kingId, upcoming(tournament), tournament.getNombre(), tournament.getTipo(), false));
     }
 
     private Optional<TournamentSocialDraft> prepareAmericano(TournamentDto tournament) {
-        var order = tournamentRepository.findById(tournament.getId()).map(Tournament::getAmericanoFinalOrder);
+        var order = source.findAmericanoOrder(tournament.getId());
         if (order.isEmpty()) {
             return Optional.empty();
         }
