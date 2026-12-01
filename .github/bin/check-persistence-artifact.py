@@ -72,7 +72,8 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
 SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
-            | {PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
+            | {PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
+               PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
                SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
@@ -106,6 +107,7 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
+    'marketing/AttributionRegistrationJournal', 'marketing/InternalAttributionService', 'marketing/MarketingContextService',
     'service/TournamentSocialDraftService', 'controller/admin/TournamentSocialDraftController',
     'service/TournamentSocialPackageService', 'controller/admin/TournamentSocialPackageController',
     'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
