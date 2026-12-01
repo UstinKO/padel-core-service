@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 @Slf4j
 @Service
@@ -36,7 +37,10 @@ public class OAuth2UserManagementService {
         Optional<PlayerPadel> existingUser = playerRepository.findByEmail(email);
 
         if (existingUser.isPresent()) {
-            PlayerPadel player = existingUser.get();
+            PlayerPadel player = existingUser.orElseThrow();
+            if (!player.isActivo() || playerRepository.existsMergedIdentity(player.getId())) {
+                throw new OAuth2AuthenticationException("account_unavailable");
+            }
             log.info("Usuario existente con email: {}, actualizando datos", email);
 
             if (!player.isEmailConfirmado()) {

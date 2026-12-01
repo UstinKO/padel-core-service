@@ -24,8 +24,8 @@ public class GuestSessionFilter extends OncePerRequestFilter {
             throws IOException, ServletException {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof PlayerPrincipal player
-                && player.getIdentity().isGuestAccount()
-                && !players.existsActiveByIdentity(player.getIdentity())) {
+                && (player.getIdentity().isGuestAccount()
+                    ? !players.existsActiveByIdentity(player.getIdentity()) : players.isMerged(player.getId()))) {
             logout.logout(request, response, auth);
         }
         chain.doFilter(request, response);

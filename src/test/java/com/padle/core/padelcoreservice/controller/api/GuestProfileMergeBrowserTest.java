@@ -62,15 +62,16 @@ class GuestProfileMergeBrowserTest {
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
+    @Autowired com.padle.core.persistence.tournament.PaymentRepository payments;
     @Autowired PasswordEncoder passwords;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @MockitoBean EmailService email;
     @MockitoBean TournamentNotificationService notifications;
 
-    record Scenario(String language, boolean mobile, long guestId, long accountId, long registrationId, String accountEmail) {}
+    record Scenario(String language, boolean mobile, long guestId, long accountId, long registrationId, String accountEmail, String sourceEmail, boolean sourceRegistered, long paymentId) {}
     record Fixture(String baseUrl, String adminEmail, String password, List<Scenario> scenarios,
-                   long conflictGuestId, long conflictAccountId, long conflictEventId) {}
+                   long conflictGuestId, long conflictAccountId, long conflictEventId, long staleGuestId, long staleAccountId) {}
 
     @Test void manualMergeHasExplicitOutcomeAndPreservesAccountOnDesktopAndPhone() throws Exception {
         Fixture fixture = new TransactionTemplate(transactions).execute(status -> seed());
@@ -96,8 +97,15 @@ class GuestProfileMergeBrowserTest {
                 assertThat(registrations.findById(scenario.registrationId()).orElseThrow().getPlayer().getId())
                         .isEqualTo(scenario.accountId());
                 assertThat(players.findById(scenario.guestId()).orElseThrow().isActivo()).isFalse();
+                var payment = payments.findById(scenario.paymentId()).orElseThrow();
+                assertThat(payment.getRegistration().getId()).isEqualTo(scenario.registrationId());
+                assertThat(payment.getAmount()).isEqualByComparingTo("1234.50");
+                var row = registrations.findById(scenario.registrationId()).orElseThrow();
+                assertThat(row.getAttended()).isTrue();
+                assertThat(row.getParticipationConfirmed()).isTrue();
             }
             assertThat(players.findById(fixture.conflictGuestId()).orElseThrow().isActivo()).isTrue();
+            assertThat(players.findById(fixture.staleGuestId()).orElseThrow().isActivo()).isFalse();
         } finally {
             Files.deleteIfExists(input);
             Files.deleteIfExists(directory);
@@ -112,23 +120,35 @@ class GuestProfileMergeBrowserTest {
                 .role(OwnerRole.SUPER_ADMIN).isActive(true).build());
         var club = clubs.saveAndFlush(Club.builder().nombre("Merge Browser QA " + suffix).isActive(true).build());
         var languages = List.of("ru", "es", "en");
-        var scenarios = IntStream.range(0, 6).mapToObj(index -> {
-            var guest = player(true, index, suffix, password);
-            var account = player(false, index, suffix, password);
+        var scenarios = IntStream.range(0, 12).mapToObj(index -> {
+            boolean registered = index % 4 >= 2;
+            var guest = player(!registered, index * 2, suffix, password);
+            if (registered) {
+                guest.setTelefono("@Source" + suffix.substring(0, 8) + index);
+                guest.setNivelJugador(Nivel.C6);
+                guest.setPlayingSide(PlayingSide.LEFT);
+                players.saveAndFlush(guest);
+            }
+            var account = player(false, index * 2 + 1, suffix, password);
             var event = event(club, admin);
             var row = registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(guest)
-                    .status(RegistrationStatus.CONFIRMED).position(1).build());
-            return new Scenario(languages.get(index / 2), index % 2 == 1, guest.getId(), account.getId(), row.getId(), account.getEmail());
+                    .status(RegistrationStatus.CONFIRMED).position(1).attended(true).participationConfirmed(true).build());
+            var payment = payments.saveAndFlush(com.padle.core.persistence.tournament.Payment.builder().registration(row)
+                    .amount(new BigDecimal("1234.50")).status(com.padle.core.application.registration.PaymentStatus.PAID).build());
+            return new Scenario(languages.get(index / 4), index % 2 == 1, guest.getId(), account.getId(), row.getId(),
+                    account.getEmail(), guest.getEmail(), registered, payment.getId());
         }).toList();
-        var guest = player(true, 99, suffix, password);
+        var guest = player(false, 98, suffix, password);
         var account = player(false, 99, suffix, password);
         var event = event(club, admin);
         registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(guest)
                 .status(RegistrationStatus.CONFIRMED).position(1).build());
         registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(account)
                 .status(RegistrationStatus.CONFIRMED).position(2).build());
+        var staleSource = player(false, 150, suffix, password);
+        var staleAccount = player(false, 151, suffix, password);
         return new Fixture("http://127.0.0.1:" + port, admin.getEmail(), password, scenarios,
-                guest.getId(), account.getId(), event.getId());
+                guest.getId(), account.getId(), event.getId(), staleSource.getId(), staleAccount.getId());
     }
 
     private PlayerPadel player(boolean guest, int index, String suffix, String password) {

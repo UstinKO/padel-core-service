@@ -92,6 +92,8 @@ public class JdbcGuestProfileHistory implements GuestProfileHistory {
 
     @Override
     public void transfer(long guestId, long accountId, String accountEmail) {
+        jdbc.sql("UPDATE tournament_registrations_db SET partner_email=:email WHERE partner_id=:source")
+                .param("email", accountEmail).param("source", guestId).update();
         // Сохраняем первичные ключи строк, включая регистрации и связанные с ними оплаты.
         jdbc.sql("""
                 UPDATE tournament_registrations_db
@@ -121,9 +123,9 @@ public class JdbcGuestProfileHistory implements GuestProfileHistory {
         }
     }
 
-    private record Reference(String table, String column) {}
+    record Reference(String table, String column) {}
 
-    private static final List<Reference> REFERENCES = List.of(
+    static final List<Reference> REFERENCES = List.of(
             new Reference("tournament_registrations_db", "player_id"),
             new Reference("tournament_registrations_db", "partner_id"),
             new Reference("tournament_registrations_db", "main_player_id"),
@@ -155,5 +157,15 @@ public class JdbcGuestProfileHistory implements GuestProfileHistory {
             new Reference("pair_booker_reviews_db", "player_id"),
             new Reference("pair_replacement_notices_db", "player_id"),
             new Reference("tournament_additional_points", "player_id"),
-            new Reference("tournament_conduct_team_details", "player1_id"));
+            new Reference("tournament_conduct_team_details", "player1_id"),
+            new Reference("registration_cancellation_members", "player_id"),
+            new Reference("registration_cancellation_members", "partner_id"),
+            new Reference("participation_requests_db", "responded_by"),
+            new Reference("payment_receipts", "player_id"),
+            new Reference("telegram_receipt_uploads", "player_id"),
+            new Reference("elo_pilot_feedback_db", "player_id"),
+            new Reference("marketing_attribution_visitors_db", "bound_player_id"),
+            new Reference("marketing_registrations_db", "acquisition_player_id"),
+            new Reference("admin_registration_requests_db", "first_player_id"),
+            new Reference("admin_registration_requests_db", "second_player_id"));
 }

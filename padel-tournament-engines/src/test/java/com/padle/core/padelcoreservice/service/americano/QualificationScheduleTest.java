@@ -55,6 +55,38 @@ class QualificationScheduleTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"0", "300", "301", "600", "3600"})
+    void firstGamePrecedesSecondRegardlessOfWaitWithoutBlockingManualChoice(long waitSeconds) {
+        var teams = roster(14).stream().map(t -> new QualificationSchedule.Team(t.id(), t.number(),
+                Set.of(1L, 3L, 13L, 14L).contains(t.id()),
+                t.id() <= 12 ? t.id() % 2 == 1 : null, t.id() <= 12 ? waitSeconds : 0)).toList();
+        var meetings = firstMeetings(12);
+        var suggestions = QualificationSchedule.suggest(teams, meetings);
+        assertThat(suggestions).hasSize(2);
+        assertThat(suggestions.get(0)).isEqualTo(new QualificationSchedule.Suggestion(13, 14, true, false, false));
+        assertThat(suggestions.get(1).firstMatch()).isFalse();
+        assertThat(check(teams, meetings, 1, 3).safe()).isTrue();
+    }
+
+    @Test
+    void absentFirstGameTeamsDoNotHoldUpReadySecondGames() {
+        var teams = roster(14).stream().map(t -> new QualificationSchedule.Team(t.id(), t.number(),
+                t.id() == 1 || t.id() == 3, t.id() <= 12 ? t.id() % 2 == 1 : null, 600)).toList();
+        assertThat(QualificationSchedule.suggest(teams, firstMeetings(12)))
+                .containsExactly(new QualificationSchedule.Suggestion(1, 3, false, false, false));
+    }
+
+    @Test
+    void extraFirstGameWithLoserPrecedesOtherSecondGames() {
+        var teams = roster(9).stream().map(t -> new QualificationSchedule.Team(t.id(), t.number(), true,
+                t.id() <= 8 ? t.id() % 2 == 1 : null, t.id() <= 8 ? 3600 : 0)).toList();
+        var first = QualificationSchedule.suggest(teams, firstMeetings(8)).get(0);
+        assertThat(first.extra()).isTrue();
+        assertThat(List.of(first.first(), first.second())).contains(9L);
+        assertThat(first.first() == 9 ? first.second() % 2 : first.first() % 2).isZero();
+    }
+
+    @ParameterizedTest
     @CsvSource({"8,4", "8,5", "9,4", "9,5", "10,4", "10,5", "11,4", "11,5", "12,4", "12,5",
             "13,4", "13,5", "14,4", "14,5", "15,4", "15,5", "16,4", "16,5"})
     void asynchronousArrivalAndDurationsAlwaysFinishWithoutRepeats(int count, int courts) {
