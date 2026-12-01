@@ -18,6 +18,7 @@ from typing import Any, Optional
 
 import engine as eng
 from codex_executor import CodexExecutor
+from phase_six import PhaseSix
 
 logging.basicConfig(
     level=logging.INFO,
@@ -508,7 +509,8 @@ def describe_message(message: dict) -> str:
     )
 
 
-def handle_message(cfg: Config, engine: "eng.Engine", batches: dict, message: dict) -> None:
+def handle_message(cfg: Config, engine: "eng.Engine", batches: dict, message: dict,
+                   phase_six: Optional[PhaseSix] = None) -> None:
     chat = message.get("chat", {})
     if chat.get("id") != cfg.allowed_chat_id:
         log.info("Пропускаю сообщение: чужой чат; %s", describe_message(message))
@@ -525,6 +527,13 @@ def handle_message(cfg: Config, engine: "eng.Engine", batches: dict, message: di
     role = resolve_role(cfg, sender_id)
     if role is None:
         log.info("Игнорирую сообщение от неразрешённого user_id=%s", sender_id)
+        return
+
+    phase_command = (message.get("text") or "").strip()
+    if phase_command in ("/phase6_start", "/phase6_pause", "/phase6_status"):
+        if phase_six and role == "architect":
+            answer = phase_six.command(phase_command.removeprefix("/phase6_"))
+            send_telegram_message(cfg, answer, reply_to=message.get("message_id"))
         return
 
     fragment = build_message_fragment(cfg, message)
@@ -609,6 +618,11 @@ def handle_callback_query(cfg: Config, engine: "eng.Engine", batches: dict, call
     if data.startswith("task_cancel:") or data.startswith("task_restart:"):
         action, _, raw_id = data.partition(":")
         task_id = int(raw_id)
+        task = engine.store.get(task_id)
+        if task and task["phase_six_issue"] is not None and (
+                role != "architect" or message.get("message_thread_id") != cfg.allowed_thread_id):
+            answer_callback_query(cfg, callback_id, "Недоступно")
+            return
         result = engine.cancel(task_id) if action == "task_cancel" else engine.restart(task_id)
         log.info("%s (%s): %s #%s → %s", sender_name, role, action, task_id, result)
         answer_callback_query(cfg, callback_id, result)
@@ -711,6 +725,7 @@ def main() -> None:
         launch_execution=cfg.executor.launch,
         is_paused=lambda: is_pipeline_paused(cfg),
     )
+    phase_six = PhaseSix(engine)
     log.info("Движок задач: MAX_PARALLEL=%s, STALL_HOURS=%s, db=%s", cfg.max_parallel, cfg.stall_hours, cfg.engine_db)
 
     # buffer сборки по кнопке "Начать задачу" — ключ user_id, значение
@@ -726,6 +741,10 @@ def main() -> None:
             engine.tick()
         except Exception:
             log.exception("Ошибка в движке задач")
+        try:
+            phase_six.tick()
+        except Exception:
+            log.exception("Ошибка проверки очереди фазы 6")
         if time.monotonic() - started > SLOW_STEP_SECONDS:
             # Пока идёт проход движка, нажатия кнопок ждут — Telegram через ~15 с считает их устаревшими.
             log.warning("Проход движка занял %.1f с", time.monotonic() - started)
@@ -746,7 +765,7 @@ def main() -> None:
                 log.info("Пропускаю обновление update_id=%s: тип не обрабатывается", update["update_id"])
             try:
                 if message:
-                    handle_message(cfg, engine, batches, message)
+                    handle_message(cfg, engine, batches, message, phase_six)
                 elif callback_query:
                     handle_callback_query(cfg, engine, batches, callback_query)
             except Exception:
