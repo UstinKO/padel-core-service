@@ -18,7 +18,7 @@
 | Комплект публикации турнира | Перенесён в [#1603](https://github.com/UstinKO/padel-core-service/issues/1603). [Хранение версий и выдача карточек](#комплект-публикации-турнира) |
 | Подготовка черновика публикации | [#1612](https://github.com/UstinKO/padel-core-service/issues/1612) переносит чтение результата финала, проведения King и порядка Americano в `publication.JdbcTournamentSocialDraftSource`. Проверки режима и права на турнир принадлежат сервису. [Контракт](../../endpoints/social-drafts.md) |
 | Хранение маркетинговых визитов и согласий | [#1614](https://github.com/UstinKO/padel-core-service/issues/1614) переносит первое и последнее касание, привязку, отзыв и очистку. [Границы хранения](#маркетинговая-атрибуция-и-согласия) |
-| Отчёты и QR | Чтение маркетинговых отчётов в [#1615](https://github.com/UstinKO/padel-core-service/issues/1615), счётчики QR в [#1616](https://github.com/UstinKO/padel-core-service/issues/1616) |
+| Отчёты и QR | Чтение маркетинговых отчётов выделено в [#1615](https://github.com/UstinKO/padel-core-service/issues/1615); остаются счётчики QR в [#1616](https://github.com/UstinKO/padel-core-service/issues/1616) |
 | Чеки | `ReceiptStore` хранит данные приёма и проверки. Чтение и запись файлов имеют отдельный жизненный цикл |
 | Состояние Telegram-конвейера | Перенесено в [#1574](https://github.com/UstinKO/padel-core-service/issues/1574). [Чтение и переключение паузы](#состояние-telegram-конвейера) |
 | Telegram | Привязка игрока и рассылки. Вызовы бота и доставка сообщений отделяются от хранения |
