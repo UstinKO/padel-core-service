@@ -1,7 +1,7 @@
 # LFPT-1615: Feature многомодульный монолит, фаза 6 — выделить чтение маркетинговых отчётов
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1615](https://github.com/UstinKO/padel-core-service/issues/1615), техническая постановка без клиентского запроса. Родитель: [#1446](https://github.com/UstinKO/padel-core-service/issues/1446).
