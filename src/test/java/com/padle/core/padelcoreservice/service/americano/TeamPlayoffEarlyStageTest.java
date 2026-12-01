@@ -6,6 +6,7 @@ import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -17,15 +18,23 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -35,6 +44,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 /** Безопасные назначения 1/8 до завершения квалификации и обычный посев после неё. */
 @SpringBootTest
@@ -66,6 +76,77 @@ class TeamPlayoffEarlyStageTest {
     private PlayoffPairExchange exchange;
     @Autowired
     private TeamPlayoffCourts courts;
+    @Autowired
+    private AmericanoRoundRepository rounds;
+    @Autowired
+    private JdbcClient jdbc;
+    @Autowired
+    private EntityManager entityManager;
+
+    @ParameterizedTest(name = "ранняя 1/8: {0} кортов, результат до квалификации={1}")
+    @CsvSource({"4,true", "5,true", "4,false", "5,false"})
+    void closesEarlyRoundOnlyAfterItsFullBracketIsKnown(int courtCount, boolean finishEarly) throws Exception {
+        long tournament = createTournament(9);
+        var teams = createTeams(tournament, 9);
+        playoffService.initQualification(tournament, courtCount);
+        int[][] results = {{0,1,6,4}, {2,3,6,0}, {4,5,6,0}, {6,7,2,6},
+                {5,8,0,6}, {0,4,6,2}, {1,3,6,0}, {2,7,4,6}};
+        for (int[] result : results) {
+            var match = playoffService.createQualificationMatch(tournament, teams.get(result[0]).getId(),
+                    teams.get(result[1]).getId(), 1);
+            playoffService.submitQualResult(match.getId(), result[2], result[3]);
+        }
+        var last = playoffService.createQualificationMatch(tournament, teams.get(6).getId(), teams.get(8).getId(), 1);
+        var early = playoffService.confirmEarlyPlayoff(tournament, teams.get(3).getId(), teams.get(5).getId(), 2);
+        long roundId = early.getRound().getId();
+        var startedAt = early.getStartedAt();
+        if (finishEarly) playoffService.submitPlayoffResult(early.getId(), 6, 2);
+        var completedAt = early.getCompletedAt();
+        var repair = new ClassPathResource("db/changelog/versions/v1.101-complete-early-playoff-rounds.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        entityManager.flush();
+        jdbc.sql(repair).update();
+        assertThat(rounds.findById(roundId).orElseThrow().getStatus()).isEqualTo(AmericanoRoundStatus.IN_PROGRESS);
+
+        playoffService.submitQualResult(last.getId(), 0, 6);
+        assertThat(rounds.findById(roundId).orElseThrow().getStatus()).isEqualTo(
+                finishEarly ? AmericanoRoundStatus.COMPLETED : AmericanoRoundStatus.IN_PROGRESS);
+        var seeded = matchRepository.findById(early.getId()).orElseThrow();
+        assertThat(seeded.getStartedAt()).isEqualTo(startedAt);
+        assertThat(seeded.getCompletedAt()).isEqualTo(completedAt);
+        if (!finishEarly) {
+            entityManager.flush();
+            jdbc.sql(repair).update();
+            assertThat(jdbc.sql("SELECT status FROM americano_rounds_db WHERE id = :id").param("id", roundId)
+                    .query(String.class).single()).isEqualTo("IN_PROGRESS");
+        }
+        if (!finishEarly) playoffService.submitPlayoffResult(early.getId(), 6, 2);
+        long matchCount = matchRepository.count();
+        var firstCompletion = seeded.getCompletedAt();
+        playoffService.submitPlayoffResult(early.getId(), 6, 2);
+        assertThat(matchRepository.count()).isEqualTo(matchCount);
+        assertThat(seeded.getCompletedAt()).isEqualTo(firstCompletion);
+        assertThat(seeded.getTeam1Games()).isEqualTo(6);
+        assertThat(seeded.getTeam2Games()).isEqualTo(2);
+        assertThat(rounds.findById(roundId).orElseThrow().getStatus()).isEqualTo(AmericanoRoundStatus.COMPLETED);
+        assertHistoricalRepair(roundId, early.getId(), startedAt, firstCompletion, repair);
+    }
+
+    private void assertHistoricalRepair(long roundId, long matchId, LocalDateTime startedAt,
+                                         LocalDateTime completedAt, String repair) {
+        entityManager.flush();
+        jdbc.sql("UPDATE americano_rounds_db SET status = 'IN_PROGRESS', completed_at = NULL WHERE id = :id")
+                .param("id", roundId).update();
+        assertThat(jdbc.sql(repair).update()).isEqualTo(1);
+        assertThat(jdbc.sql(repair).update()).isZero();
+        entityManager.clear();
+        assertThat(rounds.findById(roundId).orElseThrow().isCompleted()).isTrue();
+        var restored = matchRepository.findById(matchId).orElseThrow();
+        assertThat(restored.getStartedAt()).isCloseTo(startedAt, within(1, ChronoUnit.MILLIS));
+        assertThat(restored.getCompletedAt()).isCloseTo(completedAt, within(1, ChronoUnit.MILLIS));
+        assertThat(restored.getTeam1Games()).isEqualTo(6);
+        assertThat(restored.getTeam2Games()).isEqualTo(2);
+    }
 
     @Test
     void exchangesQueuedEarlyMatchesAndKeepsTheNewTeamsOnCourt() {
@@ -225,6 +306,7 @@ class TeamPlayoffEarlyStageTest {
         assertThat(playoffService.getQualRanking(tournament).isFinished()).isTrue();
         var roundOf16 = matchRepository.findByTournamentIdAndPlayoffStage(tournament, PlayoffStage.ROUND_OF_16);
         assertThat(roundOf16).hasSize(count - 8);
+        assertThat(roundOf16).allSatisfy(match -> assertThat(match.getRound().isCompleted()).isFalse());
         assertThat(roundOf16).anyMatch(match -> match.getId().equals(queued.getId()));
         assertThat(roundOf16).filteredOn(m -> m.getId().equals(confirmed.getId())).singleElement().satisfies(m -> {
             assertThat(m.getTeam1Id()).isEqualTo(first);
