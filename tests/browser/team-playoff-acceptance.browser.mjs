@@ -24,6 +24,13 @@ async function waiting(page) {
     if (!await box.locator('details').first().evaluate(element => element.open)) await box.locator('[data-waits-summary]').click();
     return box;
 }
+async function waitValues(box) {
+    return box.locator('tbody tr[data-team-wait]').evaluateAll(rows => rows.map(row => ({
+        team:row.dataset.teamWait,
+        cells:Array.from(row.querySelectorAll('th, td'), cell => cell.textContent.trim()),
+        state:row.querySelector('[data-wait-team]').title
+    })).sort((left,right) => Number(left.team)-Number(right.team)));
+}
 try {
     for (const scenario of fixture.scenarios) {
         const context = await browser.newContext({viewport:{width:1440,height:1000}});
@@ -124,11 +131,12 @@ try {
         if (scenario.pairs===9 || scenario.pairs===16) {
             await page.screenshot({path:resolve(output,`${scenario.pairs}-${scenario.courts}-mobile.png`)});
         }
-        const waits=await box.locator('table').innerText();
+        const waits=await waitValues(box);
+        assert.equal(waits.length,scenario.pairs);
         await page.reload();
         await expandStages(page);
         assert.equal(await page.locator('#playoffSection .match-card').last().locator('.score-display').innerText(),saved);
-        assert.equal(await (await waiting(page)).locator('table').innerText(),waits,'Завершённое ожидание не растёт');
+        assert.deepEqual(await waitValues(await waiting(page)),waits,'Завершённое ожидание и статусы команд не меняются');
         assert.equal(errors.length,0,errors.join('\n'));
         report.push({pairs:scenario.pairs,courts:scenario.courts,role:scenario.role,status:'PASS',playoffResults:scenario.pairs-1,
             earlyCompleted:scenario.early>0,viewports:[1440,390,320],draftPreserved:true});

@@ -44,6 +44,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1", "app.scheduling.enabled=false", "recaptcha.enabled=false",
         "app.security.whitelisted-ips=127.0.0.1",
+        "spring.datasource.url=${PLAYOFF_QA_DB_URL:jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:5432/padel_browser_qa}",
+        "spring.datasource.username=${PLAYOFF_QA_DB_USER:epadel_user}",
+        "spring.datasource.password=${PLAYOFF_QA_DB_PASSWORD:test}",
         "app.auth.google-enabled=false", "telegram.enabled=false", "telegram.players.enabled=false",
         "app.analytics.meta.enabled=false", "app.analytics.ga4-id=", "app.analytics.clarity-id=",
         "disposable-email-domains.checkers.daily-updated-domains=false",

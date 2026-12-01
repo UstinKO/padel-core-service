@@ -11,7 +11,7 @@
 - TeamPlayoffEndToEndTest: 18 полных асинхронных турниров 8–16 пар × 4/5 кортов на реальной PostgreSQL, посев/прямой проход/повторы/финал/публичный снимок/остановка ожидания.
 - TeamPlayoffAcceptanceBrowserTest и tests/browser/team-playoff-acceptance.browser.mjs: 18 турниров в HTTP-приложении; квалификация готовится сервисом, плей-офф проводится через UI до финала. В 9/4 и 9/5 последний результат квалификации сохраняется браузером после уже сыгранной ранней 1/8. Четыре роли, 1440/390/320, сохранность введённого счёта при детализации и после изменения ширины, повторное открытие сохранённого итога.
 
-Браузер: -Dbrowser.qa=true -Dtest=TeamPlayoffAcceptanceBrowserTest -Dsurefire.failIfNoSpecifiedTests=false; отдельная DB_URL, PLAYWRIGHT_MODULE_PATH, при необходимости CHROME_EXECUTABLE. Автоматизация не создаёт данные на рабочем сайте и блокирует внешние браузерные запросы; почтовые сервисы заменены тестовыми.
+Браузер: -Dbrowser.qa=true -Dtest=TeamPlayoffAcceptanceBrowserTest -Dsurefire.failIfNoSpecifiedTests=false; отдельная PLAYOFF_QA_DB_URL, PLAYOFF_QA_DB_USER и PLAYOFF_QA_DB_PASSWORD, PLAYWRIGHT_MODULE_PATH, при необходимости CHROME_EXECUTABLE. В контейнере CI адрес базы использует BROWSER_QA_DB_HOST, как существующие браузерные тесты. Автоматизация не создаёт данные на рабочем сайте и блокирует внешние браузерные запросы; почтовые сервисы заменены тестовыми.
 
 Фактические результаты и ограничения фиксируются в отчёте/PR. Мерж и выпуск требуют отдельного поручения, приёмка после выпуска остаётся отдельным этапом. №1611 и инфраструктура не затрагиваются.
 
