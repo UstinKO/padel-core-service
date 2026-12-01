@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      QA_MODE: verify
+      QA_MODE: cleanup
       QA_SUFFIX: '691c51dac1'
       EXPECTED_REVISION: '141224e4d1c0faf99201d2bb1a0d5a57f650b4e2'
     steps:

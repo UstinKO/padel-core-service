@@ -161,22 +161,45 @@ def main():
     if not all(value is True for value in sql_verify(state).values()): raise RuntimeError('Учебные строки изменились перед очисткой')
     source,main,opponent,event,registration,payment,match = [int(state[k]) for k in ['sourceId','mainId','opponentId','eventId','registrationId','paymentId','matchId']]
     ids=f'{source},{main},{opponent}'
-    # Восстанавливаемая копия только собственных учебных строк; остаётся в закрытом каталоге сервера.
-    backup=db(f"""SELECT json_build_object('players',(SELECT json_agg(p) FROM player_padel_db p WHERE id IN ({ids})),
-      'event',(SELECT row_to_json(e) FROM tournaments_db e WHERE id={event}),
-      'registration',(SELECT row_to_json(r) FROM tournament_registrations_db r WHERE id={registration}),
-      'payment',(SELECT row_to_json(p) FROM payments_db p WHERE id={payment}),
-      'match',(SELECT row_to_json(m) FROM matches_db m WHERE id={match}),
-      'audit',(SELECT json_agg(c) FROM guest_profile_claims c WHERE guest_id={source} AND resolved_player_id={main}));""")
-    backup_path=FOLDER/'backup.json'; backup_path.write_text(json.dumps(backup)); backup_path.chmod(0o600)
+    expected = {'sourceId':1126,'mainId':1127,'opponentId':1128,'eventId':235,
+                'registrationId':3733,'paymentId':2417,'matchId':1}
+    if SUFFIX != '691c51dac1' or any(state.get(key) != value for key,value in expected.items()):
+        raise RuntimeError('Очистка разрешена только для подтверждённого учебного набора')
     sql=f"""BEGIN; SET LOCAL lock_timeout='5s';
-    DO $$ BEGIN
-      IF (SELECT count(*) FROM player_padel_db WHERE id IN ({ids}) AND email LIKE 'qa1602-%-{SUFFIX}@example.test')<>3
+    SELECT id FROM player_padel_db WHERE id IN ({ids}) FOR UPDATE;
+    SELECT id FROM tournaments_db WHERE id={event} FOR UPDATE;
+    SELECT id FROM tournament_registrations_db WHERE id={registration} FOR UPDATE;
+    DO $$ DECLARE link RECORD; has_links BOOLEAN; BEGIN
+      IF (SELECT count(*) FROM player_padel_db WHERE id IN ({ids}) AND email LIKE 'qa1602-%-{SUFFIX}@example.test' AND nombre='QA1602'
+           AND apellido IN ('Source {SUFFIX}','Main {SUFFIX}','Opponent {SUFFIX}'))<>3
          OR (SELECT count(*) FROM tournaments_db WHERE id={event} AND nombre='QA1602 merge {SUFFIX}' AND NOT is_active AND is_test_tournament)<>1
          OR (SELECT count(*) FROM tournament_registrations_db WHERE tournament_id={event})<>1
          OR (SELECT count(*) FROM matches_db WHERE tournament_id={event})<>1 THEN
         RAISE EXCEPTION 'Учебный состав изменился; очистка отменена';
       END IF;
+      IF EXISTS (SELECT 1 FROM tournament_registrations_db
+          WHERE (player_id IN ({ids}) OR partner_id IN ({ids})) AND id<>{registration})
+         OR EXISTS (SELECT 1 FROM matches_db WHERE
+          (player1_id IN ({ids}) OR player2_id IN ({ids}) OR player3_id IN ({ids}) OR player4_id IN ({ids})
+           OR ganador_id IN ({ids}) OR perdedor_id IN ({ids})) AND id<>{match})
+         OR EXISTS (SELECT 1 FROM guest_profile_claims WHERE
+          (guest_id IN ({ids}) OR account_id IN ({ids}) OR resolved_player_id IN ({ids}) OR rejected_account_id IN ({ids}))
+          AND ((guest_id={source} AND resolved_player_id={main} AND status='MERGED') IS NOT TRUE)) THEN
+        RAISE EXCEPTION 'Найдены записи за пределами учебного набора';
+      END IF;
+      FOR link IN SELECT n.nspname AS schema_name,t.relname AS table_name,a.attname AS field_name
+          FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+          JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey)
+          WHERE c.contype='f' AND c.confrelid='public.player_padel_db'::regclass LOOP
+        IF link.schema_name<>'public' OR link.table_name NOT IN ('tournament_registrations_db','matches_db','guest_profile_claims',
+            'player_telegram_tokens','player_telegram_onboarding','player_telegram_connections','player_contact_preferences',
+            'password_reset_tokens_db','ranking_db','marketing_acquisition_db') THEN
+          EXECUTE format('SELECT EXISTS(SELECT 1 FROM %I.%I WHERE %I=ANY($1))',
+                         link.schema_name,link.table_name,link.field_name)
+            INTO has_links USING ARRAY[{ids}]::bigint[];
+          IF has_links THEN RAISE EXCEPTION 'Найдена внешняя связь учебного профиля'; END IF;
+        END IF;
+      END LOOP;
     END $$;
     DELETE FROM spring_session WHERE principal_name IN ({quote(state['sourceEmail'])},{quote(state['mainEmail'])});
     DELETE FROM payments_db WHERE id={payment} AND registration_id={registration};
@@ -189,9 +212,17 @@ def main():
         sql+=f'DELETE FROM {table} WHERE player_id IN ({ids});\n'
     sql+=f"DELETE FROM player_padel_db WHERE id IN ({ids}) AND email LIKE 'qa1602-%-{SUFFIX}@example.test';\nCOMMIT;"
     db(sql)
+    remaining=db(f"""SELECT json_build_object(
+      'profiles',(SELECT count(*) FROM player_padel_db WHERE id IN ({ids})),
+      'event',(SELECT count(*) FROM tournaments_db WHERE id={event}),
+      'registration',(SELECT count(*) FROM tournament_registrations_db WHERE id={registration}),
+      'payment',(SELECT count(*) FROM payments_db WHERE id={payment}),
+      'match',(SELECT count(*) FROM matches_db WHERE id={match}),
+      'audit',(SELECT count(*) FROM guest_profile_claims WHERE guest_id={source} AND resolved_player_id={main}));""")
+    if any(value != 0 for value in remaining.values()): raise RuntimeError('Очистка не подтверждена')
     for jar in FOLDER.glob('*.cookies'): jar.unlink()
     state.pop('password',None); state.pop('hash',None); state['cleaned']=True; save(state)
-    print('QA_CLEANED='+json.dumps({'profiles':3,'events':1,'registrations':1,'payments':1,'matches':1,'backupPrivate':True}))
+    print('QA_CLEANED='+json.dumps({'profiles':3,'events':1,'registrations':1,'payments':1,'matches':1,'backupCreated':False,'verifiedEmpty':True}))
 
 try:
     main()
