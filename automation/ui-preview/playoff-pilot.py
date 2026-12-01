@@ -95,7 +95,7 @@ def main():
     descriptor = os.open(browser_input, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(descriptor, 0o600)
     with os.fdopen(descriptor, 'w') as output_file:
-        json.dump(dict(public, origin=client.origin, gatewayPassword=state['gateway_password'],
+        json.dump(dict(public, fixtureSet='playoff', origin=client.origin, gatewayPassword=state['gateway_password'],
             password=state['fixture_password'], record=args.record), output_file)
     node = preview.ROOT / 'target/frontend-toolchain/node/node'
     module = preview.ROOT / 'frontend/node_modules/@playwright/test/index.mjs'

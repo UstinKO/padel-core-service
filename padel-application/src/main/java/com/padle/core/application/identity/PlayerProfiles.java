@@ -7,11 +7,15 @@ import java.util.Optional;
 
 public interface PlayerProfiles {
 
+    long countActive();
+
     Optional<Profile> findById(Long id);
 
     Optional<Login> findForLogin(String email);
 
     boolean existsActiveByIdentity(PlayerIdentity identity);
+
+    boolean isMerged(long playerId);
 
     boolean existsByEmail(String email);
 

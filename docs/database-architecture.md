@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.98
+> **Версия схемы:** v1.100
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -347,6 +347,8 @@ JPA-владелец профиля и контактных запросов н�
 | `final_reminder_sent` | `BOOLEAN` | NOT NULL | `false` | Отправлено повторное напоминание за 3ч до старта (резервная заявка без партнёра) (LFPT-0668) |
 | `partner_action_token` | `VARCHAR(64)` | NULL | — | Токен self-service действий из email (подтвердить/отменить) для резервной заявки без партнёра (LFPT-0668) |
 
+При обработке напоминания `JpaSoloRegistrationReminders` блокирует турнир и повторно читает заявку. Для финального письма он сохраняет существующий `partner_action_token` или присваивает новый. Каждому виду напоминания соответствует своя отметка отправки.
+
 **Флоу статусов регистрации:**
 
 ```
@@ -395,7 +397,7 @@ JPA-владелец профиля и контактных запросов н�
 
 ### `pair_replacement_notices_db`
 
-Входящие уведомления для прежнего партнёра после замены оформителем. Запись создаётся в той же транзакции, что и изменение состава. Хранятся идентификаторы адресата и турнира, название турнира, имена оформителя и нового игрока, а также время отметки о прочтении.
+Входящие уведомления для прежнего партнёра после замены оформителем. Адаптер `registration.JdbcPairReplacementNotices` в `padel-persistence` создаёт запись в транзакции изменения состава. Хранятся идентификаторы адресата и турнира, название турнира, имена оформителя и нового игрока, а также время отметки о прочтении.
 
 ### `pair_cancellations_db`
 
@@ -450,7 +452,7 @@ JPA-владелец профиля и контактных запросов н�
 
 ### `ranking_db`
 
-Накопленный рейтинг игрока по всем турнирам. Один ряд на игрока (`1:1` с `player_padel_db`).
+Накопленный рейтинг игрока по всем турнирам. Один ряд на игрока (`1:1` с `player_padel_db`). JPA-сущность и репозиторий принадлежат `padel-persistence`. `JpaClassicRankings` реализует прикладной порт `ClassicRankings`. [Чтение и запись рейтинга](modular-monolith/phase-6/remaining-storage.md#классический-рейтинг-игроков)
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -769,7 +771,7 @@ tournaments_db
 
 ### `telegram_pipeline_state_db`
 
-Выключатель Telegram-входа в SDD-конвейер (одна строка, admin-страница `/admin/telegram-pipeline`).
+Пауза Telegram-конвейера хранится в строке с `id = 1`, которую создаёт миграция v1.46. Страница `/admin/telegram-pipeline` переключает флаг через порт `TelegramPipelineControl`. Адаптер `JdbcTelegramPipelineControl` обновляет флаг, автора и время одной командой PostgreSQL.
 
 | Колонка | Тип | Nullable | По умолчанию | Описание |
 |---------|-----|----------|--------------|----------|
@@ -1011,6 +1013,8 @@ reby, black_padel, 15cero_villa_crespo, 15cero_saavedra. Структура, PK 
 
 ### Дополнительные очки в проведении
 
+За запросы к `tournament_additional_points` для редактора и расчёта отвечает `JdbcAdditionalPoints` в `padel-persistence`. Правила замещения исторического штрафа и суммы по этапам находятся в `padel-application`. [Границы хранения](modular-monolith/phase-6/remaining-storage.md#дополнительные-очки)
+
 `tournament_additional_points` хранит отдельные знаковые записи игрока по этапам. Номер `0` означает «До первого раунда», для «Короля корта» указан ID проведения. Отмена хранится в той же записи. Снимок проведения включает её состояние, а журнал содержит автора, время и действие. Редактор читает историю изменений очков через `ConductVersions.pointsAudit`. [Хранение журнала и снимков](modular-monolith/phase-6/conduct-history-storage.md) Исторические −10 в накопленной статистике выделяются при чтении по фактически учтённой разнице. Явная запись с тем же стабильным ID заменяет историческое значение.
 
 
@@ -1071,7 +1075,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ### Ответы на запрос участия
 
-Миграция `v1.75-participation-requests` создаёт `participation_requests_db` со ссылкой на регистрацию и её версию. Хранятся состояние ответа, причина запроса, допустимый оформитель гостя, время отправки и ответа. Частичный уникальный индекс оставляет один текущий запрос на регистрационную строку. Таблица `pair_proposal_responses_db` хранит исход обработанных предложений пары для повторных открытий.
+Миграция `v1.75-participation-requests` создаёт `participation_requests_db` со ссылкой на регистрацию и её версию. Хранятся состояние ответа, причина запроса, допустимый оформитель гостя, время отправки и ответа. Частичный уникальный индекс оставляет один текущий запрос на регистрационную строку. В `pair_proposal_responses_db` адаптер `JdbcPairProposalResponses` сохраняет первый исход предложения пары и время ответа. При повторном обращении по токену порт `PairProposalResponses` читает сохранённый исход.
 
 #### `participation_requests_db`
 
@@ -1093,7 +1097,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ### Одиночные заявки и действия состава
 
-`solo_roster_operations_db`: составной ключ `tournament_id`, `request_id`; `actor_id`, `action`, `request_hash`, `result`, `before_state`, `after_state`, `created_at`. Журнал и постоянная защита повторного запроса; удаляется вместе с турниром. `tournament_registrations_db.partner_attended` — отдельная явка текстового гостевого партнёра, false по умолчанию; существующие отметки основного игрока не копируются.
+`solo_roster_operations_db`: составной ключ `tournament_id`, `request_id`; `actor_id`, `action`, `request_hash`, `result`, `before_state`, `after_state`, `created_at`. Адаптер `JdbcSoloRosterOperations` в `padel-persistence` записывает журнал в транзакции изменения состава. Составной ключ позволяет найти результат повтора для конкретного турнира. При удалении турнира записи удаляются каскадно. `tournament_registrations_db.partner_attended` — отдельная явка текстового гостевого партнёра, false по умолчанию; существующие отметки основного игрока не копируются.
 
 ## Предпочтительная сторона
 
@@ -1101,7 +1105,7 @@ PK `(registration_id, version)` исключает два факта одног�
 
 ## Telegram для игроков: v1.85
 
-player_telegram_connections хранит проверенную связь player_id и Telegram user_id/chat_id. player_telegram_tokens хранит только SHA-256 одноразовой ссылки и expires_at. player_telegram_deliveries хранит dedupe_key, связи с турниром/регистрацией, состояние и message_id. player_telegram_poll хранит next_offset, lease_id и lease_until. Прежний telegram_chat_id не подтверждает личность. Для ParticipationRequest разрешена причина ORGANIZER, индекс одного текущего запроса сохранён. Оплаты не меняются.
+player_telegram_connections хранит проверенную связь player_id и Telegram user_id/chat_id. player_telegram_tokens хранит только SHA-256 одноразовой ссылки и expires_at. player_telegram_deliveries хранит dedupe_key, связи с турниром/регистрацией, состояние и message_id. player_telegram_poll хранит next_offset, lease_id и lease_until. Прежний telegram_chat_id не подтверждает личность. Запросы участия с причиной `ORGANIZER` записывает `JpaParticipationRequests` в `padel-persistence`. Частичный уникальный индекс `uq_participation_current` обеспечивает один действующий запрос на регистрацию. Оплаты не меняются.
 
 Организации организаторов: owners_db.organization_name VARCHAR(120) NULL, новая миграция v1.86. Имя аккаунта и привязки клубов не меняются; исходные значения остаются NULL.
 
@@ -1123,7 +1127,7 @@ player_telegram_connections хранит проверенную связь playe
 
 Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).
 
-## Реестры времени Team Playoff (v1.98)
+## Реестры времени Team Playoff (v1.100)
 
 team_playoff_arrival_time: team_id PK, tournament_id FK турнира ON DELETE CASCADE, ready_at TIMESTAMP NULL.
 team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE CASCADE, started_at TIMESTAMP NULL.

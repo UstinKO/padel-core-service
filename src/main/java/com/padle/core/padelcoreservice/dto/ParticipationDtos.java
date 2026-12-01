@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.dto;
 
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationStatus;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.UUID;

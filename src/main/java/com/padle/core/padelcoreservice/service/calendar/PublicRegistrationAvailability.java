@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
-import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Availability;
 import java.time.Instant;
 import java.util.Objects;
@@ -8,14 +8,14 @@ import java.util.Objects;
 public final class PublicRegistrationAvailability {
     private PublicRegistrationAvailability() {}
 
-    public static Availability of(TournamentDto event, Instant now) {
-        var start = event.getFechaInicio().atTime(event.getHoraInicio())
-                .atZone(EventSchedule.zone(event.getTimeZone())).toInstant();
-        if (!event.isRegistrationOpen() || !start.isAfter(now)) {
+    public static Availability of(Event event, Instant now) {
+        var start = event.fechaInicio().atTime(event.horaInicio())
+                .atZone(EventSchedule.zone(event.timeZone())).toInstant();
+        if (!event.registrationOpen() || !start.isAfter(now)) {
             return Availability.CLOSED;
         }
-        int capacity = Objects.requireNonNullElse(event.getCupoMax(), 0);
-        int occupied = Objects.requireNonNullElse(event.getInscritosActuales(), 0);
+        int capacity = Objects.requireNonNullElse(event.cupoMax(), 0);
+        int occupied = Objects.requireNonNullElse(event.details().inscritosActuales(), 0);
         if (capacity <= 0) {
             return Availability.AVAILABLE;
         }

@@ -3,7 +3,6 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.TournamentDto;
 import java.util.Objects;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationNameRequest;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationAccount;
@@ -34,8 +33,8 @@ public class OrganizerOrganizationService {
     }
 
     @Timed(name = "admin.organizations.events", tags = {"type=calendar"})
-    public List<OrganizerOrganization> forEvents(List<TournamentDto> visible) {
-        return owners.findAllById(visible.stream().map(TournamentDto::getOwnerId)
+    public List<OrganizerOrganization> forOwners(List<Long> ownerIds) {
+        return owners.findAllById(ownerIds.stream()
                         .filter(Objects::nonNull).distinct().toList()).stream().map(mapper::toOrganizer)
                 .sorted(Comparator.comparing(OrganizerOrganization::name,
                                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))

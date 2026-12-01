@@ -103,7 +103,7 @@ public class HomeController {
             HttpServletRequest request,
             Model model) {
 
-        log.info("Accediendo a página de login");
+        log.info("Открытие страницы входа");
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean isAuthenticated = authentication != null &&
@@ -113,7 +113,7 @@ public class HomeController {
         var tournament = TournamentLogin.requestedTournament(request);
         if (isAuthenticated) {
             if (authentication.getPrincipal() instanceof Owner) {
-                var management = AccountDestination.requested(request).flatMap(AccountDestination::tournamentManagement);
+                var management = AccountDestination.requested(request).flatMap(AccountDestination::sessionManagementPage);
                 if (management.isPresent()) return "redirect:" + management.orElseThrow();
             }
             if (isOwner(authentication)) return "redirect:/admin";

@@ -158,14 +158,14 @@ class PlayingSideIntegrationTest {
     @CsvSource(value={"LEFT,null,LEFT", "null,RIGHT,RIGHT", "EITHER,EITHER,EITHER", "null,null,null"}, nullValues="null")
     void mergeKeepsKnownSide(PlayingSide accountSide, PlayingSide guestSide, PlayingSide expected) {
         var account = player(false, accountSide); var guest = player(true, guestSide);
-        claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false),987L);
+        claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false,null,null,claims.manualReview(guest.getId(),account.getId()).revision()),987L);
         assertThat(account.getPlayingSide()).isEqualTo(expected);
     }
 
     @Test void mergeConflictIsVisibleAndRequiresExplicitChoice() {
         var account = player(false, PlayingSide.LEFT); var guest = player(true, PlayingSide.RIGHT);
         assertThat(claims.manualReview(guest.getId(),account.getId()).differences()).contains("PLAYING_SIDE_DIFFERS");
-        assertThatThrownBy(() -> claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false),987L))
+        assertThatThrownBy(() -> claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false,null,null,claims.manualReview(guest.getId(),account.getId()).revision()),987L))
                 .isInstanceOf(AccountException.class).hasMessage("GUEST_CLAIM_PLAYING_SIDE_CONFLICT");
         assertThat(guest.isActivo()).isTrue(); assertThat(account.getPlayingSide()).isEqualTo(PlayingSide.LEFT);
     }
@@ -173,7 +173,7 @@ class PlayingSideIntegrationTest {
     @ParameterizedTest @CsvSource({"ACCOUNT,LEFT", "GUEST,RIGHT"})
     void mergeResolvesConflictExplicitly(SideChoice choice, PlayingSide expected) {
         var account = player(false, PlayingSide.LEFT); var guest = player(true, PlayingSide.RIGHT);
-        claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false,choice),987L);
+        claims.manualMerge(new ManualMerge(guest.getId(),account.getId(),true,Verification.IN_PERSON,null,false,choice,null,claims.manualReview(guest.getId(),account.getId()).revision()),987L);
         assertThat(account.getPlayingSide()).isEqualTo(expected);
         assertThat(guest.isActivo()).isFalse();
     }

@@ -21,15 +21,15 @@ import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore;
-import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsStore.ScoreSheet;
+import com.padle.core.application.conduct.points.AdditionalPoints;
+import com.padle.core.application.conduct.points.AdditionalPoints.Scope;
+import com.padle.core.application.conduct.points.ScoreSheet;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,7 +57,7 @@ public class KingOfCourtService {
     private final KingOfCourtMapper kingOfCourtMapper;
     private final WebSocketService webSocketService;
     private final TournamentAccessService tournamentAccessService;
-    private final AdditionalPointsStore additionalPoints;
+    private final AdditionalPoints additionalPoints;
 
     /**
      * Инициализация турнира "Король Корта"
@@ -712,7 +712,7 @@ public class KingOfCourtService {
         if (stats.isEmpty()) {
             return List.of();
         }
-        ScoreSheet sheet = additionalPoints.forKing(kingId);
+        ScoreSheet sheet = additionalPoints.sheet(Scope.forKing(kingId));
         return stats.stream().map(player -> {
             PlayerStatsDTO dto = kingOfCourtMapper.toPlayerStatsDTO(player);
             long playerId = dto.getPlayerId();

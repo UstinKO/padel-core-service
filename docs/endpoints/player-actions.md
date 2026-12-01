@@ -195,9 +195,9 @@
 
 ## Уведомления о замене
 
-`GET /api/players/me/pair-replacement-notices` возвращает до 20 непрочитанных уведомлений текущего игрока. Каждое содержит `id`, `tournamentName`, `bookerName` и `replacementName`.
+`GET /api/players/me/pair-replacement-notices` возвращает до 20 непрочитанных уведомлений текущего игрока по убыванию ID с заголовком `Cache-Control: no-store`. Каждое содержит `id`, `tournamentName`, `bookerName` и `replacementName`.
 
-`POST /api/players/me/pair-replacement-notices/{noticeId}/dismiss` отмечает своё уведомление прочитанным и возвращает 204.
+`POST /api/players/me/pair-replacement-notices/{noticeId}/dismiss` отмечает своё уведомление прочитанным и возвращает 204. Повторное закрытие сохраняет первую отметку времени. Запрос с чужим или отсутствующим ID также возвращает 204.
 
 
 ## Структурированная история отмен — LFPT-0900

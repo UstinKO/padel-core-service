@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.padelcoreservice.util.TournamentLevelText;
 
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -534,7 +535,7 @@ public class EmailService {
     }
 
     @Async
-    public void sendPartnerReplacedEmail(String to, PairReplacementNoticeService.Notice notice, Locale locale) {
+    public void sendPartnerReplacedEmail(String to, PairReplacementNotices.Notice notice, Locale locale) {
         Context context = createEmailContext(locale);
         context.setVariable("notice", notice);
         context.setVariable("tournamentName", TournamentLevelText.eventName(notice.tournamentName(), messageSource, locale));

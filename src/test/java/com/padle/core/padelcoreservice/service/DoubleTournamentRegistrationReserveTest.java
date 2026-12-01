@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.ReserveCancelPreviewDto;
@@ -65,7 +66,7 @@ class DoubleTournamentRegistrationReserveTest {
     @Mock private InternalClubReadPort clubReads;
 
     @Mock private ParticipationRequests participationRequests;
-    @Mock private com.padle.core.padelcoreservice.repository.PairProposalResponseRepository proposalResponses;
+    @Mock private PairProposalResponses proposalResponses;
     @Mock private PairTermsService pairTerms;
     @Spy
     private RegistrationCancellationService cancellations = new RegistrationCancellationService(

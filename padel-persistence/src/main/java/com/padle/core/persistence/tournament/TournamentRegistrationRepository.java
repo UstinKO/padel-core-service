@@ -253,22 +253,31 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
 
     // ── Batch queries for home page (N+1 fix) ────────────────────────────────
 
-    @Query("SELECT tr.tournament.id, tr.status, COUNT(tr) " +
+    interface TournamentCount {
+        Long getTournamentId();
+        long getTotal();
+    }
+
+    interface StatusCount extends TournamentCount {
+        RegistrationStatus getStatus();
+    }
+
+    @Query("SELECT tr.tournament.id AS tournamentId, tr.status AS status, COUNT(tr) AS total " +
             "FROM TournamentRegistration tr " +
             "WHERE tr.tournament.id IN :ids " +
             "AND tr.status IN :statuses " +
             "AND tr.isActive = true " +
             "GROUP BY tr.tournament.id, tr.status")
-    List<Object[]> countStatusesByTournamentIds(
+    List<StatusCount> countStatusesByTournamentIds(
             @Param("ids") List<Long> ids,
             @Param("statuses") List<RegistrationStatus> statuses);
 
     @Query(nativeQuery = true, value =
-            "SELECT tournament_id, COUNT(DISTINCT " + OCCUPIED_PAIR_KEY + ") FROM tournament_registrations_db" +
+            "SELECT tournament_id AS \"tournamentId\", COUNT(DISTINCT " + OCCUPIED_PAIR_KEY + ") AS total FROM tournament_registrations_db" +
             " WHERE tournament_id IN :ids" + OCCUPIED_PAIR_FILTER + " GROUP BY tournament_id")
-    List<Object[]> countConfirmedPairsByTournamentIds(@Param("ids") List<Long> ids);
+    List<TournamentCount> countConfirmedPairsByTournamentIds(@Param("ids") List<Long> ids);
 
-    @Query("SELECT tr.tournament.id, COUNT(DISTINCT tr.mainPlayerId) " +
+    @Query("SELECT tr.tournament.id AS tournamentId, COUNT(DISTINCT tr.mainPlayerId) AS total " +
             "FROM TournamentRegistration tr " +
             "WHERE tr.tournament.id IN :ids " +
             "AND tr.status = 'WAITLIST' " +
@@ -276,7 +285,7 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
             "AND tr.isActive = true " +
             "AND tr.mainPlayerId IS NOT NULL " +
             "GROUP BY tr.tournament.id")
-    List<Object[]> countWaitlistPairsByTournamentIds(@Param("ids") List<Long> ids);
+    List<TournamentCount> countWaitlistPairsByTournamentIds(@Param("ids") List<Long> ids);
 
     // ── Соло-регистрации на парный турнир ────────────────────────────────────
 
@@ -300,21 +309,22 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
             "AND tr.isActive = true " +
             "AND tr.soloReminderSent = false " +
             "AND t.fechaInicio >= :from " +
-            "AND t.fechaInicio < :to")
+            "AND t.fechaInicio < :to ORDER BY t.id, tr.id")
     List<TournamentRegistration> findSoloAddLaterForReminder(
             @Param("from") java.time.LocalDate from,
             @Param("to") java.time.LocalDate to);
 
     // Резервные заявки без партнёра («ожидает партнёра») — кандидаты на
-    // напоминание за 3ч; точное окно до старта проверяется в сервисе.
+    // напоминание за 3ч; точное окно до старта проверяется адаптером.
     @Query("SELECT tr FROM TournamentRegistration tr " +
             "JOIN FETCH tr.tournament t " +
             "JOIN FETCH tr.player p " +
             "WHERE tr.status IN ('WAITLIST', 'SOLO_ADD_LATER', 'SOLO_SEARCH') " +
             "AND tr.partner IS NULL " +
             "AND tr.isActive = true " +
-            "AND tr.finalReminderSent = false")
-    List<TournamentRegistration> findReserveWithoutPartnerPendingFinalReminder();
+            "AND tr.finalReminderSent = false AND t.fechaInicio BETWEEN :from AND :to ORDER BY t.id, tr.id")
+    List<TournamentRegistration> findReserveWithoutPartnerPendingFinalReminder(
+            @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 
     // Self-service действия из email (подтвердить/отменить) по непредсказуемому токену
     Optional<TournamentRegistration> findByPartnerActionToken(String partnerActionToken);

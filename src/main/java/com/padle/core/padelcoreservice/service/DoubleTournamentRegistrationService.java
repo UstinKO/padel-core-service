@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.PartnerActionTokens;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -24,9 +26,9 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
-import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository;
-import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.PairProposalResponses;
+import com.padle.core.application.registration.PairProposalResponses.Response;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
@@ -69,8 +71,8 @@ public class DoubleTournamentRegistrationService {
     private final TournamentRepository tournamentRepository;
     private final PairTermsService pairTerms;
     private final ParticipationRequests participationRequests;
-    private final PairProposalResponseRepository proposalResponses;
-    private final PairReplacementNoticeService replacementNotices;
+    private final PairProposalResponses proposalResponses;
+    private final PairReplacementNotices replacementNotices;
     private final MessageSource messageSource;
     private final TournamentService tournamentService;
     private final InternalClubReadPort clubReads;
@@ -755,7 +757,9 @@ public class DoubleTournamentRegistrationService {
                 .orElseThrow(() -> new TournamentRegistrationException("La pareja cambió o no se puede reemplazar"));
 
         var replacement = applyPairReplacement(tournamentDto, oldPartner, booker, candidate, "PARTNER_REPLACED_BY_BOOKER", bookerId);
-        var notice = replacementNotices.record(tournamentDto, oldPartner.getPlayer(), booker.getPlayer(), replacement.getPlayer());
+        var notice = replacementNotices.record(new PairReplacementNotices.NewNotice(
+                oldPartner.getPlayer().getId(), tournamentId, tournamentDto.getNombre(),
+                booker.getPlayer().getNombreCompleto(), replacement.getPlayer().getNombreCompleto()));
         notificationService.sendPartnerReplacedNotice(oldPartner.getPlayer(), notice);
     }
 
@@ -871,11 +875,6 @@ public class DoubleTournamentRegistrationService {
         }
     }
 
-    // Токен self-service действий (подтвердить/отменить) для резервной заявки без партнёра
-    private String generatePartnerActionToken() {
-        return "PAT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
-    }
-
     private void sendPartnerReserveEmail(TournamentRegistration reg, Tournament tournament) {
         String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String timeStr = tournament.getHoraInicio() != null
@@ -934,7 +933,7 @@ public class DoubleTournamentRegistrationService {
                 .isActive(true)
                 .isDoubleRegistration(false)
                 .shareContacts(Boolean.TRUE.equals(dto.getShareContacts()))
-                .partnerActionToken(generatePartnerActionToken())
+                .partnerActionToken(PartnerActionTokens.generate())
                 .build();
 
         TournamentRegistration reg = saveNewOrCancelledRegistration(candidate);

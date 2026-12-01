@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.dto;
 
+import com.padle.core.application.conduct.points.PointsTotal;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import com.padle.core.application.identity.PlayingSide;
@@ -26,7 +27,7 @@ public class PlayerStatsDTO {
     private Integer losses;
     private Integer rank;
     private Long matchPoints;
-    private AdditionalPointsDto additionalPoints;
+    private PointsTotal additionalPoints;
 
     @JsonIgnore
     private PlayingSide playerPlayingSide;

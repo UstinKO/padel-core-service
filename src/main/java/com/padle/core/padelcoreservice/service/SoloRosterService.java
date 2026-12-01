@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairProposalResponses;
+import com.padle.core.application.registration.PairProposalResponses.Response;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -15,11 +17,12 @@ import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.repository.*;
+import com.padle.core.application.registration.SoloRosterOperations;
+import com.padle.core.application.registration.SoloRosterOperations.Action;
+import com.padle.core.application.registration.SoloRosterOperations.NewOperation;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.repository.PairProposalResponseRepository.Response;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
@@ -50,7 +53,7 @@ public class SoloRosterService {
     private final SoloRosterPlayers rosterPlayers;
     private final SoloRosterTeams teams;
     private final SoloRosterOperations operations;
-    private final PairProposalResponseRepository proposals;
+    private final PairProposalResponses proposals;
     private final RegistrationCancellationService cancellations;
     private final TournamentNotificationService notifications;
     private final EmailService email;
@@ -112,8 +115,8 @@ public class SoloRosterService {
         var changed = registrations.findByTournamentId(eventId).stream()
                 .filter(row -> Objects.equals(row.getId(), result.registrationId())
                         || Objects.equals(row.getId(), result.partnerRegistrationId())).map(this::participant).toList();
-        operations.save(eventId, command.requestId(), owner.getId(), command.action().name(), hash,
-                json.writeValueAsString(result), before, json.writeValueAsString(changed));
+        operations.save(new NewOperation(eventId, command.requestId(), owner.getId(), command.action(), hash,
+                json.writeValueAsString(result), before, json.writeValueAsString(changed)));
         return result;
     }
 

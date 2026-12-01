@@ -174,3 +174,191 @@ test('club navigation and club catalogue cannot be changed by a foreign club que
   await page.goBack();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(club.name);
 });
+
+test('registration checks the server after losing the response to a single submission', async ({
+  page,
+}) => {
+  let saved = false;
+  let submissions = 0;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        event: { ...event, modality: 'INDIVIDUAL' },
+        phase: 'NOT_STARTED',
+        actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }],
+      },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: true, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    route.fulfill({
+      json: saved
+        ? { registered: true, registrationId: 1, status: 'WAITLIST', waitlistPosition: 2 }
+        : { registered: false },
+    }),
+  );
+  await page.route('**/players/tournaments/42/register', async (route) => {
+    submissions++;
+    saved = true;
+    await route.abort('failed');
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(booking).toContainText('Waiting list position: 2');
+  await expect(booking.getByRole('button', { name: 'Register', exact: true })).toHaveCount(0);
+  expect(submissions).toBe(1);
+});
+
+test('потеря ответа и недоступная сверка блокируют повторную запись', async ({ page }) => {
+  let submissions = 0;
+  let unavailable = false;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        event: { ...event, modality: 'INDIVIDUAL' },
+        actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }],
+      },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: true, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    unavailable ? route.abort('failed') : route.fulfill({ json: { registered: false } }),
+  );
+  await page.route('**/players/tournaments/42/register', async (route) => {
+    submissions++;
+    unavailable = true;
+    await route.abort('failed');
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  const submit = booking.getByRole('button', { name: 'Register', exact: true });
+  await submit.click();
+  await expect(booking.getByRole('button', { name: 'Check my registration' })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await booking.getByRole('button', { name: 'Check my registration' }).click();
+  await expect(submit).toBeDisabled();
+  expect(submissions).toBe(1);
+  unavailable = false;
+  await booking.getByRole('button', { name: 'Check my registration' }).click();
+  await expect(submit).toBeEnabled();
+  await expect(booking).toContainText('Your registration did not change. You can try again.');
+  expect(submissions).toBe(1);
+});
+
+test('телефон обязателен даже при наличии Telegram, профиль сохраняет путь возврата', async ({
+  page,
+}) => {
+  let submissions = 0;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        event: { ...event, modality: 'INDIVIDUAL' },
+        actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }],
+      },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: false, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    route.fulfill({ json: { registered: false } }),
+  );
+  await page.route('**/players/tournaments/42/register', async (route) => {
+    submissions++;
+    await route.abort('failed');
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(booking).toContainText(
+    'Add a phone number to your profile to continue. Telegram is optional.',
+  );
+  const profile = new URL(
+    (await booking.getByRole('link', { name: 'Open my profile' }).getAttribute('href'))!,
+    page.url(),
+  );
+  expect(profile.pathname).toBe('/preview/perfil');
+  expect(profile.searchParams.get('destination')).toBe(
+    '/preview/torneo/42#tournament-registration',
+  );
+  expect(submissions).toBe(0);
+});
+
+test('парная запись требует согласия с полученными от сервера условиями', async ({ page }) => {
+  let saved = false;
+  let submissions = 0;
+  await page.route('**/api/public/events/42', (route) =>
+    route.fulfill({
+      json: { ...details, actions: [{ type: 'REGISTRATION_INFO', url: '/torneo/42' }] },
+    }),
+  );
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { authenticated: true, userType: 'PLAYER', id: 1, hasValidContact: true, roles: [] },
+    }),
+  );
+  await page.route('**/players/tournaments/42/my-registration', (route) =>
+    route.fulfill({
+      json: saved
+        ? { registered: true, registrationId: 1, partnerId: 2, status: 'WAITLIST' }
+        : { registered: false },
+    }),
+  );
+  await page.route('**/api/players/search?**', (route) =>
+    route.fulfill({ json: [{ id: 2, nombreCompleto: 'Test Partner', nivelJugador: 'C7' }] }),
+  );
+  await page.route('**/api/tournaments/double/42/pair-terms', (route) =>
+    route.fulfill({
+      json: {
+        token: 'synthetic-terms',
+        freeUntil: '2026-12-13T18:00:00-03:00',
+        pricePerPlayer: 12000,
+        pairPrice: 24000,
+        lateObligation: 24000,
+        currency: 'ARS',
+        regulationUrl: 'https://example.test/rules',
+      },
+    }),
+  );
+  await page.route('**/api/tournaments/double/42/register', async (route) => {
+    submissions++;
+    expect(route.request().postDataJSON()).toEqual({
+      existingUserId: 2,
+      pairTermsToken: 'synthetic-terms',
+    });
+    saved = true;
+    await route.fulfill({ json: { success: true, status: 'WAITLIST' } });
+  });
+  await page.goto('/preview/torneo/42');
+  const booking = page.locator('#tournament-registration');
+  await booking.getByLabel('Search by name, phone or Telegram', { exact: true }).fill('Test');
+  await booking.getByRole('button', { name: 'Test Partner · C7' }).click();
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  const consent = booking.getByRole('checkbox', { name: 'I accept the registration conditions' });
+  await expect(consent).toBeVisible();
+  await expect(booking.getByRole('link', { name: 'Read the rules' })).toHaveAttribute(
+    'href',
+    'https://example.test/rules',
+  );
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(booking).toContainText('Accept the conditions to continue.');
+  expect(submissions).toBe(0);
+  await consent.check();
+  await booking.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(booking.getByText('On the waiting list', { exact: true })).toBeVisible();
+  expect(submissions).toBe(1);
+});

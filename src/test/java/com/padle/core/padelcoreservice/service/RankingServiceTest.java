@@ -1,11 +1,13 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.ranking.RankingService;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.dto.MatchDto;
-import com.padle.core.padelcoreservice.dto.RankingDto;
+import com.padle.core.padelcoreservice.mapper.MatchMapper;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.conduct.bracket.Match;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.model.Ranking;
+import com.padle.core.persistence.ranking.Ranking;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.conduct.bracket.MatchStatus;
@@ -17,8 +19,11 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.repository.RankingRepository;
+import com.padle.core.persistence.ranking.RankingRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +59,8 @@ class RankingServiceTest {
     @Autowired
     private RankingService rankingService;
     @Autowired
+    private MatchMapper matchMapper;
+    @Autowired
     private MatchService matchService;
     @Autowired
     private RankingRepository rankingRepository;
@@ -64,13 +72,17 @@ class RankingServiceTest {
     private TournamentRepository tournamentRepository;
     @Autowired
     private ClubRepository clubRepository;
+    @Autowired
+    private TournamentRegistrationRepository registrations;
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void registrarVictoria_jugadorSinRankingPrevio_creaRankingConRachasEnCero() {
         PlayerPadel player = createPlayer();
         Match match = createMatch();
 
-        assertThatCode(() -> rankingService.registrarVictoria(player.getId(), match))
+        assertThatCode(() -> rankingService.registrarVictoria(player.getId(), matchMapper.toRankingScore(match)))
                 .doesNotThrowAnyException();
 
         Ranking ranking = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
@@ -84,7 +96,7 @@ class RankingServiceTest {
         PlayerPadel player = createPlayer();
         Match match = createMatch();
 
-        assertThatCode(() -> rankingService.registrarDerrota(player.getId(), match))
+        assertThatCode(() -> rankingService.registrarDerrota(player.getId(), matchMapper.toRankingScore(match)))
                 .doesNotThrowAnyException();
 
         Ranking ranking = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
@@ -97,7 +109,7 @@ class RankingServiceTest {
     void inicializarRanking_jugadorSinRankingPrevio_creaRankingConRachasEnCero() {
         PlayerPadel player = createPlayer();
 
-        RankingDto dto = rankingService.inicializarRanking(player.getId());
+        var dto = rankingService.inicializarRanking(player.getId());
 
         assertThat(dto).isNotNull();
         Ranking ranking = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
@@ -138,6 +150,56 @@ class RankingServiceTest {
         assertThat(loserRanking.getPartidosPerdidos()).isEqualTo(1);
     }
 
+    @Test
+    void recalculationCountsOnlyParticipatedRegistrationsAfterInitialization() {
+        PlayerPadel player = createPlayer();
+        for (RegistrationStatus status : List.of(RegistrationStatus.PARTICIPATED, RegistrationStatus.CONFIRMED)) {
+            registrations.save(TournamentRegistration.builder().player(player).tournament(createTournament())
+                    .status(status).build());
+        }
+
+        rankingService.actualizarRankingJugador(player.getId());
+        Ranking row = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
+        assertThat(row.getPuntos()).isEqualTo(1000);
+        row.setPartidosGanados(4);
+        row.setRachasActual(3);
+        row.setTorneosGanados(1);
+
+        rankingService.actualizarRankingJugador(player.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        Ranking updated = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
+        assertThat(updated.getTorneosJugados()).isOne();
+        assertThat(updated.getTorneosGanados()).isZero();
+        assertThat(updated.getPuntos()).isEqualTo(1050);
+        assertThat(updated.getPartidosGanados()).isEqualTo(4);
+        assertThat(updated.getRachasActual()).isEqualTo(3);
+    }
+
+    @Test
+    void fullRankingUpdatesBestPositionInsideWriteTransaction() {
+        PlayerPadel player = createPlayer();
+        rankingService.inicializarRanking(player.getId());
+        Ranking row = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
+        row.setPuntos(Integer.MAX_VALUE);
+        row.setPosicionActual(12);
+        rankingRepository.flush();
+        assertThat(row.getMejorPosicion()).isEqualTo(12);
+
+        var top = rankingService.getTopRanking(1);
+        assertThat(top).hasSize(1);
+        assertThat(top.get(0).posicionActual()).isEqualTo(12);
+        var leader = rankingService.getRankingCompleto().get(0);
+        assertThat(leader.id()).isEqualTo(row.getId());
+        assertThat(leader.posicionActual()).isOne();
+        assertThat(leader.posicionAnterior()).isEqualTo(12);
+        assertThat(leader.getTendencia()).isEqualTo("ASCENDENTE");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(rankingRepository.findByPlayerId(player.getId()).orElseThrow().getMejorPosicion()).isOne();
+    }
+
     private PlayerPadel createPlayer() {
         String suffix = "LFPT398-" + UUID.randomUUID();
         return playerRepository.save(PlayerPadel.builder()
@@ -158,11 +220,22 @@ class RankingServiceTest {
     }
 
     private Match createMatch(Long player1Id, Long player2Id) {
+        return matchRepository.save(Match.builder()
+                .tournamentId(createTournament().getId())
+                .ronda(1)
+                .partidoNumero(1)
+                .tipo(MatchType.INDIVIDUAL)
+                .player1Id(player1Id)
+                .player2Id(player2Id)
+                .build());
+    }
+
+    private Tournament createTournament() {
         Club club = clubRepository.save(Club.builder()
                 .nombre("Club " + UUID.randomUUID())
                 .isActive(true)
                 .build());
-        Tournament tournament = tournamentRepository.save(Tournament.builder()
+        return tournamentRepository.save(Tournament.builder()
                 .clubId(club.getId())
                 .nombre("Torneo " + UUID.randomUUID())
                 .fechaInicio(LocalDate.now().plusDays(7))
@@ -176,14 +249,6 @@ class RankingServiceTest {
                 .estado(TournamentStatus.REGISTRO_ABIERTO)
                 .contactoOrganizador("test@example.com")
                 .isActive(true)
-                .build());
-        return matchRepository.save(Match.builder()
-                .tournamentId(tournament.getId())
-                .ronda(1)
-                .partidoNumero(1)
-                .tipo(MatchType.INDIVIDUAL)
-                .player1Id(player1Id)
-                .player2Id(player2Id)
                 .build());
     }
 }

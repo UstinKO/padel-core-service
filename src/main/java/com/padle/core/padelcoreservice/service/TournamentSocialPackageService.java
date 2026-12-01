@@ -1,10 +1,12 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.TournamentSocialDraft.Format;
+import com.padle.core.application.publication.TournamentSocialPackages;
+import com.padle.core.application.publication.TournamentSocialPackages.Content;
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
+import com.padle.core.application.publication.TournamentSocialPackages.Slot;
 import com.padle.core.padelcoreservice.model.Owner;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,7 +18,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,9 +31,7 @@ public class TournamentSocialPackageService {
     private static final int MAX_GROUP_EDGE = 2048;
     private static final int MAX_CARD_BYTES = 2 * 1024 * 1024;
     private static final int MAX_CAPTION_LENGTH = 12_000;
-    private static final String METADATA = "version, saved_at, saved_by, format, "
-            + "finalist_card IS NOT NULL AS has_finalist, bracket_card IS NOT NULL AS has_bracket";
-    private final JdbcClient jdbc;
+    private final TournamentSocialPackages packages;
     private final TournamentAccessService access;
     private final TournamentSocialDraftService drafts;
 
@@ -43,44 +42,9 @@ public class TournamentSocialPackageService {
 
     private record Jpeg(byte[] bytes, int height) {}
 
-    private enum Slot {
-        PRIMARY("primary_card"), FINALIST("finalist_card"), BRACKET("bracket_card");
-
-        private final String column;
-
-        Slot(String column) {
-            this.column = column;
-        }
-
-        String filename(Format format) {
-            return switch (this) {
-                case FINALIST -> "02-subcampeones.jpg";
-                case BRACKET -> "03-cuadro-final.jpg";
-                case PRIMARY -> switch (format) {
-                    case TEAM_PLAYOFF -> "01-campeones.jpg";
-                    case KING_OF_COURT -> "01-rey-de-la-cancha.jpg";
-                    case AMERICANO -> "01-americano.jpg";
-                    case GENERAL -> "01-evento.jpg";
-                };
-            };
-        }
-
-        static Slot fromFilename(String filename) {
-            for (Format format : Format.values()) {
-                for (Slot slot : values()) {
-                    if (slot.filename(format).equals(filename)) {
-                        return slot;
-                    }
-                }
-            }
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-    }
-
     public Optional<Metadata> find(Owner owner, long id) {
         authorize(owner, id);
-        return jdbc.sql("SELECT " + METADATA + " FROM tournament_social_packages WHERE tournament_id = :id")
-                .param("id", id).query(TournamentSocialPackageService::metadata).optional();
+        return packages.findMetadata(id).map(TournamentSocialPackageService::metadata);
     }
 
     public Metadata save(Owner owner, long id, Upload upload) {
@@ -89,29 +53,10 @@ public class TournamentSocialPackageService {
         var primary = jpeg(upload.primary(), upload.format() != Format.TEAM_PLAYOFF, null);
         var finalist = optionalJpeg(upload.finalist(), primary.height());
         var bracket = optionalJpeg(upload.bracket(), primary.height());
-        return jdbc.sql(saveSql(upload.version()))
-                .param("id", id).param("version", upload.version()).param("format", upload.format().name())
-                .param("author", owner.getFullName()).param("instagram", upload.instagram()).param("telegram", upload.telegram())
-                .param("primary", primary.bytes(), Types.BINARY).param("finalist", finalist, Types.BINARY)
-                .param("bracket", bracket, Types.BINARY)
-                .query(TournamentSocialPackageService::metadata).optional()
+        var content = new Content(upload.format(), upload.instagram(), upload.telegram(), primary.bytes(), finalist, bracket);
+        return packages.save(id, upload.version(), owner.getFullName(), content)
+                .map(TournamentSocialPackageService::metadata)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "PACKAGE_CHANGED"));
-    }
-
-    private static String saveSql(long version) {
-        String statement = version == 0 ? """
-                INSERT INTO tournament_social_packages
-                    (tournament_id, version, saved_at, saved_by, format, instagram, telegram, primary_card, finalist_card, bracket_card)
-                VALUES (:id, :version + 1, CURRENT_TIMESTAMP, :author, :format, :instagram, :telegram, :primary, :finalist, :bracket)
-                ON CONFLICT (tournament_id) DO NOTHING
-                """ : """
-                UPDATE tournament_social_packages
-                SET version = version + 1, saved_at = CURRENT_TIMESTAMP, saved_by = :author,
-                    format = :format, instagram = :instagram, telegram = :telegram,
-                    primary_card = :primary, finalist_card = :finalist, bracket_card = :bracket
-                WHERE tournament_id = :id AND version = :version
-                """;
-        return statement + " RETURNING " + METADATA;
     }
 
     private static void validateUpload(Format available, Upload upload) {
@@ -177,42 +122,31 @@ public class TournamentSocialPackageService {
 
     public Download card(Owner owner, long id, long version, String filename) {
         authorize(owner, id);
-        var slot = Slot.fromFilename(filename);
-        return jdbc.sql("SELECT format, " + slot.column
-                        + " FROM tournament_social_packages WHERE tournament_id = :id AND version = :version")
-                .param("id", id).param("version", version)
-                .query((row, n) -> {
-                    if (!slot.filename(Format.valueOf(row.getString(1))).equals(filename)) {
-                        return Optional.<Download>empty();
-                    }
-                    return Optional.ofNullable(row.getBytes(2)).map(bytes -> new Download(filename, bytes));
-                })
-                .optional().flatMap(result -> result)
+        var slot = Slot.fromFilename(filename).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return packages.findCard(id, version, slot)
+                .filter(card -> slot.filename(card.format()).equals(filename))
+                .map(card -> new Download(filename, card.bytes()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     public Download archive(Owner owner, long id, long version) {
         authorize(owner, id);
-        return jdbc.sql("""
-                SELECT format, instagram, telegram, primary_card, finalist_card, bracket_card
-                FROM tournament_social_packages WHERE tournament_id = :id AND version = :version
-                """).param("id", id).param("version", version).query((row, n) -> {
-            var format = Format.valueOf(row.getString("format"));
-            var bytes = new ByteArrayOutputStream();
-            try (var zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
-                for (var slot : Slot.values()) {
-                    byte[] card = row.getBytes(slot.column);
-                    if (card != null) {
-                        addEntry(zip, slot.filename(format), card);
-                    }
+        var content = packages.findContent(id, version)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
+            for (var slot : Slot.values()) {
+                byte[] card = content.card(slot);
+                if (card != null) {
+                    addEntry(zip, slot.filename(content.format()), card);
                 }
-                addEntry(zip, "instagram-es.txt", row.getString("instagram").getBytes(StandardCharsets.UTF_8));
-                addEntry(zip, "telegram-ru.txt", row.getString("telegram").getBytes(StandardCharsets.UTF_8));
-            } catch (IOException exception) {
-                throw new IllegalStateException("Не удалось собрать архив публикации", exception);
             }
-            return new Download("1padel-" + id + "-social.zip", bytes.toByteArray());
-        }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            addEntry(zip, "instagram-es.txt", content.instagram().getBytes(StandardCharsets.UTF_8));
+            addEntry(zip, "telegram-ru.txt", content.telegram().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException exception) {
+            throw new IllegalStateException("Не удалось собрать архив публикации", exception);
+        }
+        return new Download("1padel-" + id + "-social.zip", bytes.toByteArray());
     }
 
     private static void addEntry(ZipOutputStream zip, String name, byte[] bytes) throws IOException {
@@ -228,18 +162,17 @@ public class TournamentSocialPackageService {
         access.assertCanManageTournament(owner, id);
     }
 
-    private static Metadata metadata(java.sql.ResultSet row, int number) throws java.sql.SQLException {
-        var format = Format.valueOf(row.getString("format"));
+    private static Metadata metadata(TournamentSocialPackages.Metadata stored) {
+        var format = stored.format();
         List<String> cards = new ArrayList<>();
         cards.add(Slot.PRIMARY.filename(format));
-        if (row.getBoolean("has_finalist")) {
+        if (stored.hasFinalist()) {
             cards.add(Slot.FINALIST.filename(format));
         }
-        if (row.getBoolean("has_bracket")) {
+        if (stored.hasBracket()) {
             cards.add(Slot.BRACKET.filename(format));
         }
-        return new Metadata(row.getLong("version"), row.getObject("saved_at", OffsetDateTime.class),
-                row.getString("saved_by"), format, List.copyOf(cards));
+        return new Metadata(stored.version(), stored.savedAt(), stored.savedBy(), format, List.copyOf(cards));
     }
 
     private static ResponseStatusException invalid() {

@@ -296,7 +296,7 @@
 
 | Что | Как сейчас | Для SPA |
 |---|---|---|
-| Сессия | `JSESSIONID` (Tomcat, in-memory) + remember-me cookie (`TokenBasedRememberMeServices`, общий для формы и Google) | Без изменений, same-origin (ADR-0005) |
+| Сессия | `JSESSIONID`: в prod Spring Session JDBC; Owner — максимум 12 часов от входа, без remember-me. У игроков сохраняется прежний remember-me для формы и Google | Same-origin, CSRF; LFPT-1543 |
 | CSRF | `CookieCsrfTokenRepository.withHttpOnlyFalse()` + `CsrfTokenRequestAttributeHandler` (без маскирования) + фильтр, форсирующий выдачу cookie `XSRF-TOKEN` на каждом ответе | Клиент читает `XSRF-TOKEN` и шлёт `X-XSRF-TOKEN` в каждом мутирующем запросе — ровно то, что сейчас делает `csrf.js` |
 | CSRF-исключения | Bearer-запросы, `/api/auth/login`, `/api/auth/refresh`, `/ws/**` | Cookie-сессионные мутации в `/api/auth/**` не исключаются; `/test/telegram/**` защищён, см. F-00 |
 | JWT | `/api/auth/login` → access 24ч + refresh 7д | Не используется SPA. Остаётся для мобильных клиентов |
@@ -308,7 +308,7 @@
 
 1. **`/api/**` без входа → `401` JSON, а не `302` на `/login`.** Сейчас `exceptionHandling` задаёт только `accessDeniedHandler`; для неаутентифицированных срабатывает дефолтный entry point формы логина. Нужен `defaultAuthenticationEntryPointFor(HttpStatusEntryPoint(401), "/api/**")`.
 2. **Логин для SPA.** `POST /login` сейчас отвечает `302` на `/admin` / `/players/dashboard` / `/login?error=...`. Для запросов с `Accept: application/json` success/failure-хендлеры отвечают `200 {user}` / `401 {code}` (ADR-0005). Rate limit на `POST /login` сейчас тоже редирект — для JSON-запроса нужен `429`.
-3. **`GET /api/auth/session` — реализован.** Всегда отвечает `200` и `Cache-Control: no-store`.
+3. **`GET /api/auth/session` — реализован.** Отвечает `200` и `Cache-Control: no-store`; запрос, обнаруживший истечение/отзыв административной сессии, получает `401 SESSION_REQUIRED`. Последующий анонимный запрос возвращает `200` с `authenticated=false`. У действующего Owner заголовок `X-Admin-Session-Expires-At` содержит фиксированную границу входа в миллисекундах Unix; это не credential и не разрешение продления срока.
    Точная схема: `{authenticated:boolean, userType:PLAYER|OWNER|null, id:long|null,
    fullName:string|null, email:string|null, roles:string[], clubId:long|null,
    hasValidContact:boolean|null, preferredLocale:es|ru|en|null}`. Anonymous получает пустые nullable-поля

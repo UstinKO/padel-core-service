@@ -1,11 +1,12 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.model.ParticipationRequest.Trigger;
-import com.padle.core.padelcoreservice.model.enums.ParticipationStatus;
-import com.padle.core.padelcoreservice.repository.ParticipationRequestRepository;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
@@ -28,7 +29,7 @@ import java.util.UUID;
 public class TelegramParticipationCoordinator {
     private final TournamentRepository tournaments;
     private final TournamentRegistrationRepository registrations;
-    private final ParticipationRequestRepository requests;
+    private final ParticipationRequestStore requests;
     private final ParticipationRequests participation;
     private final TournamentAccessService access;
     private final PlayerTelegramStore store;
@@ -77,20 +78,19 @@ public class TelegramParticipationCoordinator {
                     .filter(d -> d.key().endsWith(":" + startsAt(tournament)))
                     .map(Delivery::state).findFirst().orElse("NOT_SENT");
             return new Recipient(row.getId(), row.getPlayer().getId(), row.getPlayer().getNombreCompleto(),
-                    request.map(ParticipationRequest::getStatus).orElse(ParticipationStatus.NOT_REQUIRED).name(),
+                    request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
                     connected, state, preferences.getOrDefault(row.getPlayer().getId(), ContactPreference.UNSPECIFIED));
         }).toList();
         return new Summary(tournamentId, tournament.getNombre(), participants);
     }
 
-    public Optional<ParticipationRequest> current(TournamentRegistration row) {
-        return requests.findByRegistrationIdAndSupersededAtIsNull(row.getId())
-                .filter(request -> ParticipationRequests.sameCycle(request, row));
+    public Optional<Request> current(TournamentRegistration row) {
+        return requests.findCurrent(row.getId());
     }
 
-    public Optional<Long> recipient(TournamentRegistration row, Optional<ParticipationRequest> request) {
+    public Optional<Long> recipient(TournamentRegistration row, Optional<Request> request) {
         return row.getPlayer().isGuestAccount()
-                ? request.map(ParticipationRequest::getDelegatePlayerId)
+                ? request.map(Request::delegatePlayerId)
                 : Optional.of(row.getPlayer().getId());
     }
 
