@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      QA_MODE: preflight
-      QA_SUFFIX: '1602ab12cd'
-      EXPECTED_REVISION: 'SET_ONLY_AFTER_VERIFIED_UI_DEPLOY'
+      QA_MODE: seed
+      QA_SUFFIX: '691c51dac1'
+      EXPECTED_REVISION: '141224e4d1c0faf99201d2bb1a0d5a57f650b4e2'
     steps:
       - uses: actions/checkout@v4
       - name: Проверить сценарий перед передачей

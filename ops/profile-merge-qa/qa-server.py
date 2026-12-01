@@ -123,7 +123,7 @@ def main():
         if STATE.exists():
             state=json.loads(STATE.read_text())
             print('QA_SEEDED='+json.dumps({k:state[k] for k in ['sourceId','mainId','opponentId','eventId','registrationId','paymentId','matchId','sourceEmail','mainEmail']})); return
-        with urllib.request.urlopen(BASE+'/actuator/health/readiness',timeout=25) as response:
+        with urllib.request.urlopen(urllib.request.Request(BASE+'/actuator/health/readiness', headers={'User-Agent':'1Padel-Synthetic-Merge-QA/1602'}),timeout=25) as response:
             if response.status != 200 or response.headers.get('X-Release-Revision') != os.environ['EXPECTED_REVISION']:
                 raise RuntimeError('Ожидаемый окончательный выпуск не подтверждён')
         import crypt, secrets
