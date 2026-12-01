@@ -1,7 +1,7 @@
 # LFPT-1663: Исправление завершённых результатов
 
 ## Статус
-approved — план подтверждён владельцем 01.12.2026. Интерфейс: LFPT-1664.
+done
 
 ## Источник
 https://github.com/UstinKO/padel-core-service/issues/1663
