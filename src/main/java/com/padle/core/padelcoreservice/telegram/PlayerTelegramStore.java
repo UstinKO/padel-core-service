@@ -117,6 +117,13 @@ public class PlayerTelegramStore {
                 .stream().collect(Collectors.toMap(Connection::playerId, connection -> connection));
     }
 
+    public Optional<String> menuSession(long userId) {
+        return jdbc.query("SELECT player_id,user_id,linked_at FROM player_telegram_connections WHERE user_id=? AND enabled",
+                (row, index) -> PlayerTelegramLinks.hash(row.getLong("player_id") + ":" + row.getLong("user_id")
+                        + ":" + row.getObject("linked_at", OffsetDateTime.class)).substring(0, 12), userId)
+                .stream().findFirst();
+    }
+
     public Optional<Connection> byUser(long userId) {
         return jdbc.query("SELECT * FROM player_telegram_connections WHERE user_id = ? AND enabled",
                 (r, n) -> new Connection(r.getLong("player_id"), r.getLong("user_id"),
