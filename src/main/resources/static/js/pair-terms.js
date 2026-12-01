@@ -294,9 +294,11 @@
                         if (!result.ok || !(await result.json()).success) throw new Error();
                     }
                 };
-                const status = paragraph(exitCopy('missing') + ' ' + retained);
-                status.className = 'tournament-modalidad';
-                control.closest('.torneo-card-body')?.querySelector('.torneo-info')?.before(status);
+                if (!control.hasAttribute('data-event-partner')) {
+                    const status = paragraph(exitCopy('missing') + ' ' + retained);
+                    status.className = 'tournament-modalidad';
+                    control.closest('.torneo-card-body')?.querySelector('.torneo-info')?.before(status);
+                }
             }
             if (!form && includePendingPartner && (['SOLO_ADD_LATER', 'SOLO_SEARCH'].includes(registration.status)
                     || registration.status === 'WAITLIST' && registration.isDoubleRegistration === false && !registration.partnerId)) {
@@ -321,7 +323,7 @@
             });
             control.style.removeProperty('display');
         } catch {
-            // A registration that could not be verified must not expose this action.
+            // Непроверенная запись не должна открывать действие управления партнёром.
         }
     }
 
@@ -427,12 +429,13 @@
             return accepted ? { pairTermsToken: offer.token } : null;
         },
         reviewCurrent,
-        async withdraw(tournamentId) {
+        async withdraw(tournamentId, selfOnly = false) {
             const id = Number(tournamentId);
             const response = await fetch('/players/tournaments/' + id + '/my-registration', { cache: 'no-store' });
             if (!response.ok) throw new Error(t('pair_terms.retry'));
             const registration = await response.json();
             let quote = await request(id, 'pair-cancellation');
+            if (selfOnly) return withdrawSelf(id, quote, registration.status === 'WAITLIST');
             while (true) {
                 const choices = [];
                 if (quote.canLeave || quote.canReplace) choices.push(['self', exitCopy('self')]);
@@ -450,8 +453,8 @@
                 }
             }
         },
-        async cancel(id) {
-            return cancel(id, await request(id, 'pair-cancellation'));
+        async cancel(id, teamFlow = false) {
+            return cancel(id, await request(id, 'pair-cancellation'), teamFlow);
         }
     };
 })();

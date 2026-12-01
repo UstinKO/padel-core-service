@@ -1275,6 +1275,7 @@ document.addEventListener('DOMContentLoaded', function() {
             terms.type = 'button';
             terms.className = 'btn btn-outline btn-small';
             terms.textContent = t('pair_terms.title');
+            if (cardActions) terms.dataset.eventTerms = '';
             terms.addEventListener('click', async () => {
                 terms.disabled = true;
                 try {
@@ -1289,6 +1290,7 @@ document.addEventListener('DOMContentLoaded', function() {
             replacement.type = 'button';
             replacement.className = 'btn btn-outline btn-small';
             replacement.style.display = 'none';
+            if (cardActions) replacement.dataset.eventPartner = '';
             card.querySelector('.btn-cancel')?.before(terms, replacement);
             window.PairTerms.bindPartnerReplacement(replacement, tournament.id, true, Boolean(cardActions), cardActions?.registration(tournament));
         }

@@ -14,6 +14,18 @@
         control.addEventListener('click', callback);
         return control;
     }
+    function checkbox(label, help, action, checked, callback) {
+        const wrapper = node('label', '', 'dashboard-event-switch');
+        const control = node('input');
+        control.type = 'checkbox';
+        control.checked = checked;
+        control.dataset.eventAction = action;
+        control.addEventListener('change', callback);
+        const caption = node('span', label);
+        if (help) caption.append(node('small', help));
+        wrapper.append(control, caption);
+        return wrapper;
+    }
     async function read(path, options = {}) {
         const response = await fetch(path, {
             ...options, redirect: 'manual', cache: 'no-store',
@@ -72,6 +84,7 @@
             let overview = null, busy = false, loading = false, unavailable = false;
             let notice = '';
             const registrations = new Map();
+            const expanded = new Set();
             function inform(key) {
                 feedback.textContent = key ? text(key) : '';
                 login.hidden = key !== 'session';
@@ -95,6 +108,8 @@
                         const next = await read('/api/players/me/events');
                         const changed = unavailable || JSON.stringify(next) !== JSON.stringify(overview);
                         overview = next;
+                        const active = new Set(next.upcoming.map(entry => entry.registrationId));
+                        for (const id of expanded) if (!active.has(id)) expanded.delete(id);
                         unavailable = false;
                         inform(notice);
                         updateAttention();
@@ -114,7 +129,8 @@
                 if (busy || unavailable) return;
                 busy = true;
                 notice = '';
-                document.querySelectorAll('#dashboardTorneosGrid button').forEach(control => { control.disabled = true; });
+                document.querySelectorAll('#dashboardTorneosGrid button, #dashboardTorneosGrid input')
+                    .forEach(control => { control.disabled = true; });
                 try {
                     await operation();
                 } catch (error) {
@@ -123,11 +139,91 @@
                     await load(true);
                     busy = false;
                     onChange();
-                    const selector = '[data-tournament-id="' + entry.event.id + '"] [data-event-action="' + action + '"]';
-                    const target = document.querySelector('#dashboardTorneosGrid ' + selector)
-                        || document.querySelector('.dashboard-tabs .tab-btn.active');
-                    target?.focus({ preventScroll: true });
+                    restoreFocus(entry, action);
                 }
+            }
+            function restoreFocus(entry, action) {
+                const card = document.querySelector('#dashboardTorneosGrid [data-registration-id="' + entry.registrationId + '"]');
+                let target = card?.querySelector('[data-event-action="' + action + '"]');
+                const details = target?.closest('details');
+                if (details && !details.open) target = details.querySelector('summary');
+                if (!target || target.disabled) target = card?.querySelector('summary, .torneo-footer a');
+                (target || document.querySelector('.dashboard-tabs .tab-btn.active'))?.focus({ preventScroll: true });
+            }
+            function management(entry) {
+                const details = node('details', '', 'dashboard-event-management');
+                const summary = node('summary', text('manage'));
+                summary.dataset.eventAction = 'MANAGE';
+                const content = node('div', '', 'dashboard-event-management-content');
+                details.append(summary, content);
+                details.open = expanded.has(entry.registrationId);
+                details.addEventListener('toggle', () => {
+                    if (details.open) expanded.add(entry.registrationId);
+                    else expanded.delete(entry.registrationId);
+                });
+                return { details, content };
+            }
+            function participation(entry, controls, content) {
+                for (const request of entry.participation) {
+                    const pending = request.availableActions.includes('CONFIRM');
+                    const section = node('section', '', pending ? 'dashboard-participation' : 'dashboard-participation-status');
+                    section.append(node('p', request.playerName + ' · ' + text('participation.' + request.status)));
+                    if (request.delegated) section.append(node('small', text('delegated')));
+                    const actions = node('div', '', 'dashboard-participation-actions');
+                    for (const decision of request.availableActions) {
+                        const key = decision === 'CONFIRM' ? 'confirm' : 'decline';
+                        const label = request.delegated ? key + 'Guest' : pending ? key : 'declineOwn';
+                        const control = button(text(label, request.playerName), request.requestId + '-' + key,
+                            () => mutate(entry, request.requestId + '-' + key, async () => {
+                                if (decision === 'DECLINE' && !await confirmAction(
+                                    text(request.delegated ? 'declineGuest' : 'declineOwn', request.playerName),
+                                    text(request.delegated ? 'declineGuestPrompt' : 'declinePrompt', request.playerName))) return;
+                                await send('/api/players/me/participation/' + encodeURIComponent(request.requestId), { decision });
+                            }));
+                        if (decision === 'CONFIRM') control.classList.replace('btn-outline', 'btn-primary');
+                        else control.classList.add(pending ? 'dashboard-participation-decline' : 'dashboard-event-destructive');
+                        (pending ? actions : content).append(control);
+                    }
+                    if (pending) section.append(actions);
+                    if (pending || request.status !== 'NOT_REQUIRED') controls.append(section);
+                }
+            }
+            function actions(entry, controls, footer) {
+                const { details, content } = management(entry);
+                participation(entry, controls, content);
+                const add = (action, label, operation) => {
+                    if (!entry.availableActions.includes(action)) return;
+                    const control = button(text(label), action, () => mutate(entry, action, operation));
+                    control.classList.add('dashboard-event-destructive');
+                    content.append(control);
+                };
+                const toggle = (action, label, help, checked, operation) => {
+                    if (entry.availableActions.includes(action)) content.append(checkbox(text(label), help && text(help), action,
+                        checked, () => mutate(entry, action, operation)));
+                };
+                toggle('CHANGE_CONTACT_VISIBILITY', 'shareContacts', 'shareContactsHelp', entry.shareContacts,
+                    () => send('/api/players/me/events/' + entry.registrationId + '/contact-visibility', {
+                        version: entry.version, shareContacts: !entry.shareContacts
+                    }, 'PUT'));
+                toggle('SEARCH_REPLACEMENT', 'searchReplacement', '', entry.replacementSearch,
+                    () => send('/api/players/me/tournaments/' + entry.event.id + '/replacement-search', {
+                        enabled: !entry.replacementSearch
+                    }, 'PUT'));
+                const terms = footer.querySelector('[data-event-terms]');
+                if (terms) content.append(terms);
+                const partner = footer.querySelector('[data-event-partner]');
+                if (partner) {
+                    partner.dataset.eventAction = 'PARTNER';
+                    (entry.replacementNeeded || !entry.partnerName ? controls : content).append(partner);
+                }
+                const canDeclineOwn = entry.participation.some(request => !request.delegated && request.availableActions.includes('DECLINE'));
+                if (!canDeclineOwn) add('WITHDRAW', entry.mode === 'PAIR' ? 'withdraw' : 'withdrawIndividual', async () => {
+                    if (entry.mode === 'PAIR') return window.PairTerms.withdraw(entry.event.id, true);
+                    if (await confirmAction(text('withdrawIndividual'), text('withdrawPrompt')))
+                        await send('/api/players/me/events/' + entry.registrationId + '/withdraw', { version: entry.version });
+                });
+                add('CANCEL_PAIR', 'cancelPair', () => window.PairTerms.cancel(entry.event.id, true));
+                if (content.childElementCount) footer.after(details);
             }
             function decorate(card, item, history) {
                 const entry = item.dashboardEntry;
@@ -140,6 +236,8 @@
                     return;
                 }
                 card.dataset.registrationId = entry.registrationId;
+                card.classList.add('dashboard-event-card');
+                card.classList.toggle('dashboard-pair-card', entry.mode === 'PAIR' && item.tipo === 'AMERICANO_TEAMS');
                 card.setAttribute('aria-label', entry.event.name);
                 card.classList.toggle('needs-participation', !history && needsAnswer(entry));
                 card.classList.toggle('my-tournament', !history);
@@ -151,62 +249,34 @@
                 card.querySelector('.my-tournament-badge')?.remove();
                 card.querySelector('.btn-register')?.remove();
                 card.querySelector('.btn-cancel')?.remove();
-                const state = node('p', text('registration.' + entry.registrationStatus), 'dashboard-registration-status');
+                const modality = body.querySelector('.tournament-modalidad');
+                modality.classList.add('dashboard-event-modality');
+                const status = !history && needsAnswer(entry) ? 'needsAnswer'
+                    : !history && entry.replacementNeeded && entry.registrationStatus === 'CONFIRMED' ? 'replacementNeeded'
+                    : 'registration.' + entry.registrationStatus;
+                const state = node('p', text(status), 'dashboard-registration-status');
                 state.dataset.registrationStatus = entry.registrationStatus;
                 if (entry.registrationStatus.startsWith('SOLO_')) state.textContent = text('registration.WAITLIST') + ' · ' + state.textContent;
                 if (item.dashboardSummaryOnly) Array.from(body.querySelectorAll('.torneo-info-item')).slice(2).forEach(row => row.remove());
                 if (entry.registrationStatus === 'WAITLIST' || entry.registrationStatus.startsWith('SOLO_')) state.classList.add('in-reserve');
-                body.querySelector('.tournament-modalidad').after(state);
+                modality.after(state);
                 const facts = node('div', '', 'dashboard-registration-facts');
                 const fact = (label, value) => facts.append(node('p', text(label) + ': ' + value));
                 if (entry.partnerName) fact('partner', entry.partnerName);
                 if (entry.queuePosition != null) fact('queue', entry.queuePosition);
                 if (entry.paymentStatus) fact('payment', text('payments.' + entry.paymentStatus));
-                if (entry.replacementNeeded) facts.append(node('p', text('replacementNeeded')));
+                if (!history && entry.replacementNeeded) facts.append(node('p', text(entry.registrationStatus === 'CONFIRMED'
+                    ? 'placeRetained' : 'replacementNeeded')));
                 if (facts.childElementCount) body.querySelector('.torneo-info').after(facts);
                 const controls = node('div', '', 'dashboard-inline-actions');
-                if (!history) {
-                    for (const request of entry.participation) {
-                        const section = node('section', '', 'dashboard-participation');
-                        section.append(node('p', request.playerName + ' · ' + text('participation.' + request.status)));
-                        if (request.delegated) section.append(node('small', text('delegated')));
-                        for (const decision of request.availableActions) {
-                            const key = decision === 'CONFIRM' ? 'confirm' : 'decline';
-                            const control = button(text(key), request.requestId + '-' + key, () => mutate(entry, request.requestId + '-' + key, async () => {
-                                if (decision === 'DECLINE' && !await confirmAction(text(key), text('declinePrompt'))) return;
-                                await send('/api/players/me/participation/' + encodeURIComponent(request.requestId), { decision });
-                            }));
-                            if (decision === 'CONFIRM') control.classList.replace('btn-outline', 'btn-primary');
-                            section.append(control);
-                        }
-                        controls.append(section);
-                    }
-                    function add(action, label, operation, pressed) {
-                        if (!entry.availableActions.includes(action)) return;
-                        const control = button(text(label), action, () => mutate(entry, action, operation));
-                        if (pressed != null) control.setAttribute('aria-pressed', String(pressed));
-                        controls.append(control);
-                    }
-                    add('WITHDRAW', 'withdraw', async () => {
-                        if (entry.mode === 'PAIR') return window.PairTerms.withdraw(entry.event.id);
-                        if (await confirmAction(text('withdraw'), text('withdrawPrompt')))
-                            await send('/api/players/me/events/' + entry.registrationId + '/withdraw', { version: entry.version });
-                    });
-                    add('CANCEL_PAIR', 'cancelPair', () => window.PairTerms.cancel(entry.event.id));
-                    add('CHANGE_CONTACT_VISIBILITY', 'shareContacts', () => send('/api/players/me/events/' + entry.registrationId + '/contact-visibility', {
-                        version: entry.version, shareContacts: !entry.shareContacts
-                    }, 'PUT'), entry.shareContacts);
-                    add('SEARCH_REPLACEMENT', 'searchReplacement', () => send('/api/players/me/tournaments/' + entry.event.id + '/replacement-search', {
-                        enabled: !entry.replacementSearch
-                    }, 'PUT'), entry.replacementSearch);
-                }
+                if (!history) actions(entry, controls, footer);
                 for (const cancellation of entry.cancellations) {
                     const reason = node('p', text('initiator.' + cancellation.initiator) + ' · ' + text('reason.' + cancellation.reasonCode));
                     if (cancellation.organizerComment) reason.append(node('span', ' · ' + cancellation.organizerComment));
                     controls.append(reason);
                 }
                 if (controls.childElementCount) footer.before(controls);
-                if (busy || unavailable) card.querySelectorAll('button').forEach(control => { control.disabled = true; });
+                if (busy || unavailable) card.querySelectorAll('button, input').forEach(control => { control.disabled = true; });
             }
             retry.textContent = text('retry');
             retry.addEventListener('click', () => { notice = ''; load(); });
