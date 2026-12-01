@@ -7,7 +7,7 @@ jobs:
     if: github.event.pull_request.head.ref == 'diagnostic/mixed-release-state-20261201' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect release state without changes
+      - name: Inspect health and release validation without changes
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -15,27 +15,22 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             python3 - <<'PY'
-            import json, pathlib, re
+            import json, pathlib, sys
             root = pathlib.Path('/opt/padel-app')
-            def revision(obj):
-                s = obj.get('revision') if isinstance(obj, dict) else obj
-                return s if isinstance(s, str) and re.fullmatch('[a-f0-9]{40}', s) else 'unknown'
-            for name in ('current', 'previous', 'pending'):
-                p = root / 'release-state' / (name + '.json')
-                if not p.exists():
-                    print(name + ': absent')
-                    continue
-                data = json.loads(p.read_text())
-                if name == 'pending':
-                    print('pending: present')
-                    for part in ('previous', 'candidate', 'prior'):
-                        print('pending_' + part + ': ' + revision(data.get(part)))
-                else:
-                    print(name + ': ' + revision(data))
-            p = root / 'current_version.txt'
-            print('version_file: ' + (revision(p.read_text().strip()) if p.exists() else 'absent'))
-            p = root / '.env'
-            if p.exists():
-                values = [x.split('=', 1)[1].strip().strip('"\'') for x in p.read_text().splitlines() if x.startswith('APP_RATING_PILOT_EXCLUDE_MIXED_PAIRS=')]
-                print('mixed_flag: ' + (values[-1].lower() if values and values[-1].lower() in ('true', 'false') else 'unset_or_other'))
+            sys.path.insert(0, str(root / 'temp' / 'release-runner.pyz'))
+            import production
+            current = json.loads((root / 'release-state' / 'current.json').read_text())
+            config = production.compose_config(root, root / '.env')
+            adapter = object.__new__(production.Production)
+            adapter.root, adapter.store, adapter.project = root, root / 'releases', config['name']
+            adapter.service, adapter.http, adapter.timeout = 'padel-app', None, 10
+            known = ('Запущен другой образ', 'Readiness выпуска не подтверждён', 'Backend не соответствует ревизии выпуска', 'Ресурс выпуска недоступен или изменён', 'Публичная главная недоступна', 'Публичная главная должна использовать серверный legacy интерфейс', 'Отсутствующий chunk не возвращает 404', 'Не подтверждена действующая конфигурация Meta', 'Не подтверждена ссылка WhatsApp в контейнере')
+            for label, operation in [('validate', lambda: adapter.validate(current)), ('smoke', lambda: adapter.smoke(current))]:
+                try:
+                    operation()
+                    print(label + ': OK')
+                except Exception as e:
+                    message = str(e)
+                    summary = next((x for x in known if message.startswith(x)), type(e).__name__)
+                    print(label + ': FAIL ' + summary)
             PY
