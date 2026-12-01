@@ -98,7 +98,7 @@
         <h3 th:text="#{elo.preview.achievements}"></h3>
         <dl class="elo-preview-totals">
             <div class="elo-preview-total"><dt th:text="#{elo.preview.tournamentsPlayed}"></dt>
-                <dd data-stat="tournaments" th:text="*{tournaments}"></dd></div>
+                <dd data-stat="tournaments" th:text="${eloRow.achievements.tournaments + (unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null ? unratedMixedByPlayer.get(player.id).size() : 0)}"></dd></div>
             <div class="elo-preview-total"><dt th:text="#{elo.preview.matchesPlayed}"></dt>
                 <dd data-stat="matches" th:text="*{matches}"></dd></div>
             <div th:replace="~{fragments/elo-preview :: medalTotal(*{titles}, #{elo.preview.titles}, 'titles', 'gold', 1)}"></div>
@@ -126,17 +126,18 @@
         </div>
         <div class="elo-preview-recent">
             <div class="elo-preview-events-heading"><h3 th:text="#{elo.preview.events}"></h3>
-                <span class="elo-preview-event-count" th:text="${eloRow.tournamentHistory.size()}"></span></div>
+                <span class="elo-preview-event-count" th:text="${eloRow.tournamentHistory.size() + (unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null ? unratedMixedByPlayer.get(player.id).size() : 0)}"></span></div>
             <div id="elo-player-events" data-recent-events
                  th:data-results-label="#{elo.preview.eventResults}"
                  th:data-unavailable-label="#{elo.preview.resultsUnavailable}"
                  th:data-americano-label="#{elo.preview.format.americano}"
                  th:data-king-label="#{elo.preview.format.king}"
                  th:data-pair-label="#{elo.preview.format.pair}"
+                 th:data-mixed-label="#{elo.mixed.history.format}"
                  th:data-unknown-label="#{elo.preview.format.unknown}"></div>
-            <button th:if="${eloRow.tournamentHistory.size() > 3}" type="button" class="elo-preview-events-toggle"
+            <button th:if="${eloRow.tournamentHistory.size() + (unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null ? unratedMixedByPlayer.get(player.id).size() : 0) > 3}" type="button" class="elo-preview-events-toggle"
                     data-events-toggle hidden aria-expanded="false" aria-controls="elo-player-events"
-                    th:data-expand-label="#{elo.preview.expandEvents(${eloRow.tournamentHistory.size()})}"
+                    th:data-expand-label="#{elo.preview.expandEvents(${eloRow.tournamentHistory.size() + (unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null ? unratedMixedByPlayer.get(player.id).size() : 0)})}"
                     th:data-collapse-label="#{elo.preview.collapseEvents}">
                 <span data-events-label></span><span class="elo-preview-chevron" aria-hidden="true">↓</span>
             </button>
@@ -148,6 +149,11 @@
                 th:data-title="${event.title}" th:data-format="${event.format}"
                 th:data-results-url="${event.resultsUrl}"
                 th:text="${event.category == 'C10'} ? #{elo.preview.beginner} : ${event.category}"></li>
+            <th:block th:if="${unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null}">
+                <li th:each="event : ${unratedMixedByPlayer.get(player.id)}"
+                    data-unrated="true" th:data-day="${event.day}" th:data-title="${event.title}"
+                    th:data-results-url="${event.resultsUrl}" th:text="${event.category}"></li>
+            </th:block>
         </ol>
     </section>
     <aside class="elo-preview-sidebar">
