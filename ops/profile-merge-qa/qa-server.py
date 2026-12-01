@@ -81,15 +81,15 @@ def sql_verify(state):
     return db(f"""SELECT json_build_object(
       'mainPreserved',(SELECT email={quote(state['mainEmail'])} AND password_hash={quote(state['hash'])} AND activo AND email_confirmado AND nivel_jugador='C7' AND playing_side='RIGHT' AND telefono IS NULL AND telegram_username={quote(''+'@qa_main_'+SUFFIX)} FROM player_padel_db WHERE id={main}),
       'sourceRetired',(SELECT NOT activo AND telefono IS NULL FROM player_padel_db WHERE id={source}),
-      'registrationPreserved',(SELECT player_id={main} AND attended AND participation_confirmed FROM tournament_registrations_db WHERE id={registration}),
+      'registrationPreserved',(SELECT player_id={main} AND attended AND participation_confirmed AND status='CONFIRMED' AND position=1 FROM tournament_registrations_db WHERE id={registration}),
       'attendanceTimePreserved',(SELECT attended_at=TIMESTAMP '2035-01-01 11:45:00' FROM tournament_registrations_db WHERE id={registration}),
       'oneRegistration',(SELECT count(*)=1 FROM tournament_registrations_db WHERE tournament_id={event} AND player_id={main}),
-      'paymentPreserved',(SELECT registration_id={registration} AND amount=1234.50 AND status='PAID' FROM payments_db WHERE id={payment}),
+      'paymentPreserved',(SELECT registration_id={registration} AND amount=1234.50 AND currency='ARS' AND payment_method='CASH' AND status='PAID' FROM payments_db WHERE id={payment}),
       'onePayment',(SELECT count(*)=1 FROM payments_db WHERE registration_id={registration}),
-      'matchPreserved',(SELECT player1_id={main} AND player2_id={opponent} AND ganador_id={main} AND perdedor_id={opponent} AND set1_equipo1=6 AND set1_equipo2=4 FROM matches_db WHERE id={match}),
+      'matchPreserved',(SELECT tournament_id={event} AND estado='FINALIZADO' AND player1_id={main} AND player2_id={opponent} AND ganador_id={main} AND perdedor_id={opponent} AND set1_equipo1=6 AND set1_equipo2=4 FROM matches_db WHERE id={match}),
       'oneMatch',(SELECT count(*)=1 FROM matches_db WHERE tournament_id={event}),
       'oneRanking',(SELECT count(*)<=1 FROM ranking_db WHERE player_id={main}),
-      'oneAudit',(SELECT count(*)=1 AND bool_and(merge_snapshot IS NOT NULL) FROM guest_profile_claims WHERE guest_id={source} AND resolved_player_id={main} AND status='MERGED'),
+      'oneAudit',(SELECT count(*)=1 AND bool_and(merge_snapshot IS NOT NULL AND approved_by IS NOT NULL AND approved_at IS NOT NULL) FROM guest_profile_claims WHERE guest_id={source} AND resolved_player_id={main} AND status='MERGED'),
       'testEventPrivate',(SELECT NOT is_active AND is_test_tournament AND visibilidad='SOLO_POR_ENLACE' FROM tournaments_db WHERE id={event})
     );""")
 
