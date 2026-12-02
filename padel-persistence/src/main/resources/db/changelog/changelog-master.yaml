@@ -313,3 +313,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.100-team-waiting-timeline.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.101-complete-early-playoff-rounds.yaml
+      relativeToChangelogFile: true

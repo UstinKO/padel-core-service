@@ -20,7 +20,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Чтение результатов без тестовых фикстур, записей рейтинга и таблиц исправлений preview. */
@@ -33,19 +37,27 @@ public class PilotEloRefresh {
     private final EloPilotSnapshot initial;
     private final PreviewEloReplay replay;
     private final boolean formatWeighted;
+    private final boolean excludeMixedPairs;
     private final JdbcClient jdbc;
 
     public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, JdbcClient jdbc,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff)
             throws IOException {
-        this(mapper, properties, historyPath, jdbc, king, americano, playoff, false);
+        this(mapper, properties, historyPath, jdbc, king, americano, playoff, false, false);
+    }
+
+    public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, JdbcClient jdbc,
+                           KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff,
+                           boolean formatWeighted) throws IOException {
+        this(mapper, properties, historyPath, jdbc, king, americano, playoff, formatWeighted, false);
     }
 
     @Autowired
     public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties,
                            @Value("${app.rating.pilot.history}") Path historyPath, JdbcClient jdbc,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff,
-                           @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted)
+                           @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted,
+                           @Value("${app.rating.pilot.exclude-mixed-pairs:true}") boolean excludeMixedPairs)
             throws IOException {
         try (var input = Files.newInputStream(historyPath)) {
             source = mapper.readValue(input, EloRefreshSource.class);
@@ -64,6 +76,7 @@ public class PilotEloRefresh {
             throw new IllegalArgumentException("История не воспроизводит проверенный срез пилота Elo");
         }
         this.formatWeighted = formatWeighted || initial.formatWeighted();
+        this.excludeMixedPairs = excludeMixedPairs;
         this.jdbc = jdbc;
         replay = new PreviewEloReplay(initial.startStep(), this.formatWeighted);
         live = new PreviewEloLiveEvents(jdbc, king, americano, playoff);
@@ -81,9 +94,57 @@ public class PilotEloRefresh {
         testIds.forEach(id -> excluded.add("S-" + id));
         var history = excludeTestTournaments(correctJuneQuarterfinal(source.merge(
                 live.load(source.liveAfter(), source.managedIds(), excluded))), testIds);
+        if (excludeMixedPairs) {
+            var mixedPairIds = Set.copyOf(jdbc.sql("""
+                    SELECT id FROM tournaments_db WHERE genero_formato = 'MIXTO' AND modalidad = 'DOBLES'
+                    """).query(Long.class).list());
+            history = excludeMixedPairs(history, mixedPairIds);
+        }
         var asOf = history.events().stream().map(PreviewEloReplay.Event::day).max(LocalDate::compareTo)
                 .filter(day -> day.isAfter(initial.snapshot().asOf())).orElse(initial.snapshot().asOf());
         return replay.replay(asOf, history.names(), history.events());
+    }
+
+    static PreviewEloReplay.History excludeMixedPairs(PreviewEloReplay.History history, Set<Long> mixedPairIds) {
+        var keys = mixedPairIds.stream().map(id -> "S-" + id).collect(java.util.stream.Collectors.toSet());
+        return new PreviewEloReplay.History(history.names(), history.events().stream()
+                .filter(event -> !keys.contains(event.key()) || !"pair".equals(event.format()))
+                .toList(), history.aliases());
+    }
+
+    public record UnratedTournament(LocalDate day, String title, String category, String resultsUrl) { }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, List<UnratedTournament>> mixedPairHistory() {
+        if (!excludeMixedPairs) return Map.of();
+        var testIds = Set.copyOf(jdbc.sql("SELECT id FROM tournaments_db WHERE is_test_tournament = true")
+                .query(Long.class).list());
+        var mixedIds = Set.copyOf(jdbc.sql("""
+                SELECT id FROM tournaments_db WHERE genero_formato = 'MIXTO' AND modalidad = 'DOBLES'
+                """).query(Long.class).list());
+        var excluded = new HashSet<>(source.excludedEvents());
+        testIds.forEach(id -> excluded.add("S-" + id));
+        var history = excludeTestTournaments(correctJuneQuarterfinal(source.merge(
+                live.load(source.liveAfter(), source.managedIds(), excluded))), testIds);
+        return mixedPairHistory(history, mixedIds);
+    }
+
+    static Map<Long, List<UnratedTournament>> mixedPairHistory(PreviewEloReplay.History history, Set<Long> mixedIds) {
+        var result = new HashMap<Long, List<UnratedTournament>>();
+        var mixedKeys = mixedIds.stream().map(id -> "S-" + id).collect(java.util.stream.Collectors.toSet());
+        history.events().stream().filter(event -> "pair".equals(event.format()) && mixedKeys.contains(event.key()))
+                .sorted(Comparator.comparing(PreviewEloReplay.Event::day).reversed()
+                        .thenComparing(PreviewEloReplay.Event::key))
+                .forEach(event -> {
+                    var item = new UnratedTournament(event.day(), event.title(), event.category(), event.resultsUrl());
+                    event.games().stream().flatMap(game -> game.ids().stream()).distinct()
+                            .forEach(id -> result.computeIfAbsent(id, ignored -> new ArrayList<>()).add(item));
+                });
+        history.aliases().forEach((alias, canonical) -> {
+            if (result.containsKey(canonical)) result.put(alias, result.get(canonical));
+        });
+        result.replaceAll((id, tournaments) -> List.copyOf(tournaments));
+        return Map.copyOf(result);
     }
 
     static PreviewEloReplay.History excludeTestTournaments(PreviewEloReplay.History history, Set<Long> testIds) {

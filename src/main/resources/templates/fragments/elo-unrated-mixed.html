@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="history" class="elo-preview elo-preview-card elo-unrated-history"
+         th:if="${unratedMixedByPlayer != null and unratedMixedByPlayer.get(player.id) != null}">
+    <h2><span th:text="#{elo.preview.events}">Турниры</span>
+        <span th:text="${unratedMixedByPlayer.get(player.id).size()}"></span></h2>
+    <p th:text="#{elo.mixed.history.description}">Эти турниры не влияют на Elo и категорию.</p>
+    <ul>
+        <li th:each="event : ${unratedMixedByPlayer.get(player.id)}">
+            <strong th:text="${event.title}"></strong>
+            <span th:text="${#temporals.format(event.day, 'dd/MM/yyyy')}"></span>
+            <a th:if="${event.resultsUrl != null}" th:href="${event.resultsUrl}"
+               th:text="#{elo.mixed.history.results}">Результаты</a>
+        </li>
+    </ul>
+</section>
+</body>
+</html>

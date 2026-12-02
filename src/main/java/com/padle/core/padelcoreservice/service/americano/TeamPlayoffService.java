@@ -1037,6 +1037,7 @@ public class TeamPlayoffService {
             matchRepository.saveAll(completedBracket);
             createTbdPlayoffRounds(tournament, PlayoffStage.QUARTER_FINAL, round.getRoundNumber() + 1, 4);
         }
+        tryAutoCompleteRound(round.getId());
     }
 
     private void queuePlayoffMatch(AmericanoMatch match) {
@@ -2551,9 +2552,10 @@ public class TeamPlayoffService {
     private void tryAutoCompleteRound(Long roundId) {
         roundRepository.findById(roundId)
                 .filter(r -> r.getStatus() == AmericanoRoundStatus.IN_PROGRESS)
+                .filter(r -> !EarlyPlayoffSeeding.OPEN_ROUND_NOTE.equals(r.getNote()))
                 .ifPresent(round -> {
                     long completed = matchRepository.countCompletedMatchesInRound(roundId);
-                    long total = round.getMatches().size();
+                    long total = matchRepository.countByRoundId(roundId);
                     if (completed >= total && total > 0) {
                         round.complete();
                         roundRepository.save(round);

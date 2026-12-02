@@ -8,7 +8,7 @@ import type { AccountResult } from '../api/account';
 import { Button } from './Button';
 
 export function AccountNav() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const session = useSession();
   const preview = window.location.pathname.startsWith('/preview');
   const client = useQueryClient();
@@ -35,13 +35,11 @@ export function AccountNav() {
       {session.data?.authenticated ? (
         <>
           {session.data.userType === 'PLAYER' && (
-            <Link to="/players/dashboard">{t('playerEvents.title')}</Link>
+            <a href={`/players/dashboard?lang=${i18n.language}`}>{t('account.cabinet')}</a>
           )}
-          {preview ? (
-            <Link to="/perfil">{session.data.fullName ?? t('account.profile')}</Link>
-          ) : (
-            <a href="/perfil">{session.data.fullName ?? t('account.profile')}</a>
-          )}
+          <a href={`/perfil?lang=${i18n.language}`}>
+            {session.data.fullName ?? t('account.profile')}
+          </a>
           <Button variant="ghost" disabled={pending} onClick={() => void logout()}>
             {t('account.logout')}
           </Button>

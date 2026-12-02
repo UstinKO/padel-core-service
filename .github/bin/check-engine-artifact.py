@@ -16,6 +16,7 @@ ENGINES = (
     'com/padle/core/padelcoreservice/service/americano/RoundRobinSetStandingsEngine',
     'com/padle/core/padelcoreservice/service/americano/RoundRobinPointsStandingsEngine',
     'com/padle/core/padelcoreservice/service/americano/RoundRobinFinalOrderEngine',
+    'com/padle/core/engines/results/FinishedPlayoff',
 )
 NESTED_TYPES = {
     ENGINES[0]: ('Candidate', 'Pairing', 'MatchingResult', 'PriorityOrder'),
@@ -28,6 +29,7 @@ NESTED_TYPES = {
     ENGINES[7]: ('Team', 'Match', 'Ranked', 'Meetings'),
     ENGINES[8]: ('Team', 'Ranked'),
     ENGINES[9]: ('Standing', 'Match', 'Ranked'),
+    ENGINES[10]: ('Match', 'Places'),
 }
 REQUIRED_CLASSES = tuple(engine + '.class' for engine in ENGINES) + tuple(
     engine + '$' + nested + '.class' for engine, names in NESTED_TYPES.items() for nested in names)

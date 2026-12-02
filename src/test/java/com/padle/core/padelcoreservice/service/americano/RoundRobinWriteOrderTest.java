@@ -85,7 +85,7 @@ class RoundRobinWriteOrderTest {
         var finish = new JpaRoundRobinFinishAdapter(tournaments, rounds, teams,
                 Mappers.getMapper(RoundRobinFinishMapper.class), entities);
         var finishCommand = new RoundRobinFinishCommand(finish, positions, query);
-        service = new TeamAmericanoService(query, positions, finishCommand, read, mapper,
+        service = new TeamAmericanoService(null, query, positions, finishCommand, read, mapper,
                 tournaments, registrations, teams, rounds, matches);
     }
 

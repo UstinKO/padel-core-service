@@ -30,6 +30,44 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class PilotEloRefreshTest {
     @TempDir Path directory;
 
+    @Test
+    void excludesMixedPairsFromEloAndCategoriesButKeepsIndividualMixedAndOtherPairs() {
+        var day = LocalDate.of(2026, 11, 28);
+        var names = Map.of(1L, "A", 2L, "B", 3L, "C", 4L, "D",
+                5L, "E", 6L, "F", 7L, "G", 8L, "H");
+        var base = new PreviewEloReplay.Game("individual", 1, List.of(1L, 2L, 3L, 4L), 11, 10, false);
+        var mixed = new PreviewEloReplay.Game("mixed", 1, List.of(1L, 2L, 5L, 6L), 6, 3, false);
+        var mixedOnly = new PreviewEloReplay.Game("mixed-only", 1, List.of(5L, 6L, 7L, 8L), 6, 3, false);
+        var ordinary = new PreviewEloReplay.Game("ordinary", 1, List.of(1L, 3L, 2L, 4L), 6, 4, false);
+        var events = List.of(
+                new PreviewEloReplay.Event("S-45", day, "C9", List.of(base), Set.of(), Set.of(), "Individual", "king", null),
+                new PreviewEloReplay.Event("S-196", day, "C7", List.of(mixed), Set.of(), Set.of(), "Mixed", "pair", null),
+                new PreviewEloReplay.Event("S-197", day, "C7", List.of(mixedOnly), Set.of(), Set.of(), "Mixed", "pair", null),
+                new PreviewEloReplay.Event("S-198", day, "C8", List.of(ordinary), Set.of(), Set.of(), "Pairs", "pair", null));
+        var history = new PreviewEloReplay.History(names, events);
+        var filtered = PilotEloRefresh.excludeMixedPairs(history, Set.of(196L, 197L, 45L));
+        assertThat(filtered.events()).extracting(PreviewEloReplay.Event::key).containsExactly("S-45", "S-198");
+        var replay = new PreviewEloReplay(40, true);
+        var actual = replay.replay(day, filtered.names(), filtered.events());
+        var expected = replay.replay(day, names, List.of(events.get(0), events.get(3)));
+        assertThat(actual).isEqualTo(expected);
+        assertThat(actual.rows()).extracting(PreviewEloRanking.Row::id).containsExactlyInAnyOrder(1L, 2L, 3L, 4L);
+        assertThat(replay.replay(day, names, events).rows()).hasSize(8);
+        assertThat(replay.replay(day, names, events).rows()).isNotEqualTo(actual.rows());
+        var mixedHistory = PilotEloRefresh.mixedPairHistory(history, Set.of(196L, 197L, 45L));
+        assertThat(mixedHistory.get(7L)).hasSize(1).extracting(PilotEloRefresh.UnratedTournament::title)
+                .containsExactly("Mixed");
+        assertThat(mixedHistory.get(1L)).hasSize(1);
+        assertThat(mixedHistory).doesNotContainKey(3L);
+        var correctedMixed = new PreviewEloReplay.Event("S-196", day, "C7",
+                List.of(mixed.withScore(3, 6)), Set.of(), Set.of(), "Mixed", "pair", null);
+        var correctedHistory = new PreviewEloReplay.History(names,
+                List.of(events.get(0), correctedMixed, events.get(2), events.get(3)));
+        var filteredAfterCorrection = PilotEloRefresh.excludeMixedPairs(correctedHistory, Set.of(196L, 197L));
+        assertThat(replay.replay(day, filteredAfterCorrection.names(), filteredAfterCorrection.events()))
+                .isEqualTo(expected);
+    }
+
     @ParameterizedTest
     @CsvSource({"C5,C5,1632,1608", "C4,—,1512,1488"})
     void acceptsFrozenSnapshotBeforeTheC3ScaleWithoutChangingItsData(String eventLevel, String category,

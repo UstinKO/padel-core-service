@@ -22,7 +22,7 @@ REQUIRED.update(PREFIX + 'publication/TournamentSocialPackages' + suffix + '.cla
 REQUIRED.update(PREFIX + 'publication/' + name + '.class'
                 for name in ('TournamentSocialDraftSource', 'TournamentSocialDraftSource$PlayoffFinal'))
 REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in (
-    'InternalAttribution', 'MetaAttribution', 'MarketingPaymentsReader', 'MarketingPaymentsReader$Row',
+    'QrCounters', 'QrCounters$Day', 'InternalAttribution', 'MetaAttribution', 'MarketingPaymentsReader', 'MarketingPaymentsReader$Row',
     'SourceReportReader', 'SourceReportReader$Query', 'SourceReportReader$Result',
     'SourceReportReader$Counts', 'SourceReportReader$Row'))
 READ_PREFIX = PREFIX + 'roundrobin/'
