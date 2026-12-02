@@ -42,14 +42,11 @@ jobs:
         if: github.event.schedule == '17 6 * * 5' || inputs.operation == 'cut'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ADMIN_TOKEN: ${{ secrets.RELEASE_ADMIN_TOKEN }}
         run: |
           set -euo pipefail
           target=$(python3 .github/bin/release_flow.py cut)
-          if [[ "$GITHUB_REF_NAME" != master ]]; then
-            : "${RELEASE_ADMIN_TOKEN:?Для смены основной ветки нужен RELEASE_ADMIN_TOKEN}"
-            GH_TOKEN="$RELEASE_ADMIN_TOKEN" gh api -X PATCH "repos/$GITHUB_REPOSITORY" -f default_branch="$target" --silent
-          fi
+          printf 'Ветка **%s** готова. Ответственный за выпуск назначает её Default branch в [настройках репозитория](%s/%s/settings).\n' \
+            "$target" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
       - name: Подготовить релизный PR и запустить проверку выпуска
         if: github.event.schedule == '17 6 * * 1' || inputs.operation == 'prepare'
         env:
