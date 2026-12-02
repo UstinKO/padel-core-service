@@ -24,12 +24,27 @@ class ReleaseIntegration:
         name = active(refs, datetime.now(ZoneInfo("Europe/Moscow")).date())
         return name, refs[name]
 
-    def green_check(self, pull):
+    def latest_pr_run(self, pull):
         head = pull["head"]["sha"]
         runs = self.get("actions/workflows/pr-check.yml/runs"
                         f"?event=pull_request&head_sha={head}&per_page=100")["workflow_runs"]
-        linked = [run for run in runs if self.matches_pull(run, pull)]
-        run = max(linked, key=lambda r: r["id"], default=None)
+        return max((run for run in runs if self.matches_pull(run, pull)), key=lambda r: r["id"], default=None)
+
+    def has_no_jobs(self, pull):
+        run = self.latest_pr_run(pull)
+        if run is None:
+            suite = self.get(f"commits/{pull['head']['sha']}/check-runs?filter=latest&per_page=100")
+            return suite["total_count"] == len(suite["check_runs"]) and not any(
+                check["name"] in REQUIRED_JOBS and (check.get("app") or {}).get("slug") == "github-actions"
+                for check in suite["check_runs"])
+        if run["status"] not in ("queued", "requested", "pending", "in_progress"):
+            return False
+        jobs = self.get(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=1")
+        return jobs["total_count"] == 0 and jobs["jobs"] == []
+
+    def green_check(self, pull):
+        head = pull["head"]["sha"]
+        run = self.latest_pr_run(pull)
         if not run or run["status"] != "completed" or run["conclusion"] != "success":
             return None
         jobs = self.get(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")

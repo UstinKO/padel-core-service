@@ -42,6 +42,17 @@ class ReleaseIntegrationTest(unittest.TestCase):
             with self.subTest(change=change), patch.dict(obj, change):
                 self.assertIsNone(self.integration.green_check(self.pull))
 
+    def test_empty_workflow_queue_is_distinct_from_an_actual_queued_job(self):
+        self.run["status"] = "queued"
+        path = "actions/runs/8/jobs?filter=latest&per_page=1"
+        self.data[path] = {"total_count": 0, "jobs": []}
+        self.assertTrue(self.integration.has_no_jobs(self.pull))
+        self.data[path] = {"total_count": 1, "jobs": [{"status": "queued"}]}
+        self.assertFalse(self.integration.has_no_jobs(self.pull))
+        self.run["status"] = "completed"
+        self.run["conclusion"] = "failure"
+        self.assertFalse(self.integration.has_no_jobs(self.pull))
+
     def test_deleted_merged_branch_matches_same_repository_branch_and_sha(self):
         self.run["pull_requests"] = []
         self.pull["merged_at"] = "today"

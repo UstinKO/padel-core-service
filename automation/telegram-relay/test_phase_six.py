@@ -325,6 +325,35 @@ class PhaseSixTest(unittest.TestCase):
         self.assertEqual(self.task_id(1615), card)
         self.assertEqual(self.launched[-1][-1], previous)
 
+    def test_missing_ci_reuses_card_once_per_head_and_reports_an_unstarted_retry(self):
+        self.phase.command("start")
+        self.tick()
+        card = self.task_id(1615)
+        self.store.update(card, status=eng.MERGING)
+        pull = {"number": 45, "state": "open", "draft": False, "labels": [{"name": "pipeline"}],
+                "body": "Closes #1615", "base": {"ref": "realese-2026.12.7"}, "html_url": "https://github.test/45",
+                "head": {"sha": "abc", "repo": {"full_name": self.gh.repo}}}
+        self.gh.related_pulls[1615] = [pull]
+        self.phase.integration.has_no_jobs = lambda _: True
+        self.engine.now = lambda: 1000
+        self.tick()
+        self.assertIn("не получили заданий", self.sent[-1])
+        self.open_engine()
+        self.engine.now = lambda: 1901
+        self.phase.integration.has_no_jobs = lambda _: True
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.QUEUED)
+        self.assertIn("phase6-ci-recovery: abc", self.store.get(card)["next_text"])
+        self.store.update(card, status=eng.MERGING)
+        self.engine.now = lambda: 2802
+        self.tick()
+        self.assertIn("Требуется внимание", self.sent[-1])
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.phase.integration.has_no_jobs = lambda _: False
+        self.tick()
+        self.assertIsNone(self.phase.state()["notice"])
+        self.assertIsNone(self.task_id(1616))
+
     def test_running_worker_does_not_stall_without_a_github_snapshot(self):
         self.phase.command("start")
         self.executions = {}

@@ -438,6 +438,13 @@ CREATE TABLE IF NOT EXISTS phase_six (
     results TEXT NOT NULL DEFAULT '{}',
     notice TEXT
 );
+CREATE TABLE IF NOT EXISTS phase_six_ci (
+    issue INTEGER PRIMARY KEY,
+    pr INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    missing_since REAL,
+    requested_at REAL
+);
 CREATE TABLE IF NOT EXISTS task_messages (
     message_id INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL
