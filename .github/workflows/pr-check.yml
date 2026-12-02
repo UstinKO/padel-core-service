@@ -12,6 +12,21 @@ on:
         description: Что проверять, например refs/pull/123/merge
         required: true
         type: string
+      release_package:
+        description: Сохранить пакет для доставки в рамках ручного выпуска
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      package_id:
+        description: ID неизменяемого артефакта этого запуска
+        value: ${{ jobs.backend.outputs.package_id }}
+      bundle_sha256:
+        description: SHA-256 пакета приложения
+        value: ${{ jobs.backend.outputs.bundle_sha256 }}
+      runner_sha256:
+        description: SHA-256 автономного runner
+        value: ${{ jobs.backend.outputs.runner_sha256 }}
 
 jobs:
   frontend:
@@ -213,6 +228,43 @@ jobs:
           python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"
           python3 target/release-runner.pyz --help
 
+      - name: Зафиксировать контрольные суммы пакета
+        id: receipt
+        if: >-
+          inputs.release_package ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+          contains(github.event.pull_request.body, 'Release-Package-QA: verify'))
+        env:
+          REVISION: ${{ steps.revision.outputs.sha }}
+        run: |
+          set -euo pipefail
+          bundle=$(sha256sum "target/release-$REVISION.tar.gz")
+          runner=$(sha256sum target/release-runner.pyz)
+          echo "bundle_sha256=${bundle%% *}" >> "$GITHUB_OUTPUT"
+          echo "runner_sha256=${runner%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Передать проверенный пакет
+        id: upload
+        if: steps.receipt.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-package-${{ steps.revision.outputs.sha }}-${{ github.run_attempt }}
+          path: |
+            target/release-${{ steps.revision.outputs.sha }}.tar.gz
+            target/release-runner.pyz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Проверить передачу пакета по запросу в PR
+        if: github.event_name == 'pull_request' && steps.upload.outcome == 'success'
+        uses: ./.github/actions/fetch-release-package
+        with:
+          artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          revision: ${{ steps.revision.outputs.sha }}
+          bundle-sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
+          runner-sha256: ${{ steps.receipt.outputs.runner_sha256 }}
+
       - name: Check isolated UI v2 environment
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/frontend/node_modules/@playwright/test/index.mjs
@@ -263,6 +315,9 @@ jobs:
           fi
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
+      package_id: ${{ steps.upload.outputs.artifact-id }}
+      bundle_sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
+      runner_sha256: ${{ steps.receipt.outputs.runner_sha256 }}
 
   browser-marketing:
     runs-on: ubuntu-24.04
