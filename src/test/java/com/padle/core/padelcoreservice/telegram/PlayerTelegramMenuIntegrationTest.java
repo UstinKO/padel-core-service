@@ -1,13 +1,17 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.receipts.*;
 import com.padle.core.padelcoreservice.service.EmailService;
+import com.padle.core.padelcoreservice.service.TournamentParticipationService;
+import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
@@ -31,6 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +73,8 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired PaymentRepository payments;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired TournamentParticipationService participation;
+    @Autowired TournamentService tournamentService;
     private static final AtomicLong IDS = new AtomicLong(8_165_700_000L);
     private final List<Send> sent = new ArrayList<>();
     private long userId;
@@ -81,7 +90,7 @@ class PlayerTelegramMenuIntegrationTest {
         });
         when(receiptProperties.enabled()).thenReturn(true);
         when(receiptProperties.pilotEnabled()).thenReturn(true);
-        when(files.download("fixture-file")).thenReturn(new ReceiptModels.File("application/pdf",
+        when(files.download("fixture-file")).thenReturn(new ReceiptData.File("application/pdf",
                 "%PDF-1.7\nsynthetic test receipt".getBytes(StandardCharsets.US_ASCII)));
     }
 
@@ -159,6 +168,155 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(other.getPartner()).isNull();
     }
 
+    @Test void reservePromotionDeclineAfterDeadlineRetainsPartnerAndRecordsOwnAnswer() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE, OffsetDateTime.now());
+        var request = requests.findCurrent(row.getId()).orElseThrow();
+        assertThat(request.trigger()).isEqualTo(ParticipationRequestStore.Trigger.RESERVE);
+        row.getTournament().setFechaInicio(LocalDate.now());
+        row.getTournament().setHoraInicio(LocalTime.now().plusMinutes(30));
+        tournaments.saveAndFlush(row.getTournament());
+        connect(row.getPlayer());
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(last().text()).contains("Напарник: Fixture Player");
+        assertThat(buttons()).noneMatch(b -> b.callbackData() != null && b.callbackData().startsWith("m:w:"));
+        String decline = buttonStarting("m:d:").callbackData();
+        click(decline);
+        assertThat(row.getIsActive()).isTrue();
+        String yes = buttonStarting("m:n:").callbackData();
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(row.getIsActive()).isTrue();
+        click(decline);
+        click(yes);
+        assertThat(row.isCancelled()).isTrue();
+        assertThat(requests.findById(request.id())).map(ParticipationRequestStore.Request::status)
+                .contains(ParticipationStatus.DECLINED);
+        var partner = registrations.findByTournamentIdAndPlayerId(row.getTournament().getId(), row.getPartner().getId()).orElseThrow();
+        assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(partner.needsReplacementInMain()).isTrue();
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+    }
+
+    @Test void incompletePairShowsReplacementAndCannotUseAnOldWithdrawalToRemoveTheLastPlayer() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        connect(row.getPlayer());
+        click("m:events:0");
+        String view = buttonStarting("m:v:").callbackData();
+        click(view);
+        click(buttonStarting("m:w:").callbackData());
+        String oldYes = buttonStarting("m:x:").callbackData();
+        long partnerId = row.getPartner().getId();
+        tournamentService.cancelRegistration(row.getTournament().getId(), partnerId, null);
+        click(view);
+        assertThat(last().text()).contains("Нужна замена", "место сохранено");
+        assertThat(buttons()).anyMatch(b -> b.text().equals("Добавить напарника на сайте"));
+        assertThat(buttons()).noneMatch(b -> b.callbackData() != null && b.callbackData().startsWith("m:w:"));
+        click(oldYes);
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(last().text()).contains("больше недоступна");
+    }
+
+    @Test void replacementLinksRespectBookerAndReserveExitExplainsQueueRetention() {
+        var row = pair("en", RegistrationStatus.WAITLIST);
+        row.setPairBookedBy(row.getPlayer().getId());
+        connect(row.getPlayer());
+        click("m:events:0");
+        String view = buttonStarting("m:v:").callbackData();
+        click(view);
+        assertThat(buttons()).anyMatch(b -> b.text().equals("Replace partner on the website"));
+        assertThat(buttons()).anyMatch(b -> b.text().equals("Find my replacement on the website"));
+        row.setPairBookedBy(row.getPartner().getId());
+        click(view);
+        assertThat(buttons()).noneMatch(b -> b.text().equals("Replace partner on the website"));
+        click(buttonStarting("m:w:").callbackData());
+        assertThat(last().text()).contains("original queue time");
+        click(buttonStarting("m:x:").callbackData());
+        assertThat(row.isCancelled()).isTrue();
+        var partner = registrations.findByTournamentIdAndPlayerId(row.getTournament().getId(), row.getPartner().getId()).orElseThrow();
+        assertThat(partner.getIsActive()).isTrue();
+        assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(partner.queueTime()).isEqualTo(row.queueTime());
+    }
+
+    @Test void lastParticipantWithAcceptedTermsMustReviewFullCancellationOnWebsite() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        row.setPairTermsVersion(1);
+        row.setPairTermsAcceptedAt(LocalDateTime.now());
+        row.setPairTermsAcceptedBy(row.getPlayer().getId());
+        row.setPairTermsPricePerPlayer(new BigDecimal("1000"));
+        row.setPairTermsCurrency("ARS");
+        row.setPairTermsFreeUntil(LocalDateTime.now().minusHours(1));
+        row.setPairTermsLateFraction(new BigDecimal("0.5"));
+        requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE, OffsetDateTime.now());
+        tournamentService.cancelRegistration(row.getTournament().getId(), row.getPartner().getId(), null);
+        connect(row.getPlayer());
+        click("m:events:0");
+        String view = buttonStarting("m:v:").callbackData();
+        click(view);
+        assertThat(buttons()).anyMatch(b -> b.text().equals("Не смогу сыграть — на сайте")
+                && b.url().equals("https://padel.example/players/dashboard"));
+        assertThat(buttons()).noneMatch(b -> b.callbackData() != null
+                && (b.callbackData().startsWith("m:d:") || b.callbackData().startsWith("m:w:")));
+        click(view.replace("m:v:", "m:n:"));
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+    }
+
+    @Test void changedStartCannotDeclineFromTelegram() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        coordinator.prepare(row.getTournament().getId());
+        var request = requests.findCurrent(row.getId()).orElseThrow();
+        long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
+                .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
+        assertThatThrownBy(() -> participation.declineTelegram(request.id(), row.getPlayer(), start + 1))
+                .isInstanceOf(AccountException.class);
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(requests.findById(request.id())).map(ParticipationRequestStore.Request::status)
+                .contains(ParticipationStatus.PENDING);
+    }
+
+    @Test void delegatedAndOutdatedRequestsCannotBeReportedAsOwnDecline() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        var other = registrations.findByTournamentIdAndPlayerId(row.getTournament().getId(), row.getPartner().getId()).orElseThrow();
+        other.getPlayer().setEmail(UUID.randomUUID() + "@1padel.guest");
+        var delegated = requests.open(other.getId(), row.getPlayer().getId(), ParticipationRequestStore.Trigger.RESERVE,
+                OffsetDateTime.now()).orElseThrow();
+        long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
+                .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
+        assertThatThrownBy(() -> participation.declineTelegram(delegated, row.getPlayer(), start))
+                .isInstanceOf(AccountException.class);
+        assertThat(other.getIsActive()).isTrue();
+        var own = requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE,
+                OffsetDateTime.now()).orElseThrow();
+        row.setCancellationVersion(row.getCancellationVersion() + 1);
+        assertThatThrownBy(() -> participation.declineTelegram(own, row.getPlayer(), start))
+                .isInstanceOf(AccountException.class);
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(requests.findById(own)).map(ParticipationRequestStore.Request::status)
+                .contains(ParticipationStatus.PENDING);
+    }
+
+    private TournamentRegistration pair(String language, RegistrationStatus status) {
+        var row = row(language);
+        var partner = player(language);
+        var event = row.getTournament();
+        event.setTipo(TournamentType.AMERICANO_TEAMS);
+        event.setModalidad(Modalidad.DOBLES);
+        row.setIsDoubleRegistration(true);
+        row.setPartner(partner);
+        row.setMainPlayerId(row.getPlayer().getId());
+        row.setPairBookingId(UUID.randomUUID());
+        row.setPairBookedBy(row.getPlayer().getId());
+        row.setStatus(status);
+        row.setQueuedAt(LocalDateTime.now().minusDays(2));
+        registrations.saveAndFlush(TournamentRegistration.builder().tournament(event)
+                .player(partner).partner(row.getPlayer()).mainPlayerId(row.getPlayer().getId())
+                .pairBookingId(row.getPairBookingId()).pairBookedBy(row.getPlayer().getId())
+                .queuedAt(row.queueTime()).isDoubleRegistration(true).status(status).isActive(true).build());
+        return registrations.saveAndFlush(row);
+    }
+
     @Test void aReceiptRequiresExplicitEventSelectionAndNeverCreatesAPayment() {
         var row = row("en");
         when(receiptProperties.pilotPlayerId()).thenReturn(row.getPlayer().getId());
@@ -172,7 +330,7 @@ class PlayerTelegramMenuIntegrationTest {
         String choice = buttonStarting("q:").callbackData();
         click(choice);
         assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
-                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptModels.State.PENDING));
+                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptData.State.PENDING));
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
         click(choice);
         assertThat(receiptStore.list(row.getTournament().getId())).hasSize(1);
