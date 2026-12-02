@@ -22,7 +22,7 @@
 | Счётчики QR | Порт `QrCounters` — application, `JdbcQrCounters` и SQL — persistence ([#1616](https://github.com/UstinKO/padel-core-service/issues/1616)); сервис и правила HTTP — bootstrap. |
 | Чеки и решения проверки | Порт `ReceiptStorage` и проекции принадлежат `padel-application`. Адаптер `JdbcReceiptStorage` в `padel-persistence` читает регистрации и файлы, блокирует строки и записывает решение по чеку. Права и транзакция с оплатой остаются в bootstrap. [Задача #1617](https://github.com/UstinKO/padel-core-service/issues/1617) |
 | Состояние Telegram-конвейера | Перенесено в [#1574](https://github.com/UstinKO/padel-core-service/issues/1574). [Чтение и переключение паузы](#состояние-telegram-конвейера) |
-| Telegram | Привязка игрока и рассылки. Вызовы бота и доставка сообщений отделяются от хранения |
+| Telegram | Привязка, onboarding и настройки игрока перенесены в `padel-persistence` ([#1618](https://github.com/UstinKO/padel-core-service/issues/1618)); хранение доставки, polling и рассылок остаётся в bootstrap |
 | Preview, Elo и тестовые входы | Синтетические данные, журнал Elo, обратная связь, тестовые выгрузки и подключение через `DataSource`. Проверка идентификатора preview-БД выполняется до Liquibase. Перенос сохраняет это условие запуска |
 
 ## Дополнительные очки
@@ -146,3 +146,7 @@
 `JdbcMarketingPaymentsReader` читает оплаты, доли партнёров, снимки атрибуции и события CAPI. `JdbcSourceReportReader` читает итоги, количество групп и страницу отчёта источников. Порты и проекции принадлежат `padel-application`. Формат CSV, валидация фильтров, локализация и права остаются у вызывающих сервисов. Три запроса отчёта источников используют одну транзакцию REPEATABLE_READ.
 
 Прежний JAR из PR #1643, новый JAR и возврат прежнего дали одинаковые результаты на одной тестовой PostgreSQL. Сверены три CSV и 21 JSON-ответ в ES, RU и EN. Проверены кавычки, валюты, частичные оплаты, граница суток в Buenos Aires, пустые выборки и страницы, отказы доступа и ошибочные фильтры. Схема, строки и 115 записей Liquibase совпали.
+
+## Привязка и настройки Telegram
+
+`PlayerTelegramConnections` и `PlayerTelegramRequests` в `padel-application` задают контракты хранения. Адаптеры `JdbcPlayerTelegramConnections` и `JdbcPlayerTelegramRequests` в `padel-persistence` владеют запросами привязок, одноразовых токенов, onboarding и предпочтений. Общая транзакционная блокировка сохраняет атомарность конфликтов, отключения и выбора WhatsApp. Доставка и polling остаются в bootstrap; схема не меняется.

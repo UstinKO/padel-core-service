@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.telegram.TelegramPlayer;
+import com.padle.core.application.telegram.PlayerTelegramRequests.Request;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -22,7 +23,7 @@ public class PlayerTelegramOnboarding {
     private final PlayerTelegramOnboardingStore requests;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramMessages messages;
-    private final PlayerRepository players;
+    private final PlayerProfiles players;
     private final PlayerTelegramAccess access;
     private final boolean enabled;
     private final String baseUrl;
@@ -32,7 +33,7 @@ public class PlayerTelegramOnboarding {
 
     public PlayerTelegramOnboarding(PlayerTelegramLinks links, PlayerTelegramStore connections,
             PlayerTelegramOnboardingStore requests, PlayerTelegramDelivery delivery,
-            PlayerTelegramMessages messages, PlayerRepository players, PlayerTelegramAccess access,
+            PlayerTelegramMessages messages, PlayerProfiles players, PlayerTelegramAccess access,
             @Value("${telegram.players.onboarding-enabled:false}") boolean enabled,
             @Value("${app.base-url}") String baseUrl) {
         this.links=links; this.connections=connections; this.requests=requests; this.delivery=delivery;
@@ -56,10 +57,12 @@ public class PlayerTelegramOnboarding {
         if (!available() || connections.deliveryResult("reply:"+updateId).isPresent()) return;
         var locale = language(user.languageCode());
         var connected = connections.byUser(user.id()).flatMap(c -> players.findById(c.playerId()))
-                .filter(p -> p.isActivo() && !p.isGuestAccount());
+                .filter(p -> p.activo() && !p.isGuestAccount());
         if (connected.isPresent()) {
+            String preferred = connected.orElseThrow().preferredLocale();
+            Locale connectedLocale = Locale.forLanguageTag(preferred != null && Set.of("es", "ru", "en").contains(preferred) ? preferred : "es");
             delivery.sendOnce("reply:"+updateId, null, null, user.id(),
-                    messages.text("onboarding.connected", connected.orElseThrow().getLocale()), List.of());
+                    messages.text("onboarding.connected", connectedLocale), List.of());
             return;
         }
         byte[] bytes=new byte[24];
@@ -72,21 +75,21 @@ public class PlayerTelegramOnboarding {
                         baseUrl+"/telegram/connect#token="+token))));
     }
 
-    public Review review(String token, PlayerPadel player) {
+    public Review review(String token, TelegramPlayer player) {
         var request = request(token);
-        if (request.playerId()!=null && !request.playerId().equals(player.getId())) throw PlayerTelegramOnboardingStore.invalid();
+        if (request.playerId()!=null && !request.playerId().equals(player.id())) throw PlayerTelegramOnboardingStore.invalid();
         if (!links.status(player).eligible()) throw PlayerTelegramOnboardingStore.invalid();
         return new Review(request.completed()?"CONNECTED":request.playerId()==null?"READY":"PENDING",
-                player.getNombreCompleto(), links.botUrl());
+                player.name(), links.botUrl());
     }
 
-    public Review stage(String token, PlayerPadel player, Locale locale) {
+    public Review stage(String token, TelegramPlayer player, Locale locale) {
         request(token);
-        var pending=requests.stage(PlayerTelegramLinks.hash(token), player.getId(), language(locale.getLanguage()).getLanguage());
+        var pending=requests.stage(PlayerTelegramLinks.hash(token), player.id(), language(locale.getLanguage()).getLanguage());
         if (!pending.completed()) {
             var lang=language(pending.locale());
             delivery.sendOnce("onboarding:"+pending.id(), null, null, pending.chatId(),
-                    messages.text("onboarding.confirm", lang, player.getNombreCompleto()),
+                    messages.text("onboarding.confirm", lang, player.name()),
                     List.of(List.of(Button.action(messages.text("onboarding.accept", lang), "l:"+pending.id()))));
         }
         return review(token, player);
@@ -100,7 +103,7 @@ public class PlayerTelegramOnboarding {
 
     public UUID requestId(String token) { return request(token).id(); }
 
-    private PlayerTelegramOnboardingStore.Request request(String token) {
+    private Request request(String token) {
         if (!available() || token==null || !token.matches("[A-Za-z0-9_-]{32}")) throw PlayerTelegramOnboardingStore.invalid();
         return requests.review(PlayerTelegramLinks.hash(token)).orElseThrow(PlayerTelegramOnboardingStore::invalid);
     }
