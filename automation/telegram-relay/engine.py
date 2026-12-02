@@ -281,9 +281,9 @@ def release_branch(name: str) -> bool:
 def weekly_deploy(gh: GitHub, revision: str, runs: list[dict]):
     """Состав недельного выпуска подтверждается включением squash-коммита задачи."""
     latest = None
-    for run in sorted(runs, key=lambda item: item["id"], reverse=True):
-        if (revision and release_branch(run.get("head_branch") or "")
-                and gh.contains_revision(run["head_sha"], revision)):
+    releases = [r for r in runs if release_branch(r.get("head_branch") or "")]
+    for run in sorted(releases, key=lambda item: item["id"], reverse=True):
+        if revision and gh.contains_revision(run["head_sha"], revision):
             if run["status"] == "completed" and run["conclusion"] == "success":
                 return run
             if latest is None:
@@ -319,16 +319,20 @@ def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
             if state == "open":
                 info.checks = gh.checks((pr.get("head") or {}).get("sha") or "")
             if state == "merged":
-                if gh.needs_deploy(info.number) and release_branch((pr.get("base") or {}).get("ref", "")):
-                    run = weekly_deploy(gh, pr.get("merge_commit_sha") or "", runs)
-                    if run:
-                        info.deploy_url = run["html_url"]
-                        if run["status"] != "completed":
-                            info.deploy = "running"
-                        else:
-                            info.deploy = "success" if run["conclusion"] == "success" else "failure"
-                elif gh.needs_deploy(info.number):
-                    info.deploy, info.deploy_url = deploy_state_for(info.number, pr.get("merge_commit_sha") or "", runs)
+                base = (pr.get("base") or {}).get("ref", "")
+                revision = pr.get("merge_commit_sha") or ""
+                if gh.needs_deploy(info.number):
+                    if not release_branch(base):
+                        legacy = [r for r in runs if not release_branch(r.get("head_branch") or "")]
+                        info.deploy, info.deploy_url = deploy_state_for(info.number, revision, legacy)
+                    if info.deploy == "none" and (base == "master" or release_branch(base)):
+                        run = weekly_deploy(gh, revision, runs)
+                        if run:
+                            info.deploy_url = run["html_url"]
+                            if run["status"] != "completed":
+                                info.deploy = "running"
+                            else:
+                                info.deploy = "success" if run["conclusion"] == "success" else "failure"
                 else:
                     info.deploy = "not_needed"
             prs.append(info)
