@@ -15,11 +15,16 @@ on:
         description: Проверяемая ревизия релизной ветки
         required: true
         type: string
+      record_incident:
+        description: Только завершить запись уже выложенной версии (номер её открытой стоп-задачи)
+        required: false
+        type: string
 
 env:
   RELEASE_SOURCE: ${{ inputs.source }}
   RELEASE_REVISION: ${{ inputs.revision }}
   RELEASE_PR: ${{ inputs.pr }}
+  RECORD_INCIDENT: ${{ inputs.record_incident }}
   CONTROL_BRANCH: ${{ github.event.repository.default_branch }}
 
 permissions:
@@ -54,7 +59,7 @@ jobs:
       ref: ${{ inputs.revision }}
   deploy:
     needs: [candidate, verify]
-    if: needs.candidate.outputs.resume == 'false'
+    if: inputs.record_incident == '' && needs.candidate.outputs.resume == 'false'
     permissions:
       contents: read
       pull-requests: read
@@ -171,6 +176,7 @@ jobs:
       contents: write
       pull-requests: write
       statuses: write
+      issues: read
     steps:
       - uses: actions/checkout@v4
       - env:

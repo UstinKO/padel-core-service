@@ -119,6 +119,20 @@ def check_halt():
         raise ValueError("Выпуск остановлен открытой задачей pipeline:halt")
 
 
+def check_record_incident(source, sha, released, incident):
+    candidate = source_version(source)
+    if candidate != max(released) or released[candidate] != sha:
+        raise ValueError("Для завершения записи нужен последний production-тег на указанной ревизии")
+    halts = api("issues?state=open&labels=pipeline%3Ahalt&per_page=2")
+    if len(halts) == 1:
+        halt = halts[0]
+        if (str(halt["number"]) == incident and "pull_request" not in halt
+                and halt["title"] == f"Проверить выпуск {source}"
+                and halt["user"]["login"] == "github-actions[bot]"):
+            return
+    raise ValueError("Укажите единственную открытую стоп-задачу, созданную workflow для этого выпуска")
+
+
 def prepare(source):
     candidate = source_version(source)
     released = tags()
@@ -201,9 +215,13 @@ def validate_candidate(candidate, sha, master, released):
 
 def check_release():
     source, sha, pull = release_inputs()
-    check_halt()
     candidate = source_version(source)
     released = tags()
+    incident = os.environ.get("RECORD_INCIDENT")
+    if incident:
+        check_record_incident(source, sha, released, incident)
+    else:
+        check_halt()
     resume = validate_candidate(candidate, sha, tip("master"), released)
     if pull and pull.get("mergeable") is False:
         raise ValueError("Конфликт релизного PR")
@@ -213,23 +231,33 @@ def check_release():
 def finalize():
     source, sha, pull = release_inputs()
     tag = "prod-" + source.split("-", 1)[1]
-    existing = tags().get(version(tag[5:]))
+    released = tags()
+    incident = os.environ.get("RECORD_INCIDENT")
+    if incident:
+        check_record_incident(source, sha, released, incident)
+    candidate = source_version(source)
+    if candidate < max(released):
+        raise ValueError("Уже зарегистрирован более новый выпуск")
+    existing = released.get(candidate)
     if existing is None:
         api("git/refs", "-f", f"ref=refs/tags/{tag}", "-f", "sha=" + sha)
     elif existing != sha:
         raise ValueError("Тег указывает на другой выпуск")
     if pull is None:
         return
-    # Статус выдаётся синтетическому merge-коммиту конкретного PR, после
-    # успешной проверки сайта. Обычные PR в master такой проверки не получают.
+    # GitHub может пересоздать тестовый коммит с теми же родителями и деревом.
+    # Проверяем результат слияния, а выкладку подтверждаем для неизменного SHA.
     number = pull["number"]
     merge_sha = api(f"git/ref/pull/{number}/merge")["object"]["sha"]
     commit = api("git/commits/" + merge_sha)
-    if ([parent["sha"] for parent in commit["parents"]] != [tip("master"), sha]
-            or commit["tree"]["sha"] != api("git/commits/" + sha)["tree"]["sha"]):
+    master = tip("master")
+    if ([parent["sha"] for parent in commit["parents"]] != [master, sha]
+            or commit["tree"]["sha"] != api("git/commits/" + sha)["tree"]["sha"]
+            or not contains(master, sha)):
         raise ValueError("Версия PR изменилась после выкладки")
-    api("statuses/" + merge_sha, "-f", "state=success", "-f", "context=release-source",
-        "-f", "description=Проверенная релизная ревизия развёрнута")
+    run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    api("statuses/" + sha, "-f", "state=success", "-f", "context=release-source",
+        "-f", "description=Проверенная релизная ревизия развёрнута", "-f", "target_url=" + run_url)
     result = api(f"pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=merge", "-f", "sha=" + sha)
     if not result["merged"]:
         raise ValueError(result["message"])
