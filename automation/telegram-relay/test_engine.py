@@ -117,6 +117,17 @@ class WeeklyReleaseTest(unittest.TestCase):
         self.assertIsNone(E.weekly_deploy(Repo(), "absent", runs))
         self.assertEqual(E.weekly_deploy(Repo(), "feature", runs), shipped)
 
+    def test_customer_pr_in_master_waits_for_manual_release_containing_its_revision(self):
+        gh = FakeGH()
+        gh.pr(1, 23, closes=11, merged=True)
+        gh.pulls[23]["base"] = {"ref": "master"}
+        gh.contains_revision = lambda release, revision: release == "shipped" and revision == "sha23"
+        run = {"id": 1, "head_branch": "hotfix-2026.12.2.1", "head_sha": "other", "html_url": "run",
+               "status": "completed", "conclusion": "success"}
+        self.assertEqual(E.collect_snapshot(gh, 1, [run]).prs[0].deploy, "none")
+        run["head_sha"] = "shipped"
+        self.assertEqual(E.collect_snapshot(gh, 1, [run]).prs[0].deploy, "success")
+
     def test_control_workflow_sha_is_not_deployment_evidence(self):
         gh = E.GitHub("test", "owner/repo")
         revision = "a" * 40

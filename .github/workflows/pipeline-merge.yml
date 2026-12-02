@@ -118,5 +118,5 @@ jobs:
             gh issue close "$issue" --comment "Реализовано в #${PR} — влит автоматически оркестратором (${RUN_URL})." || true
           done
 
-          gh pr comment "$PR" --body "Влито в \`$BASE\`. Выкладка запланирована на дату релиза."
+          gh pr comment "$PR" --body "Влито в \`$BASE\`. Выкладку вручную запускает ответственный за выпуск."
           next

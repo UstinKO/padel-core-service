@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       pr:
-        description: Номер релизного PR в master
-        required: true
+        description: Номер PR из сводки подготовки (пусто при совпадении с master)
+        required: false
         type: string
       source:
         description: Релизная ветка или hotfix
@@ -47,7 +47,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/bin/release_flow.py check >> "$GITHUB_OUTPUT"
-          echo "previous=$(git ls-remote origin refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
   verify:
     needs: candidate
     uses: ./.github/workflows/pr-check.yml
@@ -82,10 +81,12 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress clean package -DskipTests
           python3 automation/releases/build.py --revision "$RELEASE_REVISION"
 
-      - name: Повторно проверить окно и ревизию перед выкладкой
+      - name: Повторно проверить состав и ревизию перед выкладкой
         env:
           GH_TOKEN: ${{ github.token }}
-        run: test "$(python3 "$RUNNER_TEMP/release_flow.py" check)" = resume=false
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/release_flow.py" check | grep -Fx resume=false
 
       - name: Copy immutable release to server
         uses: appleboy/scp-action@v0.1.7

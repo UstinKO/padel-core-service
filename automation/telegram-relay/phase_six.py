@@ -239,12 +239,13 @@ class PhaseSix:
 
         release = None
         if self.gh.needs_deploy(pull["number"]):
-            if eng.release_branch(pull["base"]["ref"]):
-                release = eng.weekly_deploy(self.gh, pull["merge_commit_sha"], runs)
-            else:
+            base = pull["base"]["ref"]
+            if not eng.release_branch(base):
                 release = max((run for run in runs
                                if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
                               key=run_order, default=None)
+            if release is None and (base == "master" or eng.release_branch(base)):
+                release = eng.weekly_deploy(self.gh, pull["merge_commit_sha"], runs)
             if not successful(release):
                 self.notice(f"Очередь фазы 6 ожидает выпуск PR #{pull['number']} на коммите {pull['merge_commit_sha'][:8]}.")
                 return
