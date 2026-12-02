@@ -6,6 +6,15 @@
 
 Единственный runtime jar — `padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar`. Корневой `target/` сохраняется для frontend toolchain/generated-resources, QA evidence и пакета выпуска; библиотечный jar не используется как приложение.
 
+При сборке Docker-образа исходный JAR заранее распаковывается штатным инструментом
+Spring Boot в `/app/runtime`; процесс запускает `/app/runtime/app.jar` из рабочего
+каталога `/app`. Исходный `/app/app.jar` сохраняется без изменений для извлечения и
+проверки SHA-256. Манифест, проверка HTTP/ресурсов и снимки отката работают по прежнему
+контракту, включая возврат к старому образу с вложенным JAR. Размер образа возрастает
+из-за сохранения обеих форм; ускорение старта не означает ускорения передачи пакета.
+См. [спецификацию LFPT-1329](../specs/features/LFPT-1329-extracted-runtime.md) и
+[замеры и проверку отката](ci-cd-startup-1329.md).
+
 После `./mvnw verify` команда `python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"` создаёт:
 
 - `target/release-manifest.json`: Git SHA, SHA-256 jar, хеши всех React/Expo-файлов, пустой список переопределений SPA routes со стороны упаковки. Принятый маршрут кабинета задан в production-конфигурации приложения и проверяется при запуске. Vite manifest включает статические и динамические imports; отсутствие любого узла отклоняет артефакт. Expo сравнивается с существующей сборкой в исходниках.
@@ -22,7 +31,7 @@ Runner использует существующие `docker-compose.yml`, `.env
 
 `release-state/` содержит current/previous, lock и журнал pending. Блокировка отклоняет параллельное переключение. Журнал и указатели записываются через fsync/atomic replace. Candidate проверяется до изменения контейнера, после запуска проверяются:
 
-- readiness с ожиданием до 300 секунд в production и обязательным `X-Release-Revision`;
+- readiness с ожиданием до 120 секунд в production и обязательным `X-Release-Revision`;
 - SHA-256 реальных HTTP-ответов всех React-ресурсов и Expo index;
 - immutable для hashed assets, перепроверка index, 404 для отсутствующего JS;
 - прежняя публичная главная и действующая конфигурация Meta в штатном выпуске.

@@ -577,6 +577,11 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 Push в `master` запускает `.github/workflows/deploy.yml`: сборка jar, проверка Vite/Expo и SHA-256 → неизменяемый runtime-образ в CI → пакет образа и публичного манифеста → SCP → автономный `release-runner.pyz`. Runner снимает приватный снимок фактической Compose-конфигурации и окружения; переключает только `padel-app` по image ID с `--no-deps --no-build --pull never`, проверяет readiness, revision header и байты ресурсов. Лишь после smoke фиксирует текущую версию. Ошибка восстанавливает предыдущие образ, конфигурацию и метаданные; прерванное переключение восстанавливается по журналу. Текущий/предыдущий выпуск и исходный baseline сохраняются, старые hashed chunks доступны открытым вкладкам. БД не откатывается, production SPA allowlist остаётся пустым. [Механизм, ограничения и ручное восстановление](../docs/ui-v2-release.md).
 
 
+Образы выпуска и закрытого preview распаковывают Spring Boot при сборке и запускают
+`/app/runtime/app.jar`. Исходный `/app/app.jar` сохраняется для проверки SHA-256 и
+совместимости снимков. Readiness, HTTP-проверки и rollback не ослабляются;
+распаковка не выполняется повторно при старте контейнера.
+
 ### Серверный стек (production; адрес сервера — в приватном `.agents/SECURITY.md`)
 
 ```
