@@ -77,7 +77,7 @@ class PhaseSix:
 
     @staticmethod
     def latest_release(runs: list[dict]) -> Optional[dict]:
-        releases = [run for run in runs if run.get("head_branch") == "master"]
+        releases = [run for run in runs if run.get("head_branch") == "master" or eng.release_branch(run.get("head_branch") or "")]
         active = [run for run in releases if run.get("status") != "completed"]
         return max(active or releases, key=run_order, default=None)
 
@@ -181,9 +181,9 @@ class PhaseSix:
             if pr_number in pulls:
                 continue
             pull = self.gh.pull(pr_number)
-            if pull["base"]["ref"] == "master" and closes_issue(pull, number):
+            if closes_issue(pull, number):
                 pulls[pr_number] = pull
-        return list(pulls.values())
+        return [p for p in pulls.values() if p["base"]["ref"] == "master" or eng.release_branch(p["base"]["ref"])]
 
     def start_task(self, number: int, issue: dict) -> None:
         task = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
@@ -239,9 +239,12 @@ class PhaseSix:
 
         release = None
         if self.gh.needs_deploy(pull["number"]):
-            release = max((run for run in runs
-                           if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
-                          key=run_order, default=None)
+            if eng.release_branch(pull["base"]["ref"]):
+                release = eng.weekly_deploy(self.gh, pull["merge_commit_sha"], runs)
+            else:
+                release = max((run for run in runs
+                               if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
+                              key=run_order, default=None)
             if not successful(release):
                 self.notice(f"Очередь фазы 6 ожидает выпуск PR #{pull['number']} на коммите {pull['merge_commit_sha'][:8]}.")
                 return
