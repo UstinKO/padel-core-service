@@ -83,10 +83,11 @@ class ArtifactTest(unittest.TestCase):
 
 
 class SmokeTest(unittest.TestCase):
-    def test_production_accepts_slow_start_but_preserves_deadline_and_revision_check(self):
-        for delay, actual_revision, expected in [(150, 'a' * 40, None),
-                                                 (150, 'b' * 40, ValueError),
-                                                 (360, 'a' * 40, smoke.ReadinessTimeout)]:
+    def test_production_preserves_two_minute_deadline_and_revision_check(self):
+        for delay, actual_revision, expected in [(75, 'a' * 40, None),
+                                                 (120, 'a' * 40, None),
+                                                 (75, 'b' * 40, ValueError),
+                                                 (150, 'a' * 40, smoke.ReadinessTimeout)]:
             with self.subTest(delay=delay, revision=actual_revision), tempfile.TemporaryDirectory() as root:
                 adapter = Production(root, Path(root) / 'releases', 'own-project', 'app')
                 clock = [0.0]
@@ -105,7 +106,7 @@ class SmokeTest(unittest.TestCase):
                             smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
                     else:
                         smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
-                self.assertLessEqual(clock[0], 300)
+                self.assertLessEqual(clock[0], 120)
 
     def test_legacy_home_can_change_content_without_becoming_a_react_route(self):
         for section in ('hero', 'home-intro'):

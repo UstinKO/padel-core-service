@@ -13,6 +13,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/done/LFPT-1227-dashboard-card-actions.md).
 
+Нативные окна `pair-terms.js` восстанавливают `margin:auto` после общего reset; высокая форма партнёра ограничена viewport и прокручивается. Регрессия геометрии и прежних действий — `frontend/e2e/pairTermsDialog.spec.ts`, Chromium в существующем E2E и отдельная локальная проверка WebKit. [Уточнение](../specs/features/LFPT-1679-pair-dialog-position.md).
+
 Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/done/LFPT-1190-preview-navigation.md).
 
 `TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
@@ -577,6 +579,11 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 
 По [регламенту релизов](../docs/weekly-releases.md) понедельничный выпуск либо ручной hotfix запускает `.github/workflows/production-release.yml`. Этапы поставки — сборка jar, проверка Vite/Expo и SHA-256 → неизменяемый runtime-образ в CI → пакет образа и публичного манифеста → SCP → автономный `release-runner.pyz`. Runner снимает приватный снимок фактической Compose-конфигурации и окружения; переключает только `padel-app` по image ID с `--no-deps --no-build --pull never`, проверяет readiness, revision header и байты ресурсов. Лишь после smoke фиксирует текущую версию. Ошибка восстанавливает предыдущие образ, конфигурацию и метаданные; прерванное переключение восстанавливается по журналу. Текущий/предыдущий выпуск и исходный baseline сохраняются, старые hashed chunks доступны открытым вкладкам. БД не откатывается, production SPA allowlist остаётся пустым. [Механизм, ограничения и ручное восстановление](../docs/ui-v2-release.md).
 
+
+Образы выпуска и закрытого preview распаковывают Spring Boot при сборке и запускают
+`/app/runtime/app.jar`. Исходный `/app/app.jar` сохраняется для проверки SHA-256 и
+совместимости снимков. Readiness, HTTP-проверки и rollback не ослабляются;
+распаковка не выполняется повторно при старте контейнера.
 
 ### Серверный стек (production; адрес сервера — в приватном `.agents/SECURITY.md`)
 
