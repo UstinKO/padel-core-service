@@ -5,6 +5,7 @@ LABEL org.opencontainers.image.revision=$RELEASE_REVISION com.padel.jar.sha256=$
 WORKDIR /app
 ENV TZ=Europe/Moscow
 COPY --chmod=0644 app.jar app.jar
-RUN mkdir logs && chown 100:101 logs
+RUN java -Djarmode=tools -jar app.jar extract --destination runtime \
+    && mkdir logs && chown 100:101 logs
 USER 100:101
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "runtime/app.jar"]

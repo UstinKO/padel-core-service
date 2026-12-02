@@ -37,10 +37,11 @@ WORKDIR /app
 
 COPY --from=builder /app/padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar app.jar
 
-RUN mkdir -p logs && chown -R spring:spring /app
+RUN java -Djarmode=tools -jar app.jar extract --destination runtime \
+    && mkdir -p logs && chown -R spring:spring /app
 
 USER spring:spring
 
 EXPOSE 8081
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "runtime/app.jar"]

@@ -43,8 +43,7 @@ def copy_atomic(source, destination, mode=0o600):
 class Production(DockerAdapter):
     request_timeouts = {'/': 30, '/api/marketing/config': 30}
 
-    def __init__(self, root, store, project, service, fetch=None, timeout=300):
-        # Холодный запуск production превышает две минуты, включая восстановление прежнего образа.
+    def __init__(self, root, store, project, service, fetch=None, timeout=120):
         super().__init__(root, store, project, service, fetch=fetch, timeout=timeout)
 
     def apply(self, record):
