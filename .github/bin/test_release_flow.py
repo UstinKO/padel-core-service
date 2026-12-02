@@ -45,7 +45,8 @@ class PromotionTest(unittest.TestCase):
         self.pull = {"number": 99, "draft": False, "state": "open", "base": {"ref": "master"},
                      "head": {"ref": self.source, "sha": "candidate", "repo": {"full_name": "owner/repo"}}}
         env = dict(GITHUB_REPOSITORY="owner/repo", GITHUB_REF_NAME="control", CONTROL_BRANCH="control", RELEASE_SOURCE=self.source,
-                   RELEASE_REVISION="candidate", RELEASE_PR="99", GITHUB_SERVER_URL="https://github.com")
+                   RELEASE_REVISION="candidate", RELEASE_PR="99", GITHUB_SERVER_URL="https://github.com",
+                   GITHUB_RUN_ID="123", RECORD_INCIDENT="")
         self.enter(patch.dict(os.environ, env))
 
     def enter(self, patcher):
@@ -131,23 +132,71 @@ class PromotionTest(unittest.TestCase):
         flow.prepare(self.source)
         gh.assert_not_called()
 
-    def test_only_verified_merge_tree_receives_status(self):
+    def test_recreated_merge_commit_keeps_status_on_the_deployed_revision(self):
         self.enter(patch.object(flow, "release_inputs", return_value=(self.source, "candidate", self.pull)))
         self.enter(patch.object(flow, "tip", return_value="master"))
         self.enter(patch.object(flow, "tags", return_value={(self.now.date(), 0): "candidate"}))
-        for tree in ["wrong", "expected"]:
-            paths = []
+        for parents, tree, includes_master, valid in [
+                (["master", "candidate"], "expected", True, True),
+                (["master", "other"], "expected", True, False),
+                (["old-base", "candidate"], "expected", True, False),
+                (["master", "candidate"], "wrong", True, False),
+                (["master", "candidate"], "expected", False, False)]:
+            merge_ref = "testmerge"
+            statuses = {}
+
             def fake_api(path, *args):
-                paths.append(path)
-                return {"git/ref/pull/99/merge": {"object": {"sha": "testmerge"}},
-                        "git/commits/testmerge": {"tree": {"sha": tree}, "parents": [{"sha": "master"}, {"sha": "candidate"}]},
+                nonlocal merge_ref
+                if path.startswith("statuses/"):
+                    statuses[path.removeprefix("statuses/")] = args
+                    merge_ref = "regenerated"
+                    return {}
+                if path == "pulls/99/merge":
+                    self.assertEqual(args, ("-X", "PUT", "-f", "merge_method=merge", "-f", "sha=candidate"))
+                    self.assertEqual(merge_ref, "regenerated")
+                    return {"merged": "candidate" in statuses, "message": "release-source expected"}
+                return {"git/ref/pull/99/merge": {"object": {"sha": merge_ref}},
+                        "git/commits/testmerge": {"tree": {"sha": tree}, "parents": [{"sha": p} for p in parents]},
                         "git/commits/candidate": {"tree": {"sha": "expected"}},
-                        "pulls/99/merge": {"merged": True}}.get(path)
-            with self.subTest(tree=tree), patch.object(flow, "api", side_effect=fake_api):
-                if tree == "wrong":
-                    with self.assertRaises(ValueError):
-                        flow.finalize()
-                    self.assertNotIn("statuses/testmerge", paths)
-                else:
+                        "compare/master...candidate": {"status": "ahead" if includes_master else "diverged"}}[path]
+
+            with self.subTest(parents=parents, tree=tree, includes_master=includes_master), \
+                    patch.object(flow, "api", side_effect=fake_api):
+                if valid:
                     flow.finalize()
-                    self.assertEqual(paths[-2:], ["statuses/testmerge", "pulls/99/merge"])
+                    self.assertEqual(set(statuses), {"candidate"})
+                    self.assertIn("context=release-source", statuses["candidate"])
+                    self.assertIn("target_url=https://github.com/owner/repo/actions/runs/123", statuses["candidate"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "после выкладки"):
+                        flow.finalize()
+                    self.assertFalse(statuses)
+
+    def test_record_incident_requires_the_exact_tag_and_the_one_matching_stop(self):
+        today = (self.now.date(), 0)
+        stop = {"number": 123, "title": f"Проверить выпуск {self.source}", "user": {"login": "github-actions[bot]"}}
+        self.enter(patch.dict(os.environ, RECORD_INCIDENT="123"))
+        self.enter(patch.object(flow, "release_inputs", return_value=(self.source, "candidate", self.pull)))
+        self.enter(patch.object(flow, "tip", return_value="master"))
+        self.enter(patch.object(flow, "contains", return_value=True))
+        for stops, released, valid in [
+                ([stop], {today: "candidate"}, True),
+                ([], {today: "candidate"}, False),
+                ([stop, stop], {today: "candidate"}, False),
+                ([dict(stop, number=124)], {today: "candidate"}, False),
+                ([dict(stop, title="Другая остановка")], {today: "candidate"}, False),
+                ([dict(stop, user={"login": "operator"})], {today: "candidate"}, False),
+                ([dict(stop, pull_request={})], {today: "candidate"}, False),
+                ([stop], {(date(2026, 12, 2), 0): "prior"}, False),
+                ([stop], {today: "different"}, False),
+                ([stop], {today: "candidate", (self.now.date(), 1): "newer"}, False)]:
+            with self.subTest(stops=stops, tags=released), patch.object(flow, "tags", return_value=released), \
+                    patch.object(flow, "api", return_value=stops) as api:
+                if valid:
+                    self.assertTrue(flow.check_release()[0])
+                    api.assert_called_once_with("issues?state=open&labels=pipeline%3Ahalt&per_page=2")
+                else:
+                    for operation in (flow.check_release, flow.finalize):
+                        with self.assertRaises(ValueError):
+                            operation()
+                    self.assertTrue(all(call.args[0].startswith("issues?") for call in api.call_args_list))
