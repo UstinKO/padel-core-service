@@ -162,7 +162,8 @@ public class PaymentService {
     // ==================== Для офлайн платежей (ручной ввод) ====================
 
     @Transactional
-    public long confirmReceiptPayment(TournamentRegistration row, Accept decision, long ownerId) {
+    public long confirmReceiptPayment(long registrationId, Accept decision, long ownerId) {
+        var row = registrationRepository.findById(registrationId).orElseThrow(PaymentService::receiptPaymentConflict);
         var existing = paymentRepository.findByRegistrationId(row.getId()).stream()
                 .filter(p -> Boolean.TRUE.equals(p.getIsActive()) && isOwnPayment(p, row)).toList();
         if (existing.size() > 1 || decision.amount() == null || decision.amount().signum() <= 0
