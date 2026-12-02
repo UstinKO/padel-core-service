@@ -2,6 +2,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
+from engine import GitHub
 from release_integration import ReleaseIntegration
 
 
@@ -23,6 +24,14 @@ class ReleaseIntegrationTest(unittest.TestCase):
                      "commits/abc/check-runs?filter=latest&per_page=100": {"total_count": 1, "check_runs": [self.check]},
                      "commits/abc/status?per_page=1": self.status}
         self.integration.get = self.data.__getitem__
+
+    def test_closed_halt_returned_by_open_issue_index_does_not_hide_an_open_halt(self):
+        github = GitHub("test", "test/repo")
+        with patch.object(github, "_get", side_effect=[
+                [{"number": 2, "state": "closed"}] * 100, [{"number": 3, "state": "open"}]]):
+            self.assertEqual([x["number"] for x in github.halt_issues()], [3])
+        with patch.object(github, "_get", return_value=[{"number": 2, "state": "closed"}]):
+            self.assertEqual(github.halt_issues(), [])
 
     def test_requires_full_pr_check_and_remaining_checks(self):
         self.assertEqual(self.integration.green_check(self.pull), self.run)

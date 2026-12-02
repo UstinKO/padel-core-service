@@ -212,7 +212,14 @@ class GitHub:
         return found
 
     def halt_issues(self) -> list[dict]:
-        return self._get(f"/repos/{self.repo}/issues?state=open&labels=pipeline:halt&per_page=10")
+        # Во время переиндексации GitHub может вернуть уже закрытый инцидент.
+        page = 1
+        while True:
+            batch = self._get(f"/repos/{self.repo}/issues?state=open&labels=pipeline:halt&per_page=100&page={page}")
+            blocking = [issue for issue in batch if issue.get("state") != "closed"]
+            if blocking or len(batch) < 100:
+                return blocking
+            page += 1
 
 
 def _ts(iso: Optional[str]) -> float:
