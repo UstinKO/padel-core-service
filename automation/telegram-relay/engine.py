@@ -291,7 +291,7 @@ def weekly_deploy(gh: GitHub, revision: str, runs: list[dict]):
     return latest
 
 
-def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
+def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict], *, track_release: bool = True) -> Snapshot:
     issues, prs = [], []
     items = gh.search_task(task_id)
     # Issue задачи без PR с маркером: подтянуть PR, который её закрывает, — иначе задача
@@ -318,7 +318,7 @@ def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
             )
             if state == "open":
                 info.checks = gh.checks((pr.get("head") or {}).get("sha") or "")
-            if state == "merged":
+            if state == "merged" and track_release:
                 base = (pr.get("base") or {}).get("ref", "")
                 revision = pr.get("merge_commit_sha") or ""
                 if gh.needs_deploy(info.number):
@@ -509,6 +509,15 @@ CANCEL_BTN = lambda tid: {"inline_keyboard": [[{"text": "❌ Отменить", 
 RESTART_BTN = lambda tid: {"inline_keyboard": [[{"text": "🔁 Перезапустить", "callback_data": f"task_restart:{tid}"}]]}
 
 
+def task_status_line(task: sqlite3.Row) -> str:
+    if task["phase_six_issue"] is not None:
+        if task["status"] == DONE:
+            return "✅ изменения интегрированы"
+        if task["status"] == MERGING:
+            return "🟢 ожидает проверенного слияния в релизную ветку"
+    return STATUS_LINE[task["status"]]
+
+
 def task_label(task: sqlite3.Row) -> str:
     if task["phase_six_issue"] is None:
         return f"Задача #{task['id']}"
@@ -688,14 +697,13 @@ class Engine:
                    if t["status"] != QUEUED or t["timeout_retry"] == TIMEOUT_RETRY_QUEUED]
         if not tracked:
             return
-        try:
-            runs = self.gh.deploy_runs()
-        except Exception:
-            log.exception("GitHub: не удалось получить прогоны деплоя")
-            return
+        runs = None
         for task in tracked:
             try:
-                snap = collect_snapshot(self.gh, task["id"], runs)
+                track_release = task["phase_six_issue"] is None
+                if track_release and runs is None:
+                    runs = self.gh.deploy_runs()
+                snap = collect_snapshot(self.gh, task["id"], runs or [], track_release=track_release)
             except Exception:
                 log.exception("GitHub: не удалось собрать состояние задачи #%s", task["id"])
                 continue
@@ -940,7 +948,7 @@ class Engine:
     def render(self, tid: int, snap: Optional[Snapshot] = None) -> None:
         task = self.store.get(tid)
         status = task["status"]
-        lines = [f"{task_label(task)} — {STATUS_LINE[status]}"]
+        lines = [f"{task_label(task)} — {task_status_line(task)}"]
         if status == FAILED and task['note']:
             lines.append(task['note'])
         if status == QUEUED:
@@ -1000,7 +1008,7 @@ class Engine:
             # Пропускаем служебные строки: [заголовки], «--- Сообщение N ---» у пачки сообщений.
             summary = next((l for l in first if l and not l.startswith(("[", "---"))), "")[:70]
             label = f"#{t['id']}" if t["phase_six_issue"] is None else task_label(t)
-            lines.append(f"• {label} {STATUS_LINE[t['status']]} — {summary}")
+            lines.append(f"• {label} {task_status_line(t)} — {summary}")
         return "\n".join(lines)
 
 
