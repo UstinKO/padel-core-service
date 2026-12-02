@@ -81,7 +81,8 @@ jobs:
           CLASSES: ${{ inputs.classes }}
         run: |
           set -euo pipefail
-          ./mvnw -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" test
+          # В контейнере домашний каталог JVM может отличаться от каталога кеша setup-java.
+          ./mvnw "-Dmaven.repo.local=$HOME/.m2/repository" -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" test
           python3 - <<'PYCODE'
           import os
           from pathlib import Path

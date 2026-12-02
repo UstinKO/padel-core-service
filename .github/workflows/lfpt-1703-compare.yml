@@ -1,4 +1,4 @@
-name: Совместный замер браузеров и UI v2
+name: Совместный замер проверок и получения пакета
 on:
   push:
     branches: ['qa/LFPT-1703-1577-замер']
@@ -9,3 +9,15 @@ jobs:
     uses: ./.github/workflows/pr-check.yml
     with:
       ref: ${{ github.sha }}
+      release_package: true
+  receive:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/fetch-release-package
+        with:
+          artifact-id: ${{ needs.verify.outputs.package_id }}
+          revision: ${{ github.sha }}
+          bundle-sha256: ${{ needs.verify.outputs.bundle_sha256 }}
+          runner-sha256: ${{ needs.verify.outputs.runner_sha256 }}
