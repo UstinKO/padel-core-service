@@ -45,27 +45,12 @@ def check():
         if 'mcp__claude-in-chrome__' in text or 'claude.ai/code/routines' in text:
             errors.append(f'{path.relative_to(ROOT)}: действующая инструкция требует инструмент Claude')
 
+    deploy = (ROOT / '.github/workflows/production-release.yml').read_text()
     selector = (ROOT / '.github/bin/pipeline-select.sh').read_text()
-    match = re.search(r"^DOCS_RE='([^']+)'", selector, re.M)
-    if not match:
-        errors.append('Не найден DOCS_RE оркестратора')
-    else:
-        pattern = re.compile(match.group(1))
-        sys.path.insert(0, str(ROOT / 'automation/telegram-relay'))
-        from engine import DOCS_RE
-        samples = {'AGENTS.md': True, '.agents/PROJECT.md': True,
-                   '.agents/skills/develop-feature/SKILL.md': True, '.claude/CLAUDE.md': True,
-                   'docs/Home.md': True, 'specs/MASTER.md': True,
-                   'automation/telegram-relay/relay.py': False, 'pom.xml': False,
-                   'src/main/java/Example.java': False, 'mobile-app/src/auth.ts': False,
-                   'AGENTS.md.java': False, 'docs-in-code.java': False}
-        for name, expected in samples.items():
-            if bool(pattern.match(name)) != expected or bool(DOCS_RE.match(name)) != expected:
-                errors.append(f'Оркестратор и движок неверно классифицируют {name}')
-    deploy = (ROOT / '.github/workflows/deploy.yml').read_text()
-    for rule in ("      - '.agents/**'", "      - 'AGENTS.md'"):
-        if rule not in deploy:
-            errors.append(f'Нет исключения деплоя {rule.strip()}')
+    if '  push:' in deploy or 'release_flow.py check' not in deploy:
+        errors.append('Деплой должен проверять релизный PR и запускаться отдельно от push')
+    if 'release_flow.py active' not in selector or '--base "$BASE"' not in selector:
+        errors.append('Оркестратор должен выбирать PR в активную релизную ветку')
     return errors
 
 
