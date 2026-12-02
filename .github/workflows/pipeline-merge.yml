@@ -1,37 +1,20 @@
 name: Pipeline Merge
 
-# Оркестратор автомержа PR конвейера (LFPT-0579, docs/pipeline-autonomy.md §4.4).
-# Вливает по одному PR с метками pipeline + pipeline:ready: зелёный PR Check, выполнен Depends-On,
-# повторный build на свежем master → squash-мерж → workflow_dispatch deploy.yml.
-# Мерж и деплой строго последовательны: пока идёт деплой, ничего не вливается.
-# Стоп-кран: открытый issue с меткой pipeline:halt.
-
 on:
   workflow_run:
-    workflows: ["PR Check", "Deploy to Production"]
+    workflows: ["PR Check"]
     types: [completed]
-  # pull_request_target, а не pull_request: всегда версия оркестратора из master. С pull_request
-  # GitHub берёт workflow из коммитов PR — ветка, созданная до появления оркестратора, его не
-  # запускала (#584), а PR, меняющий этот файл, запускал бы свою непроверенную версию (LFPT-0590).
-  # Код PR здесь не исполняется с правами на запись: select берёт скрипт из master, verify —
-  # сборка без секретов и с правами только на чтение.
-  # unlabeled — снятие pipeline:conflict после починки тоже повод попробовать влить (LFPT-0685).
   pull_request_target:
+    branches: ['realese-*']
     types: [labeled, unlabeled]
   schedule:
     - cron: '7,22,37,52 * * * *'
-  # Основной путь после деплоя: deploy.yml (job pipeline-next) запускает оркестратор с deploy_run_id —
-  # workflow_run по деплою, запущенному от GITHUB_TOKEN, GitHub не порождает (LFPT-0685).
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Только показать решение, ничего не менять
+        description: Только показать решение
         type: boolean
         default: false
-      deploy_run_id:
-        description: Прогон «Deploy to Production», после которого запущен оркестратор (ставит deploy.yml)
-        required: false
-        type: string
 
 concurrency:
   group: pipeline-merge
@@ -41,58 +24,7 @@ permissions:
   contents: read
 
 jobs:
-  # Деплой PR конвейера упал → PR помечается, автомерж останавливается до решения человека.
-  # Запуск из deploy.yml (deploy_run_id): прогон деплоя ещё не завершён (идёт сам job pipeline-next) —
-  # дожидаемся его, иначе select увидит «идёт деплой» и ничего не выберет.
-  deploy-result:
-    if: >-
-      (github.event_name == 'workflow_run'
-       && github.event.workflow_run.name == 'Deploy to Production'
-       && github.event.workflow_run.conclusion == 'failure')
-      || (github.event_name == 'workflow_dispatch' && inputs.deploy_run_id)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      pull-requests: write
-      issues: write
-      actions: read
-    steps:
-      - name: Mark failed deploy and halt
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TITLE: ${{ github.event.workflow_run.display_title }}
-          DEPLOY_URL: ${{ github.event.workflow_run.html_url }}
-          DEPLOY_RUN_ID: ${{ inputs.deploy_run_id }}
-        run: |
-          set -euo pipefail
-          if [ -n "${DEPLOY_RUN_ID:-}" ]; then
-            gh run watch "$DEPLOY_RUN_ID" --interval 10 >/dev/null || true
-            run=$(gh run view "$DEPLOY_RUN_ID" --json conclusion,displayTitle,url)
-            conclusion=$(jq -r .conclusion <<<"$run")
-            TITLE=$(jq -r .displayTitle <<<"$run")
-            DEPLOY_URL=$(jq -r .url <<<"$run")
-            if [ "$conclusion" != "failure" ]; then
-              echo "Деплой «${TITLE}» завершён: ${conclusion} — помечать нечего."
-              exit 0
-            fi
-          fi
-          pr=$(sed -nE 's/^Deploy PR #([0-9]+)$/\1/p' <<<"$TITLE")
-          if [ -z "$pr" ]; then
-            echo "Упал деплой не от оркестратора («$TITLE») — автомерж не трогаю."
-            exit 0
-          fi
-          gh pr edit "$pr" --add-label pipeline:deploy-failed
-          gh pr comment "$pr" --body "🤖 pipeline-merge: деплой после мержа упал — ${DEPLOY_URL}. Проверь шаг «Deploy to server» (был ли откат) и состояние прода. Автомерж остановлен."
-          if [ -z "$(gh issue list --state open --label pipeline:halt --json number --jq '.[].number')" ]; then
-            gh issue create --label pipeline:halt \
-              --title "Автомерж остановлен: упал деплой PR #${pr}" \
-              --body "$(printf 'Деплой PR #%s упал: %s\n\nПока этот issue открыт, оркестратор `pipeline-merge.yml` ничего не вливает. Разберись с продом и PR, затем закрой issue — автомерж продолжится.' "$pr" "$DEPLOY_URL")"
-          fi
-
   select:
-    needs: deploy-result
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write       # перестройка стека: push в ветку PR (LFPT-0590)
@@ -105,11 +37,11 @@ jobs:
       title: ${{ steps.pick.outputs.title }}
       head_sha: ${{ steps.pick.outputs.head_sha }}
       base_sha: ${{ steps.pick.outputs.base_sha }}
-      deploy: ${{ steps.pick.outputs.deploy }}
+      base: ${{ steps.pick.outputs.base }}
       verify_ref: ${{ steps.pick.outputs.verify_ref }}
       dry: ${{ steps.pick.outputs.dry }}
     steps:
-      # Полный клон из master: скрипт выбора всегда из master, история нужна для перестройки стека.
+      # Полный клон из основной ветки: скрипт выбора всегда из основной ветки, история нужна для перестройки стека.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -125,14 +57,13 @@ jobs:
           echo "dry=${DRY_RUN}" >> "$GITHUB_OUTPUT"
           .github/bin/pipeline-select.sh
 
-  # Тот же build, что в PR Check, но на актуальном master: он мог уйти вперёд.
+  # Тот же build, что в PR Check, но на актуальной ревизии релизной ветки.
   verify:
     needs: select
-    # Явный !cancelled(): без него verify пропускается вслед за пропущенным deploy-result (предок select).
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' }}
     uses: ./.github/workflows/pr-check.yml
     with:
-      # refs/pull/N/merge или, после перестройки стека, новый head ветки (он уже на свежем master).
+      # refs/pull/N/merge или, после перестройки стека, новый head ветки (он уже на актуальной базе).
       ref: ${{ needs.select.outputs.verify_ref }}
 
   merge:
@@ -145,7 +76,10 @@ jobs:
       issues: write          # закрыть связанные issue: мерж от GITHUB_TOKEN их сам не закрывает
       actions: write
     steps:
-      - name: Merge and deploy
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Влить проверенный PR в релиз
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -153,23 +87,26 @@ jobs:
           TITLE: ${{ needs.select.outputs.title }}
           HEAD_SHA: ${{ needs.select.outputs.head_sha }}
           BASE_SHA: ${{ needs.select.outputs.base_sha }}
-          DEPLOY: ${{ needs.select.outputs.deploy }}
+          BASE: ${{ needs.select.outputs.base }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           VERIFY: ${{ needs.verify.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          next() { gh workflow run pipeline-merge.yml --ref master; }
+          next() { gh workflow run pipeline-merge.yml --ref "$DEFAULT_BRANCH"; }
 
           if [ "$VERIFY" != "success" ]; then
             gh pr edit "$PR" --add-label pipeline:conflict
-            gh pr comment "$PR" --body "🤖 pipeline-merge: build на свежем master (\`refs/pull/${PR}/merge\`) не прошёл — ${RUN_URL}. Автомерж для этого PR остановлен (метка \`pipeline:conflict\`)."
+            gh pr comment "$PR" --body "🤖 pipeline-merge: build на актуальной базе (\`refs/pull/${PR}/merge\`) не прошёл — ${RUN_URL}. Автомерж для этого PR остановлен (метка \`pipeline:conflict\`)."
             next
             exit 0
           fi
 
-          current=$(gh api "repos/${GH_REPO}/commits/master" --jq .sha)
+          target=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)
+          [[ "$target" == "$BASE" && "$BASE" == "$(python3 .github/bin/release_flow.py active)" ]] || exit 0
+          current=$(gh api "repos/${GH_REPO}/commits/$BASE" --jq .sha)
           if [ "$current" != "$BASE_SHA" ]; then
-            echo "master сдвинулся (${BASE_SHA::7} → ${current::7}) во время проверки — перепроверю на новом."
+            echo "$BASE изменилась (${BASE_SHA::7} → ${current::7}) во время проверки — перепроверю на новом."
             next
             exit 0
           fi
@@ -181,10 +118,5 @@ jobs:
             gh issue close "$issue" --comment "Реализовано в #${PR} — влит автоматически оркестратором (${RUN_URL})." || true
           done
 
-          if [ "$DEPLOY" = "true" ]; then
-            gh workflow run deploy.yml --ref master -f pr="$PR"
-            gh pr comment "$PR" --body "🤖 pipeline-merge: влит автоматически, запущен деплой «Deploy PR #${PR}» — ${GITHUB_SERVER_URL}/${GH_REPO}/actions/workflows/deploy.yml"
-          else
-            gh pr comment "$PR" --body "🤖 pipeline-merge: влит автоматически, деплой не нужен (только specs/.agents/docs и AGENTS.md)."
-            next
-          fi
+          gh pr comment "$PR" --body "Влито в \`$BASE\`. Выкладка запланирована на дату релиза."
+          next
