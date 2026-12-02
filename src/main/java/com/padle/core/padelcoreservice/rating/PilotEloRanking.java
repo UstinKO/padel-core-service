@@ -34,6 +34,7 @@ public class PilotEloRanking implements EloPilotAudience {
     private final EloPilotSnapshot snapshot;
     private final Supplier<PreviewEloRanking.Snapshot> currentSnapshot;
     private final boolean formatWeighted;
+    private final Optional<PilotEloRefresh> refresh;
 
     public PilotEloRanking(ObjectMapper mapper, EloPilotProperties properties, EloPilotAccess access,
                            Optional<PilotEloRefresh> refresh) throws IOException {
@@ -45,6 +46,7 @@ public class PilotEloRanking implements EloPilotAudience {
                            Optional<PilotEloRefresh> refresh,
                            @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted) throws IOException {
         this.access = access;
+        this.refresh = refresh;
         var path = Objects.requireNonNull(properties.snapshot(), "Для пилота нужен проверенный срез рейтинга");
         try (var input = Files.newInputStream(path)) {
             snapshot = mapper.readValue(input, EloPilotSnapshot.class);
@@ -79,6 +81,9 @@ public class PilotEloRanking implements EloPilotAudience {
                     snapshot.startStep(), snapshot.aliases());
             model.addAttribute("eloFormatWeighted", formatWeighted);
             model.addAttribute("eloFeedbackAllowed", allows(authentication));
+            if ("/players/dashboard".equals(request.getRequestURI()) && allows(authentication)) {
+                refresh.ifPresent(service -> model.addAttribute("unratedMixedByPlayer", service.mixedPairHistory()));
+            }
         }
     }
 }

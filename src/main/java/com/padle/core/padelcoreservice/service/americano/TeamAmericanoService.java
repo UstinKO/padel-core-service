@@ -35,6 +35,8 @@ import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -49,6 +51,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class TeamAmericanoService {
 
+    private final TournamentAccessService tournamentAccessService;
     private final RoundRobinRankingQuery rankingQuery;
     private final RoundRobinPositionCommand positionCommand;
     private final RoundRobinFinishCommand finishCommand;
@@ -406,6 +409,20 @@ public class TeamAmericanoService {
     @Transactional
     @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
     public AmericanoMatch submitMatchResult(Long matchId, int team1Score, int team2Score) {
+        return saveResult(matchId, team1Score, team2Score);
+    }
+
+    public AmericanoMatch correctFinishedScore(Long matchId, int first, int second, Owner owner) {
+        var match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+        tournamentAccessService.assertCanManage(owner, match.getTournament());
+        if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
+            throw new InvalidStateException("finished.results.unavailable");
+        }
+        return saveResult(matchId, first, second);
+    }
+
+    private AmericanoMatch saveResult(Long matchId, int team1Score, int team2Score) {
         AmericanoMatch match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
 

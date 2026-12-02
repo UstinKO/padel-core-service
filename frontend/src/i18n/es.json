@@ -386,7 +386,8 @@
       "ACCESS_DENIED": "No tienes acceso a esta operación.",
       "RATE_LIMITED": "Demasiadas solicitudes. Espera antes de reintentar.",
       "ACCOUNT_UNAVAILABLE": "El servicio no está disponible. Inténtalo más tarde."
-    }
+    },
+    "cabinet": "Mi cuenta"
   },
   "legal": {
     "terminos": "Términos y Condiciones",

@@ -386,6 +386,10 @@
 
         <!-- Кнопки действий -->
         <div class="action-buttons-center">
+            <a th:if="${tournament.estado.name() == 'FINALIZADO' and
+                       (tournament.tipo.name() == 'KING_OF_COURT' or tournament.tipo.name() == 'AMERICANO' or tournament.tipo.name() == 'AMERICANO_TEAMS')}"
+               class="btn btn-outline" th:href="@{/admin/tournaments/{id}/finished-results(id=${tournament.id})}"
+               th:text="#{finished.editor.title}">Corregir resultados</a>
             <button th:if="${isSuperAdmin}" type="button" class="btn btn-outline" data-results-export-open
                     th:attr="data-export-url=@{/admin/tournaments/{id}/results-export(id=${tournament.id})}"
                     th:text="#{results.export.title}">Exportar resultados</button>

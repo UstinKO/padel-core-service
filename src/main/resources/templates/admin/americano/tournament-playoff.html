@@ -342,7 +342,7 @@
                         <th th:text="#{admin.playoff.col.pair}">Pareja</th>
                         <th th:text="#{admin.playoff.col.origin}">Origen</th>
                         <th th:title="#{admin.playoff.col.paid_title}"><span th:text="#{admin.playoff.col.paid}">Pag.</span><button th:replace="~{fragments/action-help :: help('payment')}"></button></th>
-                        <th th:title="#{admin.playoff.col.attended_title}"><span th:text="#{admin.playoff.col.attended}">Asi.</span><button th:replace="~{fragments/action-help :: help('attendance')}"></button></th>
+                        <th th:title="#{team_playoff.schedule.attendance}"><span th:text="#{admin.playoff.col.attended}">Asi.</span><button th:replace="~{fragments/action-help :: help('attendance')}"></button></th>
                         <th th:text="#{admin.playoff.col.admin_note}">Nota admin</th>
                         <th th:if="${qualStarted}" th:text="#{admin.playoff.col.sets}">Sets G/P</th>
                         <th th:if="${qualStarted}" th:text="#{admin.playoff.col.games}">Games G/P</th>
@@ -381,7 +381,7 @@
                                   method="post" style="display:inline">
                                 <input type="hidden" name="tournamentId" th:value="${tournament.id}">
                                 <input type="hidden" name="attended" th:value="${!team.attended}">
-                                <button type="submit" class="icon-toggle-btn" th:title="#{admin.playoff.col.attended_title}">
+                                <button type="submit" class="icon-toggle-btn" th:title="#{team_playoff.schedule.attendance}">
                                     <i th:if="${team.attended}" class="fas fa-check-circle" style="color:#10b981"></i>
                                     <i th:unless="${team.attended}" class="fas fa-times-circle" style="color:#e2e8f0"></i>
                                 </button>
@@ -553,13 +553,13 @@
                     </table>
                 </div>
 
+
                 <!-- Доска кортов: статус каждого корта в реальном времени (T2/T3) -->
                 <details style="border-bottom:1px solid #e2e8f0">
                     <summary style="padding:1rem 1.5rem;cursor:pointer;font-weight:600">
                         <i class="fas fa-border-all" style="color:#FF6B35"></i>
                         <span th:text="#{admin.playoff.board.title}">Tablero de canchas</span>
                     </summary>
-                    <div id="schedulingWaits" style="margin-block:.75rem"></div>
                     <div id="courtBoardGrid" class="court-board-grid"></div>
                 </details>
 
@@ -871,8 +871,8 @@
                             <span th:if="${match.playoffPlayStarted == true}" class="info-pill"
                                   th:text="#{admin.playoff.swap.started}"></span>
                             <button th:unless="${match.playoffPlayStarted == true}" type="button" class="btn btn-outline btn-sm"
-                                    th:attr="data-start-match=${match.id}"
-                                    th:text="#{admin.playoff.swap.start}"></button>
+                                    th:attr="data-court-match=${match.id}"
+                                    th:text="#{team_playoff.schedule.assign_court}"></button>
                         </div>
                         <div class="match-body">
                             <div class="team-left">
@@ -955,6 +955,7 @@
         </div>
 
     </div>
+    <div id="schedulingWaits" class="card" th:if="${qualStarted}" style="margin-top:1rem;padding:.75rem"></div>
     <dialog id="playoff-exchange" class="playoff-exchange" aria-labelledby="playoff-exchange-title"
             th:attr="data-version=${conductVersion}">
         <div class="action-help-heading">
@@ -1312,7 +1313,7 @@
                 ${s
                     ? `<div style="font-size:.78rem;color:#64748b">${s.firstMatch ? MSG_FIRST_MATCH : MSG_SUGGESTED}:${s.priority ? ` <span style="color:#b45309;font-weight:700">⚡ ${MSG_PRIORITY}</span>` : ''}</div>
                        <div style="font-size:.82rem;margin:.2rem 0">${s.team1.displayName} — ${s.team2.displayName}</div>
-                       <div style="font-size:.78rem">${window.teamPlayoffSchedule.waitPair(s.team1.waitingSeconds, s.team2.waitingSeconds)}</div>
+                       <div style="font-size:.78rem">${window.teamPlayoffSchedule.pairById(s.team1.id, s.team2.id)}</div>
                        ${s.mixed ? `<div style="font-size:.78rem">${window.teamPlayoffSchedule.key('mixed')}</div>` : ''}
                        <button type="button" class="btn-sm" style="background:#dbeafe;color:#1e3a8a"
                                onclick="useSuggestion(${s.team1.id}, ${s.team2.id}, ${c.courtNumber})">${MSG_USE}</button>`
@@ -1440,7 +1441,7 @@
             <div class="match-card" id="queue-match-${m.id}" data-playoff="${Boolean(m.playoffStage)}" style="margin:0">
                 <div class="match-header">
                     <span class="info-pill">#${m.queuePosition} · ${STAGE_LABELS[m.playoffStage] || MSG_QUAL_STAGE}</span>
-                    <span style="font-size:.75rem;color:#94a3b8">${window.teamPlayoffSchedule.waitPair(m.team1WaitingSeconds, m.team2WaitingSeconds)}</span>
+                    <span style="font-size:.75rem;color:#94a3b8">${window.teamPlayoffSchedule.pairById(m.team1Id, m.team2Id)}</span>
                 </div>
                 <div class="match-body">
                     <div class="team-left">

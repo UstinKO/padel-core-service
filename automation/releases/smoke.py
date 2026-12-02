@@ -15,6 +15,10 @@ class Response:
     body: bytes
 
 
+class ReadinessTimeout(RuntimeError):
+    pass
+
+
 class NoRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None
@@ -64,7 +68,7 @@ def check(manifest, fetch, managed=True, timeout=120):
         except (OSError, urllib.error.URLError):
             pass
         if time.monotonic() >= end:
-            raise RuntimeError('Readiness выпуска не подтверждён')
+            raise ReadinessTimeout('Readiness выпуска не подтверждён')
         time.sleep(.5)
     if managed and header(ready, 'X-Release-Revision') != manifest['revision']:
         raise ValueError('Backend не соответствует ревизии выпуска')

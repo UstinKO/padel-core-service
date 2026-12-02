@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Optional
 
+from codex_executor import ExecutionDetails
+
 log = logging.getLogger("telegram-relay.engine")
 
 # Статусы задачи
@@ -58,6 +60,11 @@ L_DEPLOY_FAILED = "pipeline:deploy-failed"
 QUESTIONS_MARKER = "🤖 pipeline-questions"
 REPLY_MARKER = "🤖 pipeline-reply"
 DOCS_RE = re.compile(r"^((specs|\.agents|\.claude|docs)/|AGENTS\.md$)")
+WORKER_FAILED = "Codex-воркер завершился с ошибкой; проверьте закрытый журнал"
+WORKER_TIMEOUT = "Истёк лимит времени Codex-воркера."
+TIMEOUT_RETRY_QUEUED = "queued"
+TIMEOUT_RETRY_STARTED = "started"
+ACTIVITY_BUCKET_SECONDS = 15 * 60
 
 
 @dataclass
@@ -130,12 +137,48 @@ class GitHub:
 
     def needs_deploy(self, number: int) -> bool:
         if number not in self._files_cache:
-            files = self._get(f"/repos/{self.repo}/pulls/{number}/files?per_page=100")
-            self._files_cache[number] = any(not DOCS_RE.match(f["filename"]) for f in files)
+            path = f"/repos/{self.repo}/pulls/{number}/files?per_page=100"
+            page = 1
+            while True:
+                files = self._get(path if page == 1 else f"{path}&page={page}")
+                if any(not DOCS_RE.match(f["filename"]) for f in files):
+                    self._files_cache[number] = True
+                    break
+                if len(files) < 100:
+                    self._files_cache[number] = False
+                    break
+                page += 1
         return self._files_cache[number]
 
     def deploy_runs(self) -> list[dict]:
         return self._get(f"/repos/{self.repo}/actions/workflows/deploy.yml/runs?per_page=50").get("workflow_runs", [])
+
+    def issue(self, number: int) -> dict:
+        return self._get(f"/repos/{self.repo}/issues/{number}")
+
+    def sub_issues(self, number: int) -> list[dict]:
+        children = []
+        page = 1
+        while True:
+            batch = self._get(f"/repos/{self.repo}/issues/{number}/sub_issues?per_page=100&page={page}")
+            children.extend(batch)
+            if len(batch) < 100:
+                return children
+            page += 1
+
+    def issue_dependencies(self, number: int) -> list[dict]:
+        return self._get(f"/repos/{self.repo}/issues/{number}/dependencies/blocked_by?per_page=100")
+
+    def feature_pulls(self, number: int) -> list[dict]:
+        owner = self.repo.split("/")[0]
+        head = urllib.parse.quote(f"{owner}:feature/LFPT-{number}", safe="")
+        return self._get(f"/repos/{self.repo}/pulls?state=all&base=master&head={head}&per_page=100")
+
+    def pr_check(self, sha: str) -> Optional[dict]:
+        runs = self._get(
+            f"/repos/{self.repo}/actions/workflows/pr-check.yml/runs?head_sha={sha}&per_page=30"
+        ).get("workflow_runs", [])
+        return max(runs, key=lambda run: (run.get("updated_at", ""), run["id"]), default=None)
 
     def comments(self, number: int) -> list[dict]:
         return self._get(f"/repos/{self.repo}/issues/{number}/comments?per_page=100")
@@ -337,6 +380,12 @@ CREATE TABLE IF NOT EXISTS tasks (
     repair_count INTEGER NOT NULL DEFAULT 0,
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS phase_six (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    status TEXT NOT NULL,
+    results TEXT NOT NULL DEFAULT '{}',
+    notice TEXT
+);
 CREATE TABLE IF NOT EXISTS task_messages (
     message_id INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL
@@ -354,16 +403,22 @@ class Store:
             self.db.execute('ALTER TABLE tasks ADD COLUMN execution_id TEXT')
         if 'launch_key' not in columns:
             self.db.execute('ALTER TABLE tasks ADD COLUMN launch_key TEXT')
+        if 'phase_six_issue' not in columns:
+            self.db.execute('ALTER TABLE tasks ADD COLUMN phase_six_issue INTEGER')
+        if 'timeout_retry' not in columns:
+            self.db.execute('ALTER TABLE tasks ADD COLUMN timeout_retry TEXT')
+        self.db.execute('CREATE UNIQUE INDEX IF NOT EXISTS phase_six_issue ON tasks (phase_six_issue)')
         self.db.commit()
 
-    def add_task(self, task_id: int, role: str, sender: str, text: str, now: float) -> None:
-        self.db.execute(
-            "INSERT OR REPLACE INTO tasks (id, role, sender, orig_text, next_text, status, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (task_id, role, sender, text, text, QUEUED, now, now),
-        )
-        self.link_message(task_id, task_id)
-        self.db.commit()
+    def add_task(self, task_id: int, role: str, sender: str, text: str, now: float,
+                 phase_six_issue: Optional[int] = None) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT INTO tasks (id, role, sender, orig_text, next_text, status, created_at, updated_at, phase_six_issue)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (task_id, role, sender, text, text, QUEUED, now, now, phase_six_issue),
+            )
+            self.db.execute("INSERT INTO task_messages VALUES (?, ?)", (task_id, task_id))
 
     def get(self, task_id: int) -> Optional[sqlite3.Row]:
         return self.db.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
@@ -409,6 +464,12 @@ CANCEL_BTN = lambda tid: {"inline_keyboard": [[{"text": "❌ Отменить", 
 RESTART_BTN = lambda tid: {"inline_keyboard": [[{"text": "🔁 Перезапустить", "callback_data": f"task_restart:{tid}"}]]}
 
 
+def task_label(task: sqlite3.Row) -> str:
+    if task["phase_six_issue"] is None:
+        return f"Задача #{task['id']}"
+    return f"GitHub #{task['phase_six_issue']} (карточка #{task['id']})"
+
+
 @dataclass
 class Telegram:
     """Адаптер к функциям relay.py (send/edit) — чтобы движок можно было тестировать без сети."""
@@ -428,6 +489,8 @@ class Engine:
         now: Callable[[], float] = time.time,
         execution_status: Optional[Callable[[str], str]] = None,
         launch_execution: Optional[Callable[[str, str], tuple[str, Any, Optional[float]]]] = None,
+        execution_details: Optional[Callable[[str], ExecutionDetails]] = None,
+        launch_phase_six: Optional[Callable[[str, str, Optional[str]], tuple[str, Any, Optional[float]]]] = None,
     ) -> None:
         self.cfg = cfg
         self.store = store
@@ -438,17 +501,23 @@ class Engine:
         self.now = now
         self.execution_status = execution_status
         self.launch_execution = launch_execution
+        self.execution_details = execution_details
+        self.launch_phase_six = launch_phase_six
+        self.allow_phase_six_launch: Callable[[int, bool], bool] = lambda _issue, _started: False
+        self.allow_phase_six_timeout_retry: Callable[[int], bool] = lambda _issue: False
         self._last_poll = 0.0
 
     # ── приём задач ──
 
-    def submit(self, role: str, sender: str, body: str) -> Optional[int]:
+    def submit(self, role: str, sender: str, body: str, phase_six_issue: Optional[int] = None) -> Optional[int]:
         """Новая задача: карточка в чате (её id = id задачи) и постановка в очередь."""
-        card_id = self.tg.send("🟡 Принято, ставлю в очередь…")
+        notice = (f"🟡 GitHub #{phase_six_issue} — ставлю в очередь…"
+                  if phase_six_issue is not None else "🟡 Принято, ставлю в очередь…")
+        card_id = self.tg.send(notice)
         if not card_id:
             return None
         header = f"[отправитель: {role}]\n[telegram_launch_message_id: {card_id}]"
-        self.store.add_task(card_id, role, sender, f"{header}\n{body}", self.now())
+        self.store.add_task(card_id, role, sender, f"{header}\n{body}", self.now(), phase_six_issue)
         self.tick(force_github=False)
         return card_id
 
@@ -458,19 +527,23 @@ class Engine:
         task = self.store.get(task_id)
         if task is None:
             return ""
+        if task["phase_six_issue"] is not None and role != "architect":
+            return "Карточку фазы 6 может продолжить архитектор."
         self.store.link_message(message_id, task_id)
         if task["status"] == RUNNING:
-            return f"Задача #{task_id} сейчас в работе — вторую сессию не запускаю. Напишите уточнение реплаем, когда она остановится."
+            return f"{task_label(task)} сейчас в работе. Напишите уточнение реплаем, когда запуск завершится."
         if task["status"] == QUEUED:
-            self.store.update(task_id, next_text=f"{task['next_text']}\n\n[дополнение от {role}]\n{body}")
-            return f"Добавил к задаче #{task_id} в очереди."
+            self.store.update(task_id, next_text=f"{task['next_text']}\n\n[дополнение от {role}]\n{body}",
+                              timeout_retry=self._manual_timeout_retry(task))
+            return f"{task_label(task)} — уточнение добавлено к запуску."
         text = (
             f"[отправитель: {role}]\n[telegram_launch_message_id: {task_id}]\n"
             f"[продолжение задачи #{task_id}] Ответ/уточнение по задаче с Pipeline-Task: {task_id}. "
             f"Найди её issue/ветку/спеку и продолжи по develop-feature.md:\n{body}"
         )
         questions = [k for k in json.loads(task["notified"]) if k.startswith(("q:", "reply:"))]
-        self.store.update(task_id, next_text=text, status=QUEUED, fire_after=0, note=None, launch_key=None, notified=json.dumps(questions))
+        self.store.update(task_id, next_text=text, status=QUEUED, fire_after=0, note=None, launch_key=None,
+                          notified=json.dumps(questions), timeout_retry=self._manual_timeout_retry(task))
         self.render(task_id)
         self.tick(force_github=False)
         return ""
@@ -479,6 +552,8 @@ class Engine:
         task = self.store.get(task_id)
         if task is None or task["status"] != QUEUED:
             return "Отменить можно только задачу в очереди"
+        if task["phase_six_issue"] is not None:
+            return "Чтобы остановить очередь фазы 6, используйте /phase6_pause."
         self.store.update(task_id, status=CANCELLED)
         self.render(task_id)
         return "Задача отменена"
@@ -496,32 +571,76 @@ class Engine:
             )
         else:
             text = task["orig_text"]
-        self.store.update(task_id, next_text=text, status=QUEUED, fire_after=0, note=None, launch_key=None)
+        self.store.update(task_id, next_text=text, status=QUEUED, fire_after=0, note=None, launch_key=None,
+                          timeout_retry=self._manual_timeout_retry(task))
         self.render(task_id)
         self.tick(force_github=False)
         return "Задача поставлена в очередь заново"
+
+    @staticmethod
+    def _manual_timeout_retry(task: sqlite3.Row) -> Optional[str]:
+        if task["timeout_retry"] == TIMEOUT_RETRY_QUEUED:
+            return TIMEOUT_RETRY_STARTED
+        return task["timeout_retry"]
 
     # ── основной цикл ──
 
     def tick(self, force_github: bool = True) -> None:
         now = self.now()
+        self._reconcile_phase_launches()
         if force_github and self.gh and now - self._last_poll >= self.cfg.poll_interval:
             self._last_poll = now
             self._track_all()
         self._check_executions()
         self._schedule()
 
+    def _reconcile_phase_launches(self) -> None:
+        if not self.execution_status or not self.execution_details:
+            return
+        for task in self.store.active():
+            key = task["launch_key"]
+            if task["phase_six_issue"] is None or task["status"] != QUEUED or not key or key == task["execution_id"]:
+                continue
+            state = self.execution_status(key)
+            if state in ("accepted", "running", "succeeded") or self.execution_details(key).recorded:
+                self._record_launch(task, {"execution_id": key})
+
     def _check_executions(self) -> None:
         if not self.execution_status:
             return
         for task in self.store.active():
-            if task['execution_id'] and task['status'] in (RUNNING, STALLED):
-                if self.execution_status(task['execution_id']) == 'failed':
-                    self.store.update(task['id'], status=FAILED, note='Codex-воркер завершился с ошибкой; проверьте закрытый журнал')
+            if not task['execution_id']:
+                continue
+            phase_task = task['phase_six_issue'] is not None
+            legacy_failure = phase_task and task['status'] == FAILED and task['note'] == WORKER_FAILED
+            if task['status'] not in (RUNNING, STALLED) and not legacy_failure:
+                continue
+            if self.execution_status(task['execution_id']) != 'failed':
+                if phase_task and task['status'] == RUNNING:
                     self.render(task['id'])
+                continue
+            details = self._execution_details(task)
+            if phase_task and details.timed_out:
+                if details.resumable and task['timeout_retry'] is None:
+                    self.store.update(task['id'], status=QUEUED, timeout_retry=TIMEOUT_RETRY_QUEUED,
+                                      launch_key=None, fire_after=0, note=WORKER_TIMEOUT)
+                else:
+                    reason = ("Автоматическая попытка исчерпана. Рабочая копия сохранена."
+                              if details.resumable else "Рабочая копия для продолжения недоступна.")
+                    self.store.update(task['id'], status=FAILED, note=f"{WORKER_TIMEOUT} {reason}")
+            elif not legacy_failure:
+                self.store.update(task['id'], status=FAILED, note=WORKER_FAILED)
+            self._notify(task['id'], Snapshot([], []))
+            self.render(task['id'])
+
+    def _execution_details(self, task: sqlite3.Row) -> ExecutionDetails:
+        if self.execution_details and task['execution_id']:
+            return self.execution_details(task['execution_id'])
+        return ExecutionDetails()
 
     def _track_all(self) -> None:
-        tracked = [t for t in self.store.active() if t["status"] != QUEUED]
+        tracked = [t for t in self.store.active()
+                   if t["status"] != QUEUED or t["timeout_retry"] == TIMEOUT_RETRY_QUEUED]
         if not tracked:
             return
         try:
@@ -546,21 +665,41 @@ class Engine:
         progress_at = fields.get("progress_at") or task["progress_at"] or task["fired_at"] or now
 
         derived = derive_status(snap)
+        phase_task = task["phase_six_issue"] is not None
+        if derived == DONE and phase_task:
+            derived = MERGING
         status = task["status"]
-        stalled = now - progress_at > self.cfg.stall_hours * 3600
+        waiting_retry = status != MERGING and task["timeout_retry"] == TIMEOUT_RETRY_QUEUED
+        timed_out_worker = phase_task and task["status"] in (RUNNING, STALLED, FAILED) and self._execution_details(task).timed_out
+        phase_worker_running = (phase_task and task["execution_id"] and self.execution_status
+                                and self.execution_status(task["execution_id"]) in ("accepted", "running"))
+        stalled = not phase_worker_running and now - progress_at > self.cfg.stall_hours * 3600
         if status == RUNNING and _without_checks(key) == _without_checks(task["fired_key"]) and derived in (CONFLICT, FAILED, NEEDS_INPUT, DEPLOY_FAILED):
             # Сессию только что запустили чинить/продолжать — старые метки снимет она сама.
             # Пока следы в GitHub не изменились, задача в работе.
             derived = RUNNING
-        if derived is None:
-            if status == RUNNING and self._deliver_reply(task):
+        if waiting_retry and derived in (None, RUNNING):
+            failing_pr = next((p for p in snap.prs if p.state == "open" and p.checks == "failure"), None)
+            if failing_pr:
+                status = FAILED
+                fields["note"] = f"Проверки GitHub для PR #{failing_pr.number} завершились ошибкой."
+            else:
+                status = QUEUED
+                if task["status"] != QUEUED:
+                    fields["note"] = WORKER_TIMEOUT
+        elif derived is None:
+            if status == RUNNING and not phase_task and self._deliver_reply(task):
                 status = ANSWERED
-            elif status == RUNNING and now - (task["fired_at"] or now) > self.cfg.traceless_stall_minutes * 60:
+            elif (status == RUNNING and not phase_worker_running
+                  and now - (task["fired_at"] or now) > self.cfg.traceless_stall_minutes * 60):
                 status = STALLED
-        elif derived == RUNNING and stalled and leftover_issues(snap):
+        elif derived == RUNNING and stalled and task["phase_six_issue"] is None and leftover_issues(snap):
             # Всё влито и задеплоено, а оставшиеся issue без PR не меняются STALL_HOURS —
             # роутина над ними не работает: задача готова, остаток перечисляем в итоге.
             status = DONE
+        elif derived == RUNNING and status == FAILED and phase_task and (task["note"] or "").startswith(
+                (WORKER_TIMEOUT, WORKER_FAILED)):
+            pass
         elif derived == RUNNING and status in (STALLED, FAILED) and not fields:
             pass  # ничего не поменялось — остаёмся в сбое до перезапуска
         elif derived == RUNNING and stalled:
@@ -569,7 +708,8 @@ class Engine:
             status = derived
 
         notified = set(json.loads(task["notified"]))
-        if (status in (RUNNING, STALLED) and derived == RUNNING and "nudge:ready" not in notified
+        if (not phase_worker_running and not timed_out_worker
+                and status in (RUNNING, STALLED) and derived == RUNNING and "nudge:ready" not in notified
                 and now - progress_at > self.cfg.nudge_minutes * 60 and ready_forgotten(snap)):
             prs = ", ".join(f"#{p.number}" for p in snap.prs if p.state == "open" and READY not in p.labels)
             fields.update(
@@ -585,7 +725,8 @@ class Engine:
             )
             status = QUEUED
 
-        if status == CONFLICT and task["status"] != CONFLICT and task["repair_count"] == 0:
+        if (status == CONFLICT and task["status"] != CONFLICT and task["repair_count"] == 0
+                and not (waiting_retry or timed_out_worker)):
             # Первая ступень починки — сама роутина (GIT_WORKFLOW.md §10, «Конфликты»).
             prs = ", ".join(f"#{p.number}" for p in snap.prs if L_CONFLICT in p.labels)
             fields.update(
@@ -645,40 +786,60 @@ class Engine:
                 continue
             if executing(task):
                 continue
+            if task["phase_six_issue"] is not None and not self.allow_phase_six_launch(
+                    task["phase_six_issue"], task["fired_at"] is not None):
+                continue
+            timeout_retry = task["timeout_retry"] == TIMEOUT_RETRY_QUEUED
+            if timeout_retry and not self.allow_phase_six_timeout_retry(task["phase_six_issue"]):
+                continue
             if self.is_paused():
                 if task["note"] != "paused":
                     self.store.update(task["id"], note="paused")
                     self.render(task["id"])
                 break
-            if self.launch_execution:
+            phase_launch = self.launch_phase_six if task["phase_six_issue"] is not None else None
+            prior = task["execution_id"] if phase_launch and self._execution_details(task).resumable else None
+            if timeout_retry and not prior:
+                self.store.update(task["id"], status=FAILED, timeout_retry=TIMEOUT_RETRY_STARTED,
+                                  note=f"{WORKER_TIMEOUT} Рабочая копия для продолжения недоступна.")
+                self._notify(task["id"], Snapshot([], []))
+                self.render(task["id"])
+                continue
+            if self.launch_execution or phase_launch:
                 launch_key = task['launch_key'] or uuid.uuid4().hex
                 # Сначала durable-заявка, потом побочный эффект. Повтор после падения
                 # между запуском процесса и записью RUNNING использует тот же ключ.
                 self.store.update(task['id'], launch_key=launch_key)
-                outcome, payload, retry_after = self.launch_execution(task['next_text'], launch_key)
+                if phase_launch:
+                    outcome, payload, retry_after = phase_launch(task["next_text"], launch_key, prior)
+                else:
+                    outcome, payload, retry_after = self.launch_execution(task['next_text'], launch_key)
             else:
                 outcome, payload, retry_after = self.fire(task["next_text"])
             if outcome == "ok":
-                self.store.update(
-                    task["id"],
-                    status=RUNNING,
-                    fired_at=now,
-                    progress_at=now,
-                    fired_key=task["snapshot_key"],
-                    session_url=payload.get("session_url", ""),
-                    execution_id=payload.get("execution_id"),
-                    note=None,
-                )
+                self._record_launch(task, payload)
                 running += 1
             elif outcome == "retry":
                 self.store.update(task["id"], fire_after=now + (retry_after or 60), note=f"лимит воркера, повтор {payload}")
             else:
-                self.store.update(task["id"], status=FAILED, note=f"воркер не запустился: {payload}")
+                self.store.update(task["id"], status=FAILED, note=f"воркер не запустился: {payload}",
+                                  timeout_retry=TIMEOUT_RETRY_STARTED if timeout_retry else task["timeout_retry"])
             self.render(task["id"])
         # Позиции в очереди сдвигаются — перерисовать карточки ожидающих (render не трогает чат без изменений).
         for task in self.store.active():
             if task["status"] == QUEUED:
                 self.render(task["id"])
+
+    def _record_launch(self, task: sqlite3.Row, payload: dict) -> None:
+        now = self.now()
+        timeout_retry = task["timeout_retry"] == TIMEOUT_RETRY_QUEUED
+        self.store.update(
+            task["id"], status=RUNNING, fired_at=now, progress_at=now, fired_key=task["snapshot_key"],
+            session_url=payload.get("session_url", ""), execution_id=payload.get("execution_id"), note=None,
+            timeout_retry=TIMEOUT_RETRY_STARTED if timeout_retry else task["timeout_retry"],
+        )
+        if timeout_retry and self.execution_status and self.execution_status(payload["execution_id"]) in ("accepted", "running"):
+            self._notify(task["id"], Snapshot([], []))
 
     # ── чат ──
 
@@ -686,15 +847,16 @@ class Engine:
         task = self.store.get(tid)
         sent = set(json.loads(task["notified"]))
         status = task["status"]
+        label = task_label(task)
         out = []
 
         for issue in snap.issues:
             for cid, body in issue.questions:
                 if f"q:{cid}" not in sent and status == NEEDS_INPUT:
                     text = body.lstrip()[len(QUESTIONS_MARKER):].strip()
-                    out.append((f"q:{cid}", f"❓ Задача #{tid} — нужны ответы, чтобы продолжить:\n\n{text}\n\nОтветьте реплаем на это сообщение.", None))
+                    out.append((f"q:{cid}", f"❓ {label} — нужны ответы, чтобы продолжить:\n\n{text}\n\nОтветьте реплаем на это сообщение.", None))
 
-        if status == DONE and "done" not in sent:
+        if status == DONE and "done" not in sent and task["phase_six_issue"] is None:
             lines = [f"✅ Задача #{tid} реализована и влита на прод — можно проверять."]
             for p in sorted(snap.prs, key=lambda p: p.number):
                 if p.state == "merged":
@@ -709,13 +871,16 @@ class Engine:
             out.append(("done", "\n".join(lines), None))
         if status == DEPLOY_FAILED and "deploy_failed" not in sent:
             urls = " ".join(p.deploy_url for p in snap.prs if p.deploy == "failure" and p.deploy_url)
-            out.append(("deploy_failed", f"⛔ Задача #{tid} — деплой упал, автомерж остановлен (issue pipeline:halt). Нужен человек. {urls}".strip(), None))
+            out.append(("deploy_failed", f"⛔ {label} — деплой упал, автомерж остановлен (issue pipeline:halt). Нужен человек. {urls}".strip(), None))
         if status == CONFLICT and "conflict" not in sent:
-            out.append(("conflict", f"🟠 Задача #{tid} — конфликт при вливании, автопочинка не помогла. Нужен человек или «Перезапустить».", RESTART_BTN(tid)))
+            out.append(("conflict", f"🟠 {label} — конфликт при вливании, автопочинка не помогла. Нужен человек или «Перезапустить».", RESTART_BTN(tid)))
+        if status == RUNNING and task["timeout_retry"] == TIMEOUT_RETRY_STARTED and "timeout-retry" not in sent:
+            out.append(("timeout-retry", f"🔁 {label} — после таймаута воркер продолжает из сохранённой рабочей копии.", None))
         if status == FAILED and f"failed:{task['note']}" not in sent:
-            out.append((f"failed:{task['note']}", f"🔴 Задача #{tid} — не удалось довести{': ' + task['note'] if task['note'] else ''}. Подробности — в issue/PR задачи.", RESTART_BTN(tid)))
+            reason = task["note"] or "Подробности — в issue/PR задачи."
+            out.append((f"failed:{task['note']}", f"🔴 {label} — не удалось довести. {reason}", RESTART_BTN(tid)))
         if status == STALLED and "stalled" not in sent:
-            out.append(("stalled", f"⚪ Задача #{tid} — нет движения в GitHub. Проверьте сессию или перезапустите.", RESTART_BTN(tid)))
+            out.append(("stalled", f"⚪ {label} — нет движения в GitHub. Проверьте сессию или перезапустите.", RESTART_BTN(tid)))
 
         for key, text, markup in out:
             mid = self.tg.send(text, reply_markup=markup, reply_to=tid)
@@ -728,7 +893,7 @@ class Engine:
     def render(self, tid: int, snap: Optional[Snapshot] = None) -> None:
         task = self.store.get(tid)
         status = task["status"]
-        lines = [f"Задача #{tid} — {STATUS_LINE[status]}"]
+        lines = [f"{task_label(task)} — {STATUS_LINE[status]}"]
         if status == FAILED and task['note']:
             lines.append(task['note'])
         if status == QUEUED:
@@ -747,6 +912,11 @@ class Engine:
             lines.append(f"{mark} {p['title']} (#{p['number']})")
         if task["session_url"] and status not in TERMINAL:
             lines.append(f"Сессия: {task['session_url']}")
+        if task["phase_six_issue"] is not None and status == RUNNING:
+            activity = self._execution_details(task).activity_at
+            if activity is not None:
+                bucket = int(activity) // ACTIVITY_BUCKET_SECONDS * ACTIVITY_BUCKET_SECONDS
+                lines.append(f"Последняя активность воркера — около {time.strftime('%H:%M UTC', time.gmtime(bucket))}.")
         text = "\n".join(lines)
 
         markup = None
@@ -782,7 +952,8 @@ class Engine:
             first = t["orig_text"].split("\n")
             # Пропускаем служебные строки: [заголовки], «--- Сообщение N ---» у пачки сообщений.
             summary = next((l for l in first if l and not l.startswith(("[", "---"))), "")[:70]
-            lines.append(f"• #{t['id']} {STATUS_LINE[t['status']]} — {summary}")
+            label = f"#{t['id']}" if t["phase_six_issue"] is None else task_label(t)
+            lines.append(f"• {label} {STATUS_LINE[t['status']]} — {summary}")
         return "\n".join(lines)
 
 

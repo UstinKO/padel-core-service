@@ -725,7 +725,20 @@ public class AmericanoService {
     @Transactional
     @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_RESULT)
     public AmericanoMatchDto submitMatchResult(AmericanoMatchResultDto resultDto, Owner currentOwner) {
-        log.info("Submitting match result matchId={}", resultDto.getMatchId());
+        return saveResult(resultDto, currentOwner);
+    }
+
+    public AmericanoMatchDto correctFinishedScore(AmericanoMatchResultDto resultDto, Owner owner) {
+        var match = americanoMatchRepository.findById(resultDto.getMatchId())
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+        tournamentAccessService.assertCanManage(owner, match.getTournament());
+        if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
+            throw new InvalidStateException("finished.results.unavailable");
+        }
+        return saveResult(resultDto, owner);
+    }
+
+    private AmericanoMatchDto saveResult(AmericanoMatchResultDto resultDto, Owner currentOwner) {
 
         AmericanoMatch match = americanoMatchRepository.findById(resultDto.getMatchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
