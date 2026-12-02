@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.Action;
@@ -11,12 +12,13 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
+import com.padle.core.padelcoreservice.service.PairTermsService;
+import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Callback;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -40,7 +42,8 @@ public class PlayerTelegramMenu {
     private final PlayerTelegramAccess access;
     private final PlayerEventsService events;
     private final TournamentParticipationService participation;
-    private final TournamentRegistrationRepository registrations;
+    private final PairTermsService pairTerms;
+    private final DoubleTournamentRegistrationService doubleRegistrations;
     private final ReceiptRegistrations receiptRegistrations;
     private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramMessages messages;
@@ -120,6 +123,8 @@ public class PlayerTelegramMenu {
         switch (parts[1]) {
             case "v" -> card(key, player, callback.from().id(), entry, session);
             case "c" -> confirm(key, callback, player, entry);
+            case "d" -> declinePrompt(key, callback.from().id(), player, entry, session);
+            case "n" -> decline(key, callback, player, entry);
             case "w" -> withdrawalPrompt(key, callback.from().id(), player, entry, session);
             case "x" -> withdraw(key, callback, player, entry);
             default -> throw unavailable();
@@ -165,27 +170,86 @@ public class PlayerTelegramMenu {
                 entry.event().startsAt().format(DATE), Objects.requireNonNullElse(entry.event().clubName(), "—"),
                 messages.text("menu.registration." + entry.registrationStatus(), locale),
                 messages.text("menu.participation." + entry.participationStatus(), locale));
+        if (entry.mode() != Mode.INDIVIDUAL) {
+            String partner = entry.replacementNeeded() ? messages.text("menu.replacementNeeded", locale)
+                    : Objects.requireNonNullElse(entry.partnerName(), messages.text("menu.noPartner", locale));
+            text += "\n" + messages.text("menu.partner", locale, partner);
+            if (entry.mode() == Mode.PAIR) text += "\n\n" + messages.text("menu.pairHelp", locale);
+        }
         send(key, userId, text, cardButtons(player, entry, session));
+    }
+
+    private boolean hasPartner(PlayerPadel player, Entry entry) {
+        return entry.mode() == Mode.PAIR && pairTerms.hasActivePartner(entry.event().id(), player.getId());
+    }
+
+    private boolean canDecline(Entry entry) {
+        return entry.participation().stream().anyMatch(row -> !row.delegated()
+                && row.availableActions().contains(Decision.DECLINE));
     }
 
     private List<List<Button>> cardButtons(PlayerPadel player, Entry entry, String session) {
         var locale = player.getLocale();
+        boolean partner = hasPartner(player, entry);
         var confirm = entry.participation().stream().filter(row -> !row.delegated())
                 .filter(row -> row.availableActions().contains(Decision.CONFIRM))
                 .map(row -> List.of(Button.action(messages.text("confirm", locale), data("c", entry, session))));
-        var withdrawal = entry.availableActions().contains(Action.WITHDRAW)
+        var decline = canDecline(entry) ? Stream.of(List.of(partner
+                ? Button.action(messages.text("menu.decline", locale), data("d", entry, session))
+                : Button.link(messages.text("menu.declineSite", locale), accountUrl()))) : Stream.<List<Button>>empty();
+        boolean canWithdraw = entry.availableActions().contains(Action.WITHDRAW) && !canDecline(entry)
+                && (entry.mode() != Mode.PAIR || partner);
+        var withdrawal = canWithdraw
                 ? Stream.of(List.of(Button.action(messages.text("menu.withdraw", locale), data("w", entry, session))))
                 : Stream.<List<Button>>empty();
         var pair = entry.availableActions().contains(Action.CANCEL_PAIR)
-                ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), baseUrl + "/players/dashboard")))
+                ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
-        var upload = registrations.findById(entry.registrationId())
-                .filter(row -> row.getPlayer().getId().equals(player.getId()))
-                .map(row -> receipts.buttons(row, player.getId(), locale)).orElseGet(List::of);
-        return Stream.of(confirm, withdrawal, pair, upload.stream(), Stream.of(
-                        List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + entry.event().id())),
-                        List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))))
+        var upload = receipts.confirmationButtons(entry.event().id(), player.getId(), locale);
+        return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, upload.stream(),
+                        Stream.of(List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + entry.event().id())),
+                                List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))))
                 .flatMap(stream -> stream).toList();
+    }
+
+    private Stream<List<Button>> replacementButtons(PlayerPadel player, Entry entry, boolean partner) {
+        var locale = player.getLocale();
+        if (entry.mode() == Mode.INDIVIDUAL) return Stream.empty();
+        var self = partner && entry.availableActions().contains(Action.CANCEL_PAIR)
+                ? Stream.of(List.of(Button.link(messages.text("menu.replaceSelf", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        var change = doubleRegistrations.canReplaceCurrentPartner(entry.event().id(), player.getId())
+                ? Stream.of(List.of(Button.link(messages.text("menu.replacePartner", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        var add = !partner ? Stream.of(List.of(Button.link(messages.text("menu.addPartner", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        return Stream.of(self, change, add).flatMap(stream -> stream);
+    }
+
+    private String accountUrl() {
+        return baseUrl + "/players/dashboard";
+    }
+
+    private void declinePrompt(String key, long userId, PlayerPadel player, Entry entry, String session) {
+        if (!canDecline(entry) || !hasPartner(player, entry)) throw unavailable();
+        send(key, userId, messages.text(withdrawalPromptKey(entry), player.getLocale(),
+                messages.eventName(entry.event().name(), player.getLocale())), List.of(
+                List.of(Button.action(messages.text("menu.declineYes", player.getLocale()), data("n", entry, session))),
+                List.of(Button.action(messages.text("menu.keep", player.getLocale()), data("v", entry, session)))));
+    }
+
+    private void decline(String key, Callback callback, PlayerPadel player, Entry entry) {
+        var request = entry.participation().stream().filter(row -> !row.delegated())
+                .filter(row -> row.availableActions().contains(Decision.DECLINE))
+                .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
+        participation.declineTelegram(request.requestId(), player, entry.event().startsAt().toEpochSecond());
+        withdrawn(key, callback, player, entry);
+    }
+
+    private String withdrawalPromptKey(Entry entry) {
+        if (entry.mode() != Mode.PAIR) return "menu.withdrawPrompt";
+        return entry.registrationStatus() == RegistrationStatus.WAITLIST
+                ? "menu.withdrawReservePrompt" : "menu.withdrawPairPrompt";
     }
 
     private void confirm(String key, Callback callback, PlayerPadel player, Entry entry) {
@@ -204,11 +268,12 @@ public class PlayerTelegramMenu {
     }
 
     private void withdrawalPrompt(String key, long userId, PlayerPadel player, Entry entry, String session) {
-        if (!entry.availableActions().contains(Action.WITHDRAW)) {
+        if (!entry.availableActions().contains(Action.WITHDRAW)
+                || entry.mode() == Mode.PAIR && !hasPartner(player, entry)) {
             throw unavailable();
         }
         var locale = player.getLocale();
-        String prompt = entry.mode() == Mode.PAIR ? "menu.withdrawPairPrompt" : "menu.withdrawPrompt";
+        String prompt = withdrawalPromptKey(entry);
         send(key, userId, messages.text(prompt, locale, messages.eventName(entry.event().name(), locale)), List.of(
                 List.of(Button.action(messages.text("menu.withdrawYes", locale), data("x", entry, session))),
                 List.of(Button.action(messages.text("menu.keep", locale), data("v", entry, session)))));
@@ -216,8 +281,12 @@ public class PlayerTelegramMenu {
 
     private void withdraw(String key, Callback callback, PlayerPadel player, Entry entry) {
         events.withdrawTelegram(player, entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
+        withdrawn(key, callback, player, entry);
+    }
+
+    private void withdrawn(String key, Callback callback, PlayerPadel player, Entry entry) {
         send("menu-withdrawn:" + player.getId() + ":" + entry.registrationId() + ":" + entry.version(),
-                callback.from().id(), messages.text("menu.withdrawn", player.getLocale(),
+                callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.getLocale(),
                         messages.eventName(entry.event().name(), player.getLocale())), back(player.getLocale()));
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.getLocale()));
     }

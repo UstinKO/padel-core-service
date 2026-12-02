@@ -117,6 +117,10 @@ public class PlayerEventsService {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
         requireAction(row, version, Action.WITHDRAW);
+        if (Boolean.TRUE.equals(row.getIsDoubleRegistration())
+                && registrationService.findActivePairPartner(row.getTournament().getId(), row).isEmpty()) {
+            throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
+        }
         registrationService.cancelRegistration(row.getTournament().getId(), actor.getId(), null, version);
     }
 

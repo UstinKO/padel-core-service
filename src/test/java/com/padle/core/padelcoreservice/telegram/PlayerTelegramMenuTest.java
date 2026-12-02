@@ -9,10 +9,11 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
+import com.padle.core.padelcoreservice.service.PairTermsService;
+import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,8 +54,8 @@ class PlayerTelegramMenuTest {
         source.setDefaultEncoding("UTF-8");
         menu = new PlayerTelegramMenu(store, players,
                 new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelFixtureBot", false, 24, 3,
-                        null, null, false, "fixture", false, null, null)), events, participation,
-                mock(TournamentRegistrationRepository.class), receiptScope, mock(PlayerTelegramReceipts.class),
+                        null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
+                receiptScope, mock(PlayerTelegramReceipts.class),
                 new PlayerTelegramMessages(source), delivery, api, new PlayerTelegramMenuProperties(true, true, 42L));
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
