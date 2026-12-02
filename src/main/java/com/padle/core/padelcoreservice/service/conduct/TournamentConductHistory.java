@@ -12,6 +12,7 @@ import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductVersions;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchResultDto;
+import com.padle.core.padelcoreservice.dto.conduct.FinishedResults.Correction;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
@@ -72,6 +73,10 @@ public class TournamentConductHistory {
 
         long currentVersion = revision(tournamentId);
         checkExpectedVersion(currentVersion, change.value());
+        if (change.value() == ConductAction.FINISHED_RESULTS && args[1] instanceof Correction correction
+                && correction.expectedVersion() != currentVersion) {
+            throw new InvalidStateException("conduct.history.stale");
+        }
         String before = snapshots.capture(tournamentId, type);
         if (currentVersion == 0) {
             save(tournamentId, null, ConductAction.BASELINE, null, target, before, null, null);

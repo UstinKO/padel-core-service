@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.results;
 
+import com.padle.core.application.results.ResultExportFormat;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -20,12 +21,11 @@ import java.util.zip.ZipOutputStream;
 
 @Component
 public class ResultFiles {
-    public enum Format { XLSX, CSV }
     record Table(String name,List<String> columns,List<? extends List<?>> rows) {}
 
-    public byte[] write(ResultReport report,Format format) throws IOException {
+    public byte[] write(ResultReport report, ResultExportFormat format) throws IOException {
         var tables=tables(report);
-        return format==Format.XLSX?excel(tables):csv(tables);
+        return format == ResultExportFormat.XLSX ? excel(tables) : csv(tables);
     }
 
     private List<Table> tables(ResultReport report) {

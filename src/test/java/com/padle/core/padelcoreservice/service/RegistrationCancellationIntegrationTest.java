@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.SoloRegistrationReminders;
+import com.padle.core.application.registration.SoloRegistrationReminders.Candidate;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
@@ -32,7 +37,6 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
@@ -99,6 +103,9 @@ class RegistrationCancellationIntegrationTest {
     @Autowired RegistrationCancellationService cancellationHistory;
     @Autowired MockMvc mvc;
     @Autowired SpringTemplateEngine templates;
+    @Autowired PairReplacementNotices replacementNotices;
+    @Autowired SoloRegistrationReminders soloReminders;
+    @Autowired TransactionTemplate transactions;
     @Autowired PairTermsService pairTerms;
     @Autowired TournamentParticipationService participation;
     @Autowired ParticipationRequestRepository participationRequests;
@@ -876,6 +883,91 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void reminderSelectionIncludesBothEndsAcrossMidnightAndRechecksTheRow() {
+        LocalDate day = LocalDate.of(2035, 6, 20);
+        var from = day.atTime(22, 0);
+        var atStart = tournament(2);
+        atStart.setFechaInicio(day);
+        atStart.setHoraInicio(from.toLocalTime());
+        var first = registration(atStart, RegistrationStatus.SOLO_SEARCH);
+        var atEnd = tournament(2);
+        atEnd.setFechaInicio(day.plusDays(1));
+        atEnd.setHoraInicio(LocalTime.of(1, 0));
+        var last = registration(atEnd, RegistrationStatus.SOLO_ADD_LATER);
+        var firstCandidate = new Candidate(atStart.getId(), first.getId());
+        var lastCandidate = new Candidate(atEnd.getId(), last.getId());
+
+        assertThat(soloReminders.finalCandidates(from)).containsSubsequence(firstCandidate, lastCandidate);
+        assertThat(soloReminders.finalCandidates(from.minusSeconds(1))).doesNotContain(lastCandidate);
+        assertThat(soloReminders.finalCandidates(from.plusSeconds(1))).doesNotContain(firstCandidate);
+        assertThat(soloReminders.partnerDataCandidates(day)).doesNotContain(firstCandidate, lastCandidate);
+        assertThat(soloReminders.partnerDataCandidates(day.plusDays(1))).contains(lastCandidate);
+
+        jdbc.update("UPDATE tournament_registrations_db SET is_active = false WHERE id = ?", last.getId());
+        assertThat(soloReminders.lockForPartnerData(lastCandidate)).isEmpty();
+        assertThat(soloReminders.lockForFinal(lastCandidate)).isEmpty();
+    }
+
+    @Test
+    void concurrentFinalRemindersRefreshTheSentFlagUnderTheTournamentLock() throws Exception {
+        var event = tournament(2);
+        var now = event.getFechaHoraInicioCompleta().minusHours(1);
+        var row = registration(event, RegistrationStatus.WAITLIST);
+        var candidate = new Candidate(event.getId(), row.getId());
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var selected = new CountDownLatch(2);
+        java.util.concurrent.Callable<Boolean> attempt = () -> transactions.execute(tx -> {
+            assertThat(soloReminders.finalCandidates(now)).contains(candidate);
+            selected.countDown();
+            try {
+                assertThat(selected.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+            }
+            var reminder = soloReminders.lockForFinal(candidate);
+            if (reminder.isEmpty()) return false;
+            assertThat(reminder.get().actionToken()).matches("PAT_[A-F0-9]{20}");
+            soloReminders.markFinalSent(candidate.registrationId());
+            return true;
+        });
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(attempt);
+            var b = executor.submit(attempt);
+            assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void replacementInboxReturnsNewestTwentyAndKeepsFirstDismissal() {
+        var event = tournament(4);
+        long playerId = registration(event, RegistrationStatus.CONFIRMED).getPlayer().getId();
+        var sent = new ArrayList<PairReplacementNotices.Notice>();
+        for (int i = 0; i < 21; i++) {
+            sent.add(0, replacementNotices.record(new PairReplacementNotices.NewNotice(
+                    playerId, event.getId(), event.getNombre(), "Booker", "Partner " + i)));
+        }
+        assertThat(replacementNotices.unread(playerId)).containsExactlyElementsOf(sent.subList(0, 20));
+
+        long latest = sent.get(0).id();
+        replacementNotices.dismiss(playerId, latest);
+        assertThat(replacementNotices.unread(playerId)).containsExactlyElementsOf(sent.subList(1, 21));
+
+        // PostgreSQL возвращает один CURRENT_TIMESTAMP на всю тестовую транзакцию.
+        var earlier = java.sql.Timestamp.valueOf("2020-01-02 10:00:00");
+        jdbc.update("UPDATE pair_replacement_notices_db SET dismissed_at = ? WHERE id = ?", earlier, latest);
+        replacementNotices.dismiss(playerId, latest);
+        assertThat(jdbc.queryForObject("SELECT dismissed_at FROM pair_replacement_notices_db WHERE id = ?",
+                java.sql.Timestamp.class, latest)).isEqualTo(earlier);
+    }
+
+    @Test
     void dashboardShowsUnlistedPairTournamentOnlyToItsParticipants() throws Exception {
         var hidden = tournament(4);
         hidden.setTipo(TournamentType.AMERICANO_TEAMS);
@@ -1482,8 +1574,8 @@ class RegistrationCancellationIntegrationTest {
         doubles.proposePair(event.getId(), proposer.getPlayer().getId(), target.getId());
         String token = target.getPartnerRegistrationToken();
 
-        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponseRepository.Response.DECLINED);
-        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponseRepository.Response.DECLINED);
+        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponses.Response.DECLINED);
+        assertThat(doubles.declinePairProposal(token)).isEqualTo(PairProposalResponses.Response.DECLINED);
         assertThat(proposer.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(target.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(target.getPartnerRegistrationToken()).isNull();

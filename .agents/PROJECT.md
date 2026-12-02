@@ -11,6 +11,10 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/done/LFPT-1227-dashboard-card-actions.md).
+
+Закрытая React-навигация: `App.tsx` сохраняет совместимый `/preview/players/events` и возвращает старый адрес кабинета на серверный `/players/dashboard`; `AccountNav` открывает существующие кабинет/профиль, `PlayerEventsPage` сохраняет preview-маршрут события и язык. Оформление и публичные переключатели не меняются. [Объём переходов](../specs/done/LFPT-1190-preview-navigation.md).
+
 `TelegramConnectController` задаёт для страницы подключения и сохранения контекста no-store/no-transform, no-referrer и CSP со скриптами/соединениями только своего origin. Браузерный сценарий проверяет имитацию сторонней вставки и контроль без CSP. [Защита страницы](../docs/player-telegram-interface.md).
 
 Общий вход Telegram UI: `telegram-connect.html` / JS / CSS, `telegram-invitation.js` в действующем редакторе. Кнопка подтверждает профиль только явным POST, окончательная связь — в исходном боте. Fragment очищается, контекст вкладки выбирает публичный UUID request; неизвестный ответ проверяется вручную. Настоящий `PlayerTelegramOnboardingBrowserTest` включён в существующий browser CI. [Проверки](../docs/player-telegram-interface.md).
@@ -51,8 +55,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 | Область | Где работать сейчас |
 |---|---|
-| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира. `conduct.bracket` владеет `Match`, `MatchRepository` и реализацией `BracketMatchLookup`. В `conduct.history` меняются запросы журнала, поиск по ключу повтора, снятие и восстановление снимков. `conduct.points.JdbcAdditionalPoints` читает данные редактора и сохраняет корректировки. В `ranking` находятся `Ranking`, `RankingRepository` и адаптер `JpaClassicRankings`. В `registration` адаптер `JpaParticipationRequests` владеет запросами на подтверждение участия |
-| Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `ranking`, `registration`, `roundrobin`, `tournament`. Здесь находятся сценарий классического рейтинга `RankingService` и его порт `ClassicRankings`. Другие примеры — `AdditionalPoints`, `ScoreSheet`, `ConductSnapshots`, `ConductVersions`, `PlayerProfiles`, `PairSettlements`, `ParticipationRequestStore`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
+| JPA/JDBC, Spring Data и маппинг хранения для уже выделенных областей | `padel-persistence/src/main/java/com/padle/core/persistence/`. `clubs` хранит клубы, `identity` — владельцев, профили, контакты, гостевое объединение и токены восстановления. `tournament` владеет `Tournament`, `TournamentRegistration`, `Payment`, их репозиториями, журналом отмен, расчётами пар и outbox. `conduct.kingofcourt` хранит проведение King of Court, раунды, корты, пары, результаты и статистику. `conduct.americano` хранит раунды, матчи, игроков, команды и JPA-адаптеры кругового турнира. `conduct.bracket` владеет `Match`, `MatchRepository` и реализацией `BracketMatchLookup`. В `conduct.history` меняются запросы журнала, поиск по ключу повтора, снятие и восстановление снимков. `conduct.points.JdbcAdditionalPoints` читает данные редактора и сохраняет корректировки. В `ranking` находятся `Ranking`, `RankingRepository` и адаптер `JpaClassicRankings`. В `registration` адаптер `JpaParticipationRequests` владеет запросами на подтверждение участия, а `JdbcPairProposalResponses` хранит ответы на предложение пары. Журнал операций с одиночными заявками обслуживает `registration.JdbcSoloRosterOperations`. Уведомления о замене партнёра хранит `registration.JdbcPairReplacementNotices`. Планировщик напоминаний получает заявки через `registration.JpaSoloRegistrationReminders`. В `tournament` адаптер `JpaPublicTournamentCatalog` читает каталог, главную и календарь, а `JpaTournamentListDetails` загружает клубы и состав сразу для списка турниров. В `publication` адаптер `JdbcTournamentSocialPackages` хранит тексты и JPG комплекта турнира. Результат финала, проведение King и порядок Americano для редактора читает `JdbcTournamentSocialDraftSource`. В `marketing` адаптеры `JdbcInternalAttribution` и `JdbcMetaAttribution` хранят визиты, привязку к игроку и согласия. Чтение маркетинговых отчётов выполняют `JdbcMarketingPaymentsReader` и `JdbcSourceReportReader` через порты application. В `telegram` адаптер `JdbcTelegramPipelineControl` хранит паузу конвейера. В `results` адаптер `JdbcResultExportSource` читает данные турнира, участников и матчей для отчёта, а `JdbcResultExportAudit` записывает факты выгрузки. Административный JSON для сверки формирует `JdbcTournamentAuditExport` по запросу из `padel-persistence/src/main/resources/sql/tournament-audit-export.sql` |
+| Прикладные сценарии, нейтральные порты и доменные типы | `padel-application/src/main/java/com/padle/core/application/`. `clubs`, `conduct`, `identity`, `marketing`, `publication`, `ranking`, `registration`, `results`, `roundrobin`, `telegram`, `tournament`. Здесь находятся сценарий классического рейтинга `RankingService` и его порт `ClassicRankings`. Другие примеры — `AdditionalPoints`, `ScoreSheet`, `ConductSnapshots`, `ConductVersions`, `PlayerProfiles`, `PairSettlements`, `ParticipationRequestStore`, `PairProposalResponses`, `PairReplacementNotices`, `SoloRegistrationReminders`, `PublicTournamentCatalog`, `TournamentListDetails`, `TournamentSocialPackages`, `SoloRosterOperations`, `TelegramPipelineControl`, `RegistrationStatus`, `TournamentType` и команды кругового проведения |
 | Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
 | Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
@@ -472,17 +476,14 @@ service/
 ├── PlayerService, OwnerService, ClubService
 ├── EmailService, PasswordResetService, PaymentService
 ├── RecaptchaService, WebSocketService
-├── SoloRegistrationSchedulerService  # регистрация "ищу пару" + автосведение пар по расписанию
+├── SoloRegistrationSchedulerService  # напоминания по одиночным заявкам на парные турниры
 ├── TelegramService, TelegramBotPoller, TelegramReminderScheduler
 └── (security) JwtService, CompositeUserDetailsService, CustomOAuth2UserService
 
 model/
 ├── Owner и формат чтения старых сессий PlayerPadel
-├── TelegramPipelineState
 └── enums/ → OwnerRole, …
 
-repository/
-└── TelegramPipelineStateRepository, …
 ```
 
 `padel-persistence` содержит хранилища клубов, учётных записей, турнира, регистраций и оплат. Запросы и журналы отмен, расчёты пар и outbox используют порты `padel-application`. Там же находятся перечисления турниров, регистраций и оплат. [Границы хранения регистраций](../docs/modular-monolith/phase-6/registration-payment-storage.md)
@@ -511,11 +512,11 @@ repository/
 | `americano_matches_db` | `AmericanoMatch` | Матчи Americano |
 | `americano_players_db` | `AmericanoPlayer` | Игроки Americano |
 | `americano_teams_db` | `AmericanoTeam` | Команды Team Americano |
-| `telegram_pipeline_state_db` | `TelegramPipelineState` | Выключатель Telegram-входа в конвейер |
+| `telegram_pipeline_state_db` | `JdbcTelegramPipelineControl` в `padel-persistence` | Выключатель Telegram-входа в конвейер |
 
 ### Database Migrations
 
-Все изменения схемы — YAML-файлы в `padel-persistence/src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия v1.96. `ddl-auto = none` оставляет управление схемой Liquibase. Новые файлы добавлять со следующим номером и регистрировать в `changelog-master.yaml`.
+Все изменения схемы — YAML-файлы в `padel-persistence/src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия v1.101. `ddl-auto = none` оставляет управление схемой Liquibase. Новые файлы добавлять со следующим номером и регистрировать в `changelog-master.yaml`.
 
 ### Email Templates
 
@@ -573,7 +574,7 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 
 ## Deployment
 
-Push в `master` запускает `.github/workflows/deploy.yml`: сборка jar, проверка Vite/Expo и SHA-256 → неизменяемый runtime-образ в CI → пакет образа и публичного манифеста → SCP → автономный `release-runner.pyz`. Runner снимает приватный снимок фактической Compose-конфигурации и окружения; переключает только `padel-app` по image ID с `--no-deps --no-build --pull never`, проверяет readiness, revision header и байты ресурсов. Лишь после smoke фиксирует текущую версию. Ошибка восстанавливает предыдущие образ, конфигурацию и метаданные; прерванное переключение восстанавливается по журналу. Текущий/предыдущий выпуск и исходный baseline сохраняются, старые hashed chunks доступны открытым вкладкам. БД не откатывается, production SPA allowlist остаётся пустым. [Механизм, ограничения и ручное восстановление](../docs/ui-v2-release.md).
+По [регламенту релизов](../docs/weekly-releases.md) понедельничный выпуск либо ручной hotfix запускает `.github/workflows/production-release.yml`. Этапы поставки — сборка jar, проверка Vite/Expo и SHA-256 → неизменяемый runtime-образ в CI → пакет образа и публичного манифеста → SCP → автономный `release-runner.pyz`. Runner снимает приватный снимок фактической Compose-конфигурации и окружения; переключает только `padel-app` по image ID с `--no-deps --no-build --pull never`, проверяет readiness, revision header и байты ресурсов. Лишь после smoke фиксирует текущую версию. Ошибка восстанавливает предыдущие образ, конфигурацию и метаданные; прерванное переключение восстанавливается по журналу. Текущий/предыдущий выпуск и исходный baseline сохраняются, старые hashed chunks доступны открытым вкладкам. БД не откатывается, production SPA allowlist остаётся пустым. [Механизм, ограничения и ручное восстановление](../docs/ui-v2-release.md).
 
 
 ### Серверный стек (production; адрес сервера — в приватном `.agents/SECURITY.md`)
@@ -593,7 +594,7 @@ Push в `master` запускает `.github/workflows/deploy.yml`: сборка
 
 Все Docker-порты привязаны к `127.0.0.1` (localhost binding) — прямой доступ из интернета закрыт. Подробнее — [.agents/SECURITY.md](SECURITY.md).
 
-**Доступ для анализа:** при необходимости диагностики (проверить состояние контейнеров, логи, `current_version.txt`, health-check и т.п.) — SSH на сервер напрямую (`ssh root@<адрес сервера>`, адрес — в приватном `.agents/SECURITY.md`, в облачной роутине недоступен и не нужен). Для рутинной проверки статуса деплоя предпочтительнее `gh run view <run-id> --log` (шаг "Activate and verify release" в `deploy.yml` сообщает итог выпуска без SSH) — см. `.agents/workflows/develop-feature.md § Шаг 7`. Read-only диагностика по SSH не требует отдельного согласования; любые изменения на сервере — по-прежнему только с отдельным согласованием (см. `GIT_WORKFLOW.md §7`).
+**Доступ для анализа:** при необходимости диагностики (проверить состояние контейнеров, логи, `current_version.txt`, health-check и т.п.) — SSH на сервер напрямую (`ssh root@<адрес сервера>`, адрес — в приватном `.agents/SECURITY.md`, в облачной роутине недоступен и не нужен). Для рутинной проверки статуса деплоя предпочтительнее `gh run view <run-id> --log` (шаг "Activate and verify release" в `production-release.yml` сообщает итог выпуска без SSH) — см. `.agents/workflows/develop-feature.md § Шаг 7`. Read-only диагностика по SSH не требует отдельного согласования; любые изменения на сервере — по-прежнему только с отдельным согласованием (см. `GIT_WORKFLOW.md §7`).
 
 ---
 
@@ -617,7 +618,7 @@ Push в `master` запускает `.github/workflows/deploy.yml`: сборка
 | `GET /qr/reby/telegram` | Публичный | RebyQrController, фиксированный 302, telegram |
 | `GET /api/admin/marketing/qr-stats` | SUPER_ADMIN | Отчёт за период по marketing_qr_daily_db |
 
-Счётчики: QrStatsService / QrStatsRepository, атомарный PostgreSQL upsert,
+Счётчики: QrStatsService в bootstrap, порт QrCounters в application и JdbcQrCounters в persistence; атомарный PostgreSQL upsert,
 даты America/Argentina/Buenos_Aires. Подробности — docs/domain-overview.md.
 
 ## Измерение рекламы Meta
@@ -643,7 +644,7 @@ Thymeleaf admin/qr-report, static/js/qr-report.js, static/css/qr-report.css.
 
 ### Публичный API UI v2
 
-`PublicDiscoveryController` / `PublicDiscoveryService`: `GET /api/public/home`, `/api/public/catalog`, `/api/public/clubs`, `/api/public/clubs/{id}`. Каталог использует `PublicCatalogSpecification`, пагинацию БД и пакетный маппинг `TournamentService`. Мобильный `/api/public/tournaments` сохранён. [Контракт](../docs/endpoints/public-schedule.md#публичные-данные-ui-v2).
+`PublicDiscoveryController` / `PublicDiscoveryService`: `GET /api/public/home`, `/api/public/catalog`, `/api/public/clubs`, `/api/public/clubs/{id}`. `PublicTournamentCatalog` возвращает страницу с общим числом совпадений. Criteria, сортировка и пакетное чтение мест и клубов находятся в `padel-persistence`. Мобильный `/api/public/tournaments` сохранён. [Контракт](../docs/endpoints/public-schedule.md#публичные-данные-ui-v2).
 
 `PublicCalendarController` / `PublicCalendarService`: GET `/api/public/calendar`, `/api/public/calendar/catalog` — публичный месяц без усечения и безопасный карточный каталог. GET `/api/players/me/calendar` — отдельные статусы только текущего PLAYER. Общие формат и уровни, локальные даты, названия организаций и публичные справочники. [Контракт](../docs/endpoints/public-calendar.md).
 
@@ -745,6 +746,12 @@ Telegram-пилот: `telegram.players.pilot-enabled=true` по умолчани
 
 Ручное объединение профилей по ID: `GuestProfileClaimService.manualReview/manualMerge`, readiness и contactChoice; [контракт](../docs/guest-profile-merge.md). Телефонная заявка проверяется независимо; миграция v1.90, аудит contact_resolution.
 
+Ручной источник также может быть зарегистрированным аккаунтом. `ProfileMergePreparation`
+и `identity.JdbcProfileMergePreparation` проверяют связанные строки, revision и перенос
+служебных данных; v1.99 сохраняет снимок аудита и цепочки ID. Классический рейтинг
+пересчитывается общим `RankingStatistics.replay`. `GuestSessionFilter` проверяет
+доступность всех PlayerPrincipal; объединённый ID исключён из парольного и Google-входа.
+
 Экран ручного объединения: явная готовность, contactChoice и отключённая кнопка с причиной; `GuestProfileMergeBrowserTest` проверяет настоящий UI на отдельной базе и входит в browser job.
 
 Индивидуальные пульты и публичные страницы используют общий `individual-ranking.js`/CSS и фрагмент: итог рядом с именем, раскрытие статистики и прежних действий на телефоне; публично — весь состав, три столбца без уровня, расшифровка только для просмотра и серверная первичная выдача; серверный контракт сохраняется. [Спецификация](../specs/done/LFPT-1401-compact-individual-ranking.md).
@@ -764,3 +771,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 ### Помощь истории проведения
 
 `fragments/conduct-history.html` и `admin/tournaments/conduct-history.html` используют девять тем общего action-help; узкая вёрстка — `conduct-history-help.css`. Серверные восстановление, права и снимки не меняются. `ConductHistoryActionHelpTest` проверяет HTML/доступ, `ConductHistoryHelpBrowserTest` — четыре роли, три языка, 1440/390/320, черновики и отсутствие записи от помощи на отдельной PostgreSQL; включён в browser-marketing. [Сопровождение и запуск](../docs/organizer-action-help.md).
+
+Ожидание Team Playoff: TeamWaiting (engines), TeamQualificationScheduling и защищённый court-board; ready_at, замороженный плановый старт, первый старт/окончание. Реестры v1.100 переживают историю; общие DTO не сериализуют метрики. [Контракт](../specs/done/LFPT-1541-team-waiting-timeline.md).

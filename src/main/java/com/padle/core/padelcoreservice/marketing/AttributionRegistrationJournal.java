@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.application.marketing.InternalAttribution;
 import com.padle.core.application.registration.RegistrationAttributionSnapshots;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ import java.util.UUID;
 @Slf4j
 public class AttributionRegistrationJournal {
     private final RegistrationAttributionSnapshots snapshots;
-    private final InternalAttributionService context;
+    private final InternalAttribution attribution;
     private final ObjectProvider<PlatformTransactionManager> transactions;
 
     public void registration(Long registrationId) {
@@ -67,7 +68,7 @@ public class AttributionRegistrationJournal {
     }
 
     private void snapshot(Long id, Long actor, UUID visitor, Instant at) {
-        context.bind(visitor, actor);
+        attribution.bind(visitor, actor);
         snapshots.record(id, actor, visitor, at);
     }
 }

@@ -11,7 +11,6 @@ import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.padelcoreservice.metrics.EmailMetricsService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.mail.MessagingException;
@@ -114,7 +115,7 @@ class EmailFooterLinksRenderTest {
                 price, price.add(price), price, "ARS", "C7", BASE_URL + "/terminos");
         var cancellation = new PairTermsService.Cancellation("token", false, true, true, true, freeUntil,
                 "ARS", price, BigDecimal.ZERO, price, BigDecimal.ZERO, "", "");
-        var notice = new PairReplacementNoticeService.Notice(1L, TOURNAMENT, PLAYER, "Alex");
+        var notice = new PairReplacementNotices.Notice(1L, TOURNAMENT, PLAYER, "Alex");
 
         Map<String, Runnable> cases = new LinkedHashMap<>();
         cases.put("admin-solo-registration", () -> service.sendAdminSoloRegistrationNotification(

@@ -12,6 +12,19 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
             for name in ['PublicClub', 'PublicClubQuery', 'ClubReadPort', 'ClubDetails', 'InternalClubReadPort',
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
+REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
+REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in (
+    'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat', 'ResultExportSource',
+    'ResultExportSource$Inputs', 'ResultExportSource$Event', 'ResultExportSource$KingRun',
+    'ResultExportSource$Team', 'ResultExportSource$Profile', 'ResultExportSource$Match', 'TournamentAuditExport'))
+REQUIRED.update(PREFIX + 'publication/TournamentSocialPackages' + suffix + '.class'
+                for suffix in ('', '$Format', '$Slot', '$Metadata', '$Content', '$Card'))
+REQUIRED.update(PREFIX + 'publication/' + name + '.class'
+                for name in ('TournamentSocialDraftSource', 'TournamentSocialDraftSource$PlayoffFinal'))
+REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in (
+    'QrCounters', 'QrCounters$Day', 'InternalAttribution', 'MetaAttribution', 'MarketingPaymentsReader', 'MarketingPaymentsReader$Row',
+    'SourceReportReader', 'SourceReportReader$Query', 'SourceReportReader$Result',
+    'SourceReportReader$Counts', 'SourceReportReader$Row'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
@@ -20,7 +33,10 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PlayerContacts', 'PlayingSide', 'GuestProfileClaims', 'GuestProfileClaims$Claim',
     'GuestProfileHistory', 'GuestProfileHistory$Counts',
 ])
-REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in ('Nivel', 'GenderFormat'))
+REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
+    'Nivel', 'GenderFormat', 'PublicCatalogFilter', 'DeclaredEventLevel', 'PublicTournamentCatalog',
+    'PublicTournamentCatalog$Event', 'PublicTournamentCatalog$Page', 'PublicTournamentCatalog$Participation',
+    'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
@@ -34,7 +50,12 @@ REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
     'ClassicRankings', 'ClassicRankings$Standing', 'ClassicMatchScore', 'RankingService', 'RankingStatistics'))
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
-    'ParticipationRequestStore$Trigger', 'ParticipationStatus'))
+    'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
+    'SoloRegistrationReminders', 'SoloRegistrationReminders$Candidate', 'SoloRegistrationReminders$PartnerData',
+    'SoloRegistrationReminders$FinalReminder', 'PartnerActionTokens',
+    'PairReplacementNotices', 'PairReplacementNotices$Notice', 'PairReplacementNotices$NewNotice',
+    'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
+    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [

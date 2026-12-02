@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.dto.PublicCatalogFilter;
+import com.padle.core.application.tournament.PublicCatalogFilter;
 import com.padle.core.padelcoreservice.dto.PublicCatalogPage;
 import com.padle.core.padelcoreservice.dto.PublicHomeResponse;
 import com.padle.core.contract.clubs.Club;

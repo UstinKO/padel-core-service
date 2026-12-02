@@ -26,6 +26,8 @@ def escaped(value):
 
 
 class DockerAdapter:
+    request_timeouts = {}
+
     def __init__(self, root, store, project, service, fetch=None, timeout=120):
         self.root = Path(root)
         self.store = Path(store)
@@ -136,19 +138,30 @@ class DockerAdapter:
             return self.http
         container = self.container()['Id']
         def request(path):
+            timeout = self.request_timeouts.get(path, 8)
             try:
-                response = run(['docker', 'exec', container, 'curl', '--max-time', '8', '--silent', '--show-error',
+                response = run(['docker', 'exec', container, 'curl', '--max-time', str(timeout), '--silent', '--show-error',
                                 '--include', 'http://127.0.0.1:8080' + path])
-            except subprocess.CalledProcessError:
-                return smoke.Response(503, {}, b'')
-            head, body = response.split(b'\r\n\r\n', 1)
-            lines = head.decode('iso-8859-1').split('\r\n')
-            return smoke.Response(int(lines[0].split()[1]), dict(line.split(': ', 1) for line in lines[1:] if ': ' in line), body)
+            except subprocess.CalledProcessError as error:
+                if path == '/actuator/health/readiness':
+                    return smoke.Response(503, {}, b'')
+                target = path if path in ('/', '/api/marketing/config') else 'статический ресурс'
+                if error.returncode == 28:
+                    smoke.reject(f'{target} — время ожидания HTTP-ответа истекло ({timeout} с)')
+                smoke.reject(f'{target} — сбой HTTP-запроса, код команды {error.returncode}')
+            try:
+                head, body = response.split(b'\r\n\r\n', 1)
+                lines = head.decode('iso-8859-1').split('\r\n')
+                status = int(lines[0].split()[1])
+            except (ValueError, IndexError):
+                smoke.reject('Не удалось разобрать HTTP-ответ приложения')
+            headers = dict(line.split(': ', 1) for line in lines[1:] if ': ' in line)
+            return smoke.Response(status, headers, body)
         return request
 
     def smoke(self, record):
         if self.container()['Image'] != record['image']:
-            raise ValueError('Запущен другой образ')
+            smoke.reject('Запущен другой образ')
         manifest = json.loads((self.folder(record) / 'manifest.json').read_text())
         smoke.check(manifest, self.fetch(record), record['managed'], self.timeout)
 

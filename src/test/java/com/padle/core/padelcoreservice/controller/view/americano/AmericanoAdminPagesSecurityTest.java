@@ -115,6 +115,39 @@ class AmericanoAdminPagesSecurityTest {
                 .assertCanManageTournament(owner, TOURNAMENT_ID);
     }
 
+    @Test
+    void playerAndAnonymousCannotReadWaitingApi() throws Exception {
+        String url = "/tournaments/team-playoff/api/42/court-board";
+        mockMvc.perform(get(url).accept("application/json").with(user("player@test").roles("PLAYER")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(url).accept("application/json"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(teamPlayoffService);
+    }
+
+    @Test
+    void organizerWithoutThisTournamentCannotReadWaitingApi() throws Exception {
+        var owner = Owner.builder().id(7L).email("other@test").password("x").role(OwnerRole.ORGANIZER).build();
+        org.mockito.Mockito.doThrow(new org.springframework.security.access.AccessDeniedException("denied"))
+                .when(tournamentAccessService).assertCanManageTournament(owner, TOURNAMENT_ID);
+        mockMvc.perform(get("/tournaments/team-playoff/api/42/court-board").accept("application/json").with(user(owner)))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(teamPlayoffService);
+    }
+
+    @Test
+    void organizerWithConductAccessGetsSeparateWaitingContract() throws Exception {
+        var owner = Owner.builder().id(7L).email("owner@test").password("x").role(OwnerRole.ORGANIZER).build();
+        var wait = new TeamPlayoffService.TeamWait(1, 1, 720L, 1020, 2220, java.time.LocalDateTime.now(),
+                "recommended", 720L, true, "waiting", List.of());
+        when(teamPlayoffService.qualificationSchedulingState(TOURNAMENT_ID)).thenReturn(
+                new TeamPlayoffService.SchedulingState(java.time.LocalDateTime.now(), List.of(wait), true, List.of()));
+        mockMvc.perform(get("/tournaments/team-playoff/api/42/court-board").accept("application/json").with(user(owner)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.scheduling.teams[0].firstSeconds").value(720));
+        verify(tournamentAccessService).assertCanManageTournament(owner, TOURNAMENT_ID);
+    }
+
     private static List<String> allPages() {
         return Stream.concat(MANAGED_PAGES.stream(), Stream.of(PREVIEW_PAGE)).toList();
     }

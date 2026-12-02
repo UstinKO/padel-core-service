@@ -27,8 +27,9 @@
     const signed = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
     const percent = new Intl.NumberFormat(locale, { style: 'percent' });
     const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
-    const history = Array.from(panel.querySelectorAll('li[data-day]'), item => ({
+    const entries = Array.from(panel.querySelectorAll('li[data-day]'), item => ({
         day: Date.parse(item.dataset.day),
+        unrated: item.dataset.unrated === 'true',
         elo: Number(item.dataset.elo),
         change: Number(item.dataset.change),
         wins: Number(item.dataset.wins),
@@ -38,6 +39,7 @@
         format: item.dataset.format,
         resultsUrl: item.dataset.resultsUrl
     }));
+    const history = entries.filter(event => !event.unrated);
     let visible;
     let points = [];
 
@@ -69,15 +71,15 @@
         pair: recentEvents.dataset.pairLabel
     };
     const eventButtons = [];
-    history.slice().reverse().forEach((event, index) => {
+    entries.slice().sort((a, b) => b.day - a.day).forEach((event, index) => {
         const row = document.createElement('div');
         row.className = 'elo-preview-event-row';
         row.hidden = index >= 3;
-        const button = document.createElement('button');
-        button.type = 'button';
+        const button = document.createElement(event.unrated ? 'div' : 'button');
+        if (!event.unrated) button.type = 'button';
         button.className = 'elo-preview-event' + (event.change < 0 ? ' loss' : '');
         const label = document.createElement('span');
-        const format = formats[event.format] || recentEvents.dataset.unknownLabel;
+        const format = event.unrated ? recentEvents.dataset.mixedLabel : (formats[event.format] || recentEvents.dataset.unknownLabel);
         const title = event.title || `${format} · ${event.category}`;
         const name = document.createElement('span');
         name.className = 'elo-preview-event-title';
@@ -86,12 +88,12 @@
         meta.className = 'elo-preview-event-meta';
         meta.textContent = `${format} · ${event.category} · ${date.format(event.day)}`;
         const detail = document.createElement('b');
-        detail.textContent = `${number.format(event.elo)} Elo`;
+        detail.textContent = event.unrated ? '' : `${number.format(event.elo)} Elo`;
         label.append(name, meta, detail);
         const change = document.createElement('strong');
-        change.textContent = `${signed.format(event.change)} Elo`;
+        change.textContent = event.unrated ? '' : `${signed.format(event.change)} Elo`;
         button.append(label, change);
-        button.addEventListener('click', () => {
+        if (!event.unrated) button.addEventListener('click', () => {
             if (!visible.includes(event)) {
                 period.value = 'all';
                 showPeriod();
@@ -224,7 +226,7 @@
         const event = visible[picker.selectedIndex];
         panel.querySelector('[data-elo-point]').textContent =
             `${number.format(event.elo)} Elo (${signed.format(event.change)}) · ${event.wins} / ${event.matches}`;
-        eventButtons.forEach(item => item.button.setAttribute('aria-current', String(item.event === event)));
+        eventButtons.filter(item => !item.event.unrated).forEach(item => item.button.setAttribute('aria-current', String(item.event === event)));
         tooltip.hidden = true;
         draw();
     }

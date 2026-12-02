@@ -137,7 +137,7 @@ SITE_KEY, SECRET_KEY
 | Домен | `epadel.org` |
 | Сервер | Ubuntu 22.04 (адрес не публикуется) |
 | Grafana | `https://epadel.org/grafana/` |
-| Deploy | Push в `master` → GitHub Actions → Docker |
+| Deploy | [Недельные релизы и hotfix](weekly-releases.md) → GitHub Actions → Docker |
 
 Измерение рекламы: [Meta — события, согласие, атрибуция и CAPI](endpoints/meta-marketing.md).
 
@@ -154,3 +154,9 @@ SITE_KEY, SECRET_KEY
 - [Универсальный экспорт результатов](endpoints/tournament-results-export.md) — Excel / CSV одного мероприятия, только SUPER_ADMIN, контакты по явному выбору.
 
 - [Экспорт результатов в админке](results-export-interface.md) — выбор Excel / CSV и отдельный режим телефонов.
+
+- [Ожидание команд парного турнира](../specs/features/LFPT-1541-team-waiting-timeline.md) — временные границы, исправления и доступ только организаторам.
+
+- [Интервалы в пульте организатора](../specs/features/LFPT-1542-team-waiting-interface.md) — детализация ожидания, состояния и доступ.
+
+- [Завершение ранней 1/8 и приёмка Team Playoff](../specs/features/LFPT-1675-early-round-completion.md) — статус раунда и матрица 8–16 пар на 4/5 кортах.

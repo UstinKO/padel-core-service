@@ -96,6 +96,12 @@ class TeamPlayoffEndToEndTest {
     @Autowired
     private TournamentConductHistory history;
     @Autowired
+    private TeamPlayoffCourts courts;
+    @Autowired
+    private com.padle.core.padelcoreservice.service.PaymentService paymentService;
+    @Autowired
+    private com.padle.core.persistence.tournament.TournamentRegistrationRepository registrationRepository;
+    @Autowired
     private PlayoffPairExchange exchange;
     @Autowired
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
@@ -119,7 +125,7 @@ class TeamPlayoffEndToEndTest {
     @ParameterizedTest
     @CsvSource({"8,4", "8,5", "9,4", "9,5", "10,4", "10,5", "11,4", "11,5", "12,4", "12,5",
             "13,4", "13,5", "14,4", "14,5", "15,4", "15,5", "16,4", "16,5"})
-    void asynchronousQualificationUsesAllCourtsAndRechecksEveryAssignment(int count, int courts) {
+    void asynchronousFullTournamentUsesAllCourtsAndRechecksEveryAssignment(int count, int courts) {
         long tournament = createTournament(count);
         var teams = createTeams(tournament, count);
         playoffService.initQualification(tournament, courts);
@@ -150,6 +156,46 @@ class TeamPlayoffEndToEndTest {
         assertThat(active).hasSizeLessThanOrEqualTo(courts);
         assertThat(active).allMatch(m -> m.getCourtNumber() != null && m.getCourtNumber() >= 1 && m.getCourtNumber() <= courts);
         assertThat(active.stream().map(AmericanoMatch::getCourtNumber).distinct().count()).isEqualTo(active.size());
+        assertQuarterFinalSeedingMatchesSpecTable(tournament, count);
+        playThroughPlayoff(tournament);
+        assertChampionAndRunnerUpDetermined(tournament);
+        assertNoUnexplainedRematchesInPlayoff(tournament);
+        assertPublicSnapshotMatchesBracket(tournament);
+        assertThat(publicLive.snapshot(tournament).metadata().phase().name()).isEqualTo("FINISHED");
+        assertThat(playoffService.getActiveMatches(tournament)).isEmpty();
+        assertThat(playoffService.getQueue(tournament)).isEmpty();
+        assertThat(playoffService.qualificationSchedulingState(tournament).teams())
+                .allSatisfy(team -> {
+                    assertThat(team.state()).isEqualTo("finished");
+                    assertThat(team.currentSeconds()).isNull();
+                    assertThat(team.intervals()).noneMatch(TeamPlayoffService.TeamPause::current);
+                });
+        assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.PLAYOFF))
+                .allSatisfy(match -> {
+                    assertThat(match.isCompleted()).isTrue();
+                    assertThat(match.getRound().isCompleted()).isTrue();
+                });
+    }
+
+    @Test
+    void recommendsFirstGamesButAllowsASafeManualSecondGame() {
+        long tournament = createTournament(14);
+        var teams = createTeams(tournament, 14);
+        playoffService.initQualification(tournament, 4);
+        for (int index = 0; index < 12; index += 2) {
+            var match = playoffService.createQualificationMatch(tournament, teams.get(index).getId(),
+                    teams.get(index + 1).getId(), 1);
+            playoffService.submitQualResult(match.getId(), 6, 2);
+        }
+        var recommended = playoffService.suggestSecondRoundPairings(tournament).get(0);
+        assertThat(recommended.isFirstMatch()).isTrue();
+        assertThat(List.of(recommended.getTeam1().getId(), recommended.getTeam2().getId()))
+                .containsExactlyInAnyOrder(teams.get(12).getId(), teams.get(13).getId());
+        var manual = playoffService.createQualificationMatch(tournament, teams.get(0).getId(),
+                teams.get(2).getId(), 1);
+        assertThat(manual.getCourtNumber()).isEqualTo(1);
+        assertThat(manual.isInProgress()).isTrue();
+        assertThat(playoffService.suggestSecondRoundPairings(tournament).get(0).isFirstMatch()).isTrue();
     }
 
     @Test
@@ -296,6 +342,7 @@ class TeamPlayoffEndToEndTest {
         long tournament = createTournament(10);
         runQualification(tournament, createTeams(tournament, 10));
         playoffService.initPlayoff(tournament);
+        cancelUnplayedCourts(tournament);
         var original = playoffService.getPlayoffMatches(tournament).stream().map(BracketMatch::of).toList();
         playoffService.regeneratePlayoff(tournament);
         var playIn = playoffService.getPlayoffMatches(tournament).stream()
@@ -322,6 +369,7 @@ class TeamPlayoffEndToEndTest {
         var playIn = playoffService.getPlayoffMatches(tournament).stream()
                 .filter(m -> m.getPlayoffStage() == PlayoffStage.ROUND_OF_16).findFirst().orElseThrow();
         playoffService.submitPlayoffResult(playIn.getId(), 6, 3);
+        cancelUnplayedCourts(tournament);
         Long sourceId = playIn.getNextMatchId();
         int sourceSlot = playIn.getNextMatchSlot();
         var source = matchRepository.findById(sourceId).orElseThrow();
@@ -409,6 +457,163 @@ class TeamPlayoffEndToEndTest {
     // ═══════════════════════════════════════════════════════════════════════
     // SETUP
     // ═══════════════════════════════════════════════════════════════════════
+
+    @Test
+    void attendanceUsesIndependentFirstTimestampAndCorrectionBeforeFirstMatch() {
+        long tournament = createTournament(8);
+        var team = createTeams(tournament, 8).get(0);
+        var arrived = team.getReadyAt();
+        assertThat(arrived).isNotNull();
+        var request = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        request.setAttended(true);
+        request.setHasPaid(false);
+        playoffService.updateTeam(team.getId(), request);
+        assertThat(team.getReadyAt()).isEqualTo(arrived);
+        assertThat(team.getAttended()).isTrue();
+        request.setAttended(false);
+        playoffService.updateTeam(team.getId(), request);
+        teamRepository.flush();
+        assertThat(jdbc.sql("SELECT ready_at FROM team_playoff_arrival_time WHERE team_id = :id")
+                .param("id", team.getId()).query(java.time.LocalDateTime.class).optional()).isEmpty();
+        request.setAttended(true);
+        playoffService.updateTeam(team.getId(), request);
+        teamRepository.flush();
+        assertThat(team.getReadyAt()).isAfterOrEqualTo(arrived);
+        assertThat(jdbc.sql("SELECT ready_at FROM team_playoff_arrival_time WHERE team_id = :id")
+                .param("id", team.getId()).query(java.time.LocalDateTime.class).single()).isNotNull();
+    }
+
+    @Test
+    void courtAssignmentMoveAndExplicitCancellationHaveOneStartAndPreserveArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        playoffService.initQualification(tournament, 4);
+        var scheduled = tournamentRepository.findById(tournament).orElseThrow().getTeamWaitingStartAt();
+        var arrival = teams.get(0).getReadyAt();
+        var queued = playoffService.queueQualificationMatch(tournament, teams.get(0).getId(), teams.get(1).getId());
+        assertThat(queued.getStartedAt()).isNull();
+        playoffService.assignCourtToQueuedMatch(queued.getId(), 1);
+        var started = queued.getStartedAt();
+        assertThat(started).isNotNull();
+        var options = courts.options(queued.getId());
+        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), 2, null, true));
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isEqualTo(started);
+        options = courts.options(queued.getId());
+        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), null, null, true));
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isNull();
+        assertThat(teams.get(0).getReadyAt()).isEqualTo(arrival);
+        assertThat(jdbc.sql("SELECT started_at FROM team_playoff_start_time WHERE match_id = :id")
+                .param("id", queued.getId()).query(java.time.LocalDateTime.class).optional()).isEmpty();
+        playoffService.assignCourtToQueuedMatch(queued.getId(), 1);
+        matchRepository.flush();
+        assertThat(queued.getStartedAt()).isAfterOrEqualTo(started);
+        var event = tournamentRepository.findById(tournament).orElseThrow();
+        event.setHoraInicio(LocalTime.of(23, 0));
+        tournamentRepository.saveAndFlush(event);
+        assertThat(event.getTeamWaitingPlannedStart()).isEqualTo(scheduled);
+    }
+
+    private void cancelUnplayedCourts(long tournament) {
+        playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> !match.isCompleted() && match.getCourtNumber() != null
+                        && match.getTeam1Id() != null && match.getTeam2Id() != null)
+                .forEach(match -> courts.change(match.getId(),
+                        new TeamPlayoffCourts.Change(courts.options(match.getId()).version(), null, null, true)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {9, 10, 11, 12, 13, 14, 15})
+    void quarterFinalDraftsDoNotStartBeforeGlobalPairingAndCourtAssignment(int count) {
+        long tournament = createTournament(count);
+        runQualification(tournament, createTeams(tournament, count));
+        playoffService.initPlayoff(tournament);
+        var quarters = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getPlayoffStage() == PlayoffStage.QUARTER_FINAL).toList();
+        assertThat(quarters).hasSize(4).allSatisfy(match -> {
+            assertThat(match.getCourtNumber()).isNull();
+            assertThat(match.getStartedAt()).isNull();
+            assertThat(match.getPlayoffPlayStarted()).isNotEqualTo(true);
+        });
+    }
+
+    @Test
+    void changingPresenceAfterFirstGameDoesNotInventHistoricalArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        teams.get(0).setReadyAt(null);
+        teamRepository.saveAndFlush(teams.get(0));
+        playoffService.createQualificationMatch(tournament, teams.get(0).getId(), teams.get(1).getId(), 1);
+        var change = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        change.setAttended(false);
+        playoffService.updateTeam(teams.get(0).getId(), change);
+        change.setAttended(true);
+        playoffService.updateTeam(teams.get(0).getId(), change);
+        assertThat(teams.get(0).getReadyAt()).isNull();
+        var wait = playoffService.qualificationSchedulingState(tournament).teams().stream()
+                .filter(team -> team.teamId() == teams.get(0).getId()).findFirst().orElseThrow();
+        assertThat(wait.firstSeconds()).isNull();
+        assertThat(wait.complete()).isFalse();
+    }
+
+    @Test
+    void paymentSaveAndAnotherTeamsAttendanceDoNotResetManuallyConfirmedArrival() {
+        long tournament = createTournament(8);
+        var teams = createTeams(tournament, 8);
+        var first = teams.get(0);
+        var arrived = first.getReadyAt();
+        var rows = registrationRepository.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournament);
+        var firstRow = rows.stream().filter(row -> row.getPlayer().getId().equals(first.getPlayer1().getId()))
+                .findFirst().orElseThrow();
+        var secondRow = rows.stream().filter(row -> row.getPlayer().getId().equals(teams.get(1).getPlayer1().getId()))
+                .findFirst().orElseThrow();
+        var moneyOnly = new com.padle.core.padelcoreservice.dto.PaymentUpdateDto();
+        moneyOnly.setRegistrationId(firstRow.getId());
+        moneyOnly.setAttended(Boolean.TRUE.equals(firstRow.getAttended()));
+        moneyOnly.setNotes("Правка оплаты без изменения присутствия");
+        var anotherArrival = new com.padle.core.padelcoreservice.dto.PaymentUpdateDto();
+        anotherArrival.setRegistrationId(secondRow.getId());
+        anotherArrival.setAttended(true);
+        paymentService.savePaymentManagementData(tournament, List.of(moneyOnly, anotherArrival), 90001L);
+        teamRepository.flush();
+        var saved = teamRepository.findById(first.getId()).orElseThrow();
+        assertThat(saved.getAttended()).isTrue();
+        assertThat(saved.getReadyAt()).isCloseTo(arrived,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(saved.getHasPaid()).isFalse();
+        assertThat(playoffService.createQualificationMatch(tournament, first.getId(), teams.get(2).getId(), 1)
+                .getStartedAt()).isNotNull();
+    }
+
+    @Test
+    void bulkImportKeepsKnownArrivalEvenBeforeConductPresenceIsConfirmed() {
+        long tournament = createTournament(8);
+        var oldTeams = createTeams(tournament, 8);
+        var firstPlayer = oldTeams.get(0).getPlayer1().getId();
+        var partnerPlayer = oldTeams.get(0).getPlayer2().getId();
+        var rows = registrationRepository.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournament);
+        var first = rows.stream().filter(row -> row.getPlayer().getId().equals(firstPlayer)).findFirst().orElseThrow();
+        var partner = rows.stream().filter(row -> row.getPlayer().getId().equals(partnerPlayer)).findFirst().orElseThrow();
+        first.setAttended(true);
+        partner.setAttended(true);
+        registrationRepository.saveAndFlush(first);
+        registrationRepository.saveAndFlush(partner);
+        var readyAt = first.pairReadyAt(partner);
+        teamRepository.deleteAll(oldTeams);
+        teamRepository.flush();
+        playoffService.importFromRegistrations(tournament);
+        var imported = teamRepository.findByTournamentId(tournament).stream()
+                .filter(team -> team.getPlayer1().getId().equals(firstPlayer)).findFirst().orElseThrow();
+        assertThat(imported.getAttended()).isFalse();
+        assertThat(imported.getReadyAt()).isCloseTo(readyAt,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        var presence = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        presence.setAttended(true);
+        playoffService.updateTeam(imported.getId(), presence);
+        assertThat(imported.getReadyAt()).isCloseTo(readyAt,
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+    }
 
     private Long createTournament(int teamCount) {
         String suffix = "T17-" + teamCount + "-" + UUID.randomUUID();

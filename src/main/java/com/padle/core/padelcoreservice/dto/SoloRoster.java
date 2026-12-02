@@ -1,19 +1,19 @@
 package com.padle.core.padelcoreservice.dto;
 
 import com.padle.core.application.identity.PlayingSide;
+import com.padle.core.application.registration.SoloRosterOperations.Action;
+import com.padle.core.application.registration.SoloRosterOperations.History;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 public final class SoloRoster {
     private SoloRoster() {}
-    public enum Action { ADD, PAIR, REMOVE }
     public enum Kind { SEARCH, ADD_LATER }
     public record PlayerInput(@Positive Long id, @Size(max = 100) String firstName,
                               @Size(max = 100) String lastName, @Size(max = 30) String phone,
@@ -33,8 +33,6 @@ public final class SoloRoster {
                           boolean levelOverrideRequired, Long existingRegistrationId, String existingPair) {}
     public record Result(UUID requestId, Long registrationId, Long partnerRegistrationId,
                          String status, boolean existing) {}
-    public record History(UUID requestId, String action, Long actorId, LocalDateTime at,
-                          String before, String after) {}
     public record Board(List<Participant> singles, List<Participant> cancelled, List<History> history) {}
     public record Found(Long playerId, String name, String level, Long registrationId,
                         boolean single, String pair, String status, PlayingSide playingSide) {}

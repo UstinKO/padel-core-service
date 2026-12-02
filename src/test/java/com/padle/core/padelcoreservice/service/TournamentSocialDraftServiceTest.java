@@ -1,27 +1,21 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.publication.TournamentSocialDraftSource;
+import com.padle.core.application.publication.TournamentSocialDraftSource.PlayoffFinal;
+import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
-import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRankingDto;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.tournament.AmericanoFinalOrder;
-import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
@@ -43,22 +37,17 @@ class TournamentSocialDraftServiceTest {
 
     private final TournamentAccessService access = mock(TournamentAccessService.class);
     private final TournamentService tournaments = mock(TournamentService.class);
-    private final TeamPlayoffService playoff = mock(TeamPlayoffService.class);
-    private final TournamentKingOfCourtRepository kingRepository = mock(TournamentKingOfCourtRepository.class);
+    private final TournamentSocialDraftSource source = mock(TournamentSocialDraftSource.class);
     private final KingOfCourtService kingService = mock(KingOfCourtService.class);
-    private final TournamentRepository tournamentRepository = mock(TournamentRepository.class);
     private final AmericanoService americanoService = mock(AmericanoService.class);
     private final TournamentSocialDraftService service =
-            new TournamentSocialDraftService(access, tournaments, playoff, kingRepository, kingService, tournamentRepository, americanoService);
+            new TournamentSocialDraftService(access, tournaments, source, kingService, americanoService);
     private final Owner owner = new Owner();
 
     @Test
     void usesCompletedFinalAndOrdersRightSideWinnerFirst() {
         when(tournaments.getTournamentDtoById(151L)).thenReturn(Optional.of(event(151L)));
-        var completed = completedFinal();
-        var match = matchDto();
-        when(playoff.getPlayoffMatches(151L)).thenReturn(List.of(completed));
-        when(playoff.toMatchDto(completed)).thenReturn(match);
+        when(source.findCompletedFinal(151L)).thenReturn(Optional.of(playoffFinal(3, "Jugador Cuatro")));
         when(tournaments.getActiveTournamentsForHome()).thenReturn(List.of());
 
         var draft = service.prepare(owner, 151L);
@@ -73,26 +62,21 @@ class TournamentSocialDraftServiceTest {
     void checksPermissionsBeforeReadingResults() {
         doThrow(new AccessDeniedException("denied")).when(access).assertCanManageTournament(owner, 151L);
         assertThatThrownBy(() -> service.prepare(owner, 151L)).isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(tournaments, playoff);
+        verifyNoInteractions(tournaments, source, kingService, americanoService);
     }
 
     @Test
     void fallsBackToGeneralForTiedOrIncompleteFinalAndOtherFormats() {
         var event = event(151L);
         when(tournaments.getTournamentDtoById(151L)).thenReturn(Optional.of(event));
-        var completed = completedFinal();
-        when(playoff.getPlayoffMatches(151L)).thenReturn(List.of(completed));
-        var match = matchDto();
-        match.setTeam1Games(6);
-        when(playoff.toMatchDto(completed)).thenReturn(match);
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        when(source.findCompletedFinal(151L)).thenReturn(Optional.of(playoffFinal(6, "Jugador Cuatro")));
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
 
-        match.setTeam1Games(3);
-        match.setTeam2Player2Name("null null");
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        when(source.findCompletedFinal(151L)).thenReturn(Optional.of(playoffFinal(3, "null null")));
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
 
         event.setTipo(TournamentType.KING_OF_COURT);
-        assertThat(service.prepare(owner, 151L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 151L).format()).isEqualTo(Format.GENERAL);
     }
 
     @Test
@@ -109,34 +93,32 @@ class TournamentSocialDraftServiceTest {
 
     @Test
     void kingUsesFinishedRunEvenWhenParentStillHasOpenStatus() {
-        var run = configureKing(true);
-        when(kingService.getRanking(run.getId())).thenReturn(List.of(
+        configureKing(true);
+        when(kingService.getRanking(52L)).thenReturn(List.of(
                 stats(1, "Jugador Uno", 186), stats(2, "Jugador Dos", 181), stats(3, "Jugador Tres", 179)));
         when(tournaments.getActiveTournamentsForHome()).thenReturn(List.of());
 
         var draft = service.prepare(owner, 136L);
 
-        assertThat(draft.format()).isEqualTo(TournamentSocialDraft.Format.KING_OF_COURT);
+        assertThat(draft.format()).isEqualTo(Format.KING_OF_COURT);
         assertThat(draft.places()).containsExactly(new TournamentSocialDraft.Place(1, "Jugador Uno", 186),
                 new TournamentSocialDraft.Place(2, "Jugador Dos", 181));
         assertThat(draft.resultsPath()).isEqualTo("/tournaments/king-of-court/52");
         assertThat(draft.winnerGames()).isNull();
-        verifyNoInteractions(playoff);
     }
 
     @Test
     void kingUsesGeneralForActiveRunEvenWhenParentHasFinishedStatus() {
-        var run = configureKing(false);
+        configureKing(false);
         when(tournaments.getTournamentDtoById(136L)).thenReturn(Optional.of(kingEvent(TournamentStatus.FINALIZADO)));
-        assertThat(run.getIsActive()).isTrue();
         assertGeneralKing();
         verifyNoInteractions(kingService);
     }
 
     @Test
     void kingUsesGeneralForTieForSecondPlace() {
-        var run = configureKing(true);
-        when(kingService.getRanking(run.getId())).thenReturn(List.of(
+        configureKing(true);
+        when(kingService.getRanking(52L)).thenReturn(List.of(
                 stats(1, "Jugador Uno", 186), stats(2, "Jugador Dos", 181), stats(3, "Jugador Tres", 181)));
         assertGeneralKing();
     }
@@ -146,18 +128,17 @@ class TournamentSocialDraftServiceTest {
         var event = event(159L);
         event.setTipo(TournamentType.AMERICANO);
         event.setModalidad(Modalidad.INDIVIDUAL);
-        var tournament = new Tournament();
         when(tournaments.getTournamentDtoById(159L)).thenReturn(Optional.of(event));
-        when(tournamentRepository.findById(159L)).thenReturn(Optional.of(tournament));
-        assertThat(service.prepare(owner, 159L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        when(source.findAmericanoOrder(159L)).thenReturn(Optional.empty());
+        assertThat(service.prepare(owner, 159L).format()).isEqualTo(Format.GENERAL);
 
-        tournament.setAmericanoFinalOrder(AmericanoFinalOrder.WINS_DESC);
+        when(source.findAmericanoOrder(159L)).thenReturn(Optional.of(AmericanoFinalOrder.WINS_DESC));
         when(americanoService.getRankingWithDetails(159L, new RankingCriteria("wins", false)))
                 .thenReturn(AmericanoRankingDto.builder().completedRounds(1).totalRounds(1)
                         .ranking(List.of(americanoPlayer("Uno", 8, 2), americanoPlayer("Dos", 13, 1))).build());
 
         var draft = service.prepare(owner, 159L);
-        assertThat(draft.format()).isEqualTo(TournamentSocialDraft.Format.AMERICANO);
+        assertThat(draft.format()).isEqualTo(Format.AMERICANO);
         assertThat(draft.rankingByWins()).isTrue();
         assertThat(draft.places()).containsExactly(
                 new TournamentSocialDraft.Place(1, "Jugador Uno", 2), new TournamentSocialDraft.Place(2, "Jugador Dos", 1));
@@ -172,7 +153,7 @@ class TournamentSocialDraftServiceTest {
         when(tournaments.getTournamentDtoById(160L)).thenReturn(Optional.of(event));
         assertThatThrownBy(() -> service.prepare(owner, 160L)).isInstanceOf(ResponseStatusException.class);
         event.setFechaInicio(LocalDate.now().minusDays(2));
-        assertThat(service.prepare(owner, 160L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 160L).format()).isEqualTo(Format.GENERAL);
     }
 
     private static AmericanoPlayerRankingDto americanoPlayer(String name, long score, int wins) {
@@ -181,18 +162,13 @@ class TournamentSocialDraftServiceTest {
     }
 
     private void assertGeneralKing() {
-        assertThat(service.prepare(owner, 136L).format()).isEqualTo(TournamentSocialDraft.Format.GENERAL);
+        assertThat(service.prepare(owner, 136L).format()).isEqualTo(Format.GENERAL);
     }
 
-    private TournamentKingOfCourt configureKing(boolean finished) {
+    private void configureKing(boolean finished) {
         when(tournaments.getTournamentDtoById(136L))
                 .thenReturn(Optional.of(kingEvent(TournamentStatus.CERRADO)));
-        var run = new TournamentKingOfCourt();
-        run.setId(52L);
-        run.setIsFinished(finished);
-        run.setIsActive(!finished);
-        when(kingRepository.findFirstByTournamentIdOrderByIsActiveDescIdDesc(136L)).thenReturn(Optional.of(run));
-        return run;
+        when(source.findFinishedKingRun(136L)).thenReturn(finished ? Optional.of(52L) : Optional.empty());
     }
 
     private static TournamentDto kingEvent(TournamentStatus status) {
@@ -227,21 +203,7 @@ class TournamentSocialDraftServiceTest {
         return dto;
     }
 
-    private static AmericanoMatch completedFinal() {
-        var match = new AmericanoMatch();
-        match.setPlayoffStage(PlayoffStage.FINAL);
-        match.setStatus(AmericanoRoundStatus.COMPLETED);
-        return match;
-    }
-
-    private static AmericanoMatchDto matchDto() {
-        var match = new AmericanoMatchDto();
-        match.setTeam1Games(3);
-        match.setTeam2Games(6);
-        match.setTeam1Player1Name("Jugador Uno");
-        match.setTeam1Player2Name("Jugador Dos");
-        match.setTeam2Player1Name("Jugador  Tres");
-        match.setTeam2Player2Name("Jugador Cuatro");
-        return match;
+    private static PlayoffFinal playoffFinal(int leftGames, String lastPlayer) {
+        return new PlayoffFinal(leftGames, 6, "Jugador Uno", "Jugador Dos", "Jugador  Tres", lastPlayer);
     }
 }

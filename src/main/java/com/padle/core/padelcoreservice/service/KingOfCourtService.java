@@ -21,7 +21,6 @@ import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
@@ -853,7 +852,25 @@ public class KingOfCourtService {
     public void updateMatchResult(Long resultId, Integer courtNumber,
                                   List<Long> winnerIds, List<Long> loserIds,
                                   Integer winnersScore, Integer losersScore, boolean assignedPairRequired) {
-        log.info("Updating match result with id: {}", resultId);
+        updateResult(resultId, courtNumber, winnerIds, loserIds, winnersScore, losersScore, assignedPairRequired, false);
+    }
+
+    public void correctFinishedScore(Long resultId, Integer winnersScore, Integer losersScore, Owner owner) {
+        var result = matchResultRepository.findById(resultId)
+                .orElseThrow(() -> new ResourceNotFoundException("Result not found"));
+        var tournament = result.getCourt().getRound().getTournamentKing().getTournament();
+        tournamentAccessService.assertCanManage(owner, tournament);
+        if (tournament.getEstado() != TournamentStatus.FINALIZADO) {
+            throw new InvalidStateException("finished.results.unavailable");
+        }
+        updateResult(resultId, result.getCourt().getCourtNumber(),
+                result.getWinners().stream().map(PlayerPadel::getId).toList(),
+                result.getLosers().stream().map(PlayerPadel::getId).toList(),
+                winnersScore, losersScore, false, true);
+    }
+
+    private void updateResult(Long resultId, Integer courtNumber, List<Long> winnerIds, List<Long> loserIds,
+                              Integer winnersScore, Integer losersScore, boolean assignedPairRequired, boolean finishedResults) {
 
         // Находим существующий результат
         KingOfCourtMatchResult existingResult = matchResultRepository.findById(resultId)
@@ -874,7 +891,7 @@ public class KingOfCourtService {
         if (matchesResult(existingResult, winnerIds, winnersScore, losersScore)) {
             return;
         }
-        if (round.getTournamentKing().getIsFinished()) {
+        if (round.getTournamentKing().getIsFinished() && !finishedResults) {
             throw new InvalidStateException("Tournament is finished");
         }
         if (!round.getRoundNumber().equals(round.getTournamentKing().getCurrentRound())

@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.dto.americano;
 
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,8 +16,10 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class AmericanoMatchDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnore
     private Long team1WaitingSeconds;
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnore
     private Long team2WaitingSeconds;
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     private boolean pairingConfirmed;
@@ -79,5 +82,6 @@ public class AmericanoMatchDto {
     private Integer queuePosition;
 
     /** Сколько минут матч уже ждёт корта — заполняется только в {@code TeamPlayoffService#getQueue}. */
+    @JsonIgnore
     private Long waitingMinutes;
 }

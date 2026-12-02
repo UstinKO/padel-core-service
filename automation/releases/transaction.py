@@ -71,6 +71,7 @@ class Releases:
                 atomic(self.directory / 'previous.json', journal['prior'])
         except BaseException as error:
             print('Восстановление не подтверждено; журнал сохранён для recover', flush=True)
+            print('Тип ошибки восстановления — ' + type(error).__name__, flush=True)
             raise RollbackFailure('Восстановление не подтверждено; журнал сохранён') from error
         (self.directory / 'pending.json').unlink()
         print('Предыдущий полный выпуск восстановлен и проверен', flush=True)
@@ -100,7 +101,8 @@ class Releases:
                 atomic(self.directory / 'previous.json', journal['previous'])
             atomic(self.directory / 'current.json', candidate)
             (self.directory / 'pending.json').unlink()
-        except BaseException:
+        except BaseException as error:
+            print('Исходная ошибка выпуска — ' + type(error).__name__, flush=True)
             self.restore(journal)
             raise
 

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
+import com.padle.core.application.tournament.DeclaredEventLevel;
+import com.padle.core.padelcoreservice.mapper.PublicTournamentMapperImpl;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Availability;
 import com.padle.core.application.tournament.Nivel;
@@ -14,6 +16,8 @@ import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.*;
 
 class PublicCalendarPolicyTest {
+    private final PublicTournamentMapperImpl mapper = new PublicTournamentMapperImpl();
+
     @ParameterizedTest
     @CsvSource({"2021-02,28", "2026-05,35", "2026-08,42", "2026-12,35"})
     void monthRangeContainsWholeWeeks(String month, int days) {
@@ -46,19 +50,19 @@ class PublicCalendarPolicyTest {
     void existingCapacityThresholdsArePreserved(int occupied, Availability expected) {
         var event = event();
         event.setInscritosActuales(occupied);
-        assertThat(PublicRegistrationAvailability.of(event, Instant.parse("2026-01-01T00:00:00Z")))
+        assertThat(PublicRegistrationAvailability.of(mapper.catalogEvent(event), Instant.parse("2026-01-01T00:00:00Z")))
                 .isEqualTo(expected);
     }
 
     @Test
     void closedStatusAndLocalStartAreIndependentFromCapacity() {
         var event = event();
-        assertThat(PublicRegistrationAvailability.of(event, Instant.parse("2026-12-05T20:59:59Z")))
+        assertThat(PublicRegistrationAvailability.of(mapper.catalogEvent(event), Instant.parse("2026-12-05T20:59:59Z")))
                 .isEqualTo(Availability.AVAILABLE);
-        assertThat(PublicRegistrationAvailability.of(event, Instant.parse("2026-12-05T21:00:00Z")))
+        assertThat(PublicRegistrationAvailability.of(mapper.catalogEvent(event), Instant.parse("2026-12-05T21:00:00Z")))
                 .isEqualTo(Availability.CLOSED);
         event.setEstado(TournamentStatus.CERRADO);
-        assertThat(PublicRegistrationAvailability.of(event, Instant.parse("2026-01-01T00:00:00Z")))
+        assertThat(PublicRegistrationAvailability.of(mapper.catalogEvent(event), Instant.parse("2026-01-01T00:00:00Z")))
                 .isEqualTo(Availability.CLOSED);
     }
 

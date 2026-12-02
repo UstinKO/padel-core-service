@@ -14,7 +14,6 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
@@ -52,6 +51,9 @@ import static org.mockito.Mockito.when;
 @EnabledIfSystemProperty(named = "participation.browser", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1", "management.health.mail.enabled=false",
+        "spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:${BROWSER_QA_DB_PORT:5432}/padel_browser_qa}",
+        "spring.datasource.username=${SPRING_DATASOURCE_USERNAME:epadel_user}",
+        "spring.datasource.password=${SPRING_DATASOURCE_PASSWORD:test}",
         "app.participation.response-email.enabled=true",
         "app.base-url=http://localhost:8080",
         "app.analytics.meta.enabled=false", "app.analytics.meta.access-token=",

@@ -15,7 +15,6 @@ import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;

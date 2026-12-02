@@ -1,15 +1,11 @@
 package com.padle.core.padelcoreservice.results;
 
+import com.padle.core.application.results.ResultExportSource.Event;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 
 public record ResultReport(Event tournament, List<Participant> participants, List<Game> matches,
                            List<String> warnings, Instant capturedAt, boolean contacts, boolean preliminary) {
-    public record Event(long id, String name, LocalDate date, LocalTime time, String timeZone,
-                        String organizer, String club, String category, String format, String modality,
-                        String status, boolean active, String finalOrder) {}
     public record Person(Long id, String firstName, String lastName, String phone, String status,
                          String teamIds, String teamNumbers, String partnerIds, Boolean registrationActive) {}
     public record Participant(Person person, Standing standing, Integer finalPlace, String reachedStage) {}

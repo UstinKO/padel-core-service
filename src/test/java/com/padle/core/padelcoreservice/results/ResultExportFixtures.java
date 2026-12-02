@@ -30,7 +30,6 @@ import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.conduct.bracket.MatchStatus;
 import com.padle.core.application.conduct.bracket.MatchType;
-import com.padle.core.padelcoreservice.repository.*;
 import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
 import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
@@ -77,15 +76,19 @@ public class ResultExportFixtures {
                 .firstName("Export").lastName("QA").organizationName(role==OwnerRole.CLUB_ADMIN?"Black Padel QA":"E-Padel QA")
                 .role(role).isActive(true).build());
     }
-    public Sample sample(String kind,Owner owner) {
+    Tournament emptyEvent(String kind, Owner owner) {
         var club=clubs.findByNombre("Black Padel QA").orElseGet(()->clubs.saveAndFlush(Club.builder().nombre("Black Padel QA").isActive(true).build()));
         var type=switch(kind){case "KING"->TournamentType.KING_OF_COURT;case "POINTS","SETS","PLAYOFF"->TournamentType.AMERICANO_TEAMS;
             case "CLINIC"->TournamentType.PADEL_CLINIC;case "OPEN"->TournamentType.CANCHA_ABIERTA;default->TournamentType.AMERICANO;};
-        var event=tournaments.saveAndFlush(Tournament.builder().nombre("1-Padel · Exportación QA · "+kind).clubId(club.getId()).ownerId(owner.getId())
+        return tournaments.saveAndFlush(Tournament.builder().nombre("1-Padel · Exportación QA · "+kind).clubId(club.getId()).ownerId(owner.getId())
                 .fechaInicio(LocalDate.of(2026,11,27)).horaInicio(LocalTime.of(14,0)).timeZone("America/Argentina/Buenos_Aires")
                 .tipo(type).modalidad(type==TournamentType.AMERICANO_TEAMS?Modalidad.DOBLES:Modalidad.INDIVIDUAL)
                 .contactoOrganizador("+5491155500999").categoriaNivel(Nivel.C7).generoFormato(GenderFormat.MIXTO).cupoMax(16).precio(BigDecimal.ZERO).moneda("ARS")
                 .estado(TournamentStatus.FINALIZADO).americanoFinalOrder(AmericanoFinalOrder.WINS_ASC).isActive(true).build());
+    }
+
+    public Sample sample(String kind,Owner owner) {
+        var event = emptyEvent(kind, owner);
         var roster=IntStream.range(0,6).mapToObj(index->{
             var player=players.findByTelefono("+549115550000"+index).orElseGet(()->players.saveAndFlush(PlayerPadel.builder().nombre("Jugador "+(index+1)).apellido("Ejemplo")
                     .email("result-"+UUID.randomUUID()+"@example.test").telefono("+549115550000"+index).telegramUsername("private_qa_"+index)

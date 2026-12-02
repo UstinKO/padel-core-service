@@ -3,12 +3,13 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
-from codex_executor import CodexExecutor, worker_environment, write_status
+from codex_executor import CodexExecutor, ExecutionDetails, worker_environment, write_status
 from codex_worker import execute, run_process
 import engine as E
 from test_engine import FakeTelegram
@@ -18,7 +19,7 @@ class CodexExecutorTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.spool = Path(self.temp.name)
+        self.spool = Path(self.temp.name).resolve()
         self.executor = CodexExecutor(self.spool, 'https://github.com/example/project.git')
 
     def test_launch_keeps_prompt_out_of_process_arguments_and_secrets_out_of_environment(self):
@@ -88,6 +89,166 @@ class CodexExecutorTest(unittest.TestCase):
             self.assertEqual(self.executor.launch('task', key)[0], 'ok')
         self.assertEqual(spawn.call_count, 1)
 
+    def create_saved_workspace(self, key):
+        job = self.spool / key
+        workspace = job / 'workspace'
+        (workspace / '.agents/workflows').mkdir(parents=True)
+        (workspace / 'AGENTS.md').write_text('rules')
+        (workspace / '.agents/workflows/develop-feature.md').write_text('protocol')
+        env = {name: value for name, value in os.environ.items() if not name.startswith('GIT_')}
+        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        git = ['git', '-C', str(workspace)]
+        for args in (['init', '-q'], ['add', '.'],
+                     ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial'],
+                     ['remote', 'add', 'origin', self.executor.repository]):
+            subprocess.run(git + args, check=True, stdout=subprocess.DEVNULL, env=env)
+        return job, workspace
+
+    def test_phase_budget_and_idempotent_recovery_of_timed_out_launch(self):
+        key = 'a' * 32
+        executor = CodexExecutor(self.spool, 'repository', timeout=60, phase_six_timeout=10800)
+        with patch('codex_executor.shutil.which', return_value='/bin/codex'), \
+             patch('codex_executor.subprocess.Popen') as spawn:
+            spawn.return_value.pid = os.getpid()
+            self.assertEqual(executor.launch_phase_six('task', key)[0], 'ok')
+            command = spawn.call_args.args[0]
+            self.assertEqual(command[command.index('--timeout') + 1], '10800')
+            job = self.spool / key
+            (job / 'launcher.json').unlink()
+            write_status(job, 'failed', reason='TimeoutExpired', stage='clone')
+            self.assertEqual(executor.launch_phase_six('task', key), (
+                'ok', {'execution_id': key, 'session_url': ''}, None
+            ))
+            self.assertEqual(executor.launch('task', key)[0], 'error')
+        spawn.assert_called_once()
+
+    def test_legacy_timeout_exposes_only_activity_number_and_valid_checkout(self):
+        job, workspace = self.create_saved_workspace('a' * 32)
+        write_status(job, 'failed', reason='TimeoutExpired')
+        # PID мог перейти к другому процессу после завершения рабочего.
+        (job / 'launcher.json').write_text(json.dumps({'pid': os.getpid()}))
+        journal = job / 'execution.log'
+        journal.write_text('private prompt and output')
+        os.utime(journal, (100, 100))
+        self.assertEqual(self.executor.details(job.name), ExecutionDetails(True, True, 100.0, recorded=True))
+        write_status(job, 'failed', reason='TimeoutExpired', stage='clone')
+        self.assertEqual(self.executor.details(job.name), ExecutionDetails(True, False, 100.0, recorded=True))
+        write_status(job, 'failed', reason='TimeoutExpired', stage='codex')
+        (workspace / '.git' / 'index').unlink()
+        self.assertEqual(self.executor.details(job.name), ExecutionDetails(True, False, 100.0, recorded=True))
+        self.assertEqual(self.executor.details('../secret'), ExecutionDetails())
+
+    def test_retry_rejects_live_job_and_foreign_workspace(self):
+        original, _ = self.create_saved_workspace('a' * 32)
+        write_status(original, 'running', pid=os.getpid(), deadline=time.time() - 1)
+        self.assertEqual(self.executor.details(original.name), ExecutionDetails(recorded=True))
+        with patch('codex_executor.shutil.which', return_value='/bin/codex'):
+            self.assertEqual(self.executor.launch_phase_six('task', 'b' * 32, original.name)[0], 'retry')
+            write_status(original, 'failed', reason='TimeoutExpired')
+            other, _ = self.create_saved_workspace('c' * 32)
+            write_status(other, 'failed', reason='TimeoutExpired', workspace_job='../foreign')
+            self.assertEqual(self.executor.launch_phase_six('task', 'b' * 32, other.name)[0], 'error')
+            self.assertEqual(self.executor.launch_phase_six('task', 'b' * 32, '../foreign')[0], 'error')
+            wrong_repository = CodexExecutor(self.spool, 'other-repository')
+            self.assertEqual(wrong_repository.launch_phase_six('task', 'b' * 32, original.name)[0], 'error')
+        self.assertFalse((self.spool / ('b' * 32)).exists())
+
+    def test_retry_launch_passes_previous_id_and_deduplicates_same_key(self):
+        original, workspace = self.create_saved_workspace('a' * 32)
+        write_status(original, 'failed', reason='TimeoutExpired')
+        key = 'b' * 32
+        with patch('codex_executor.shutil.which', return_value='/bin/codex'), \
+             patch('codex_executor.resumable_workspace', return_value=workspace), \
+             patch('codex_executor.subprocess.Popen') as spawn:
+            spawn.return_value.pid = os.getpid()
+            self.assertEqual(self.executor.launch_phase_six('resume', key, original.name)[0], 'ok')
+            self.assertEqual(self.executor.launch_phase_six('resume', key, original.name)[0], 'ok')
+            self.assertEqual(self.executor.launch_phase_six('resume', key, 'c' * 32)[0], 'error')
+        spawn.assert_called_once()
+        command = spawn.call_args.args[0]
+        self.assertEqual(command[command.index('--previous-execution-id') + 1], original.name)
+        accepted = json.loads((self.spool / key / 'status.json').read_text())
+        self.assertEqual(accepted['workspace_job'], original.name)
+        self.assertEqual(accepted['previous_execution_id'], original.name)
+
+    def test_worker_resumes_same_checkout_and_new_logs_after_each_timeout(self):
+        original, workspace = self.create_saved_workspace('a' * 32)
+        write_status(original, 'failed', reason='TimeoutExpired')
+        (workspace / 'draft').write_text('unfinished changes')
+        (original / 'execution.log').write_text('old log')
+        last = original
+        for prefix in ('b', 'c'):
+            job = self.spool / (prefix * 32)
+            job.mkdir()
+            (job / 'prompt.txt').write_text('resume')
+            with patch.dict(os.environ, {'DB_URL': 'jdbc:postgresql://localhost/worker_codex_test'}), \
+                 patch('codex_worker.run_process', side_effect=subprocess.TimeoutExpired('codex', 60)) as run:
+                self.assertEqual(execute(job, self.executor.repository, 60, 'codex', last.name), 1)
+            run.assert_called_once()
+            command, cwd, _, _, prompt = run.call_args.args
+            self.assertEqual(command[:2], ['codex', 'exec'])
+            self.assertEqual(cwd, workspace)
+            self.assertIn(str(workspace / '.git'), command)
+            self.assertIn(str(job / 'last-message.txt'), command)
+            self.assertIn(b'resume', prompt)
+            outcome = json.loads((job / 'status.json').read_text())
+            self.assertEqual(outcome['stage'], 'codex')
+            self.assertEqual(outcome['workspace_job'], original.name)
+            self.assertEqual(outcome['previous_execution_id'], last.name)
+            self.assertTrue(self.executor.details(job.name).resumable)
+            self.assertTrue((job / 'execution.log').exists())
+            self.assertFalse((job / 'workspace').exists())
+            last = job
+        self.assertEqual((workspace / 'draft').read_text(), 'unfinished changes')
+        self.assertEqual((original / 'execution.log').read_text(), 'old log')
+
+    def test_worker_reports_clone_timeout_without_reusable_workspace(self):
+        job = self.spool / ('a' * 32)
+        job.mkdir()
+        with patch.dict(os.environ, {'DB_URL': 'jdbc:postgresql://localhost/worker_codex_test'}), \
+             patch('codex_worker.run_process', side_effect=subprocess.TimeoutExpired('git', 60)) as run:
+            self.assertEqual(execute(job, self.executor.repository, 60, 'codex'), 1)
+        run.assert_called_once()
+        details = self.executor.details(job.name)
+        self.assertTrue(details.timed_out)
+        self.assertFalse(details.resumable)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'усыновление процессов доступно на Linux')
+    def test_worker_reaps_escaped_session_before_reporting_timeout(self):
+        original, workspace = self.create_saved_workspace('a' * 32)
+        write_status(original, 'failed', reason='TimeoutExpired')
+        job = self.spool / ('b' * 32)
+        job.mkdir()
+        (job / 'prompt.txt').write_text('resume')
+        binary = self.spool / 'fake-codex'
+        binary.write_text(
+            f'#!{sys.executable}\n'
+            'from pathlib import Path\n'
+            'import subprocess, sys, time\n'
+            'subprocess.Popen([sys.executable, "-c", '
+            '"from pathlib import Path; import os, time; '
+            'Path(\\"detached.pid\\").write_text(str(os.getpid())); time.sleep(20)"], start_new_session=True)\n'
+            'time.sleep(20)\n'
+        )
+        binary.chmod(0o700)
+        worker = Path(__file__).with_name('codex_worker.py')
+        env = dict(os.environ, DB_URL='jdbc:postgresql://localhost/worker_codex_test')
+        unrelated = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'], start_new_session=True)
+        try:
+            result = subprocess.run(
+                [sys.executable, str(worker), '--job', str(job), '--repository', self.executor.repository,
+                 '--binary', str(binary), '--timeout', '2', '--previous-execution-id', original.name],
+                env=env, timeout=15, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            pid = int((workspace / 'detached.pid').read_text())
+            self.assertFalse(Path(f'/proc/{pid}').exists())
+            self.assertIsNone(unrelated.poll())
+            self.assertTrue(self.executor.details(job.name).resumable)
+        finally:
+            unrelated.terminate()
+            unrelated.wait(timeout=5)
+
     def test_worker_refuses_implicit_application_database(self):
         with patch.dict(os.environ, {'DB_URL': 'jdbc:postgresql://localhost/player_padel_db'}), \
              patch('codex_worker.run_process') as run:
@@ -101,23 +262,25 @@ class CodexExecutorTest(unittest.TestCase):
 
         def run(command, cwd, output, timeout, prompt=None):
             commands.append((command, prompt))
-            if command[0] == 'git':
+            if command[:2] == ['git', 'clone']:
                 workspace = Path(command[-1])
                 (workspace / '.agents/workflows').mkdir(parents=True)
                 (workspace / 'AGENTS.md').write_text('rules')
                 (workspace / '.agents/workflows/develop-feature.md').write_text('protocol')
-            else:
+            elif command[0] != 'git':
                 raise subprocess.CalledProcessError(1, command)
 
         with patch.dict(os.environ, {'DB_URL': 'jdbc:postgresql://localhost/worker_codex_test'}), \
+             patch('codex_worker.subprocess.check_output', return_value='realese-2026.12.7'), \
              patch('codex_worker.run_process', side_effect=run):
             self.assertEqual(execute(self.spool, 'repository', 60, 'codex'), 1)
         self.assertEqual(commands[0][0][:3], ['git', 'clone', '--no-local'])
-        self.assertIn('--sandbox', commands[1][0])
-        self.assertIn('workspace-write', commands[1][0])
-        self.assertEqual(commands[1][0][commands[1][0].index('--add-dir') + 1],
+        self.assertEqual(commands[1][0], ['git', 'switch', '--detach', 'origin/realese-2026.12.7'])
+        self.assertIn('--sandbox', commands[2][0])
+        self.assertIn('workspace-write', commands[2][0])
+        self.assertEqual(commands[2][0][commands[2][0].index('--add-dir') + 1],
                          str(self.spool.resolve() / 'workspace' / '.git'))
-        self.assertIn(b'request', commands[1][1])
+        self.assertIn(b'request', commands[2][1])
         self.assertEqual(json.loads((self.spool / 'status.json').read_text())['state'], 'failed')
 
     def test_process_timeout_stops_own_child(self):
