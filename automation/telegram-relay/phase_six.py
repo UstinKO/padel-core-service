@@ -27,6 +27,10 @@ def successful(run: Optional[dict]) -> bool:
     return bool(run and run.get("status") == "completed" and run.get("conclusion") == "success")
 
 
+def closes_issue(pull: dict, number: int) -> bool:
+    return number in {int(n) for n in eng.CLOSES_RE.findall(pull.get("body") or "")}
+
+
 class PhaseSix:
     def __init__(self, engine: eng.Engine) -> None:
         self.engine = engine
@@ -73,7 +77,7 @@ class PhaseSix:
 
     @staticmethod
     def latest_release(runs: list[dict]) -> Optional[dict]:
-        releases = [run for run in runs if run.get("head_branch") == "master"]
+        releases = [run for run in runs if run.get("head_branch") == "master" or eng.release_branch(run.get("head_branch") or "")]
         active = [run for run in releases if run.get("status") != "completed"]
         return max(active or releases, key=run_order, default=None)
 
@@ -102,11 +106,7 @@ class PhaseSix:
             if issue["state"] != "open" or any(label["name"] in blocking_labels for label in issue.get("labels", [])):
                 self.notice(f"Повтор GitHub #{number} после таймаута ждёт решения по задаче.")
                 return False
-            pulls = {pr["number"]: pr for pr in self.gh.feature_pulls(number)}
-            for related in self.gh.prs_closing(number):
-                if related["number"] not in pulls and related["state"] == "open":
-                    pulls[related["number"]] = self.gh.pull(related["number"])
-            for pr in pulls.values():
+            for pr in self.candidate_pulls(number):
                 if pr.get("merged_at") or (pr["state"] == "open" and (
                         any(label["name"] in blocking_labels | {eng.READY} for label in pr.get("labels", []))
                         or not self.retryable_pr_check(pr["head"]["sha"]))):
@@ -172,7 +172,18 @@ class PhaseSix:
         self.start_task(number, issue)
 
     def has_open_pull(self, number: int) -> bool:
-        return any(pr.get("state") == "open" for pr in self.gh.feature_pulls(number))
+        return any(pr.get("state") == "open" for pr in self.candidate_pulls(number))
+
+    def candidate_pulls(self, number: int) -> list[dict]:
+        pulls = {pr["number"]: pr for pr in self.gh.feature_pulls(number)}
+        for related in self.gh.prs_closing(number):
+            pr_number = related["number"]
+            if pr_number in pulls:
+                continue
+            pull = self.gh.pull(pr_number)
+            if closes_issue(pull, number):
+                pulls[pr_number] = pull
+        return [p for p in pulls.values() if p["base"]["ref"] == "master" or eng.release_branch(p["base"]["ref"])]
 
     def start_task(self, number: int, issue: dict) -> None:
         task = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
@@ -215,9 +226,7 @@ class PhaseSix:
             self.notice(f"Очередь фазы 6 остановилась на #{number}. Задача закрыта без отметки о выполнении.")
             return
 
-        pulls = self.gh.feature_pulls(number)
-        candidates = [p for p in pulls if p.get("merged_at")
-                      and number in {int(n) for n in eng.CLOSES_RE.findall(p.get("body") or "")}]
+        candidates = [p for p in self.candidate_pulls(number) if p.get("merged_at") and closes_issue(p, number)]
         if len(candidates) != 1:
             self.notice(f"Для #{number} нужен один подтверждённый влитый PR с закрывающей ссылкой.")
             return
@@ -230,9 +239,12 @@ class PhaseSix:
 
         release = None
         if self.gh.needs_deploy(pull["number"]):
-            release = max((run for run in runs
-                           if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
-                          key=run_order, default=None)
+            if eng.release_branch(pull["base"]["ref"]):
+                release = eng.weekly_deploy(self.gh, pull["merge_commit_sha"], runs)
+            else:
+                release = max((run for run in runs
+                               if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
+                              key=run_order, default=None)
             if not successful(release):
                 self.notice(f"Очередь фазы 6 ожидает выпуск PR #{pull['number']} на коммите {pull['merge_commit_sha'][:8]}.")
                 return

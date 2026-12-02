@@ -15,6 +15,8 @@ public interface AmericanoMatchRepository extends JpaRepository<AmericanoMatch, 
 
     List<AmericanoMatch> findByRoundId(Long roundId);
 
+    long countByRoundId(Long roundId);
+
     @EntityGraph(attributePaths = {"round", "team1Player1", "team1Player2", "team2Player1", "team2Player2"})
     List<AmericanoMatch> findByTournamentIdOrderByRoundIdAscMatchNumberAsc(Long tournamentId);
 

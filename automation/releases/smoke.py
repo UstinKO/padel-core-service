@@ -15,6 +15,16 @@ class Response:
     body: bytes
 
 
+class ReadinessTimeout(RuntimeError):
+    pass
+
+
+def reject(reason):
+    """Выводим причину проверки только из собственного текста и числовых кодов."""
+    print('Проверка выпуска — ' + reason, flush=True)
+    raise ValueError(reason)
+
+
 class NoRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None
@@ -64,30 +74,35 @@ def check(manifest, fetch, managed=True, timeout=120):
         except (OSError, urllib.error.URLError):
             pass
         if time.monotonic() >= end:
-            raise RuntimeError('Readiness выпуска не подтверждён')
+            raise ReadinessTimeout('Readiness выпуска не подтверждён')
         time.sleep(.5)
     if managed and header(ready, 'X-Release-Revision') != manifest['revision']:
-        raise ValueError('Backend не соответствует ревизии выпуска')
+        reject('Backend не соответствует ревизии выпуска')
     for path, checksum in manifest['files'].items():
         if not path.startswith('/web/') and path != '/app/index.html':
             continue
         response = fetch(path)
-        if response.status != 200 or hashlib.sha256(response.body).hexdigest() != checksum:
-            raise ValueError('Ресурс выпуска недоступен или изменён')
+        if response.status != 200:
+            reject(f'Статический ресурс вернул HTTP {response.status}')
+        if hashlib.sha256(response.body).hexdigest() != checksum:
+            reject('Контрольная сумма статического ресурса не совпала')
         if path.endswith(('.js', '.css')) and 'text/html' in header(response, 'Content-Type'):
-            raise ValueError('Вместо ресурса возвращён HTML')
+            reject('Вместо ресурса возвращён HTML')
         caching = header(response, 'Cache-Control')
         if path.startswith('/web/assets/') and 'immutable' not in caching:
-            raise ValueError('У hashed-ресурса нет immutable')
+            reject('У hashed-ресурса нет immutable')
         if path == '/web/index.html' and not any(value in caching for value in ('no-cache', 'no-store')):
-            raise ValueError('Index не требует перепроверки')
+            reject('Index не требует перепроверки')
     root = fetch('/')
     if root.status != 200:
-        raise ValueError('Публичная главная недоступна: HTTP ' + str(root.status))
+        reject(f'Публичная главная вернула HTTP {root.status}')
     document = PublicDocument()
-    document.feed(root.body.decode())
+    try:
+        document.feed(root.body.decode())
+    except UnicodeDecodeError:
+        reject('Публичная главная вернула некорректный UTF-8')
     if not document.legacy or document.react:
-        raise ValueError('Публичная главная должна использовать серверный legacy интерфейс')
+        reject('Публичная главная должна использовать серверный legacy интерфейс')
     missing = fetch('/web/assets/release-does-not-exist.js')
     if missing.status != 404:
-        raise ValueError('Отсутствующий chunk не возвращает 404')
+        reject(f'Запрос отсутствующего ресурса вернул HTTP {missing.status} вместо 404')

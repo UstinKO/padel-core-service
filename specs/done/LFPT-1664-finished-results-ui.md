@@ -1,7 +1,7 @@
 # LFPT-1664: Редактор завершённых результатов
 
 ## Статус
-approved. План подтверждён в чате 01.12.2026. Серверный контракт — LFPT-1663.
+done
 
 ## Источник
 https://github.com/UstinKO/padel-core-service/issues/1664

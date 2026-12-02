@@ -29,6 +29,7 @@ class GitHub:
         self.dependencies = {}
         self.pulls = {}
         self.related_pulls = {}
+        self.pull_details = {}
         self.checks = {}
         self.runs = [run(10)]
         self.halt = []
@@ -51,6 +52,8 @@ class GitHub:
         return self.related_pulls.get(number, [])
 
     def pull(self, number):
+        if number in self.pull_details:
+            return self.pull_details[number]
         return next(pr for prs in self.related_pulls.values() for pr in prs if pr["number"] == number)
 
     def pr_check(self, sha):
@@ -65,13 +68,16 @@ class GitHub:
     def deploy_runs(self):
         return self.runs
 
-    def merge(self, number):
+    def merge(self, number, continuation=False):
         pr = number + 100
         sha = f"pr-head-{number}"
         merge_sha = f"merge-{number}"
         self.issues[number] = issue(number, done=True)
-        self.pulls[number] = [{"number": pr, "state": "closed", "merged_at": "2026-12-01T10:00:00Z",
-                               "body": f"Closes #{number}", "head": {"sha": sha}, "merge_commit_sha": merge_sha}]
+        head = f"feature/LFPT-{number}" + ("-continuation" if continuation else "")
+        pulls = self.related_pulls if continuation else self.pulls
+        pulls[number] = [{"number": pr, "state": "closed", "merged_at": "2026-12-01T10:00:00Z",
+                          "base": {"ref": "master"}, "body": f"Closes #{number}",
+                          "head": {"sha": sha, "ref": head}, "merge_commit_sha": merge_sha}]
         return pr, sha, merge_sha
 
 
@@ -167,6 +173,56 @@ class PhaseSixTest(unittest.TestCase):
         self.assertIn("issue #1616", self.launched[1])
         self.assertEqual(json.loads(self.phase.state()["results"])["1615"]["pr"], pr)
 
+    def test_confirmed_merge_from_continuation_branch_releases_next_issue(self):
+        self.phase.command("start")
+        with self.store.db:
+            self.store.db.execute("UPDATE phase_six SET results = ?", (json.dumps({"1615": {"pr": 1648}}),))
+        self.tick()
+        card = self.task_id(1616)
+        pr, sha, release_sha = self.gh.merge(1616, continuation=True)
+        self.assertEqual(self.gh.feature_pulls(1616), [])
+        self.tick()
+        self.assertIn(f"PR Check для #{pr}", self.sent[-1])
+        self.gh.checks[sha] = run(11, sha)
+        self.gh.runs.append(run(12, "other-release"))
+        self.tick()
+        self.assertIn(release_sha[:8], self.sent[-1])
+        self.assertIsNone(self.task_id(1617))
+        self.gh.runs.append(run(13, release_sha))
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.DONE)
+        self.assertEqual(json.loads(self.phase.state()["results"])["1616"]["pr"], pr)
+        self.tick()
+        self.assertIn("issue #1617", self.launched[1])
+
+    def test_candidate_pulls_deduplicate_and_check_current_base_and_closing_link(self):
+        pr, _, _ = self.gh.merge(1615)
+        canonical = self.gh.feature_pulls(1615)[0]
+        self.gh.related_pulls[1615] = [
+            canonical,
+            dict(canonical, number=98, base={"ref": "feature/parent"}),
+            dict(canonical, number=99),
+        ]
+        self.gh.pull_details[99] = dict(canonical, number=99, body="Упоминает #1615")
+        self.assertEqual([p["number"] for p in self.phase.candidate_pulls(1615)], [pr])
+
+        self.gh.related_pulls[1615].append(dict(canonical, number=100))
+        self.phase.command("start")
+        self.tick()
+        self.assertEqual(json.loads(self.phase.state()["results"]), {})
+        self.assertIn("один подтверждённый влитый PR", self.sent[-1])
+
+    def test_open_linked_pr_blocks_a_duplicate_card(self):
+        self.phase.command("start")
+        self.gh.related_pulls[1615] = [{
+            "number": 45, "state": "open", "base": {"ref": "master"},
+            "body": "Fixes #1615", "head": {"ref": "feature/LFPT-1615-continuation"},
+        }]
+        self.tick()
+        self.assertIn("ожидает существующий PR", self.sent[-1])
+        self.assertIsNone(self.task_id(1615))
+        self.assertEqual(self.launched, [])
+
     def test_pending_card_respects_pause_and_changes_before_launch(self):
         ordinary = self.engine.submit("architect", "Тест", "Другое задание")
         self.phase.command("start")
@@ -250,7 +306,8 @@ class PhaseSixTest(unittest.TestCase):
         self.engine.tick(force_github=False)
         self.assertEqual(len(self.launched), 1)
         self.gh.issues[1615]["labels"] = []
-        self.gh.related_pulls[1615] = [{"number": 45, "state": "open", "head": {"sha": "head"}}]
+        self.gh.related_pulls[1615] = [{"number": 45, "state": "open", "head": {"sha": "head"},
+                                      "base": {"ref": "master"}, "body": "Closes #1615"}]
         self.gh.checks["head"] = run(11, "head", conclusion="failure")
         self.engine.tick(force_github=False)
         self.assertEqual(len(self.launched), 1)

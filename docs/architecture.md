@@ -268,7 +268,7 @@ hikari:
 - **Только Liquibase** управляет схемой (`ddl-auto = none`).
 - Файлы миграций находятся в `padel-persistence/src/main/resources/db/changelog/versions/`.
 - Мастер-файл расположен в `padel-persistence/src/main/resources/db/changelog/changelog-master.yaml`. Порядок include определяет порядок выполнения.
-- Текущая версия: **v1.100**
+- Текущая версия: **v1.101**
 
 **Добавление новой миграции:**
 ```
@@ -626,7 +626,7 @@ labels. Один балансируемый адрес не доказывает
 
 Браузерная матрица модульного пилота проверяет отдельные restore MESSAGE и конечный UI legacy/React, переход после квалификации с отрицательными случаями и функциональный API Expo через явно обозначенный QA-адаптер шлюза. После выпуска/отката выполняются ранние 9/16/SF; результаты сохранены в `modular-pilot-qa`. [Границы приёмки](modular-monolith/phase-1/followup-2026-11-20.md).
 
-Пуш в `master` → `.github/workflows/deploy.yml`:
+[Недельный релиз или hotfix](weekly-releases.md) запускает `.github/workflows/production-release.yml`.
 
 1. CI собирает jar с React/Expo, проверяет Vite graph и SHA-256 каждого ресурса; собирает закреплённый runtime-образ с метками revision/jar SHA.
 2. На сервер передаются пакет `image.tar` + публичный manifest и автономный Python runner. Сервер не пересобирает образ.
