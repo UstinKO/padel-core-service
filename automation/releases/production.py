@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import zipapp
 import artifact
+import smoke
 from docker_adapter import DockerAdapter, image_jar, run
 from transaction import Releases, atomic, install_signals
 
@@ -40,6 +41,8 @@ def copy_atomic(source, destination, mode=0o600):
 
 
 class Production(DockerAdapter):
+    request_timeouts = {'/': 30, '/api/marketing/config': 30}
+
     def __init__(self, root, store, project, service, fetch=None, timeout=300):
         # Холодный запуск production превышает две минуты, включая восстановление прежнего образа.
         super().__init__(root, store, project, service, fetch=fetch, timeout=timeout)
@@ -63,14 +66,20 @@ class Production(DockerAdapter):
         if record['managed']:
             config = json.loads((self.folder(record) / 'compose.json').read_text())
             env = config['services'][self.service]['environment']
-            meta = json.loads(self.fetch(record)('/api/marketing/config').body)
+            response = self.fetch(record)('/api/marketing/config')
+            if response.status != 200:
+                smoke.reject(f'Конфигурация маркетинга вернула HTTP {response.status}')
+            try:
+                meta = json.loads(response.body)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                smoke.reject('Конфигурация маркетинга вернула некорректный JSON')
             if not env.get('META_CAPI_ACCESS_TOKEN') or not valid_meta(meta, env.get('META_PIXEL_ID')):
-                raise ValueError('Не подтверждена действующая конфигурация Meta')
+                smoke.reject('Не подтверждена действующая конфигурация Meta')
             whatsapp_url = env.get('GUEST_CLAIM_WHATSAPP_URL')
             if whatsapp_url:
                 active_env = self.container()['Config']['Env']
                 if 'GUEST_CLAIM_WHATSAPP_URL=' + whatsapp_url not in active_env:
-                    raise ValueError('Не подтверждена ссылка WhatsApp в контейнере')
+                    smoke.reject('Не подтверждена ссылка WhatsApp в контейнере')
                 print('Ссылка WhatsApp подтверждена в контейнере')
 
 
