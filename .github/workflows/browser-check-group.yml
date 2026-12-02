@@ -103,7 +103,12 @@ jobs:
           PYCODE
       - name: Проверить ссылку на публикацию в браузере
         if: inputs.group == 'registration'
-        run: node --test tests/tournament-publication-link.browser.mjs
+        shell: bash
+        run: |
+          for page in target/publication-link/{ru,es,en}.html target/analytics-traffic/visitor.html; do
+            test -s "$page" || { echo "::error::Отсутствует страница для браузерной приёмки $page"; exit 1; }
+          done
+          node --test tests/tournament-publication-link.browser.mjs
       - name: Report browser failure
         if: failure()
         run: |

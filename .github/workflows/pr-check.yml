@@ -269,14 +269,14 @@ jobs:
     with:
       ref: ${{ inputs.ref || github.sha }}
       group: registration
-      classes: PlayerTelegramBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,ConductHistoryHelpBrowserTest,IndividualRankingBrowserTest,TelegramMessagePreviewBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramJoinBrowserTest,TournamentPublicationLinkTemplateTest
+      classes: PlayerTelegramBrowserTest,ActionHelpBrowserTest,AnalyticsTrafficTemplateTest,ConductHistoryHelpBrowserTest,IndividualRankingBrowserTest,TelegramMessagePreviewBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramJoinBrowserTest,TournamentPublicationLinkTemplateTest
 
   browser-playoff:
     uses: ./.github/workflows/browser-check-group.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       group: playoff
-      classes: TeamPlayoffAcceptanceBrowserTest,AdminSectionHelpBrowserTest,GuestProfileMergeBrowserTest,AdminSessionBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,TelegramConnectionsBrowserTest,ParticipationBrowserTest,AnalyticsTrafficTemplateTest
+      classes: TeamPlayoffAcceptanceBrowserTest,AdminSectionHelpBrowserTest,GuestProfileMergeBrowserTest,AdminSessionBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,TelegramConnectionsBrowserTest,ParticipationBrowserTest,IndividualActionHelpBrowserTest
 
   browser-marketing:
     needs: [browser-registration, browser-playoff]
