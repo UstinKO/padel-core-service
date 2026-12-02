@@ -137,7 +137,7 @@ SITE_KEY, SECRET_KEY
 | Домен | `epadel.org` |
 | Сервер | Ubuntu 22.04 (адрес не публикуется) |
 | Grafana | `https://epadel.org/grafana/` |
-| Deploy | [Недельные релизы и hotfix](weekly-releases.md) → GitHub Actions → Docker |
+| Deploy | [Пятничные ветки, PR заказчика и ручная выкладка](weekly-releases.md) → GitHub Actions → Docker |
 
 Измерение рекламы: [Meta — события, согласие, атрибуция и CAPI](endpoints/meta-marketing.md).
 
