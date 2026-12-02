@@ -40,6 +40,10 @@ def copy_atomic(source, destination, mode=0o600):
 
 
 class Production(DockerAdapter):
+    def __init__(self, root, store, project, service, fetch=None, timeout=300):
+        # Холодный запуск production превышает две минуты, включая восстановление прежнего образа.
+        super().__init__(root, store, project, service, fetch=fetch, timeout=timeout)
+
     def apply(self, record):
         self.validate(record)
         directory = self.folder(record)

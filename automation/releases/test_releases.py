@@ -82,6 +82,30 @@ class ArtifactTest(unittest.TestCase):
 
 
 class SmokeTest(unittest.TestCase):
+    def test_production_accepts_slow_start_but_preserves_deadline_and_revision_check(self):
+        for delay, actual_revision, expected in [(150, 'a' * 40, None),
+                                                 (150, 'b' * 40, ValueError),
+                                                 (360, 'a' * 40, smoke.ReadinessTimeout)]:
+            with self.subTest(delay=delay, revision=actual_revision), tempfile.TemporaryDirectory() as root:
+                adapter = Production(root, Path(root) / 'releases', 'own-project', 'app')
+                clock = [0.0]
+                def sleep(seconds):
+                    clock[0] += seconds
+                def request(path):
+                    if path == '/actuator/health/readiness':
+                        return smoke.Response(200 if clock[0] >= delay else 503,
+                                              {'X-Release-Revision': actual_revision}, b'{}')
+                    if path == '/':
+                        return smoke.Response(200, {}, b'<main class="main-content"></main>')
+                    return smoke.Response(404, {}, b'')
+                with patch('smoke.time.monotonic', side_effect=lambda: clock[0]), patch('smoke.time.sleep', side_effect=sleep):
+                    if expected:
+                        with self.assertRaises(expected):
+                            smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
+                    else:
+                        smoke.check(dict(revision='a' * 40, files={}), request, timeout=adapter.timeout)
+                self.assertLessEqual(clock[0], 300)
+
     def test_legacy_home_can_change_content_without_becoming_a_react_route(self):
         for section in ('hero', 'home-intro'):
             document = smoke.PublicDocument()
@@ -253,12 +277,16 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(self.releases.read('current'), 'A')
 
     def test_unconfirmed_rollback_keeps_recovery_journal(self):
-        self.adapter.failed.add('B')
         self.adapter.restore_fails = True
-        with self.assertRaises(RollbackFailure):
+        with (patch.object(self.adapter, 'smoke', side_effect=smoke.ReadinessTimeout('private diagnostic')),
+              patch('builtins.print') as report, self.assertRaises(RollbackFailure)):
             self.releases.deploy('B')
         self.assertIsNotNone(self.releases.read('pending'))
         self.assertEqual(self.releases.read('current'), 'A')
+        messages = [call.args[0] for call in report.call_args_list]
+        self.assertIn('Исходная ошибка выпуска — ReadinessTimeout', messages)
+        self.assertIn('Тип ошибки восстановления — OSError', messages)
+        self.assertNotIn('private diagnostic', '\n'.join(messages))
 
     def test_journal_after_crash_is_recovered_before_next_operation(self):
         atomic(self.root / 'pending.json', dict(previous='A', candidate='B', prior=None))
