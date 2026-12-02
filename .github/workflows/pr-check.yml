@@ -212,15 +212,37 @@ jobs:
         run: |
           python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"
           python3 target/release-runner.pyz --help
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
 
+  ui-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - name: Record checked revision
+        id: revision
+        shell: bash
+        run: |
+          revision=$(git rev-parse HEAD)
+          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
       - name: Check isolated UI v2 environment
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/frontend/node_modules/@playwright/test/index.mjs
         run: |
-          target/frontend-toolchain/node/node frontend/node_modules/@playwright/test/cli.js install chromium
           python3 automation/ui-preview/preview.py init
           python3 automation/ui-preview/preview.py config
           python3 automation/ui-preview/preview.py build
+          target/frontend-toolchain/node/node frontend/node_modules/@playwright/test/cli.js install chromium
           python3 automation/ui-preview/preview.py up
           python3 automation/ui-preview/check.py
           # Разделяем независимые наборы по штатному AUTH-лимиту 10 входов в минуту.
@@ -235,7 +257,6 @@ jobs:
           python3 automation/ui-preview/preview.py stop
           python3 automation/ui-preview/preview.py up
           python3 automation/ui-preview/round-robin-acceptance.py compare
-
       - name: Modular pilot evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -316,7 +337,7 @@ jobs:
   build:
     name: build
     runs-on: ubuntu-latest
-    needs: [ frontend, backend, browser-marketing ]
+    needs: [ frontend, backend, browser-marketing, ui-v2 ]
     if: ${{ always() }}
     steps:
       - name: Check required jobs and revisions
@@ -328,24 +349,29 @@ jobs:
           FRONTEND_REVISION: ${{ needs.frontend.outputs.revision }}
           BACKEND_REVISION: ${{ needs.backend.outputs.revision }}
           BROWSER_REVISION: ${{ needs.browser-marketing.outputs.revision }}
+          UI_V2_RESULT: ${{ needs.ui-v2.result }}
+          UI_V2_REVISION: ${{ needs.ui-v2.outputs.revision }}
           REQUESTED_REF: ${{ inputs.ref || '' }}
           EVENT_REVISION: ${{ github.sha }}
         run: |
           printf '%-18s %-10s %s\n' \
             frontend "$FRONTEND_RESULT" "$FRONTEND_REVISION" \
             backend "$BACKEND_RESULT" "$BACKEND_REVISION" \
-            browser-marketing "$BROWSER_RESULT" "$BROWSER_REVISION"
+            browser-marketing "$BROWSER_RESULT" "$BROWSER_REVISION" \
+            ui-v2 "$UI_V2_RESULT" "$UI_V2_REVISION"
 
             if [[ "$FRONTEND_RESULT" != success ||
                   "$BACKEND_RESULT" != success ||
-                  "$BROWSER_RESULT" != success ]]; then
+                  "$BROWSER_RESULT" != success ||
+                  "$UI_V2_RESULT" != success ]]; then
                echo "::error::One or more required jobs did not succeed"
                exit 1
             fi
 
             if [[ -z "$FRONTEND_REVISION" ||
                      "$FRONTEND_REVISION" != "$BACKEND_REVISION" ||
-                     "$FRONTEND_REVISION" != "$BROWSER_REVISION" ]]; then
+                     "$FRONTEND_REVISION" != "$BROWSER_REVISION" ||
+                     "$FRONTEND_REVISION" != "$UI_V2_REVISION" ]]; then
                echo "::error::Required jobs did not report the same checked revision"
                exit 1
             fi

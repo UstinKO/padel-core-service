@@ -1,0 +1,11 @@
+name: Совместный замер браузеров и UI v2
+on:
+  push:
+    branches: ['qa/LFPT-1703-1577-замер']
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ github.sha }}
