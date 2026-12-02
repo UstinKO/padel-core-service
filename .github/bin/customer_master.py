@@ -1,0 +1,57 @@
+"""Проверка персонального допуска PR в master на проверенной CI ревизии."""
+
+import argparse
+import os
+
+from release_flow import PREFIX, api, check_halt, contains, tags, tip
+
+CUSTOMER_ID = 226348735
+CUSTOMER_LOGIN = "eugenegwork-coder"
+
+
+def candidate(number):
+    repo = os.environ["GITHUB_REPOSITORY"]
+    if os.environ["GITHUB_REF_NAME"] != api("")["default_branch"]:
+        raise ValueError("Запустите workflow из текущей основной ветки")
+    pull = api(f"pulls/{number}")
+    author = pull["user"]
+    head, base = pull["head"], pull["base"]
+    if (author["id"] != CUSTOMER_ID or author["login"] != CUSTOMER_LOGIN
+            or pull["state"] != "open" or pull["draft"] or base["ref"] != "master"
+            or base["repo"]["full_name"] != repo or (head.get("repo") or {}).get("full_name") != repo
+            or head["ref"] == "master" or head["ref"].startswith((PREFIX, "hotfix-"))):
+        raise ValueError("Требуется открытый PR заказчика из рабочей ветки репозитория в master")
+    check_halt()
+    master = tip("master")
+    released = tags()
+    if not contains(released[max(released)], master):
+        raise ValueError("Завершите запись последней выкатки в master")
+    if not contains(master, head["sha"]):
+        raise ValueError("Обновите рабочую ветку из master и повторите проверку")
+    merge = api(f"git/ref/pull/{number}/merge")["object"]["sha"]
+    parents = api("git/commits/" + merge)["parents"]
+    if [p["sha"] for p in parents] != [master, head["sha"]]:
+        raise ValueError("GitHub ещё не подготовил слияние текущих ревизий")
+    return merge, head["sha"]
+
+
+def merge_checked(number, tested):
+    merge, head = candidate(number)
+    if merge != tested:
+        raise ValueError("Состав PR изменился во время CI. Запустите проверку заново")
+    api("statuses/" + merge, "-f", "state=success", "-f", "context=release-source",
+        "-f", "description=PR заказчика прошёл CI для текущего master")
+    result = api(f"pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", "sha=" + head)
+    if not result["merged"]:
+        raise ValueError(result["message"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["candidate", "merge"])
+    args = parser.parse_args()
+    number = int(os.environ["CUSTOMER_PR"])
+    if args.command == "candidate":
+        print("revision=" + candidate(number)[0])
+    else:
+        merge_checked(number, os.environ["TESTED_REVISION"])

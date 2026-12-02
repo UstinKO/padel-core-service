@@ -1,12 +1,14 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.receipts.*;
+import com.padle.core.application.receipts.ReceiptData.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,7 @@ class PlayerTelegramReceiptsTest {
     private final ReceiptStore receipts = mock(ReceiptStore.class);
     private final ReceiptIntake intake = mock(ReceiptIntake.class);
     private final PlayerTelegramStore connections = mock(PlayerTelegramStore.class);
-    private final PlayerRepository players = mock(PlayerRepository.class);
+    private final ReceiptStorage storage = mock(ReceiptStorage.class);
     private final PlayerTelegramFiles files = mock(PlayerTelegramFiles.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
@@ -36,17 +38,27 @@ class PlayerTelegramReceiptsTest {
     private PlayerTelegramReceipts handler;
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
-        handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,players,files,api,delivery,
+        handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
                 new PlayerTelegramMessages(source));
         when(registrations.enabled()).thenReturn(true);
         when(registrations.allows(eq(42L), anyLong())).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
         when(connections.connection(42)).thenReturn(Optional.of(new Connection(42,123,123,true)));
-        when(players.findById(42L)).thenReturn(Optional.of(player));
+        when(storage.player(42L)).thenReturn(Optional.of(new Player(42L, player.getLocale(), true, false)));
     }
     private TournamentRegistration row(long id, String name) {
         return TournamentRegistration.builder().id(id).player(player).cancellationVersion(0L)
                 .tournament(Tournament.builder().id(id+10).nombre(name).fechaInicio(LocalDate.of(2030,1,1)).horaInicio(LocalTime.NOON).build()).build();
+    }
+    private Registration choiceRow(TournamentRegistration row) {
+        return new Registration(row.getId(), row.getCancellationVersion(), row.getPlayer().getId(), row.getTournament().getId(),
+                row.getTournament().getNombre(), row.getTournament().getFechaHoraInicioCompleta(), true, false,
+                true, com.padle.core.application.registration.RegistrationStatus.CONFIRMED, true,
+                com.padle.core.application.tournament.TournamentStatus.FINALIZADO);
+    }
+    private List<List<Button>> buttons(TournamentRegistration row, long recipient) {
+        return handler.buttons(new RegistrationRef(row.getId(), row.getCancellationVersion(), row.getPlayer().getId(),
+                row.getTournament().getId()), recipient, player.getLocale());
     }
     private Callback choose(long registration) {
         return new Callback("fixture-callback",new User(123),new Message(5,new User(99),new Chat(123,"private"),"choose"),
@@ -54,7 +66,7 @@ class PlayerTelegramReceiptsTest {
     }
     @Test void evenAnUnsolicitedFileWithOneEventRequiresAnExplicitChoiceBeforeDownload() {
         var row = row(100,"Событие А");
-        when(registrations.choices(42)).thenReturn(List.of(row));
+        when(registrations.choices(42)).thenReturn(List.of(choiceRow(row)));
         when(intake.receive(7,42,123,"fixture-file")).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
         handler.message(7,new Message(1,new User(123),new Chat(123,"private"),null,List.of(),
                 new Document("fixture-file","application/pdf",100L)));
@@ -75,8 +87,8 @@ class PlayerTelegramReceiptsTest {
         var row = row(100,"Событие А");
         var receiptId = UUID.randomUUID();
         when(receipts.upload(uploadId,42,123,false)).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
-        when(registrations.require(100,42,0)).thenReturn(row);
-        var file = new ReceiptModels.File("application/pdf",new byte[]{1});
+        when(registrations.require(100,42,0)).thenReturn(choiceRow(row));
+        var file = new ReceiptData.File("application/pdf",new byte[]{1});
         when(files.download("fixture-file")).thenReturn(file);
         when(intake.attach(uploadId,42,123,100,0,file)).thenReturn(new Receipt(receiptId,100,0,42,"Игрок","Событие А",
                 "application/pdf",State.PENDING,OffsetDateTime.now(),null,null,null,true));
@@ -100,8 +112,8 @@ class PlayerTelegramReceiptsTest {
     @Test void aDelegatedGuestConfirmationDoesNotOfferAnUnusableReceiptButton() {
         var guest = row(101,"Гостевая запись");
         guest.setPlayer(PlayerPadel.builder().id(99L).email("fixture@1padel.guest").activo(true).build());
-        assertThat(handler.buttons(guest,player.getId(),player.getLocale())).isEmpty();
-        assertThat(handler.buttons(row(100,"Собственная запись"),player.getId(),player.getLocale())).hasSize(1);
+        assertThat(buttons(guest,player.getId())).isEmpty();
+        assertThat(buttons(row(100,"Собственная запись"),player.getId())).hasSize(1);
     }
 
     @Test void buttonsDoNotInitializeADetachedPlayerProfile() {
@@ -109,12 +121,12 @@ class PlayerTelegramReceiptsTest {
         when(detached.getId()).thenReturn(42L);
         doThrow(new IllegalStateException("Профиль недоступен вне транзакции")).when(detached).isGuestAccount();
         var registration = row(100,"Собственная запись"); registration.setPlayer(detached);
-        assertThat(handler.buttons(registration,42,player.getLocale())).hasSize(1);
+        assertThat(buttons(registration,42)).hasSize(1);
         verify(detached,never()).isGuestAccount();
     }
 
     @Test void receiptPilotHidesButtonsOutsideItsScopeEvenWhenTheFeatureIsEnabled() {
         when(registrations.allows(42L, 110L)).thenReturn(false);
-        assertThat(handler.buttons(row(100, "Вне пилота чеков"), 42, player.getLocale())).isEmpty();
+        assertThat(buttons(row(100, "Вне пилота чеков"), 42)).isEmpty();
     }
 }
