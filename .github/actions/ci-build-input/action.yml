@@ -29,3 +29,7 @@ runs:
         archive="$RUNNER_TEMP/ci-build/$PART.tar"
         printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum --check
         tar -xf "$archive"
+        if [[ "$PART" == classes ]]; then
+          mkdir -p "$HOME/.m2/repository"
+          cp -R target/ci-reactor/. "$HOME/.m2/repository/"
+        fi

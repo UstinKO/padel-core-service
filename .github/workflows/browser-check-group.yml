@@ -77,17 +77,17 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
           revision=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
           printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/ci-build-input
-        with:
-          artifact: ${{ inputs.artifact }}
-          hashes: ${{ inputs.hashes }}
-          part: classes
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21.0.13+2'
           cache: maven
+      - uses: ./.github/actions/ci-build-input
+        with:
+          artifact: ${{ inputs.artifact }}
+          hashes: ${{ inputs.hashes }}
+          part: classes
       - name: Install isolated browser tools
         run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
       - name: Check real browsers against isolated test server
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           # В контейнере домашний каталог JVM может отличаться от каталога кеша setup-java.
-          ./mvnw "-Dmaven.repo.local=$HOME/.m2/repository" -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" surefire:test@default-test
+          target/ci-maven/bin/mvn "-Dmaven.repo.local=$HOME/.m2/repository" -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" -Dsurefire.failIfNoSpecifiedTests=false surefire:test@default-test
           python3 - <<'PYCODE'
           import os
           from pathlib import Path

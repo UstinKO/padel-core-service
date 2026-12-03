@@ -12,7 +12,25 @@ done
 test -s "$boot"
 test -s target/generated-resources/frontend/static/web/index.html
 test -d padel-bootstrap/target/test-classes
-tar -cf target/ci-build/classes.tar "${classes[@]}"
+# Отдельный вызов surefire:test использует установленные Maven-артефакты библиотек.
+repo="$HOME/.m2/repository/com/padle/core"
+for library in "${libraries[@]}"; do
+  [[ "$library" == "$boot" ]] && continue
+  module=${library%%/*}
+  name=${library##*/}
+  version=${name#"$module"-}
+  version=${version%.jar}
+  dest="target/ci-reactor/com/padle/core/$module/$version"
+  mkdir -p "$dest"
+  cp "$repo/$module/$version/$name" "$repo/$module/$version/$module-$version.pom" "$dest/"
+done
+dest="target/ci-reactor/com/padle/core/padel-parent/$version"
+mkdir -p "$dest"
+cp "$repo/padel-parent/$version/padel-parent-$version.pom" "$dest/"
+# В браузерном контейнере нет системного Maven. Передаём тот же дистрибутив раннера.
+maven_bin=$(realpath "$(command -v mvn)")
+cp -RL "$(dirname "$(dirname "$maven_bin")")" target/ci-maven
+tar -cf target/ci-build/classes.tar "${classes[@]}" target/ci-reactor target/ci-maven
 tar -cf target/ci-build/jar.tar "$boot"
 tar -cf target/ci-build/web.tar target/generated-resources/frontend
 cd target/ci-build
