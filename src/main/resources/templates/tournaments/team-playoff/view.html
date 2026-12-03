@@ -344,6 +344,7 @@
             La clasificación sigue mientras se juegan algunos partidos de octavos de final.
         </p>
 
+        <th:block th:replace="~{fragments/playoff-opponents :: sources(false)}"></th:block>
         <div class="bracket-controls">
             <div class="zoom-group">
                 <button type="button" id="bracketZoomOut" class="bracket-btn" th:title="#{team_playoff.bracket.zoom_out}">−</button>
@@ -372,9 +373,10 @@
                             <span th:case="*" th:text="#{team_playoff.stage.unknown}">Etapa</span>
                         </div>
 
-                        <div th:each="match : ${round.matches}" class="match-card">
+                        <div th:each="match : ${round.matches}" class="match-card" th:id="'playoff-match-' + ${match.id}"
+                             th:attr="data-playoff-match=${match.id},data-stage=${match.playoffStage},data-team1-id=${match.team1Id},data-team2-id=${match.team2Id}">
                             <div class="match-header">
-                                <span>Cancha <span th:text="${match.courtNumber}">1</span></span>
+                                <span><span th:text="#{admin.playoff.label.court}">Cancha</span> <span th:text="${match.courtNumber}">1</span></span>
                                 <span th:if="${match.isCompleted}" class="info-pill"><i class="fas fa-check"></i></span>
                                 <span th:if="${!match.isCompleted and match.priority}" class="info-pill" th:title="#{team_playoff.bracket.priority_title}">⚡ <span th:text="#{team_playoff.bracket.priority}">Prioridad</span></span>
                             </div>

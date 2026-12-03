@@ -234,7 +234,8 @@ public class SecurityConfig {
                         // и напоминания игрокам — только SUPER_ADMIN, под CSRF, как любая мутация.
                         .requestMatchers("/test/telegram/**").hasRole("SUPER_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.HEAD,
-                                "/api/public/events/*/live", "/api/public/king-of-court/*/live").permitAll()
+                                "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/king-of-court/*/live").permitAll()
                         // Публичные GET-эндпоинты King of Court для страницы зрителей
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/king-of-court/tournaments/*/state",
@@ -246,7 +247,8 @@ public class SecurityConfig {
                                 // Публичное расписание для мобильного приложения —
                                 // анонимное чтение, те же правила видимости, что у /torneo/{id}.
                                 "/api/public/config", "/api/public/events/*", "/api/public/calendar", "/api/public/calendar/catalog",
-                                "/api/public/events/*/live", "/api/public/king-of-court/*/live", "/api/public/home", "/api/public/catalog", "/api/public/clubs", "/api/public/clubs/*",
+                                "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/king-of-court/*/live", "/api/public/home", "/api/public/catalog", "/api/public/clubs", "/api/public/clubs/*",
                                 "/api/public/tournaments",
                                 "/api/public/tournaments/*",
                                 "/api/public/tournaments/*/calendar",

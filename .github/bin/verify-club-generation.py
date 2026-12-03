@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import os
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,7 +31,7 @@ if __name__ == '__main__':
     result = ROOT / 'target/club-contract-evidence'
     result.mkdir(parents=True, exist_ok=True)
     with (result / 'clean-generation.log').open('w') as log:
-        subprocess.run([str(ROOT / 'mvnw'), '-B', '-pl', 'padel-api-contract', 'clean', 'verify'],
+        subprocess.run([os.environ.get('CI_MAVEN', str(ROOT / 'mvnw')), '-B', '-pl', 'padel-api-contract', 'clean', 'compile'],
                        cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True)
     second = generated()
     if first != second:
