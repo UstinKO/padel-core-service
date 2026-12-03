@@ -332,6 +332,11 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
                 .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptData.State.PENDING));
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+        assertThat(button("m:events:0").text()).isEqualTo("My events");
+        assertThat(button("m:home").text()).isEqualTo("Menu");
+        click("m:events:0");
+        assertThat(buttons()).anyMatch(b -> b.callbackData() != null && b.callbackData().startsWith("m:v:"));
+        assertThat(receiptStore.list(row.getTournament().getId())).hasSize(1);
         click(choice);
         assertThat(receiptStore.list(row.getTournament().getId())).hasSize(1);
         verify(files, times(1)).download("fixture-file");
