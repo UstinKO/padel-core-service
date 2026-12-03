@@ -307,6 +307,7 @@ jobs:
           python3 automation/ui-preview/preview.py build
           target/frontend-toolchain/node/node frontend/node_modules/@playwright/test/cli.js install chromium
           python3 automation/ui-preview/preview.py up
+          exit 1  # LFPT-1316: временная негативная проверка, откатить
           python3 automation/ui-preview/check.py
           # Разделяем независимые наборы по штатному AUTH-лимиту 10 входов в минуту.
           sleep 60
