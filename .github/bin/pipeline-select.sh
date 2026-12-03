@@ -40,7 +40,8 @@ mark_conflict() {
   gh pr comment "$pr" -R "$R" --body "🤖 pipeline-merge: $reason. Автомерж для этого PR остановлен (метка \`pipeline:conflict\`). ${RUN_URL}" >/dev/null
 }
 
-halt=$(gh issue list -R "$R" --state open --label pipeline:halt --json number,title --jq '.[] | "#\(.number) \(.title)"')
+halt=$(gh api --paginate "repos/$R/issues?state=open&labels=pipeline%3Ahalt&per_page=100" \
+  --jq '.[] | select(.state != "closed") | "#\(.number) \(.title)"')
 if [ -n "$halt" ]; then
   echo "⛔ Автомерж остановлен открытым issue pipeline:halt: $halt"
   exit 0

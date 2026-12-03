@@ -2,9 +2,11 @@
 
 import json
 import logging
+import re
 from typing import Optional
 
 import engine as eng
+from release_integration import ReleaseIntegration
 
 log = logging.getLogger("telegram-relay.phase-six")
 ISSUES = (*range(1615, 1642), 1447)
@@ -12,15 +14,12 @@ STORAGE_PARENT = 1446
 PHASE_PARENT = 1051
 MILESTONE = 6
 REPOSITORY = "UstinKO/padel-core-service"
+CI_GRACE_SECONDS = 15 * 60
 WAITING_STATES = {eng.QUEUED, eng.RUNNING, eng.MERGING}
 
 
 def completed(issue: dict) -> bool:
     return issue.get("state") == "closed" and issue.get("state_reason") == "completed"
-
-
-def run_order(run: dict) -> tuple:
-    return run.get("updated_at", ""), run["id"]
 
 
 def successful(run: Optional[dict]) -> bool:
@@ -36,6 +35,7 @@ class PhaseSix:
         self.engine = engine
         self.db = engine.store.db
         self.gh = engine.gh
+        self.integration = ReleaseIntegration(self.gh)
         self.engine.allow_phase_six_launch = self.allow_launch
         self.engine.allow_phase_six_timeout_retry = self.allow_timeout_retry
         self.next_poll = 0.0
@@ -65,7 +65,7 @@ class PhaseSix:
         number = self.next_issue(results)
         card = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
         if card:
-            current = f" {eng.task_label(card)} — {eng.STATUS_LINE[card['status']]}."
+            current = f" {eng.task_label(card)} — {eng.task_status_line(card)}."
             if card["note"] and card["status"] in (eng.FAILED, eng.STALLED):
                 current += f" {card['note']}"
         else:
@@ -75,12 +75,6 @@ class PhaseSix:
         status = f"Очередь фазы 6 запущена. Подтверждено {len(results)} из {len(ISSUES)}.{current}"
         return status + ("\n" + row["notice"] if row["notice"] else "")
 
-    @staticmethod
-    def latest_release(runs: list[dict]) -> Optional[dict]:
-        releases = [run for run in runs if run.get("head_branch") == "master" or eng.release_branch(run.get("head_branch") or "")]
-        active = [run for run in releases if run.get("status") != "completed"]
-        return max(active or releases, key=run_order, default=None)
-
     def allow_launch(self, number: int, started: bool) -> bool:
         row = self.state()
         if row is None or row["status"] != "running" or self.engine.is_paused():
@@ -88,7 +82,7 @@ class PhaseSix:
         if self.gh.repo.casefold() != REPOSITORY.casefold() or self.next_issue(json.loads(row["results"])) != number:
             return False
         try:
-            if self.gh.halt_issues() or not successful(self.latest_release(self.gh.deploy_runs())):
+            if self.gh.halt_issues():
                 return False
             if number in (1641, 1447) and self.unfinished_storage(number):
                 return False
@@ -96,7 +90,7 @@ class PhaseSix:
                 return False
             return started or not self.has_open_pull(number)
         except Exception:
-            log.warning("Не удалось подтвердить готовность выпуска для запуска фазы 6")
+            log.warning("Не удалось подтвердить готовность к запуску задачи фазы 6")
             return False
 
     def allow_timeout_retry(self, number: int) -> bool:
@@ -143,17 +137,10 @@ class PhaseSix:
         if self.engine.is_paused() or self.gh.halt_issues():
             self.notice("Очередь фазы 6 ожидает снятия общей паузы конвейера.")
             return
-        runs = self.gh.deploy_runs()
-        latest = self.latest_release(runs)
-        if not successful(latest):
-            if latest and latest.get("status") == "completed":
-                self.notice("Очередь фазы 6 ожидает успешного выпуска. " + latest["html_url"])
-            return
-
         results = json.loads(row["results"])
         number = self.next_issue(results)
         if number is None:
-            self.finish(results, latest)
+            self.finish(results)
             return
 
         if number in (1641, 1447):
@@ -167,7 +154,7 @@ class PhaseSix:
             self.notice(f"Очередь фазы 6 остановилась на #{number}. Проверьте раздел задачи в GitHub.")
             return
         if issue["state"] == "closed":
-            self.record_result(number, issue, results, runs)
+            self.record_result(number, issue, results)
             return
         self.start_task(number, issue)
 
@@ -185,14 +172,84 @@ class PhaseSix:
                 pulls[pr_number] = pull
         return [p for p in pulls.values() if p["base"]["ref"] == "master" or eng.release_branch(p["base"]["ref"])]
 
+    def watch_checks(self, number: int, task) -> None:
+        if (self.engine.execution_status and task["execution_id"]
+                and self.engine.execution_status(task["execution_id"]) != "succeeded"):
+            return
+        pulls = [p for p in self.candidate_pulls(number)
+                 if p["state"] == "open" and closes_issue(p, number)]
+        if len(pulls) != 1:
+            return
+        pull = self.gh.pull(pulls[0]["number"])
+        labels = {label["name"] for label in pull["labels"]}
+        if (pull["state"] != "open" or pull["draft"] or not closes_issue(pull, number)
+                or "pipeline" not in labels or pull["head"]["repo"]["full_name"] != self.gh.repo
+                or labels & {eng.L_CONFLICT, eng.L_FAILED, eng.L_NEEDS_INPUT, eng.L_DEPLOY_FAILED}):
+            return
+        if pull["base"]["ref"] != self.integration.active_release()[0]:
+            return
+        missing = self.integration.has_no_jobs(pull)
+        self.track_ci_wait(number, task, pull, missing)
+
+    def track_ci_wait(self, number, task, pull, missing):
+        pr, head = pull["number"], pull["head"]["sha"]
+        now = self.engine.now()
+        watch = self.db.execute("SELECT * FROM phase_six_ci WHERE issue = ? AND pr = ? AND head = ?",
+                                (number, pr, head)).fetchone()
+        prefix = f"Проверки PR #{pr}"
+        if not missing:
+            with self.db:
+                if watch and watch["missing_since"] is not None:
+                    self.db.execute("UPDATE phase_six_ci SET missing_since = NULL WHERE issue = ?", (number,))
+                if (self.state()["notice"] or "").startswith(prefix):
+                    self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1")
+            return
+        marker = f"<!-- phase6-ci-recovery: {head} -->"
+        if not watch or watch["missing_since"] is None:
+            requested = watch["requested_at"] if watch else None
+            if marker in (pull.get("body") or "") and requested is None:
+                requested = now
+            with self.db:
+                self.db.execute("INSERT OR REPLACE INTO phase_six_ci VALUES (?, ?, ?, ?, ?)",
+                                (number, pr, head, now, requested))
+            self.notice(f"{prefix} ещё не получили заданий от GitHub. {pull['html_url']}/checks")
+            return
+        if now - watch["missing_since"] < CI_GRACE_SECONDS:
+            return
+        if watch["requested_at"] is not None or marker in (pull.get("body") or ""):
+            if now - (watch["requested_at"] or watch["missing_since"]) >= CI_GRACE_SECONDS:
+                self.notice(f"{prefix} — GitHub не создал задания после повтора. Требуется внимание архитектора. "
+                            f"Карточка продолжится при появлении результата. {pull['html_url']}/checks")
+            return
+        tid = task["id"]
+        prompt = (
+            f"[отправитель: architect]\n[telegram_launch_message_id: {tid}]\n"
+            f"Восстанови запуск PR Check существующей задачи #{number}, PR #{pr}, коммит {head}. "
+            "Проверь, что PR открыт на том же коммите, очередь включена и не появилось заданий. "
+            "Если заданий всё ещё ноль, однократно вызови предусмотренное workflow событие pull_request.edited. "
+            f"Сохрани текущее описание PR и добавь к нему строку {marker} и причину повтора. "
+            "Если отметка уже есть, повторно не редактируй. Сохрани код, ветку, метки и проверки. "
+            "После запроса верни управление релею."
+        )
+        with self.db:
+            self.db.execute("UPDATE phase_six_ci SET requested_at = ? WHERE issue = ?", (now, number))
+            self.db.execute("UPDATE tasks SET next_text = ?, status = ?, launch_key = NULL, fire_after = 0 "
+                            "WHERE id = ? AND status = ?", (prompt, eng.QUEUED, tid, task["status"]))
+        self.notice(f"{prefix} — воркеру поручен один повтор запуска для {head[:8]}. {pull['html_url']}/checks")
+
     def start_task(self, number: int, issue: dict) -> None:
         task = self.db.execute("SELECT * FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
         if task:
-            if task["status"] not in WAITING_STATES:
-                self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.STATUS_LINE[task['status']]}.")
-            elif task["status"] == eng.RUNNING and self.state()["notice"]:
-                with self.db:
-                    self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1")
+            if task["status"] in (eng.MERGING, eng.RUNNING, eng.STALLED):
+                notice = self.state()["notice"] or ""
+                if task["status"] == eng.RUNNING and notice and not notice.startswith("Проверки PR #"):
+                    with self.db:
+                        self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1")
+                self.watch_checks(number, task)
+                if task["status"] == eng.STALLED and not (self.state()["notice"] or "").startswith("Проверки PR #"):
+                    self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.task_status_line(task)}.")
+            elif task["status"] not in WAITING_STATES:
+                self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.task_status_line(task)}.")
             return
         if {label["name"] for label in issue.get("labels", [])} & {
                 eng.L_FAILED, eng.L_CONFLICT, eng.L_DEPLOY_FAILED, eng.L_NEEDS_INPUT}:
@@ -221,7 +278,7 @@ class PhaseSix:
                      "Если обязательная проверка недоступна, зафиксируй блокирующую причину.")
         self.engine.submit("architect", "Очередь фазы 6", body, phase_six_issue=number)
 
-    def record_result(self, number: int, issue: dict, results: dict, runs: list[dict]) -> None:
+    def record_result(self, number: int, issue: dict, results: dict) -> None:
         if not completed(issue):
             self.notice(f"Очередь фазы 6 остановилась на #{number}. Задача закрыта без отметки о выполнении.")
             return
@@ -232,27 +289,21 @@ class PhaseSix:
             return
         pull = candidates[0]
         revision = pull["head"]["sha"]
-        checks = self.gh.pr_check(revision)
-        if not successful(checks) or checks.get("head_sha") != revision:
-            self.notice(f"Очередь фазы 6 ожидает зелёный PR Check для #{pull['number']} на коммите {revision[:8]}.")
+        base = pull["base"]["ref"]
+        if not re.fullmatch(r"realese-\d{4}\.\d{2}\.[1-9]\d?", base):
+            self.notice(f"Очередь фазы 6 ожидает интеграцию #{pull['number']} в недельную ветку.")
             return
-
-        release = None
-        if self.gh.needs_deploy(pull["number"]):
-            base = pull["base"]["ref"]
-            if not eng.release_branch(base):
-                release = max((run for run in runs
-                               if run.get("head_sha") == pull.get("merge_commit_sha") and run.get("head_branch") == "master"),
-                              key=run_order, default=None)
-            if release is None and (base == "master" or eng.release_branch(base)):
-                release = eng.weekly_deploy(self.gh, pull["merge_commit_sha"], runs)
-            if not successful(release):
-                self.notice(f"Очередь фазы 6 ожидает выпуск PR #{pull['number']} на коммите {pull['merge_commit_sha'][:8]}.")
-                return
-
-        results[str(number)] = {
-            "pr": pull["number"], "check": checks["html_url"], "deploy": release["html_url"] if release else None,
-        }
+        checks = self.integration.green_check(pull)
+        if not checks:
+            self.notice(f"Очередь фазы 6 ожидает зелёные проверки PR #{pull['number']} на коммите {revision[:8]}.")
+            return
+        active, tip = self.integration.active_release()
+        merged = pull.get("merge_commit_sha")
+        if not merged or not self.gh.contains_revision(tip, merged):
+            self.notice(f"Очередь фазы 6 ожидает включения PR #{pull['number']} в {active}.")
+            return
+        results[str(number)] = {"pr": pull["number"], "check": checks["html_url"],
+                                "branch": active, "merge": merged}
         with self.db:
             self.db.execute("UPDATE phase_six SET results = ?, notice = NULL WHERE id = 1", (json.dumps(results),))
             card = self.db.execute("SELECT id FROM tasks WHERE phase_six_issue = ?", (number,)).fetchone()
@@ -267,7 +318,7 @@ class PhaseSix:
             with self.db:
                 self.db.execute("UPDATE phase_six SET notice = ? WHERE id = 1", (message,))
 
-    def finish(self, results: dict, release: dict) -> None:
+    def finish(self, results: dict) -> None:
         outstanding = self.unfinished_storage() + [
             n for n in (1443, STORAGE_PARENT, PHASE_PARENT) if not completed(self.gh.issue(n))
         ]
@@ -277,7 +328,6 @@ class PhaseSix:
         lines = [f"Фаза 6 завершена. Подтверждено задач после запуска — {len(results)}."]
         lines.extend(f"#{n} → https://github.com/{self.gh.repo}/pull/{results[str(n)]['pr']}" for n in ISSUES)
         lines.extend((f"Итог приёмки https://github.com/{self.gh.repo}/pull/{results['1447']['pr']}",
-                      f"Последний успешный выпуск {release['html_url']}",
                       f"Фаза хранения https://github.com/{self.gh.repo}/issues/{PHASE_PARENT}"))
         if self.engine.tg.send("\n".join(lines)):
             with self.db:
