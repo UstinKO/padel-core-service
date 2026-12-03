@@ -205,9 +205,7 @@ public class PlayerTelegramMenu {
         var pair = entry.availableActions().contains(Action.CANCEL_PAIR)
                 ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
-        var upload = registrations.findById(entry.registrationId())
-                .filter(row -> row.getPlayer().getId().equals(player.getId()))
-                .map(row -> receipts.buttons(row, player.getId(), locale)).orElseGet(List::of);
+        var upload = receipts.confirmationButtons(entry.event().id(), player.getId(), locale);
         return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, upload.stream(),
                         Stream.of(List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + entry.event().id())),
                                 List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))))

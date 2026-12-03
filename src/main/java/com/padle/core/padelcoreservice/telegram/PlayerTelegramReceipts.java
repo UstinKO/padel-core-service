@@ -41,6 +41,12 @@ public class PlayerTelegramReceipts {
     private final PlayerTelegramMenuProperties menu;
     private final PlayerTelegramAccess access;
 
+    public List<List<Button>> confirmationButtons(long tournamentId, long recipientId, Locale locale) {
+        return registrations.choices(recipientId).stream()
+                .filter(row -> row.getTournament().getId() == tournamentId).findFirst()
+                .map(row -> buttons(row, recipientId, locale)).orElseGet(List::of);
+    }
+
     public List<List<Button>> buttons(TournamentRegistration row, long recipientId, Locale locale) {
         if (row.getPlayer().getId() != recipientId || !registrations.allows(recipientId, row.getTournament().getId())) {
             return List.of();
