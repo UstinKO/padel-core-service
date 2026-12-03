@@ -78,7 +78,10 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
                SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class',
-               PERSISTENCE + 'telegram/JdbcPlayerTelegramConnections.class', PERSISTENCE + 'telegram/JdbcPlayerTelegramRequests.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
+               PERSISTENCE + 'telegram/JdbcPlayerTelegramConnections.class', PERSISTENCE + 'telegram/JdbcPlayerTelegramRequests.class',
+               PERSISTENCE + 'telegram/JdbcPlayerTelegramDeliveryStore.class', PERSISTENCE + 'telegram/JpaTelegramEvents.class',
+               PERSISTENCE + 'telegram/JpaLegacyTelegramPlayers.class', PERSISTENCE + 'telegram/JpaLegacyTelegramReminders.class',
+               PERSISTENCE + 'telegram/JpaTelegramAudienceData.class', PERSISTENCE + 'telegram/JpaTelegramParticipationData.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
                PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
@@ -111,6 +114,9 @@ LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Ada
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'telegram/PlayerTelegramLinks', 'telegram/PlayerTelegramOnboarding', 'telegram/PlayerTelegramOnboardingStore',
+    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramPoller', 'telegram/PlayerTelegramNotifications',
+    'telegram/PlayerTelegramSummary', 'telegram/PlayerTelegramScheduler', 'service/TelegramBotPoller',
+    'service/TelegramParticipationCoordinator', 'service/TelegramReminderScheduler', 'service/TelegramMessagePreviewService',
     'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
     'controller/api/PaymentReceiptController', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
     'service/marketing/QrStatsService', 'marketing/MarketingReportService', 'marketing/RegistrationSourceReportService',

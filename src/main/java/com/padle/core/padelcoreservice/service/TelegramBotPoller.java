@@ -4,8 +4,7 @@ import com.padle.core.padelcoreservice.config.TelegramProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramPoller;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.telegram.LegacyTelegramPlayers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -33,7 +32,7 @@ public class TelegramBotPoller {
     private final PlayerTelegramProperties playerProperties;
     private final PlayerTelegramPoller playerPoller;
     private final PlayerTelegramAccess playerAccess;
-    private final PlayerRepository playerRepository;
+    private final LegacyTelegramPlayers players;
     private final RestTemplate restTemplate;
 
     private final AtomicLong lastUpdateId = new AtomicLong(0);
@@ -91,22 +90,21 @@ public class TelegramBotPoller {
 
         String clean = username.startsWith("@") ? username.substring(1) : username;
 
-        Optional<PlayerPadel> found = playerRepository.findByTelegramUsername(clean);
+        Optional<LegacyTelegramPlayers.Player> found = players.findByUsername(clean);
         if (found.isEmpty()) {
-            found = playerRepository.findByTelegramUsername("@" + clean);
+            found = players.findByUsername("@" + clean);
         }
 
         if (found.isPresent()) {
-            PlayerPadel player = found.get();
-            if (playerAccess.allowsPlayer(player.getId())) {
+            var player = found.orElseThrow();
+            if (playerAccess.allowsPlayer(player.id())) {
                 return;
             }
-            player.setTelegramChatId(chatId);
-            playerRepository.save(player);
-            log.info("Telegram chat_id={} привязан к игроку id={} ({})", chatId, player.getId(), player.getEmail());
+            players.updateChat(player.id(), chatId);
+            log.info("Telegram chat_id={} привязан к игроку id={} ({})", chatId, player.id(), player.email());
             sendReply(chatId,
                     String.format("¡Hola, <b>%s</b>! ✅\nAhora recibirás recordatorios de torneos directamente acá.",
-                            player.getNombre()));
+                            player.name()));
         } else {
             log.warn("Telegram /start от @{} — игрок не найден в базе", username);
             sendReply(chatId,

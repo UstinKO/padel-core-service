@@ -3,14 +3,13 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -18,7 +17,7 @@ import java.util.stream.Collectors;
 @Repository
 @RequiredArgsConstructor
 public class PlayerTelegramStore {
-    private final JdbcTemplate jdbc;
+    private final PlayerTelegramDeliveryStore deliveryStore;
     private final PlayerTelegramAccess access;
     private final PlayerTelegramConnections connections;
 
@@ -55,59 +54,20 @@ public class PlayerTelegramStore {
         return new Connection(c.playerId(), c.userId(), c.chatId(), c.enabled());
     }
     public Optional<Result> deliveryResult(String key) {
-        return jdbc.query("SELECT state,message_id FROM player_telegram_deliveries WHERE dedupe_key=?",
-                (r,n) -> new Result(r.getString(1),r.getObject(2,Long.class)),key).stream().findFirst();
+        return deliveryStore.deliveryResult(key).map(r -> new Result(r.state(), r.messageId()));
     }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean claim(String key, Long tournamentId, Long registrationId, long chatId) {
-        return jdbc.update("""
-                INSERT INTO player_telegram_deliveries(id, dedupe_key, tournament_id, registration_id, chat_id, state)
-                VALUES (?, ?, ?, ?, ?, 'IN_FLIGHT') ON CONFLICT (dedupe_key) DO NOTHING
-                """, UUID.randomUUID(), key, tournamentId, registrationId, chatId) == 1;
+        return deliveryStore.claim(key, tournamentId, registrationId, chatId);
     }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void finish(String key, Result result) {
-        jdbc.update("""
-                UPDATE player_telegram_deliveries SET state = ?, message_id = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE dedupe_key = ?
-                """, result.state(), result.messageId(), key);
+        deliveryStore.finish(key, new PlayerTelegramDeliveryStore.Outcome(result.state(), result.messageId()));
     }
-
     public List<Delivery> deliveries(long tournamentId) {
-        return jdbc.query("""
-                SELECT id, dedupe_key, registration_id,
-                  CASE WHEN state = 'IN_FLIGHT' AND updated_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
-                    THEN 'UNKNOWN' ELSE state END AS state
-                FROM player_telegram_deliveries WHERE tournament_id = ? ORDER BY created_at DESC
-                """, (r, n) -> new Delivery(r.getObject("id", UUID.class), r.getString("dedupe_key"), r.getLong("registration_id"),
-                        r.getString("state")), tournamentId);
+        return deliveryStore.deliveries(tournamentId).stream()
+                .map(d -> new Delivery(d.id(), d.key(), d.registrationId(), d.state())).toList();
     }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean acquirePoll(UUID lease) {
-        return jdbc.update("""
-                UPDATE player_telegram_poll SET lease_id = ?, lease_until = CURRENT_TIMESTAMP + INTERVAL '90 seconds'
-                WHERE id = 1 AND (lease_until IS NULL OR lease_until < CURRENT_TIMESTAMP)
-                """, lease) == 1;
-    }
-
-    public long offset() {
-        return jdbc.queryForObject("SELECT next_offset FROM player_telegram_poll WHERE id = 1", Long.class);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean advance(UUID lease, long offset) {
-        return jdbc.update("""
-                UPDATE player_telegram_poll SET next_offset = GREATEST(next_offset, ?),
-                    lease_until = CURRENT_TIMESTAMP + INTERVAL '90 seconds'
-                WHERE id = 1 AND lease_id = ? AND lease_until > CURRENT_TIMESTAMP
-                """, offset, lease) == 1;
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void release(UUID lease) {
-        jdbc.update("UPDATE player_telegram_poll SET lease_until = NULL, lease_id = NULL WHERE id = 1 AND lease_id = ?", lease);
-    }
+    public boolean acquirePoll(UUID lease) { return deliveryStore.acquirePoll(lease); }
+    public long offset() { return deliveryStore.offset(); }
+    public boolean advance(UUID lease, long offset) { return deliveryStore.advance(lease, offset); }
+    public void release(UUID lease) { deliveryStore.release(lease); }
 }
