@@ -1,6 +1,5 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -284,16 +283,16 @@ class TelegramCampaignIntegrationTest {
 
     private void assertReceiptPilotStillClosed(TournamentRegistration allowed, TournamentRegistration other) {
         assertThat(receiptChoices.choices(allowed.getPlayer().getId()))
-                .extracting(ReceiptData.Registration::id).containsExactly(allowed.getId());
+                .extracting(TournamentRegistration::getId).containsExactly(allowed.getId());
         assertThat(receiptChoices.choices(other.getPlayer().getId())).isEmpty();
         assertThatThrownBy(() -> receiptIntake.receive(9_000_000 + other.getId(), other.getPlayer().getId(),
                 chat(other.getPlayer()), "fixture-file")).isInstanceOf(AccountException.class);
         var upload = receiptIntake.receive(9_000_000 + allowed.getId(), allowed.getPlayer().getId(),
                 chat(allowed.getPlayer()), "fixture-file");
-        var file = new ReceiptData.File("application/pdf", "%PDF-1.7\nsynthetic receipt".getBytes(StandardCharsets.US_ASCII));
+        var file = new ReceiptModels.File("application/pdf", "%PDF-1.7\nsynthetic receipt".getBytes(StandardCharsets.US_ASCII));
         var receipt = receiptIntake.attach(upload.id(), allowed.getPlayer().getId(), chat(allowed.getPlayer()),
                 allowed.getId(), allowed.getCancellationVersion(), file);
-        assertThat(receipt.state()).isEqualTo(ReceiptData.State.PENDING);
+        assertThat(receipt.state()).isEqualTo(ReceiptModels.State.PENDING);
         assertThat(payments.findByRegistrationId(allowed.getId())).isEmpty();
     }
 

@@ -1,9 +1,8 @@
 package com.padle.core.padelcoreservice.receipts;
 
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.application.receipts.ReceiptData.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
-import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.service.PaymentService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramDelivery;
@@ -24,7 +23,7 @@ public class ReceiptReviewService {
     private final ReceiptStore store;
     private final ReceiptRegistrations registrations;
     private final PaymentService payments;
-    private final ReceiptStorage storage;
+    private final PlayerRepository players;
     private final PlayerTelegramStore connections;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramMessages messages;
@@ -48,7 +47,7 @@ public class ReceiptReviewService {
         }
         pending(receipt);
         var row = registrations.require(receipt.registrationId(), receipt.playerId(), receipt.registrationVersion());
-        long paymentId = payments.confirmReceiptPayment(row.id(), decision, owner.getId());
+        long paymentId = payments.confirmReceiptPayment(row, decision, owner.getId());
         store.review(id, State.ACCEPTED, owner.getId(), paymentId, null);
         notifyPlayer(tournament, store.require(tournament, id, false));
         return store.require(tournament, id, false);
@@ -87,7 +86,8 @@ public class ReceiptReviewService {
     }
 
     private void notifyPlayer(long tournament, Receipt receipt) {
-        var locale = storage.player(receipt.playerId()).map(Player::locale).orElseThrow(ReceiptRegistrations::unavailable);
+        var player = players.findById(receipt.playerId()).orElseThrow(ReceiptRegistrations::unavailable);
+        var locale = player.getLocale();
         var text = receipt.state() == State.ACCEPTED
                 ? messages.text("receipt.accepted", locale, receipt.eventName())
                 : messages.text("receipt.rejected", locale, receipt.eventName(), receipt.rejectionReason());

@@ -1,10 +1,11 @@
 package com.padle.core.padelcoreservice.receipts;
 
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.application.receipts.ReceiptData.Registration;
-import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,40 +18,44 @@ import java.util.Objects;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReceiptRegistrations {
-    private final ReceiptStorage storage;
+    private final TournamentRegistrationRepository registrations;
+    private final TournamentRepository tournaments;
     private final PlayerTelegramAccess access;
     private final ReceiptProperties properties;
 
     public boolean enabled() { return properties.enabled(); }
 
-    public List<Registration> choices(long playerId) {
+    public List<TournamentRegistration> choices(long playerId) {
         if (!allowsPlayer(playerId)) {
             return List.of();
         }
-        return storage.choices(playerId).stream().filter(this::eligible).toList();
+        return registrations.findReceiptChoices(playerId).stream().filter(this::eligible).toList();
     }
 
-    public Registration require(long id, long playerId, long version) {
-        return storage.registration(id).filter(this::eligible)
-                .filter(row -> row.playerId() == playerId)
-                .filter(row -> row.version() == version)
+    public TournamentRegistration require(long id, long playerId, long version) {
+        return registrations.findById(id).filter(this::eligible)
+                .filter(row -> row.getPlayer().getId() == playerId)
+                .filter(row -> Objects.equals(row.getCancellationVersion(), version))
                 .orElseThrow(ReceiptRegistrations::unavailable);
     }
 
     @Transactional
-    public Registration lock(long tournamentId, long id, long playerId, long version) {
-        return storage.lockRegistration(tournamentId, id).filter(this::eligible)
-                .filter(row -> row.tournamentId() == tournamentId && row.playerId() == playerId)
-                .filter(row -> row.version() == version)
+    public TournamentRegistration lock(long tournamentId, long id, long playerId, long version) {
+        tournaments.lockById(tournamentId).orElseThrow(ReceiptRegistrations::unavailable);
+        return registrations.lockById(id).filter(this::eligible)
+                .filter(row -> row.getTournament().getId() == tournamentId && row.getPlayer().getId() == playerId)
+                .filter(row -> Objects.equals(row.getCancellationVersion(), version))
                 .orElseThrow(ReceiptRegistrations::unavailable);
     }
 
-    private boolean eligible(Registration row) {
-        return allows(row.playerId(), row.tournamentId())
-                && row.playerActive() && !row.guest() && row.active()
-                && (row.status() == RegistrationStatus.CONFIRMED || row.status() == RegistrationStatus.PAIR_REGISTERED)
-                && row.tournamentActive()
-                && row.tournamentStatus() != TournamentStatus.BORRADOR && row.tournamentStatus() != TournamentStatus.CANCELADO;
+    private boolean eligible(TournamentRegistration row) {
+        var tournament = row.getTournament();
+        return allows(row.getPlayer().getId(), tournament.getId())
+                && row.getPlayer().isActivo() && !row.getPlayer().isGuestAccount()
+                && Boolean.TRUE.equals(row.getIsActive())
+                && (row.getStatus() == RegistrationStatus.CONFIRMED || row.getStatus() == RegistrationStatus.PAIR_REGISTERED)
+                && Boolean.TRUE.equals(tournament.getIsActive())
+                && tournament.getEstado() != TournamentStatus.BORRADOR && tournament.getEstado() != TournamentStatus.CANCELADO;
     }
 
     public boolean allows(long playerId, Long tournamentId) {

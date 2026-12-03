@@ -2,8 +2,6 @@ name: PR Check
 
 on:
   pull_request:
-    # Перенос открытого PR после пятничной отсечки меняет проверяемое слияние.
-    types: [opened, reopened, synchronize, edited]
   # Повторная проверка перед автомержем (LFPT-0579): оркестратор pipeline-merge.yml
   # прогоняет тот же build на свежем refs/pull/N/merge.
   workflow_call:

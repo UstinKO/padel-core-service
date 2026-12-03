@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.receipts.ReceiptFiles;
-import com.padle.core.application.receipts.ReceiptData.File;
+import com.padle.core.padelcoreservice.receipts.ReceiptModels.File;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.ApiResponse;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;

@@ -19,7 +19,6 @@ Pipeline-Task в GitHub). Движок:
 Состояние — SQLite (переживает рестарт). Только стандартная библиотека.
 """
 
-from functools import lru_cache
 import json
 import logging
 import re
@@ -152,22 +151,7 @@ class GitHub:
         return self._files_cache[number]
 
     def deploy_runs(self) -> list[dict]:
-        path = f"/repos/{self.repo}/actions/workflows"
-        legacy = self._get(f"{path}/deploy.yml/runs?per_page=50").get("workflow_runs", [])
-        current = self._get(f"{path}/production-release.yml/runs?per_page=50").get("workflow_runs", [])
-        runs = list(legacy)
-        for run in current:
-            match = re.fullmatch(r"Выпуск ([^ ]+) \(([a-f0-9]{40})\)", run.get("display_title") or "")
-            if match and release_branch(match[1]):
-                # Для нового workflow head_sha — ревизия регламента. Проверенная
-                # ревизия приложения записана в имени запуска.
-                runs.append(dict(run, head_branch=match[1], head_sha=match[2]))
-        return runs
-
-    @lru_cache(maxsize=2048)
-    def contains_revision(self, release: str, revision: str) -> bool:
-        comparison = self._get(f"/repos/{self.repo}/compare/{revision}...{release}?per_page=1")
-        return comparison["status"] in ("ahead", "identical")
+        return self._get(f"/repos/{self.repo}/actions/workflows/deploy.yml/runs?per_page=50").get("workflow_runs", [])
 
     def issue(self, number: int) -> dict:
         return self._get(f"/repos/{self.repo}/issues/{number}")
@@ -188,7 +172,7 @@ class GitHub:
     def feature_pulls(self, number: int) -> list[dict]:
         owner = self.repo.split("/")[0]
         head = urllib.parse.quote(f"{owner}:feature/LFPT-{number}", safe="")
-        return self._get(f"/repos/{self.repo}/pulls?state=all&head={head}&per_page=100")
+        return self._get(f"/repos/{self.repo}/pulls?state=all&base=master&head={head}&per_page=100")
 
     def pr_check(self, sha: str) -> Optional[dict]:
         runs = self._get(
@@ -274,23 +258,6 @@ def deploy_state_for(pr_number: int, merge_sha: str, runs: list[dict]) -> tuple[
     return ("success" if run.get("conclusion") == "success" else "failure"), run.get("html_url", "")
 
 
-def release_branch(name: str) -> bool:
-    return bool(re.fullmatch(r"(?:realese-\d{4}\.\d{2}\.[1-9]\d?|hotfix-\d{4}\.\d{2}\.[1-9]\d?\.[1-9]\d*)", name))
-
-
-def weekly_deploy(gh: GitHub, revision: str, runs: list[dict]):
-    """Состав недельного выпуска подтверждается включением squash-коммита задачи."""
-    latest = None
-    releases = [r for r in runs if release_branch(r.get("head_branch") or "")]
-    for run in sorted(releases, key=lambda item: item["id"], reverse=True):
-        if revision and gh.contains_revision(run["head_sha"], revision):
-            if run["status"] == "completed" and run["conclusion"] == "success":
-                return run
-            if latest is None:
-                latest = run
-    return latest
-
-
 def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
     issues, prs = [], []
     items = gh.search_task(task_id)
@@ -319,20 +286,8 @@ def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
             if state == "open":
                 info.checks = gh.checks((pr.get("head") or {}).get("sha") or "")
             if state == "merged":
-                base = (pr.get("base") or {}).get("ref", "")
-                revision = pr.get("merge_commit_sha") or ""
                 if gh.needs_deploy(info.number):
-                    if not release_branch(base):
-                        legacy = [r for r in runs if not release_branch(r.get("head_branch") or "")]
-                        info.deploy, info.deploy_url = deploy_state_for(info.number, revision, legacy)
-                    if info.deploy == "none" and (base == "master" or release_branch(base)):
-                        run = weekly_deploy(gh, revision, runs)
-                        if run:
-                            info.deploy_url = run["html_url"]
-                            if run["status"] != "completed":
-                                info.deploy = "running"
-                            else:
-                                info.deploy = "success" if run["conclusion"] == "success" else "failure"
+                    info.deploy, info.deploy_url = deploy_state_for(info.number, pr.get("merge_commit_sha") or "", runs)
                 else:
                     info.deploy = "not_needed"
             prs.append(info)
@@ -495,7 +450,7 @@ STATUS_LINE = {
     QUEUED: "🟡 в очереди",
     RUNNING: "🔵 в работе",
     NEEDS_INPUT: "❓ ждёт ответов",
-    MERGING: "🟢 ожидает слияния или выпуска",
+    MERGING: "🟢 проверки пройдены — вливается",
     CONFLICT: "🟠 конфликт при вливании",
     DEPLOY_FAILED: "⛔ деплой упал",
     FAILED: "🔴 не удалось довести",
@@ -779,7 +734,7 @@ class Engine:
                     f"[отправитель: architect]\n[telegram_launch_message_id: {tid}]\n"
                     f"[продолжение задачи #{tid}] Оркестратор поставил pipeline:conflict на {prs} "
                     f"(причина — в последнем комментарии 🤖 pipeline-merge в PR). Почини по develop-feature.md: "
-                    f"подтяни активную релизную ветку, разреши конфликт, зелёный pr-check, сними pipeline:conflict, поставь pipeline:ready."
+                    f"подтяни master, разреши конфликт, зелёный pr-check, сними pipeline:conflict, поставь pipeline:ready."
                 ),
                 repair_count=task["repair_count"] + 1,
                 fire_after=0,
@@ -902,9 +857,7 @@ class Engine:
                     out.append((f"q:{cid}", f"❓ {label} — нужны ответы, чтобы продолжить:\n\n{text}\n\nОтветьте реплаем на это сообщение.", None))
 
         if status == DONE and "done" not in sent and task["phase_six_issue"] is None:
-            deployed = any(p.deploy == "success" for p in snap.prs)
-            result = "реализована и влита на прод — можно проверять." if deployed else "включена в ветку разработки."
-            lines = [f"✅ Задача #{tid} {result}"]
+            lines = [f"✅ Задача #{tid} реализована и влита на прод — можно проверять."]
             for p in sorted(snap.prs, key=lambda p: p.number):
                 if p.state == "merged":
                     lines.append(f"• {p.title} — {p.url}")

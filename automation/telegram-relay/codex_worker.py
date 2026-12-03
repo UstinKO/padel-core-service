@@ -133,15 +133,10 @@ def execute_locked(job, repository, timeout, binary, previous_execution_id=None)
             workspace = job / 'workspace'
         with (job / 'execution.log').open('ab') as output:
             if previous_execution_id is None:
-                run_process(['git', 'clone', '--no-local', '--', repository, str(workspace)],
+                run_process(['git', 'clone', '--no-local', '--branch', 'master', '--', repository, str(workspace)],
                             job, output, min(timeout, 300))
             if not (workspace / 'AGENTS.md').is_file() or not (workspace / '.agents/workflows/develop-feature.md').is_file():
-                raise ValueError('В рабочей ветке отсутствуют правила Codex')
-            if previous_execution_id is None:
-                flow = workspace / '.github/bin/release_flow.py'
-                base = subprocess.check_output([sys.executable, str(flow), 'active'], cwd=workspace,
-                                               text=True, timeout=60).strip()
-                run_process(['git', 'switch', '--detach', 'origin/' + base], workspace, output, min(timeout, 60))
+                raise ValueError('В master ещё нет правил Codex')
             fields['stage'] = 'codex'
             write_status(job, 'running', deadline=deadline, pid=os.getpid(), **fields)
             request = (job / 'prompt.txt').read_text()
@@ -149,7 +144,7 @@ def execute_locked(job, repository, timeout, binary, previous_execution_id=None)
                 request = (
                     'Предыдущий запуск этой же карточки завершился по таймауту. '
                     'Текущий checkout содержит его рабочие изменения. Проверь git status, сохрани правки, '
-                    'сверь активную релизную ветку и GitHub-следы этой карточки и продолжи обязательные проверки.\n\n'
+                    'сверь актуальный master и GitHub-следы этой карточки и продолжи обязательные проверки.\n\n'
                     + request
                 )
             prompt = (

@@ -6,6 +6,7 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,8 @@ class PlayerTelegramConfirmationTest {
     private PlayerTelegramPoller poller() {
         var delivery = new PlayerTelegramDelivery(store, api, access);
         var receipts = mock(PlayerTelegramReceipts.class);
-        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts);
+        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages,
+                mock(TournamentRegistrationRepository.class), receipts);
         ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
         return new PlayerTelegramPoller(api, store, mock(PlayerTelegramLinks.class), players, messages,
                 delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,

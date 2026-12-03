@@ -1,6 +1,5 @@
 package com.padle.core.padelcoreservice.receipts;
 
-import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
@@ -13,12 +12,12 @@ public final class ReceiptFiles {
     public static final int MAX_BYTES = 5 * 1024 * 1024;
     private ReceiptFiles() {}
 
-    public static ReceiptData.File validate(byte[] bytes) {
+    public static ReceiptModels.File validate(byte[] bytes) {
         if (bytes.length == 0 || bytes.length > MAX_BYTES) {
             throw invalid();
         }
         String type = type(bytes);
-        return new ReceiptData.File(type, bytes);
+        return new ReceiptModels.File(type, bytes);
     }
 
     private static String type(byte[] bytes) {

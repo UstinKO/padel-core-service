@@ -102,45 +102,6 @@ class FakeGH:
         return []
 
 
-class WeeklyReleaseTest(unittest.TestCase):
-    def test_confirm_only_runs_containing_feature_revision(self):
-        class Repo:
-            def contains_revision(self, sha, feature):
-                return feature == "feature" and sha in {"included", "later"}
-
-        def run(number, sha, result):
-            return {"id": number, "head_branch": "realese-2026.12.7", "head_sha": sha,
-                    "status": "completed", "conclusion": result}
-
-        shipped = run(2, "included", "success")
-        runs = [run(1, "other", "success"), shipped, run(3, "later", "failure")]
-        self.assertIsNone(E.weekly_deploy(Repo(), "absent", runs))
-        self.assertEqual(E.weekly_deploy(Repo(), "feature", runs), shipped)
-
-    def test_customer_pr_in_master_waits_for_manual_release_containing_its_revision(self):
-        gh = FakeGH()
-        gh.pr(1, 23, closes=11, merged=True)
-        gh.pulls[23]["base"] = {"ref": "master"}
-        gh.contains_revision = lambda release, revision: release == "shipped" and revision == "sha23"
-        run = {"id": 1, "head_branch": "hotfix-2026.12.2.1", "head_sha": "other", "html_url": "run",
-               "status": "completed", "conclusion": "success"}
-        self.assertEqual(E.collect_snapshot(gh, 1, [run]).prs[0].deploy, "none")
-        run["head_sha"] = "shipped"
-        self.assertEqual(E.collect_snapshot(gh, 1, [run]).prs[0].deploy, "success")
-
-    def test_control_workflow_sha_is_not_deployment_evidence(self):
-        gh = E.GitHub("test", "owner/repo")
-        revision = "a" * 40
-        regular = {"id": 1, "head_sha": "control", "head_branch": "realese-2026.12.14",
-                   "display_title": f"Выпуск realese-2026.12.7 ({revision})"}
-        legacy = {"id": 2, "head_sha": "old", "head_branch": "master"}
-        def response(path):
-            rows = [legacy] if path.endswith("/deploy.yml/runs?per_page=50") else [regular]
-            return {"workflow_runs": rows}
-        gh._get = response
-        self.assertEqual(gh.deploy_runs(), [legacy, dict(regular, head_sha=revision, head_branch="realese-2026.12.7")])
-
-
 class EngineTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Message;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class PlayerTelegramConfirmation {
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramApi api;
     private final PlayerTelegramMessages messages;
+    private final TournamentRegistrationRepository registrations;
     private final PlayerTelegramReceipts receipts;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -33,7 +35,8 @@ public class PlayerTelegramConfirmation {
             var links = List.of(List.of(
                     Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()),
                     Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard")));
-            var upload = receipts.confirmationButtons(review.tournamentId(), playerId, locale);
+            var upload = registrations.findByTournamentIdAndPlayerId(review.tournamentId(), playerId)
+                    .map(row -> receipts.buttons(row, playerId, locale)).orElseGet(List::of);
             api.editKeyboard(original.chat().id(), original.messageId(),
                     Stream.concat(links.stream(), upload.stream()).toList());
         }

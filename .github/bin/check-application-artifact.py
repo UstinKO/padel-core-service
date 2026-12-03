@@ -25,9 +25,6 @@ REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in (
     'QrCounters', 'QrCounters$Day', 'InternalAttribution', 'MetaAttribution', 'MarketingPaymentsReader', 'MarketingPaymentsReader$Row',
     'SourceReportReader', 'SourceReportReader$Query', 'SourceReportReader$Result',
     'SourceReportReader$Counts', 'SourceReportReader$Row'))
-REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
-    'ReceiptStorage', 'ReceiptData', 'ReceiptData$State', 'ReceiptData$Receipt', 'ReceiptData$Upload',
-    'ReceiptData$File', 'ReceiptData$RegistrationRef', 'ReceiptData$Player', 'ReceiptData$Registration'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',

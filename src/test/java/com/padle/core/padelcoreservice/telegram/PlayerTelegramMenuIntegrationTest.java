@@ -1,7 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.*;
@@ -90,7 +89,7 @@ class PlayerTelegramMenuIntegrationTest {
         });
         when(receiptProperties.enabled()).thenReturn(true);
         when(receiptProperties.pilotEnabled()).thenReturn(true);
-        when(files.download("fixture-file")).thenReturn(new ReceiptData.File("application/pdf",
+        when(files.download("fixture-file")).thenReturn(new ReceiptModels.File("application/pdf",
                 "%PDF-1.7\nsynthetic test receipt".getBytes(StandardCharsets.US_ASCII)));
     }
 
@@ -330,7 +329,7 @@ class PlayerTelegramMenuIntegrationTest {
         String choice = buttonStarting("q:").callbackData();
         click(choice);
         assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
-                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptData.State.PENDING));
+                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptModels.State.PENDING));
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
         assertThat(button("m:events:0").text()).isEqualTo("My events");
         assertThat(button("m:home").text()).isEqualTo("Menu");

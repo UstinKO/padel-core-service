@@ -262,25 +262,23 @@ class CodexExecutorTest(unittest.TestCase):
 
         def run(command, cwd, output, timeout, prompt=None):
             commands.append((command, prompt))
-            if command[:2] == ['git', 'clone']:
+            if command[0] == 'git':
                 workspace = Path(command[-1])
                 (workspace / '.agents/workflows').mkdir(parents=True)
                 (workspace / 'AGENTS.md').write_text('rules')
                 (workspace / '.agents/workflows/develop-feature.md').write_text('protocol')
-            elif command[0] != 'git':
+            else:
                 raise subprocess.CalledProcessError(1, command)
 
         with patch.dict(os.environ, {'DB_URL': 'jdbc:postgresql://localhost/worker_codex_test'}), \
-             patch('codex_worker.subprocess.check_output', return_value='realese-2026.12.7'), \
              patch('codex_worker.run_process', side_effect=run):
             self.assertEqual(execute(self.spool, 'repository', 60, 'codex'), 1)
         self.assertEqual(commands[0][0][:3], ['git', 'clone', '--no-local'])
-        self.assertEqual(commands[1][0], ['git', 'switch', '--detach', 'origin/realese-2026.12.7'])
-        self.assertIn('--sandbox', commands[2][0])
-        self.assertIn('workspace-write', commands[2][0])
-        self.assertEqual(commands[2][0][commands[2][0].index('--add-dir') + 1],
+        self.assertIn('--sandbox', commands[1][0])
+        self.assertIn('workspace-write', commands[1][0])
+        self.assertEqual(commands[1][0][commands[1][0].index('--add-dir') + 1],
                          str(self.spool.resolve() / 'workspace' / '.git'))
-        self.assertIn(b'request', commands[2][1])
+        self.assertIn(b'request', commands[1][1])
         self.assertEqual(json.loads((self.spool / 'status.json').read_text())['state'], 'failed')
 
     def test_process_timeout_stops_own_child(self):

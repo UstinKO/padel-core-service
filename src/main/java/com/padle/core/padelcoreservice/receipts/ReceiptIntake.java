@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.receipts;
 
-import com.padle.core.application.receipts.ReceiptData.File;
-import com.padle.core.application.receipts.ReceiptData.Receipt;
-import com.padle.core.application.receipts.ReceiptData.Upload;
+import com.padle.core.padelcoreservice.receipts.ReceiptModels.File;
+import com.padle.core.padelcoreservice.receipts.ReceiptModels.Receipt;
+import com.padle.core.padelcoreservice.receipts.ReceiptModels.Upload;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +25,7 @@ public class ReceiptIntake {
     @Transactional
     public Receipt attach(UUID uploadId, long player, long chat, long registration, long version, File file) {
         var candidate = registrations.require(registration, player, version);
-        long event = candidate.tournamentId();
+        long event = candidate.getTournament().getId();
         var row = registrations.lock(event, registration, player, version);
         var upload = store.upload(uploadId, player, chat, true);
         if (upload.receiptId() != null) {

@@ -17,7 +17,6 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.application.receipts.ReceiptData.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
@@ -26,9 +25,6 @@ import com.padle.core.persistence.clubs.ClubRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.context.transaction.TestTransaction;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramReceipts;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,7 +41,6 @@ import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -58,8 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ReceiptIntegrationTest {
     @MockitoBean ReceiptProperties receiptProperties;
     @Autowired ReceiptIntake intake;
-    @MockitoSpyBean ReceiptStore store;
-    @Autowired JdbcClient jdbc;
+    @Autowired ReceiptStore store;
     @Autowired ReceiptReviewService reviews;
     @Autowired TournamentRepository events;
     @Autowired TournamentRegistrationRepository registrations;
@@ -81,10 +75,8 @@ class ReceiptIntegrationTest {
         when(receiptProperties.pilotEnabled()).thenReturn(true);
         when(receiptProperties.pilotPlayerId()).thenReturn(allowed.getPlayer().getId());
         when(receiptProperties.pilotTournamentId()).thenReturn(allowed.getTournament().getId());
-        assertThat(botReceipts.confirmationButtons(allowed.getTournament().getId(), allowed.getPlayer().getId(),
-                allowed.getPlayer().getLocale())).hasSize(1);
-        assertThat(botReceipts.confirmationButtons(outsider.getTournament().getId(), outsider.getPlayer().getId(),
-                outsider.getPlayer().getLocale())).isEmpty();
+        assertThat(botReceipts.buttons(allowed, allowed.getPlayer().getId(), allowed.getPlayer().getLocale())).hasSize(1);
+        assertThat(botReceipts.buttons(outsider, outsider.getPlayer().getId(), outsider.getPlayer().getLocale())).isEmpty();
         assertThatThrownBy(() -> intake.receive(11901, outsider.getPlayer().getId(), 34567, "fixture-file"))
                 .isInstanceOf(AccountException.class);
         var upload = intake.receive(11902, allowed.getPlayer().getId(), 34567, "fixture-file");
@@ -162,43 +154,6 @@ class ReceiptIntegrationTest {
         assertThat(rejected.state()).isEqualTo(State.REJECTED);
         assertThat(rejected.rejectionReason()).isEqualTo("Нужен итоговый чек");
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
-    }
-
-    @Test void failureWritingDecisionRollsBackPaymentAndKeepsReceiptPending() {
-        var owner = owner(); var row = row(owner); var receipt = receipt(row,11008);
-        long registrationId = row.getId();
-        long playerId = row.getPlayer().getId();
-        long tournamentId = row.getTournament().getId();
-        long clubId = row.getTournament().getClubId();
-        long ownerId = owner.getId();
-        TestTransaction.flagForCommit();
-        TestTransaction.end();
-        try {
-            doAnswer(invocation -> {
-                assertThat(payments.findByRegistrationId(registrationId)).hasSize(1);
-                throw new IllegalStateException("Ошибка записи решения");
-            })
-                    .when(store).review(org.mockito.ArgumentMatchers.eq(receipt.id()),
-                            org.mockito.ArgumentMatchers.eq(State.ACCEPTED), org.mockito.ArgumentMatchers.eq(ownerId),
-                            org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.isNull());
-            assertThatThrownBy(() -> reviews.accept(owner, tournamentId, receipt.id(),
-                    new Accept(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER)))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThat(payments.findByRegistrationId(registrationId)).isEmpty();
-            assertThat(store.require(tournamentId, receipt.id(), false).state()).isEqualTo(State.PENDING);
-        } finally {
-            TestTransaction.start();
-            jdbc.sql("DELETE FROM telegram_receipt_uploads WHERE receipt_id=:id").param("id", receipt.id()).update();
-            jdbc.sql("DELETE FROM payment_receipts WHERE id=:id").param("id", receipt.id()).update();
-            jdbc.sql("DELETE FROM marketing_registrations_db WHERE registration_id=:id").param("id", registrationId).update();
-            jdbc.sql("DELETE FROM tournament_registrations_db WHERE id=:id").param("id", registrationId).update();
-            jdbc.sql("DELETE FROM tournaments_db WHERE id=:id").param("id", tournamentId).update();
-            jdbc.sql("DELETE FROM player_padel_db WHERE id=:id").param("id", playerId).update();
-            jdbc.sql("DELETE FROM club_db WHERE id=:id").param("id", clubId).update();
-            jdbc.sql("DELETE FROM owners_db WHERE id=:id").param("id", ownerId).update();
-            TestTransaction.flagForCommit();
-            TestTransaction.end();
-        }
     }
     @Test void fileAndReviewRequireTheCorrectOrganizerAndCsrf() throws Exception {
         var owner = owner(); var other = owner(); var row = row(owner); var receipt = receipt(row,11006);
