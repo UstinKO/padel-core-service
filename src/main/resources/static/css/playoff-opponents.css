@@ -1,0 +1,31 @@
+.playoff-opponent-fallback:empty { display:none; }
+.playoff-opponent-fallback { min-width:0; }
+.playoff-opponent-fallback > [data-opponent-error]:not([hidden]),
+.playoff-opponent-fallback > [data-opponent-fallback]:not(:empty) { margin:.75rem 0; }
+.playoff-opponent-info { margin:.65rem; padding:.8rem; border:1px solid #dbe5ef; border-radius:10px; background:#f8fafc; color:#334155; font-size:.82rem; line-height:1.4; min-width:0; overflow-wrap:anywhere; }
+.playoff-opponent-info p { margin:.3rem 0; }
+.playoff-opponent-info .opponent-state { display:inline-block; padding:.2rem .55rem; border-radius:6px; font-size:.75rem; font-weight:600; color:#92400e; background:#fef3c7; }
+.playoff-opponent-info[data-state="CONFIRMED"] .opponent-state { color:#166534; background:#dcfce7; }
+.playoff-opponent-info[data-state="UNKNOWN"] .opponent-state { color:#475569; background:#e2e8f0; }
+.playoff-opponent-info .opponent-team { font-weight:650; color:#1e293b; }
+.playoff-opponent-info .opponent-caption { color:#64748b; font-size:.78rem; }
+.playoff-opponent-info .opponent-source-link { display:block; padding:.5rem 0; color:#b45309; text-decoration:underline; font-weight:600; }
+.playoff-opponent-info .opponent-destination-court { border-top:1px solid #e2e8f0; padding-top:.4rem; }
+.playoff-opponent-info .opponent-explanation { margin-top:.4rem; font-size:.78rem; }
+.playoff-opponent-info .opponent-explanation summary { cursor:pointer; padding:.5rem 0; }
+.playoff-source-highlight { outline:3px solid #fb923c; outline-offset:2px; }
+@media (max-width:480px) {
+    .playoff-opponent-info { margin:.5rem; padding:.65rem; font-size:.8rem; }
+    .playoff-opponent-info .opponent-source-link, .playoff-opponent-info .opponent-explanation summary { min-height:44px; box-sizing:border-box; }
+}
+
+.opponent-empty > .match-body { display:none; }
+
+.opponent-mobile { display:none; }
+@media (max-width:768px) {
+    .opponent-mobile { display:block; }
+    #bracketContent .playoff-opponent-info { display:none; }
+    #playoffOpponentSources[data-admin="false"] { padding:0 .5rem; }
+}
+
+.opponent-score-draft { margin:.65rem; padding:.65rem; border:1px solid #fbbf24; border-radius:8px; color:#92400e; background:#fffbeb; font-size:.8rem; overflow-wrap:anywhere; }
