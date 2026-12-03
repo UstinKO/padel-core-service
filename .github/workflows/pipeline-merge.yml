@@ -79,6 +79,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write          # закрыть связанные issue: мерж от GITHUB_TOKEN их сам не закрывает
+      checks: read
+      statuses: read
       actions: write
     steps:
       - uses: actions/checkout@v4
@@ -108,6 +110,7 @@ jobs:
             exit 0
           fi
 
+          python3 .github/bin/check-phase-pr.py
           target=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)
           [[ "$target" == "$BASE" && "$BASE" == "$(python3 .github/bin/release_flow.py active)" ]] || exit 0
           current=$(gh api "repos/${GH_REPO}/commits/$BASE" --jq .sha)

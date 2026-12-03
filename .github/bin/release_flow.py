@@ -43,25 +43,12 @@ def tip(name):
 
 
 def active(refs, today):
-    # В пятницу открывается выпуск через десять дней. До фактического создания
-    # его ветки предыдущая продолжает принимать работу.
-    friday = today - timedelta(days=(today.weekday() - 4) % 7)
-    ceiling = friday + timedelta(days=10)
-    dates = []
-    for ref in refs:
-        if ref.startswith(PREFIX):
-            try:
-                day, patch = version(ref[len(PREFIX):])
-            except ValueError:
-                continue
-            if not patch and day.weekday() == 0 and day <= ceiling:
-                dates.append(day)
-    if not dates:
-        raise ValueError("Нет активной релизной ветки")
-    latest = max(dates)
-    if latest <= today:
-        raise ValueError("Отсутствует ветка следующего выпуска. Проверьте пятничную отсечку")
-    return branch(latest)
+    # check/finalize также работают из одиночной доверенной копии этого скрипта.
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automation" / "telegram-relay"))
+    from release_calendar import active as select_branch
+    return select_branch(refs, today)
 
 
 def active_branch(today):
