@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -31,6 +32,8 @@ class PlayerTelegramReceiptsTest {
     private final ReceiptStorage storage = mock(ReceiptStorage.class);
     private final PlayerTelegramFiles files = mock(PlayerTelegramFiles.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final PlayerTelegramMenuProperties menu = mock(PlayerTelegramMenuProperties.class);
+    private final PlayerTelegramAccess access = mock(PlayerTelegramAccess.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerPadel player = PlayerPadel.builder().id(42L).nombre("Учебный").apellido("Игрок")
             .email("fixture@example.test").activo(true).preferredLocale("ru").build();
@@ -39,7 +42,7 @@ class PlayerTelegramReceiptsTest {
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
-                new PlayerTelegramMessages(source));
+                new PlayerTelegramMessages(source), menu, access);
         when(registrations.enabled()).thenReturn(true);
         when(registrations.allows(eq(42L), anyLong())).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
@@ -84,6 +87,8 @@ class PlayerTelegramReceiptsTest {
         verify(delivery).sendOnce(startsWith("receipt-error:"),isNull(),isNull(),eq(123L),anyString(),eq(List.of()));
     }
     @Test void aSuccessfulChoiceAttachesToTheChosenCycleAndRemovesItsSelectionButtons() {
+        when(menu.allows(42L)).thenReturn(true);
+        when(access.allowsPlayer(42L)).thenReturn(true);
         var row = row(100,"Событие А");
         var receiptId = UUID.randomUUID();
         when(receipts.upload(uploadId,42,123,false)).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
@@ -94,7 +99,9 @@ class PlayerTelegramReceiptsTest {
                 "application/pdf",State.PENDING,OffsetDateTime.now(),null,null,null,true));
         handler.callback(choose(100));
         verify(intake).attach(uploadId,42,123,100,0,file);
-        verify(delivery).sendOnce(eq("receipt-received:"+uploadId),isNull(),isNull(),eq(123L),contains("на проверку"),eq(List.of()));
+        verify(delivery).sendOnce(eq("receipt-received:"+uploadId),isNull(),isNull(),eq(123L),contains("на проверку"),
+                argThat(rows -> rows.stream().flatMap(List::stream).map(Button::callbackData).toList()
+                        .equals(List.of("m:events:0", "m:home"))));
         verify(api).editKeyboard(123,5,List.of());
     }
     @Test void unsupportedDocumentsAreExplainedWithoutPersistingOrDownloadingThem() {
@@ -103,6 +110,19 @@ class PlayerTelegramReceiptsTest {
         verifyNoInteractions(files,intake);
         verify(delivery).sendOnce(eq("receipt-invalid:8"),isNull(),isNull(),eq(123L),contains("JPEG/PNG"),eq(List.of()));
     }
+    @Test void menuNavigationDoesNotExpandTheMenuPilotOrGeneralPlayerAccess() {
+        handler.message(10, new Message(1, new User(123), new Chat(123, "private"), "/receipts"));
+        verify(delivery).sendOnce(eq("receipt-help:10"), isNull(), isNull(), eq(123L), anyString(), eq(List.of()));
+        when(menu.allows(42L)).thenReturn(true);
+        handler.message(11, new Message(1, new User(123), new Chat(123, "private"), "/receipts"));
+        verify(delivery).sendOnce(eq("receipt-help:11"), isNull(), isNull(), eq(123L), anyString(), eq(List.of()));
+        when(access.allowsPlayer(42L)).thenReturn(true);
+        handler.message(12, new Message(1, new User(123), new Chat(123, "private"), "/receipts"));
+        verify(delivery).sendOnce(eq("receipt-help:12"), isNull(), isNull(), eq(123L), anyString(),
+                argThat(rows -> rows.get(0).get(0).text().equals("Мои мероприятия")
+                        && rows.get(0).get(1).text().equals("Меню")));
+    }
+
     @Test void stoppedConnectionsAndDisabledFeatureDoNotReceiveOrDownloadReceipts() {
         when(connections.byUser(123)).thenReturn(Optional.empty());
         handler.callback(choose(100));
