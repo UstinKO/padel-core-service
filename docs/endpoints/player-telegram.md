@@ -121,7 +121,7 @@ Audience содержит tournamentId/name/globalAccess/candidates; candidate �
 
 ## Кампании: сохранённый предпросмотр, отправка и история
 
-Сервер `TelegramCampaignService` / `TelegramCampaignController`, очередь `TelegramCampaignStore` / `TelegramCampaignWorker` / `TelegramCampaignDispatch`. Флаг `telegram.players.campaigns.enabled` (TELEGRAM_PLAYERS_CAMPAIGNS_ENABLED) по умолчанию false, отдельно от прежних подтверждений и чеков. Настройки production этим этапом не меняются.
+Сервер `TelegramCampaignService` / `TelegramCampaignController`, обработка очереди `TelegramCampaignWorker` / `TelegramCampaignDispatch`. Хранение кампаний и выборки аудитории используют порты `TelegramCampaignStore` и `TelegramAudienceData`. [Владельцы хранения](../modular-monolith/phase-6/remaining-storage.md#кампании-telegram). Флаг `telegram.players.campaigns.enabled` (TELEGRAM_PLAYERS_CAMPAIGNS_ENABLED) по умолчанию false, отдельно от прежних подтверждений и чеков. Настройки production этим этапом не меняются.
 
 | Метод | Маршрут | Результат |
 |---|---|---|

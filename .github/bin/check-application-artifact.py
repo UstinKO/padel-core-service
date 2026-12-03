@@ -13,6 +13,11 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
+REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
+    'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
+    'TelegramCampaignStore$NewCampaign', 'TelegramCampaignStore$Creation', 'TelegramCampaignStore$Link',
+    'TelegramCampaignStore$NewRecipient', 'TelegramCampaignStore$Dispatch', 'TelegramCampaignStore$StoredRecipient',
+    'TelegramAudienceData', 'TelegramAudienceData$Event', 'TelegramAudienceData$Player'))
 REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in (
     'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat', 'ResultExportSource',
     'ResultExportSource$Inputs', 'ResultExportSource$Event', 'ResultExportSource$KingRun',
