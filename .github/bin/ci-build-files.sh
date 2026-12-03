@@ -29,7 +29,10 @@ mkdir -p "$dest"
 cp "$repo/padel-parent/$version/padel-parent-$version.pom" "$dest/"
 # В браузерном контейнере нет системного Maven. Передаём тот же дистрибутив раннера.
 maven_bin=$(realpath "$(command -v mvn)")
-cp -RL "$(dirname "$(dirname "$maven_bin")")" target/ci-maven
+maven_home=$(dirname "$(dirname "$maven_bin")")
+mkdir -p target/ci-maven/conf
+cp -RL "$maven_home"/{bin,boot,lib,LICENSE,NOTICE} target/ci-maven/
+cp -R "$maven_home/conf/logging" target/ci-maven/conf/
 tar -cf target/ci-build/classes.tar "${classes[@]}" target/ci-reactor target/ci-maven
 tar -cf target/ci-build/jar.tar "$boot"
 tar -cf target/ci-build/web.tar target/generated-resources/frontend

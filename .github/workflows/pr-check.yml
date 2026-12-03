@@ -28,13 +28,13 @@ on:
     outputs:
       package_id:
         description: ID неизменяемого артефакта этого запуска
-        value: ${{ jobs.assemble.outputs.package_id }}
+        value: ${{ jobs.package.outputs.package_id }}
       bundle_sha256:
         description: SHA-256 пакета приложения
-        value: ${{ jobs.assemble.outputs.bundle_sha256 }}
+        value: ${{ jobs.package.outputs.bundle_sha256 }}
       runner_sha256:
         description: SHA-256 автономного runner
-        value: ${{ jobs.assemble.outputs.runner_sha256 }}
+        value: ${{ jobs.package.outputs.runner_sha256 }}
 
 # У прямых событий одного PR общий номер. Повтор исторического запуска
 # и вызов с явным ref получают собственную группу, в том числе перед выпуском.
@@ -116,9 +116,6 @@ jobs:
       artifact: ${{ steps.files.outputs.artifact-id }}
       hashes: ${{ steps.archives.outputs.hashes }}
       image: ${{ steps.revision.outputs.image }}
-      package_id: ${{ steps.upload.outputs.artifact-id }}
-      bundle_sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
-      runner_sha256: ${{ steps.receipt.outputs.runner_sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -159,6 +156,27 @@ jobs:
         env:
           CI_MAVEN: mvn
         run: python3 .github/bin/verify-club-generation.py
+  package:
+    needs: [plan, assemble]
+    if: >-
+      needs.assemble.result == 'success' && (!fromJSON(needs.plan.outputs.hits).backend ||
+      inputs.release_package || (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'Release-Package-QA: verify')))
+    runs-on: ubuntu-24.04
+    outputs:
+      package_id: ${{ steps.upload.outputs.artifact-id }}
+      bundle_sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
+      runner_sha256: ${{ steps.receipt.outputs.runner_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - uses: ./.github/actions/ci-build-input
+        with:
+          revision: ${{ needs.plan.outputs.revision }}
+          artifact: ${{ needs.assemble.outputs.artifact }}
+          hashes: ${{ needs.assemble.outputs.hashes }}
+          part: jar
       - name: Check immutable release package
         run: |
           python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"
@@ -171,7 +189,7 @@ jobs:
           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
           contains(github.event.pull_request.body, 'Release-Package-QA: verify'))
         env:
-          REVISION: ${{ steps.revision.outputs.sha }}
+          REVISION: ${{ needs.plan.outputs.revision }}
         run: |
           set -euo pipefail
           bundle=$(sha256sum "target/release-$REVISION.tar.gz")
@@ -184,14 +202,19 @@ jobs:
         if: steps.receipt.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-package-${{ steps.revision.outputs.sha }}-${{ github.run_attempt }}
+          name: release-package-${{ needs.plan.outputs.revision }}-${{ github.run_attempt }}
           path: |
-            target/release-${{ steps.revision.outputs.sha }}.tar.gz
+            target/release-${{ needs.plan.outputs.revision }}.tar.gz
             target/release-runner.pyz
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
 
+
+      - id: runtime
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.runtime.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
 
   frontend-tests:
     needs: [plan, assemble]
@@ -278,6 +301,10 @@ jobs:
 
 
   backend-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [bootstrap, libraries]
     needs: [plan, assemble]
     if: ${{ needs.assemble.result == 'success' && !fromJSON(needs.plan.outputs.hits).backend }}
     runs-on: ubuntu-24.04
@@ -318,7 +345,12 @@ jobs:
           hashes: ${{ needs.assemble.outputs.hashes }}
           part: classes
       - name: Выполнить штатные тесты на собранных классах
-        run: mvn -B surefire:test@default-test
+        env:
+          BATCH: ${{ matrix.batch }}
+        run: |
+          modules='!padel-bootstrap'
+          if [[ "$BATCH" == bootstrap ]]; then modules=padel-bootstrap; fi
+          mvn -B -pl "$modules" surefire:test@default-test
       - name: Report test failure causes
         if: failure()
         run: |
@@ -337,12 +369,13 @@ jobs:
           PYCODE
 
       - name: Проверить генерацию Java DTO из OpenAPI
+        if: matrix.batch == 'libraries'
         env:
           CI_MAVEN: mvn
         run: python3 automation/openapi-probe/verify.py
 
       - name: Сохранить результаты пробы OpenAPI
-        if: always()
+        if: always() && matrix.batch == 'libraries'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: openapi-dto-probe
@@ -554,23 +587,23 @@ jobs:
           retention-days: 3
 
   package-qa:
-    needs: [assemble]
-    if: github.event_name == 'pull_request' && needs.assemble.outputs.package_id != ''
+    needs: [package]
+    if: github.event_name == 'pull_request' && needs.package.outputs.package_id != ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Проверить передачу пакета по запросу в PR
         uses: ./.github/actions/fetch-release-package
         with:
-          artifact-id: ${{ needs.assemble.outputs.package_id }}
+          artifact-id: ${{ needs.package.outputs.package_id }}
           revision: ${{ github.sha }}
-          bundle-sha256: ${{ needs.assemble.outputs.bundle_sha256 }}
-          runner-sha256: ${{ needs.assemble.outputs.runner_sha256 }}
+          bundle-sha256: ${{ needs.package.outputs.bundle_sha256 }}
+          runner-sha256: ${{ needs.package.outputs.runner_sha256 }}
 
 
   build:
     name: build
-    needs: [plan, assemble, frontend-tests, backend-tests, browsers, preview, automation, frontend, backend, browser-marketing, ui-v2, package-qa]
+    needs: [plan, assemble, frontend-tests, backend-tests, browsers, preview, automation, frontend, backend, browser-marketing, ui-v2, package, package-qa]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
@@ -600,8 +633,9 @@ jobs:
           package = os.environ["REQUIRE_PACKAGE"] == "true"
           assemble = package or any(scope not in hits for scope in ("frontend","backend","browser","preview"))
           assert jobs["assemble"]["result"] == ("success" if assemble else "skipped")
+          assert jobs["package"]["result"] == ("success" if package or "backend" not in hits else "skipped")
           if package:
-              assert jobs["assemble"]["outputs"]["package_id"]
+              assert jobs["package"]["outputs"]["package_id"]
           assert jobs["package-qa"]["result"] == ("success" if os.environ["QA_PACKAGE"] == "true" else "skipped")
           PYCODE
       - name: ci-v1 frontend ${{ fromJSON(needs.plan.outputs.keys).frontend }}

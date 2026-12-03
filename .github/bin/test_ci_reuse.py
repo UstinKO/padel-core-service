@@ -52,7 +52,8 @@ class CiReuseTests(unittest.TestCase):
         build = dict(name="build", steps=steps, conclusion="success", run_attempt=1)
         workers = [dict(build, name=name, steps=[dict(name="runtime x", conclusion="success")])
                    for name in ("assemble", "frontend-tests")]
-        self.assertEqual({"frontend"}, ci.executed([build, *workers], keys, 1, "x"))
+        gates = [dict(build, name=name) for name in ("frontend","backend","browser-marketing","ui-v2")]
+        self.assertEqual({"frontend"}, ci.executed([build, *gates, *workers], keys, 1, "x"))
         self.assertFalse(ci.executed([build, *workers], keys, 1, "other"))
         for result in ("cancelled","failure","skipped"):
             self.assertFalse(ci.executed([dict(build, conclusion=result)], keys, 1, "x"))
@@ -71,6 +72,7 @@ class CiReuseTests(unittest.TestCase):
         job = dict(name="build", steps=steps, conclusion="success", run_attempt=1)
         workers = [dict(job, name=name, steps=[dict(name="runtime x", conclusion="success")])
                    for name in set().union(*ci.WORKERS.values())]
+        workers.extend(dict(job, name=name) for name in ("frontend","backend","browser-marketing","ui-v2"))
         def api(path):
             return {"workflow_runs":[source]} if "/runs?" in path else {"total_count":1+len(workers),"jobs":[job, *workers]}
         def git(command, *args):
@@ -82,5 +84,10 @@ class CiReuseTests(unittest.TestCase):
             self.assertFalse(ci.lookup(sha, keys, 6, "merge", base))
             steps[0]["conclusion"] = "skipped"
             self.assertFalse(ci.lookup(sha, keys, 5, "merge", base))
+            steps[0]["conclusion"] = "success"
+            source["pull_requests"][0]["head"]["sha"] = "updated-head"
+            self.assertEqual(set(keys), set(ci.lookup(sha, keys, 5, "pr", base)))
+            source["head_sha"] = "foreign"
+            self.assertFalse(ci.lookup(sha, keys, 5, "pr", base))
             source["conclusion"] = "failure"
             self.assertFalse(ci.lookup(sha, keys, 5, "pr", base))

@@ -64,7 +64,7 @@ def merge_source(run, repo):
 
 WORKERS = {
     "frontend": ("assemble", "frontend-tests"),
-    "backend": ("assemble", "backend-tests"),
+    "backend": ("assemble", "package", "backend-tests (bootstrap)", "backend-tests (libraries)"),
     "browser": ("assemble", "browser-registration / browser", "browser-playoff / browser",
                 "browser-help / browser", "browser-admin / browser"),
     "preview": ("assemble", "preview (environment)", "preview (playoff)", "preview (round-robin)"),
@@ -77,8 +77,10 @@ def executed(jobs, keys, attempt, runtime):
     builds = [job for job in jobs if job["name"] == "build"]
     if len(builds) != 1 or any(job["run_attempt"] != attempt for job in jobs):
         return set()
-    if any(job["conclusion"] != "success" for job in jobs
-           if job["conclusion"] != "skipped" or job["name"] in ("build", "frontend", "backend", "browser-marketing")):
+    if any(job["conclusion"] not in ("success", "skipped") for job in jobs):
+        return set()
+    gates = {job["name"] for job in jobs if job["conclusion"] == "success"}
+    if not {"build", "frontend", "backend", "browser-marketing", "ui-v2"} <= gates:
         return set()
     steps = {step["name"] for step in builds[0]["steps"] if step["conclusion"] == "success"}
     workers = {}
@@ -142,7 +144,9 @@ def lookup(candidate, keys, pr, mode, control):
                 break
             continue
         associated = run.get("pull_requests") or []
-        if associated and not any(p["number"] == source_pr and p["head"]["sha"] == run["head_sha"] for p in associated):
+        # Вложенный pull_requests.head изменяется после push. Неизменяемый head этого
+        # запуска ниже сверяется со вторым родителем слияния из referenced_workflows.
+        if associated and not any(p["number"] == source_pr for p in associated):
             continue
         if source_pr == pr and not associated:
             continue
