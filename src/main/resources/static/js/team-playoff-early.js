@@ -11,6 +11,8 @@
     let hasEarlyBracket = document.getElementById('playoffSection')?.dataset.early === 'true';
     let requestNumber = 0;
     let bracketRequest = 0;
+    const scoreConflicts = new Map();
+    const storedScores = new Map();
 
     function teamLabel(team) {
         return (team.number == null ? '' : '№' + team.number + ' ') + team.name;
@@ -155,6 +157,73 @@
         }
     }
 
+    function captureScores(bracket, savedMatch) {
+        const saving = [...bracket.querySelectorAll('.match-card')]
+            .filter(card => card.querySelector('button.save-btn:disabled')).map(card => card.id);
+        saving.forEach(id => storedScores.delete(id));
+        const drafts = [...bracket.querySelectorAll('.match-card')]
+            .filter(card => !saving.includes(card.id))
+            .filter(card => !savedMatch || card.id !== 'pmatch-' + savedMatch)
+            .filter(card => card.querySelector('input.score-inp[id]'))
+            .map(card => ({id: card.id, first: card.dataset.team1Id, second: card.dataset.team2Id,
+                wasCompleted: card.dataset.completed === 'true', number: card.dataset.matchNumber,
+                stage: card.querySelector('.playoff-stage-label')?.textContent.trim(),
+                values: [...card.querySelectorAll('input.score-inp[id]')].map(input => [input.id, input.value]),
+                dirty: [...card.querySelectorAll('input.score-inp[id]')].some(input => input.value !== input.defaultValue)}));
+        if (savedMatch) {
+            scoreConflicts.delete('pmatch-' + savedMatch);
+            storedScores.delete('pmatch-' + savedMatch);
+        }
+        drafts.forEach(draft => {
+            if (draft.dirty || draft.wasCompleted || storedScores.has(draft.id)) storedScores.set(draft.id, draft);
+        });
+        const restore = new Map(drafts.map(draft => [draft.id, draft]));
+        storedScores.forEach((draft, id) => restore.set(id, draft));
+        return [...restore.values()];
+    }
+
+    function restoreScores(drafts) {
+        for (const draft of drafts) {
+            const card = document.getElementById(draft.id);
+            if (!card) {
+                if (draft.dirty) scoreConflicts.set(draft.id, {changed: false, value: draft.values.map(v => v[1]).join(' : '), number: draft.number, stage: draft.stage});
+                continue;
+            }
+            if (card.dataset.team1Id !== draft.first || card.dataset.team2Id !== draft.second) {
+                if (draft.dirty) scoreConflicts.set(draft.id, {changed: true, value: draft.values.map(value => value[1]).join(' : '), number: draft.number, stage: draft.stage});
+                storedScores.delete(draft.id);
+                continue; // Не применяем прежний черновик к другим участникам.
+            }
+            if (!card.querySelector('input.score-inp')) {
+                const edit = card.querySelector('button[onclick="showPlayoffEdit(this)"]');
+                if (edit && (draft.wasCompleted || draft.dirty)) window.showPlayoffEdit(edit);
+            }
+            if (card.querySelector('input.score-inp')) {
+                if (!scoreConflicts.get(draft.id)?.changed) scoreConflicts.delete(draft.id);
+            } else if (draft.dirty) {
+                scoreConflicts.set(draft.id, {changed: false, value: draft.values.map(value => value[1]).join(' : '), number: draft.number, stage: draft.stage});
+            } else storedScores.delete(draft.id);
+            for (const [id, value] of draft.values) {
+                const input = document.getElementById(id);
+                if (input) input.value = value;
+            }
+        }
+    }
+
+    function showStoredScores() {
+        document.querySelectorAll('.opponent-score-draft').forEach(node => node.remove());
+        const root = document.getElementById('playoffOpponentSources');
+        for (const [id, draft] of scoreConflicts) {
+            const warning = document.createElement('p');
+            warning.className = 'opponent-score-draft';
+            warning.dataset.scoreDraftMatch = id.substring('pmatch-'.length);
+            warning.setAttribute('role', 'status');
+            const title = (draft.stage ? draft.stage + ' · ' : '') + root.dataset.matchLabel + draft.number + '. ';
+            warning.textContent = title + (draft.changed ? root.dataset.changedDraft : root.dataset.storedDraft) + ' ' + draft.value;
+            (document.getElementById(id) || root.querySelector('[data-score-drafts]')).append(warning);
+        }
+    }
+
     async function refreshBracket(savedMatch) {
         const current = ++bracketRequest;
         const bracket = document.getElementById('playoffSection');
@@ -165,14 +234,17 @@
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
             const next = page.getElementById('playoffSection');
             if (!next || current !== bracketRequest) return;
-            const inputValues = [...bracket.querySelectorAll('input.score-inp[id]')]
-                .filter(input => !savedMatch || !input.id.endsWith('-' + savedMatch))
-                .map(input => [input.id, input.value]);
+            const drafts = captureScores(bracket, savedMatch);
+            const stages = [...bracket.querySelectorAll('details.stage-details')].map(stage => stage.open);
+            const focused = bracket.contains(document.activeElement) ? document.activeElement.id : null;
             bracket.replaceChildren(...next.childNodes);
-            for (const [id, value] of inputValues) {
-                const input = document.getElementById(id);
-                if (input) input.value = value;
-            }
+            bracket.querySelectorAll('details.stage-details').forEach((stage, index) => {
+                if (index < stages.length) stage.open = stages[index];
+            });
+            restoreScores(drafts);
+            showStoredScores();
+            if (focused) document.getElementById(focused)?.focus({preventScroll: true});
+            window.dispatchEvent(new Event('playoff-bracket-updated'));
         } catch {
             if (current === bracketRequest) showToast(text.error);
         }
