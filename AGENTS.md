@@ -24,6 +24,8 @@
 
 ## Проверка
 
+- Перед выбором проверок прочитай [регламент CI для команды и агентов](docs/ci-check-policy.md). Он задаёт обязательные и условные проверки PR, повтор при слиянии и проверку кандидата перед ручной выкладкой.
+
 - Бэкенд: `./mvnw verify`; интеграционным тестам нужен отдельный PostgreSQL. Не используй боевую БД и не пересоздавай существующие пользовательские базы.
 - Документация: `python3 .github/bin/docs-drift.py`.
 - Конвейер: `python3 -m unittest discover -s automation/telegram-relay -p 'test_*.py'` и `python3 .github/bin/check-agent-migration.py`.
