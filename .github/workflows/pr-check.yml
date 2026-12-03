@@ -142,6 +142,13 @@ jobs:
           python3 .github/bin/check-application-artifact.py
           python3 .github/bin/check-persistence-artifact.py
           python3 .github/bin/check-contract-artifact.py
+      - name: Проверить контракт и передать зависимости Surefire исполнителям
+        run: |
+          mvn -B -pl padel-api-contract surefire:test@default-test
+          for group in org/apache/maven/surefire org/junit org/opentest4j org/apiguardian; do
+            mkdir -p "target/ci-reactor/$group"
+            cp -R "$HOME/.m2/repository/$group/." "target/ci-reactor/$group/"
+          done
       - id: archives
         run: bash .github/bin/ci-build-files.sh
       - id: files
@@ -179,6 +186,7 @@ jobs:
           part: jar
       - name: Check immutable release package
         run: |
+          mkdir -p target
           python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"
           python3 target/release-runner.pyz --help
 
@@ -348,7 +356,7 @@ jobs:
         env:
           BATCH: ${{ matrix.batch }}
         run: |
-          modules='!padel-bootstrap'
+          modules='!padel-bootstrap,!padel-api-contract'
           if [[ "$BATCH" == bootstrap ]]; then modules=padel-bootstrap; fi
           mvn -B -pl "$modules" surefire:test@default-test
       - name: Report test failure causes
