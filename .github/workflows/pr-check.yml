@@ -272,122 +272,54 @@ jobs:
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
 
+  browser-registration:
+    uses: ./.github/workflows/browser-check-group.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      group: registration
+      classes: PlayerTelegramBrowserTest,ActionHelpBrowserTest,AnalyticsTrafficTemplateTest,ConductHistoryHelpBrowserTest,IndividualRankingBrowserTest,TelegramMessagePreviewBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramJoinBrowserTest,TournamentPublicationLinkTemplateTest
+
+  browser-playoff:
+    uses: ./.github/workflows/browser-check-group.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      group: playoff
+      classes: TeamPlayoffAcceptanceBrowserTest,AdminSectionHelpBrowserTest,GuestProfileMergeBrowserTest,AdminSessionBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,TelegramConnectionsBrowserTest,ParticipationBrowserTest,IndividualActionHelpBrowserTest
+
   browser-marketing:
-    runs-on: ubuntu-24.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble
-      options: --ipc=host
-    timeout-minutes: 35
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: padel_browser_qa
-          POSTGRES_USER: epadel_user
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U epadel_user -d padel_browser_qa"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-      signup-postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: padel_signup_browser_qa
-          POSTGRES_USER: epadel_user
-          POSTGRES_PASSWORD: test
-        options: >-
-          --health-cmd="pg_isready -U epadel_user -d padel_signup_browser_qa"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    env:
-      SPRING_PROFILES_ACTIVE: test
-      PLAYWRIGHT_MODULE_PATH: /tmp/padel-browser-qa/node_modules/playwright/index.mjs
-      BROWSER_QA_DB_HOST: postgres
-      REGISTRATION_BROWSER_QA_DB_URL: jdbc:postgresql://signup-postgres:5432/padel_signup_browser_qa
+    needs: [browser-registration, browser-playoff]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ needs.browser-registration.outputs.revision }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Подтвердить обе группы на одном коммите
+        env:
+          FIRST_RESULT: ${{ needs.browser-registration.result }}
+          SECOND_RESULT: ${{ needs.browser-playoff.result }}
+          FIRST_SHA: ${{ needs.browser-registration.outputs.revision }}
+          SECOND_SHA: ${{ needs.browser-playoff.outputs.revision }}
+        run: |
+          set -euo pipefail
+          printf 'registration %s %s\nplayoff %s %s\n' "$FIRST_RESULT" "$FIRST_SHA" "$SECOND_RESULT" "$SECOND_SHA"
+          [[ "$FIRST_RESULT" == success && "$SECOND_RESULT" == success ]] || exit 1
+          [[ "$FIRST_SHA" =~ ^[0-9a-f]{40}$ && "$FIRST_SHA" == "$SECOND_SHA" ]] || exit 1
+      - name: Собрать доступные результаты обеих групп
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
         with:
-          ref: ${{ inputs.ref || '' }}
-      - name: Record checked revision
-        id: revision
-        shell: bash
-        run: |
-          revision=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
-          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-      - name: Install isolated browser tools
-        run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
-      - name: Check real browsers against isolated test server
-        run: |
-          ./mvnw -Dbrowser.qa=true -Dparticipation.browser=true -Dtest=ParticipationBrowserTest,AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,AdminSessionBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,TeamPlayoffAcceptanceBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
-          node --test tests/tournament-publication-link.browser.mjs
-      - name: Report browser failure
-        if: failure()
-        run: |
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          import json
-          report = Path('target/browser-qa/report.json')
-          if report.exists():
-              data = json.loads(report.read_text())
-              message = data.get('error', 'Browser test failed')
-              message = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              print('::error title=Browser QA::' + message[:1500])
-          else:
-              browser_log = Path('target/browser-qa/browser.log')
-              if browser_log.exists():
-                  for line in browser_log.read_text(errors='replace').splitlines()[-15:]:
-                      escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-                      print('::error title=Browser process::' + escaped[:600])
-              for path in Path('.').glob('*/target/surefire-reports/*RegistrationSourceBrowserTest.txt'):
-                  for line in path.read_text(errors='replace').splitlines():
-                      if line.startswith('Caused by:'):
-                          print('::error title=Browser server startup::' + line[:500].replace('%', '%25'))
-          PYCODE
-      - name: Browser evidence
-        if: always()
+          pattern: browser-part-*
+          path: browser-evidence
+          merge-multiple: true
+      - name: Сохранить общий архив браузерной приёмки
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: registration-source-browser-qa
-          path: |
-            target/browser-qa/report.json
-            target/browser-qa/*.png
-            target/telegram-browser-qa/*.json
-            target/telegram-browser-qa/*.log
-            target/telegram-browser-qa/*.png
-            target/telegram-connections-qa/*
-            target/telegram-message-preview-qa/*.json
-            target/telegram-message-preview-qa/*.log
-            target/telegram-message-preview-qa/*.png
-            target/telegram-onboarding-qa/*.json
-            target/telegram-onboarding-qa/*.log
-            target/telegram-onboarding-qa/*.png
-            target/telegram-join-qa/*.json
-            target/telegram-join-qa/*.log
-            target/telegram-join-qa/*.png
-            target/all-levels-qa/*
-            target/guest-merge-browser-qa/*
-            target/team-playoff-acceptance-qa/*
-            target/individual-ranking-qa/*
-            target/action-help-qa/*
-            target/individual-action-help-qa/*
-            target/admin-section-help-qa/*
-            target/conduct-history-help-qa/*
-            target/admin-session-qa/*
-          if-no-files-found: ignore
+          path: browser-evidence/
           retention-days: 3
-    outputs:
-      revision: ${{ steps.revision.outputs.sha }}
+          overwrite: true
+          if-no-files-found: warn
 
   build:
     name: build
