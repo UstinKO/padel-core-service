@@ -11,6 +11,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Источники соперника Team Playoff: `TeamPlayoffOpponentSources` читает отдельную проекцию, `PlayoffOpponentMapper` преобразует публичные имена/номера, `PlayoffOpponentController` защищает public/admin-чтение. DTO содержит состояния и ID-переходы для подписей/соединений; чтение не назначает участников. [Контракт](../specs/features/LFPT-1717-playoff-opponent-sources.md).
+
 Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/done/LFPT-1227-dashboard-card-actions.md).
 
 Нативные окна `pair-terms.js` восстанавливают `margin:auto` после общего reset; высокая форма партнёра ограничена viewport и прокручивается. Регрессия геометрии и прежних действий — `frontend/e2e/pairTermsDialog.spec.ts`, Chromium в существующем E2E и отдельная локальная проверка WebKit. [Уточнение](../specs/done/LFPT-1679-pair-dialog-position.md).
