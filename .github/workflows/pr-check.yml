@@ -13,6 +13,14 @@ on:
         required: true
         type: string
 
+# У прямых событий одного PR общий номер. Повтор исторического запуска
+# и вызов с явным ref получают собственную группу, в том числе перед выпуском.
+concurrency:
+  group: >-
+    pr-check-${{ github.event_name == 'pull_request' && !inputs.ref && github.run_attempt == '1'
+    && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}-{2}', github.run_id, github.run_attempt, inputs.ref) }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
