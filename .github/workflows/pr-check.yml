@@ -133,7 +133,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
-          cache: maven
+      # Сохраняем репозиторий после разрешения динамического провайдера Surefire.
+      # При первом исполнении используем уже загруженные зависимости тех же POM.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-ci-surefire-v1
+          restore-keys: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Собрать приложение, фронтенд и классы тестов
         run: mvn -B -Pci-defer-surefire clean install
       - name: Проверить состав JAR и повторяемость генерации

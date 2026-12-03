@@ -28,11 +28,13 @@ runs:
         DIGEST: ${{ fromJSON(inputs.hashes)[inputs.part] }}
       run: |
         set -euo pipefail
-        [[ "$REVISION" =~ ^[0-9a-f]{40}$ && "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" == "$REVISION" ]]
+        [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 1
+        checkout=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
+        [[ "$checkout" == "$REVISION" ]] || exit 1
         case "$PART" in web|classes|jar) ;; *) exit 1 ;; esac
-        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
         archive="$RUNNER_TEMP/ci-build/$PART.tar"
-        printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum -c
+        printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum -c -
         tar -xf "$archive"
         if [[ "$PART" == classes ]]; then
           mkdir -p "$HOME/.m2/repository"
