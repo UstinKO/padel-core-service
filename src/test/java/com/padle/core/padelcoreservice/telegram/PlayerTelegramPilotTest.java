@@ -40,12 +40,12 @@ class PlayerTelegramPilotTest {
         when(api.available()).thenReturn(true);
         var outsider = PlayerPadel.builder().id(99L).activo(true).email("outsider@example.test").build();
         when(store.preference(99L)).thenReturn(ContactPreference.UNSPECIFIED);
-        var status = links.status(outsider);
+        var status = links.status(TelegramPlayerAdapter.from(outsider));
         assertThat(status.available()).isFalse();
         assertThat(status.connected()).isFalse();
         assertThat(status.eligible()).isFalse();
-        assertThatThrownBy(() -> links.issue(outsider, Locale.ENGLISH)).isInstanceOf(AccountException.class);
-        assertThatThrownBy(() -> links.preference(outsider, ContactPreference.WHATSAPP)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.issue(TelegramPlayerAdapter.from(outsider), Locale.ENGLISH)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.preference(TelegramPlayerAdapter.from(outsider), ContactPreference.WHATSAPP)).isInstanceOf(AccountException.class);
         verify(store, never()).token(anyLong(), anyString(), any(), anyString());
         verify(store, never()).preference(anyLong(), any(ContactPreference.class));
         verify(store, never()).connection(anyLong());
@@ -54,7 +54,8 @@ class PlayerTelegramPilotTest {
     @Test void anUnexpiredOldTokenCannotBindAnotherAccountAfterPilotIsEnabled() {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForList(anyString(), eq(Long.class), eq("old-token"))).thenReturn(List.of(99L));
-        var store = new PlayerTelegramStore(jdbc, new PlayerTelegramAccess(properties(42L, 10L)));
+        var store = new PlayerTelegramStore(jdbc, new PlayerTelegramAccess(properties(42L, 10L)),
+                new com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections(jdbc));
         assertThat(store.bind("old-token", 123L, 123L)).isEmpty();
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }

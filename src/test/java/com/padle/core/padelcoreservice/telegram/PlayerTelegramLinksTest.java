@@ -21,7 +21,7 @@ class PlayerTelegramLinksTest {
     @Test void linkIsOpaqueExpiresAndDoesNotStoreItsBearerToken() {
         when(api.available()).thenReturn(true);
         var player = PlayerPadel.builder().id(42L).activo(true).email("fixture@example.test").build();
-        var link = links.issue(player, Locale.forLanguageTag("ru"));
+        var link = links.issue(TelegramPlayerAdapter.from(player), Locale.forLanguageTag("ru"));
         String token = link.url().substring(link.url().indexOf("start=") + 6);
         assertThat(token).matches("[A-Za-z0-9_-]{32}");
         var hash = ArgumentCaptor.forClass(String.class);
@@ -44,7 +44,7 @@ class PlayerTelegramLinksTest {
 
     @Test void disabledIntegrationCannotIssueALink() {
         var player = PlayerPadel.builder().id(42L).activo(true).email("fixture@example.test").build();
-        assertThatThrownBy(() -> links.issue(player, Locale.forLanguageTag("ru"))).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.issue(TelegramPlayerAdapter.from(player), Locale.forLanguageTag("ru"))).isInstanceOf(AccountException.class);
         verifyNoInteractions(store);
     }
 
@@ -52,7 +52,7 @@ class PlayerTelegramLinksTest {
         var player = PlayerPadel.builder().id(42L).activo(true).email("fixture@example.test").build();
         when(store.connection(42L)).thenReturn(Optional.empty());
         when(store.preference(42L)).thenReturn(ContactPreference.WHATSAPP);
-        var status = links.preference(player, ContactPreference.WHATSAPP);
+        var status = links.preference(TelegramPlayerAdapter.from(player), ContactPreference.WHATSAPP);
         verify(store).preference(42L, ContactPreference.WHATSAPP);
         assertThat(status.preference()).isEqualTo(ContactPreference.WHATSAPP);
         assertThat(status.connected()).isFalse();
@@ -61,7 +61,7 @@ class PlayerTelegramLinksTest {
     @Test void unsupportedLinkLanguageFallsBackToSpanish() {
         when(api.available()).thenReturn(true);
         var player = PlayerPadel.builder().id(42L).activo(true).email("fixture@example.test").build();
-        links.issue(player, Locale.FRENCH);
+        links.issue(TelegramPlayerAdapter.from(player), Locale.FRENCH);
         verify(store).token(eq(42L), anyString(), any(), eq("es"));
     }
 }

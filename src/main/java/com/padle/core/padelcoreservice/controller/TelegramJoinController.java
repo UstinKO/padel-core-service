@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.padelcoreservice.telegram.TelegramPlayerAdapter;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.security.AccountDestination;
 import com.padle.core.padelcoreservice.service.AccountService;
@@ -61,9 +62,9 @@ public class TelegramJoinController {
         if (!onboarding.available()) return redirect(PATH);
         try {
             var player = accounts.player(auth);
-            var status = links.status(player);
+            var status = links.status(TelegramPlayerAdapter.from(player));
             if (!status.available() || status.connected()) return redirect(PATH);
-            return redirect(links.issue(player, locale).url());
+            return redirect(links.issue(TelegramPlayerAdapter.from(player), locale).url());
         } catch (AccountException exception) {
             flash.addFlashAttribute("joinFailed", true);
             return redirect(PATH);
@@ -74,7 +75,7 @@ public class TelegramJoinController {
         if (!onboarding.available()) return new Join("UNAVAILABLE", "");
         try {
             var player = accounts.player(auth);
-            var status = links.status(player);
+            var status = links.status(TelegramPlayerAdapter.from(player));
             if (!status.available()) return new Join("UNAVAILABLE", "");
             return new Join(status.connected() ? "CONNECTED" : "READY", player.getNombreCompleto());
         } catch (AccountException exception) {

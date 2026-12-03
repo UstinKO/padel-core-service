@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -64,10 +65,12 @@ public class PlayerTelegramNotifications {
             String when = tournament.getFechaHoraInicioCompleta().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
             String text = messages.text(reminder ? "reminder" : "request", locale,
                     row.getPlayer().getNombreCompleto(), messages.eventName(tournament.getNombre(), locale), when, clubName, address);
-            if (!receipts.buttons(row, player.getId(), locale).isEmpty()) {
+            var receiptRegistration = new RegistrationRef(row.getId(), row.getCancellationVersion(), row.getPlayer().getId(), tournament.getId());
+            var receiptButtons = receipts.buttons(receiptRegistration, player.getId(), locale);
+            if (!receiptButtons.isEmpty()) {
                 text += "\n\n" + messages.text("receipt.instruction", locale);
             }
-            var buttons = buttons(row, player, request.filter(r -> pending));
+            var buttons = buttons(row, player, request.filter(r -> pending), receiptButtons);
             String key = row.getId() + ":" + row.getCancellationVersion() + ":" + player.getId()
                     + ":" + (reminder ? "REMINDER" : "REQUEST") + ":"
                     + TelegramParticipationCoordinator.startsAt(tournament);
@@ -76,7 +79,7 @@ public class PlayerTelegramNotifications {
     }
 
     private List<List<Button>> buttons(TournamentRegistration row, PlayerPadel player,
-                                       Optional<Request> pending) {
+                                       Optional<Request> pending, List<List<Button>> receiptButtons) {
         var locale = player.getLocale();
         var links = List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + row.getTournament().getId()),
                 Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard"));
@@ -84,6 +87,6 @@ public class PlayerTelegramNotifications {
                 List.of(Button.action(messages.text("confirm", locale), "c:" + request.id() + ":" + Long.toString(
                         TelegramParticipationCoordinator.startsAt(row.getTournament()).getEpochSecond(), 36))), links))
                 .orElseGet(() -> List.of(links));
-        return Stream.concat(original.stream(), receipts.buttons(row, player.getId(), locale).stream()).toList();
+        return Stream.concat(original.stream(), receiptButtons.stream()).toList();
     }
 }

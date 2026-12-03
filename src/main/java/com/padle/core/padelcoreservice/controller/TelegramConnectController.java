@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.padelcoreservice.telegram.TelegramPlayerAdapter;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.security.TelegramOnboardingSession;
 import com.padle.core.padelcoreservice.service.AccountService;
@@ -47,7 +48,7 @@ public class TelegramConnectController {
             model.addAttribute("link",!onboarding.available() || (!request.isEmpty() && token.isEmpty())
                     ? new PlayerTelegramOnboarding.Review("INVALID","","") : token.isEmpty()
                     ? new PlayerTelegramOnboarding.Review("ENTRY","","")
-                    : onboarding.review(token,accounts.player(auth)));
+                    : onboarding.review(token,TelegramPlayerAdapter.from(accounts.player(auth))));
         } catch (AccountException exception) {
             model.addAttribute("link",new PlayerTelegramOnboarding.Review("INVALID","",onboarding.invitation().url()));
         }
