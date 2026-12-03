@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.receipts.ReceiptFiles;
 import com.padle.core.padelcoreservice.receipts.ReceiptIntake;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
@@ -37,6 +38,14 @@ public class PlayerTelegramReceipts {
     private final PlayerTelegramApi api;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramMessages messages;
+    private final PlayerTelegramMenuProperties menu;
+    private final PlayerTelegramAccess access;
+
+    public List<List<Button>> confirmationButtons(long tournamentId, long recipientId, Locale locale) {
+        return registrations.choices(recipientId).stream()
+                .filter(row -> row.getTournament().getId() == tournamentId).findFirst()
+                .map(row -> buttons(row, recipientId, locale)).orElseGet(List::of);
+    }
 
     public List<List<Button>> buttons(TournamentRegistration row, long recipientId, Locale locale) {
         if (row.getPlayer().getId() != recipientId || !registrations.allows(recipientId, row.getTournament().getId())) {
@@ -159,7 +168,8 @@ public class PlayerTelegramReceipts {
                 .filter(i -> i != page).mapToObj(i -> Button.action(Integer.toString(i + 1),
                         "p:" + compact(upload.id()) + ":" + i + ":page")).toList();
         var keyboard = navigation.isEmpty() ? choices : Stream.concat(choices.stream(), Stream.of(navigation)).toList();
-        delivery.sendOnce(key, null, null, upload.chatId(), messages.text("receipt.choose", player.getLocale()), keyboard);
+        delivery.sendOnce(key, null, null, upload.chatId(), messages.text("receipt.choose", player.getLocale()),
+                Stream.concat(keyboard.stream(), navigation(player).stream()).toList());
     }
 
     private Button choice(Upload upload, TournamentRegistration row, Locale locale) {
@@ -189,7 +199,14 @@ public class PlayerTelegramReceipts {
 
     private void reply(String key, PlayerPadel player, String text, Object... args) {
         connections.connection(player.getId()).filter(Connection::enabled).ifPresent(c -> delivery.sendOnce(
-                key, null, null, c.chatId(), messages.text(text, player.getLocale(), args), List.of()));
+                key, null, null, c.chatId(), messages.text(text, player.getLocale(), args), navigation(player)));
+    }
+
+    private List<List<Button>> navigation(PlayerPadel player) {
+        if (!menu.allows(player.getId()) || !access.allowsPlayer(player.getId())) return List.of();
+        return List.of(List.of(
+                Button.action(messages.text("menu.events", player.getLocale()), "m:events:0"),
+                Button.action(messages.text("menu.home", player.getLocale()), "m:home")));
     }
 
     private static String number(long value) { return Long.toString(value, 36); }
