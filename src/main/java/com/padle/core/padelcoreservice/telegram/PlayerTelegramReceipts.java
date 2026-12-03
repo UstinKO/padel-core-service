@@ -8,6 +8,7 @@ import com.padle.core.application.receipts.ReceiptData.State;
 import com.padle.core.application.receipts.ReceiptData.Upload;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.receipts.ReceiptFiles;
 import com.padle.core.padelcoreservice.receipts.ReceiptIntake;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
@@ -38,6 +39,8 @@ public class PlayerTelegramReceipts {
     private final PlayerTelegramApi api;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramMessages messages;
+    private final PlayerTelegramMenuProperties menu;
+    private final PlayerTelegramAccess access;
 
     public List<List<Button>> confirmationButtons(long tournamentId, long recipientId, Locale locale) {
         return storage.registrationForPlayer(tournamentId, recipientId)
@@ -165,7 +168,8 @@ public class PlayerTelegramReceipts {
                 .filter(i -> i != page).mapToObj(i -> Button.action(Integer.toString(i + 1),
                         "p:" + compact(upload.id()) + ":" + i + ":page")).toList();
         var keyboard = navigation.isEmpty() ? choices : Stream.concat(choices.stream(), Stream.of(navigation)).toList();
-        delivery.sendOnce(key, null, null, upload.chatId(), messages.text("receipt.choose", player.locale()), keyboard);
+        delivery.sendOnce(key, null, null, upload.chatId(), messages.text("receipt.choose", player.locale()),
+                Stream.concat(keyboard.stream(), navigation(player).stream()).toList());
     }
 
     private Button choice(Upload upload, Registration row, Locale locale) {
@@ -194,7 +198,14 @@ public class PlayerTelegramReceipts {
 
     private void reply(String key, Player player, String text, Object... args) {
         connections.connection(player.id()).filter(Connection::enabled).ifPresent(c -> delivery.sendOnce(
-                key, null, null, c.chatId(), messages.text(text, player.locale(), args), List.of()));
+                key, null, null, c.chatId(), messages.text(text, player.locale(), args), navigation(player)));
+    }
+
+    private List<List<Button>> navigation(Player player) {
+        if (!menu.allows(player.id()) || !access.allowsPlayer(player.id())) return List.of();
+        return List.of(List.of(
+                Button.action(messages.text("menu.events", player.locale()), "m:events:0"),
+                Button.action(messages.text("menu.home", player.locale()), "m:home")));
     }
 
     private static String number(long value) { return Long.toString(value, 36); }

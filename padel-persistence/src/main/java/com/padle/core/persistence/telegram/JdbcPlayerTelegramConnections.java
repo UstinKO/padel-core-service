@@ -112,6 +112,12 @@ public class JdbcPlayerTelegramConnections implements PlayerTelegramConnections 
                 .stream().collect(Collectors.toMap(Connection::playerId, connection -> connection));
     }
 
+    public Optional<Generation> generation(long userId) {
+        return jdbc.query("SELECT player_id,user_id,linked_at FROM player_telegram_connections WHERE user_id=? AND enabled",
+                (row, index) -> new Generation(row.getLong("player_id"), row.getLong("user_id"),
+                        row.getObject("linked_at", OffsetDateTime.class)), userId).stream().findFirst();
+    }
+
     public Optional<Connection> byUser(long userId) {
         return jdbc.query("SELECT * FROM player_telegram_connections WHERE user_id = ? AND enabled",
                 (r, n) -> new Connection(r.getLong("player_id"), r.getLong("user_id"),
