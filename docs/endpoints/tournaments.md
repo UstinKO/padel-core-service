@@ -1,5 +1,7 @@
 # API: Турниры — `/api/tournaments`
 
+Источники ожидаемых соперников Team Playoff: `GET /api/public/events/{eventId}/playoff-opponents` и `GET /api/admin/tournaments/{eventId}/playoff-opponents`. Первый использует PublicLiveAccess (активное событие вне черновика), второй — текущие роли проведения и проверку конкретного турнира. Оба возвращают `Cache-Control: no-store` и один `PlayoffOpponentSources`: `waiting` и `transitions`, общее пояснение `reason`/`pendingMatchIds` при незавершённой квалификации. `CONFIRMED` — сохранённая связь, `PRELIMINARY` — изменяемый прогноз без записи, `UNKNOWN` — отсутствие источника. Источник включает ID/номер/этап/статус/корт/команды; отдельные destinationMatchId/destinationSlot/destinationCourt относятся к 1/4. Если участник уже назначен, ожидание отсутствует. Контакты, оплаты и служебные часы не выдаются. [Спецификация](../../specs/features/LFPT-1717-playoff-opponent-sources.md).
+
 **Контроллер:** `TournamentController`  
 **Назначение:** CRUD-операции над турнирами. Read-эндпоинты публичные, write — только для `SUPER_ADMIN` / `ORGANIZER`.
 
