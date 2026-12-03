@@ -9,6 +9,7 @@ import java.util.function.LongPredicate;
 public interface PlayerTelegramConnections {
     enum Preference { UNSPECIFIED, TELEGRAM, WHATSAPP }
     record Connection(long playerId, long userId, long chatId, boolean enabled) {}
+    record Generation(long playerId, long userId, OffsetDateTime linkedAt) {}
     record Statistics(long registered, long connected, long notConnected, long whatsapp, long declined, long guests) {}
 
     void guardConnections();
@@ -21,6 +22,7 @@ public interface PlayerTelegramConnections {
     Optional<Connection> connection(long playerId);
     Map<Long, Connection> connections(List<Long> playerIds);
     Optional<Connection> byUser(long userId);
+    Optional<Generation> generation(long userId);
     void token(long playerId, String hash, OffsetDateTime expiresAt, String locale);
     Optional<Long> bind(String hash, long userId, long chatId, LongPredicate allowed);
     void disconnect(long playerId);

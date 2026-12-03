@@ -149,6 +149,11 @@ public class PairTermsService {
     }
 
     @Transactional(readOnly = true)
+    public boolean hasActivePartner(Long tournamentId, Long playerId) {
+        return members(activeRegistration(tournamentId, playerId)).size() > 1;
+    }
+
+    @Transactional(readOnly = true)
     public Cancellation cancellation(Long tournamentId, Long playerId) {
         TournamentRegistration row = activeRegistration(tournamentId, playerId);
         return cancellation(row.getTournament(), row);

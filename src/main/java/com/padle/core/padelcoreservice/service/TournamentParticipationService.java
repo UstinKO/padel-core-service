@@ -127,6 +127,23 @@ public class TournamentParticipationService {
     }
 
     @Transactional
+    public void declineTelegram(UUID id, PlayerPadel actor, long expectedStart) {
+        long actorId = actor.getId();
+        long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
+        var tournament = tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
+        var entry = findForActor(id, actorId);
+        var current = review(entry, actorId, false);
+        if (current.outdated() || !current.canDecline()
+                || !upcoming(tournament)
+                || startsAt(tournament).getEpochSecond() != expectedStart
+                || entry.row().getPlayer().getId() != actorId
+                || pairTerms.members(entry.row()).size() < 2) {
+            throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
+        }
+        answer(id, actorId, Decision.DECLINE, false);
+    }
+
+    @Transactional
     public void setReplacementSearch(long tournamentId, PlayerPadel actor, boolean enabled) {
         tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
         var row = registrations.findByTournamentIdAndPlayerId(tournamentId, actor.getId())

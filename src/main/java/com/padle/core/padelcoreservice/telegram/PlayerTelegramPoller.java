@@ -32,6 +32,7 @@ public class PlayerTelegramPoller {
     private final PlayerTelegramConfirmation confirmation;
     private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramOnboarding onboarding;
+    private final PlayerTelegramMenu menu;
 
     public void poll() {
         if (!api.available()) {
@@ -86,15 +87,23 @@ public class PlayerTelegramPoller {
             } finally {
                 connection.ifPresent(c -> store.disconnect(c.playerId()));
             }
-        } else if ((text.equals("/start") || text.equals("/start connect")) && onboarding.available()) {
+        } else if ((text.equals("/start") || text.equals("/help") || text.equals("/start connect"))
+                && menu.home("menu-home:" + updateId, message.from().id())) {
+            return;
+        } else if (text.equals("/events") && menu.list("menu-events:" + updateId, message.from().id())) {
+            return;
+        } else if ((text.equals("/start") || text.equals("/start connect") || text.equals("/events"))
+                && onboarding.available()) {
             onboarding.start(updateId, message.from());
         } else if (text.startsWith("/start ")) {
             var linked = links.bind(text.substring(7).strip(), message.from().id(), message.chat().id());
             var locale = linked.flatMap(players::player).map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
-            reply(updateId, message, linked.isPresent() ? "linked" : "invalidLink", locale);
+            if (linked.isEmpty() || !menu.home("reply:" + updateId, message.from().id())) {
+                reply(updateId, message, linked.isPresent() ? "linked" : "invalidLink", locale);
+            }
         } else if (text.equals("/summary")) {
             summary.forBot(message.from().id());
-        } else if (text.equals("/start") || text.equals("/help")) {
+        } else if (text.equals("/start") || text.equals("/help") || text.equals("/events")) {
             var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
                     .map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
             reply(updateId, message, "help", locale);
@@ -112,7 +121,7 @@ public class PlayerTelegramPoller {
             confirmLink(callback);
             return;
         }
-        if (receipts.callback(callback)) {
+        if (menu.callback(callback) || receipts.callback(callback)) {
             return;
         }
         if (callback.data() == null || !callback.data().startsWith("c:")) {
@@ -156,7 +165,9 @@ public class PlayerTelegramPoller {
             if (player.isPresent()) {
                 locale=player.orElseThrow().locale();
                 response=messages.text("linked",locale);
-                delivery.sendOnce("onboarding-complete:"+id,null,null,callback.from().id(),response,List.of());
+                if (!menu.home("onboarding-complete:" + id, callback.from().id())) {
+                    delivery.sendOnce("onboarding-complete:"+id,null,null,callback.from().id(),response,List.of());
+                }
                 api.editKeyboard(callback.message().chat().id(),callback.message().messageId(),List.of());
             }
         } catch (AccountException | IllegalArgumentException exception) {

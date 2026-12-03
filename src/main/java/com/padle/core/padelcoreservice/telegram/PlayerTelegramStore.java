@@ -42,6 +42,10 @@ public class PlayerTelegramStore {
         return connections.connections(ids).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
                 e -> convert(e.getValue())));
     }
+    public Optional<String> menuSession(long userId) {
+        return connections.generation(userId).map(row -> PlayerTelegramLinks.hash(
+                row.playerId() + ":" + row.userId() + ":" + row.linkedAt()).substring(0, 12));
+    }
     public Optional<Connection> byUser(long id) { return connections.byUser(id).map(PlayerTelegramStore::convert); }
     public void token(long id, String hash, OffsetDateTime expiry, String locale) { connections.token(id, hash, expiry, locale); }
     public Optional<Long> bind(String hash, long userId, long chatId) { return connections.bind(hash, userId, chatId, access::allowsPlayer); }

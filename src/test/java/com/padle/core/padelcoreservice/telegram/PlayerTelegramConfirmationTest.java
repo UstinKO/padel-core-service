@@ -61,7 +61,7 @@ class PlayerTelegramConfirmationTest {
         ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
         return new PlayerTelegramPoller(api, store, mock(PlayerTelegramLinks.class), players, messages,
                 delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,
-                mock(PlayerTelegramOnboarding.class));
+                mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class));
     }
 
     private Review review(ParticipationStatus status, boolean outdated) {
