@@ -64,12 +64,13 @@ jobs:
           ref: ${{ github.workflow_sha }}
           fetch-depth: 0
       - id: runtime
-        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.ref || github.sha }}
           CI_PR: ${{ inputs.merge_pr || inputs.release_pr || github.event.pull_request.number || 0 }}
+          CI_RUNTIME: ${{ steps.runtime.outputs.image }}
           CI_MODE: ${{ inputs.merge_pr && 'merge' || (inputs.release_pr || inputs.release_package) && 'release' || (!inputs.ref && github.event.pull_request.head.repo.full_name == github.repository) && 'pr' || 'full' }}
         run: |
           set -euo pipefail
@@ -86,7 +87,10 @@ jobs:
           ref: ${{ needs.plan.outputs.revision }}
           fetch-depth: 0
       - name: Проверить документацию и автоматизацию
+        env:
+          REVISION: ${{ needs.plan.outputs.revision }}
         run: |
+          [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
           python3 .github/bin/docs-drift.py
           python3 -m unittest discover -s .github/bin -p 'test_*.py'
           python3 .github/bin/check-agent-migration.py
@@ -94,7 +98,9 @@ jobs:
             python3 -m unittest discover -s "automation/$suite" -p 'test_*.py'
           done
       - id: runtime
-        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.runtime.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
     outputs:
       image: ${{ steps.runtime.outputs.image }}
 
@@ -118,9 +124,14 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.revision }}
       - id: revision
+        env:
+          REVISION: ${{ needs.plan.outputs.revision }}
         run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+          [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
+          echo "sha=$REVISION" >> "$GITHUB_OUTPUT"
+          bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.revision.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -192,6 +203,7 @@ jobs:
           ref: ${{ needs.plan.outputs.revision }}
       - uses: ./.github/actions/ci-build-input
         with:
+          revision: ${{ needs.plan.outputs.revision }}
           artifact: ${{ needs.assemble.outputs.artifact }}
           hashes: ${{ needs.assemble.outputs.hashes }}
           part: web
@@ -200,7 +212,9 @@ jobs:
         run: python3 .github/bin/sync-public-club-contract.py
 
       - name: Check frontend
-        run: pnpm --dir frontend check:compiled
+        run: |
+          pnpm --dir frontend check:source
+          pnpm --dir frontend size
       - name: Проверить публичный и административный календарь
         run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
       - name: Install Chromium
@@ -210,7 +224,9 @@ jobs:
       - name: Check preview in desktop and mobile browsers
         run: pnpm --dir frontend test:e2e
       - id: runtime
-        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.runtime.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
     outputs:
       image: ${{ steps.runtime.outputs.image }}
 
@@ -297,6 +313,7 @@ jobs:
           cache: maven
       - uses: ./.github/actions/ci-build-input
         with:
+          revision: ${{ needs.plan.outputs.revision }}
           artifact: ${{ needs.assemble.outputs.artifact }}
           hashes: ${{ needs.assemble.outputs.hashes }}
           part: classes
@@ -329,6 +346,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: openapi-dto-probe
+          overwrite: true
           path: |
             target/openapi-probe-evidence/
             automation/openapi-probe/target/input-sha256.json
@@ -337,7 +355,9 @@ jobs:
           retention-days: 3
 
       - id: runtime
-        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.runtime.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
     outputs:
       image: ${{ steps.runtime.outputs.image }}
 
@@ -355,6 +375,7 @@ jobs:
           ref: ${{ needs.plan.outputs.revision }}
       - uses: ./.github/actions/ci-build-input
         with:
+          revision: ${{ needs.plan.outputs.revision }}
           artifact: ${{ needs.assemble.outputs.artifact }}
           hashes: ${{ needs.assemble.outputs.hashes }}
           part: jar
@@ -392,6 +413,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: modular-pilot-qa-${{ matrix.suite }}
+          overwrite: true
           path: |
             target/modular-pilot/report.json
             target/modular-pilot/extended-report.json
@@ -413,7 +435,9 @@ jobs:
             python3 automation/ui-preview/preview.py stop
           fi
       - id: runtime
-        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
+      - name: runtime ${{ steps.runtime.outputs.image }}
+        run: echo 'Версии инструментов зафиксированы'
     outputs:
       image: ${{ steps.runtime.outputs.image }}
 
@@ -432,6 +456,7 @@ jobs:
             classes: AdminSectionHelpBrowserTest,ActionHelpBrowserTest,ConductHistoryHelpBrowserTest,RegistrationSourceBrowserTest
           - group: admin
             classes: IndividualActionHelpBrowserTest,AdminSessionBrowserTest,IndividualRankingBrowserTest,GuestProfileMergeBrowserTest,TelegramMessagePreviewBrowserTest
+    name: browser-${{ matrix.group }}
     uses: ./.github/workflows/browser-check-group.yml
     with:
       ref: ${{ needs.plan.outputs.revision }}
@@ -499,6 +524,35 @@ jobs:
           if-no-files-found: warn
 
 
+  ui-v2:
+    needs: [plan, preview]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Подтвердить изолированные окружения
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RESULT: ${{ needs.preview.result }}
+          SOURCE: ${{ fromJSON(needs.plan.outputs.hits || '{}').preview }}
+        run: |
+          [[ "$PLAN" == success ]]
+          [[ "$RESULT" == success || ( "$RESULT" == skipped && -n "$SOURCE" ) ]]
+      - name: Получить результаты стендов
+        if: ${{ !cancelled() && needs.preview.result != 'skipped' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: modular-pilot-qa-*
+          path: preview-evidence
+          merge-multiple: true
+      - name: Собрать архив приёмки UI v2
+        if: ${{ !cancelled() && needs.preview.result != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: modular-pilot-qa
+          path: preview-evidence/
+          overwrite: true
+          retention-days: 3
+
   package-qa:
     needs: [assemble]
     if: github.event_name == 'pull_request' && needs.assemble.outputs.package_id != ''
@@ -516,7 +570,7 @@ jobs:
 
   build:
     name: build
-    needs: [plan, assemble, frontend-tests, backend-tests, browsers, preview, automation, frontend, backend, browser-marketing, package-qa]
+    needs: [plan, assemble, frontend-tests, backend-tests, browsers, preview, automation, frontend, backend, browser-marketing, ui-v2, package-qa]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
@@ -537,7 +591,7 @@ jobs:
           expected = os.environ["EXPECTED"]
           assert re.fullmatch(r"[a-f0-9]{40}", revision) and (revision == expected or expected.startswith("refs/pull/"))
           print("Проверенная ревизия", revision)
-          assert all(jobs[j]["result"] == "success" for j in ("plan", "frontend", "backend", "browser-marketing"))
+          assert all(jobs[j]["result"] == "success" for j in ("plan", "frontend", "backend", "browser-marketing", "ui-v2"))
           hits = json.loads(plan["hits"])
           for scope, job in (("frontend","frontend-tests"), ("backend","backend-tests"), ("browser","browsers"),
                              ("preview","preview"), ("automation","automation")):
@@ -557,7 +611,7 @@ jobs:
         if: needs.backend-tests.result == 'success' && needs.backend-tests.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
         run: echo 'Исполнено на проверяемых входах'
       - name: ci-v1 browser ${{ fromJSON(needs.plan.outputs.keys).browser }}
-        if: needs.browsers.result == 'success' && needs.browsers.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
+        if: needs.browsers.result == 'success' && needs.assemble.outputs.image == needs.plan.outputs.image
         run: echo 'Исполнено на проверяемых входах'
       - name: ci-v1 preview ${{ fromJSON(needs.plan.outputs.keys).preview }}
         if: needs.preview.result == 'success' && needs.preview.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image

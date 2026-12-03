@@ -37,6 +37,10 @@ def fingerprints(revision, image):
             scopes = ("automation",)
         elif path.startswith(b"frontend/e2e/"):
             scopes = ("frontend", "automation")
+        elif re.fullmatch(rb"(?:padel-[^/]+/)?src/main/java/.+\.java", path):
+            scopes = ("backend", "browser", "preview", "automation")
+        elif re.fullmatch(rb"(?:padel-[^/]+/)?src/test/java/.+\.java", path):
+            scopes = ("backend", "browser", "automation")
         for scope in scopes:
             digests[scope].update(entry + b"\0")
     return {name: digest.hexdigest() for name, digest in digests.items()}
@@ -58,7 +62,17 @@ def merge_source(run, repo):
     return int(match[1]), sha
 
 
-def executed(jobs, keys, attempt):
+WORKERS = {
+    "frontend": ("assemble", "frontend-tests"),
+    "backend": ("assemble", "backend-tests"),
+    "browser": ("assemble", "browser-registration / browser", "browser-playoff / browser",
+                "browser-help / browser", "browser-admin / browser"),
+    "preview": ("assemble", "preview (environment)", "preview (playoff)", "preview (round-robin)"),
+    "automation": ("automation",),
+}
+
+
+def executed(jobs, keys, attempt, runtime):
     # Маркеры публикует отдельный build без checkout, только после исполнения направления.
     builds = [job for job in jobs if job["name"] == "build"]
     if len(builds) != 1 or any(job["run_attempt"] != attempt for job in jobs):
@@ -67,7 +81,15 @@ def executed(jobs, keys, attempt):
            if job["conclusion"] != "skipped" or job["name"] in ("build", "frontend", "backend", "browser-marketing")):
         return set()
     steps = {step["name"] for step in builds[0]["steps"] if step["conclusion"] == "success"}
-    return {scope for scope, key in keys.items() if f"{PROFILE} {scope} {key}" in steps}
+    workers = {}
+    for job in jobs:
+        if job["conclusion"] == "success":
+            # У браузерного задания полностью закреплён userspace контейнера, включая JDK.
+            pinned_container = job["name"].endswith(" / browser")
+            workers[job["name"]] = pinned_container or any(
+                step["name"] == f"runtime {runtime}" and step["conclusion"] == "success" for step in job["steps"])
+    return {scope for scope, key in keys.items() if f"{PROFILE} {scope} {key}" in steps
+            and all(workers.get(name) for name in WORKERS[scope])}
 
 
 def present(sha):
@@ -77,14 +99,22 @@ def present(sha):
         git("fetch", "--quiet", "--no-tags", "origin", sha)
 
 
+def check_policy(revision):
+    paths = [".github", ".mvn", "mvnw", "frontend/package.json", "frontend/pnpm-lock.yaml",
+             "automation/openapi-probe", "automation/ui-preview", "automation/releases"]
+    poms = [f for f in git("ls-tree", "-r", "--name-only", revision).splitlines()
+            if f == "pom.xml" or f.endswith("/pom.xml")]
+    return git("ls-tree", "-r", revision, "--", *paths, *poms)
+
+
 def lookup(candidate, keys, pr, mode, control):
     repo = os.environ["GITHUB_REPOSITORY"]
     workflow = "actions/workflows/pr-check.yml"
     own = int(os.environ["GITHUB_RUN_ID"])
     actual_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
     limit = datetime.now(timezone.utc) - timedelta(days=3)
-    policy = git("rev-parse", f"{control}:.github")
-    if git("rev-parse", f"{candidate}:.github") != policy:
+    policy = check_policy(control)
+    if check_policy(candidate) != policy:
         return {}
     runs = api(f"{workflow}/runs?event=pull_request&per_page=50")["workflow_runs"]
     hits = {}
@@ -128,16 +158,16 @@ def lookup(candidate, keys, pr, mode, control):
         parents = git("show", "-s", "--format=%P", revision).split()
         if len(parents) != 2 or parents[1] != run["head_sha"]:
             continue
-        if git("rev-parse", f"{revision}:.github") != policy or git("rev-parse", f"{parents[1]}:.github") != policy:
+        if check_policy(revision) != policy or check_policy(parents[1]) != policy:
             continue
-        if mode in ("release", "merge") and git("rev-parse", f"{parents[0]}:.github") != policy:
+        if mode in ("release", "merge") and check_policy(parents[0]) != policy:
             continue
         if source_pr != pr and git("rev-parse", f"{revision}^{{tree}}") != git("rev-parse", f"{merged}^{{tree}}"):
             continue
         jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
         if jobs["total_count"] != len(jobs["jobs"]):
             continue
-        matches = executed(jobs["jobs"], keys, attempt)
+        matches = executed(jobs["jobs"], keys, attempt, os.environ["CI_RUNTIME"])
         if mode == "merge" and matches != set(SCOPES):
             continue
         for scope in matches:
@@ -149,11 +179,11 @@ def lookup(candidate, keys, pr, mode, control):
 
 def main():
     candidate = git("rev-parse", "FETCH_HEAD^{commit}")
-    keys = fingerprints(candidate, os.environ["ImageVersion"])
+    keys = fingerprints(candidate, os.environ["CI_RUNTIME"])
     mode = os.environ["CI_MODE"]
     pr = int(os.environ.get("CI_PR") or 0)
     hits = {}
-    if mode != "full" and os.environ["ImageVersion"] and (pr or mode == "release"):
+    if mode != "full" and os.environ["CI_RUNTIME"] and (pr or mode == "release"):
         try:
             hits = lookup(candidate, keys, pr, mode, git("rev-parse", "HEAD"))
         except (KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:

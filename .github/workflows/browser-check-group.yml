@@ -18,9 +18,6 @@ on:
         type: string
         required: true
     outputs:
-      image:
-        description: Образ хоста
-        value: ${{ jobs.browser.outputs.image }}
       revision:
         description: Ревизия, на которой выполнена группа
         value: ${{ jobs.browser.outputs.revision }}
@@ -74,17 +71,17 @@ jobs:
         id: revision
         shell: bash
         run: |
-          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
           revision=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
           printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '21.0.13+2'
+          java-version: '21.0.13+100000002.0.LTS'
           cache: maven
       - uses: ./.github/actions/ci-build-input
         with:
+          revision: ${{ inputs.ref }}
           artifact: ${{ inputs.artifact }}
           hashes: ${{ inputs.hashes }}
           part: classes
@@ -182,5 +179,4 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
     outputs:
-      image: ${{ steps.revision.outputs.image }}
       revision: ${{ steps.revision.outputs.sha }}

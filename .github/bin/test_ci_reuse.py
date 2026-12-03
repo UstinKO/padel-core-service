@@ -50,11 +50,14 @@ class CiReuseTests(unittest.TestCase):
         steps = [dict(name="ci-v1 frontend a", conclusion="success"),
                  dict(name="ci-v1 backend b", conclusion="skipped")]
         build = dict(name="build", steps=steps, conclusion="success", run_attempt=1)
-        self.assertEqual({"frontend"}, ci.executed([build], keys, 1))
+        workers = [dict(build, name=name, steps=[dict(name="runtime x", conclusion="success")])
+                   for name in ("assemble", "frontend-tests")]
+        self.assertEqual({"frontend"}, ci.executed([build, *workers], keys, 1, "x"))
+        self.assertFalse(ci.executed([build, *workers], keys, 1, "other"))
         for result in ("cancelled","failure","skipped"):
-            self.assertFalse(ci.executed([dict(build, conclusion=result)], keys, 1))
-        self.assertFalse(ci.executed([build], keys, 2))
-        self.assertFalse(ci.executed([build, build], keys, 1))
+            self.assertFalse(ci.executed([dict(build, conclusion=result)], keys, 1, "x"))
+        self.assertFalse(ci.executed([build], keys, 2, "x"))
+        self.assertFalse(ci.executed([build, build], keys, 1, "x"))
 
     def test_merge_requires_exact_commit_and_every_scope(self):
         sha, head, base = "1"*40, "2"*40, "3"*40
@@ -66,11 +69,13 @@ class CiReuseTests(unittest.TestCase):
         keys = {scope: scope for scope in ci.SCOPES}
         steps = [dict(name=f"ci-v1 {s} {s}", conclusion="success") for s in keys]
         job = dict(name="build", steps=steps, conclusion="success", run_attempt=1)
+        workers = [dict(job, name=name, steps=[dict(name="runtime x", conclusion="success")])
+                   for name in set().union(*ci.WORKERS.values())]
         def api(path):
-            return {"workflow_runs":[source]} if "/runs?" in path else {"total_count":1,"jobs":[job]}
+            return {"workflow_runs":[source]} if "/runs?" in path else {"total_count":1+len(workers),"jobs":[job, *workers]}
         def git(command, *args):
             return f"{base} {head}" if command == "show" else "policy"
-        with patch.dict(os.environ, GITHUB_REPOSITORY="r/s", GITHUB_RUN_ID="9", GITHUB_RUN_ATTEMPT="1"), \
+        with patch.dict(os.environ, GITHUB_REPOSITORY="r/s", GITHUB_RUN_ID="9", GITHUB_RUN_ATTEMPT="1", CI_RUNTIME="x"), \
              patch.object(ci, "api", api), patch.object(ci, "git", git), patch.object(ci, "present"):
             self.assertEqual(set(keys), set(ci.lookup(sha, keys, 5, "merge", base)))
             self.assertFalse(ci.lookup("4"*40, keys, 5, "merge", base))
