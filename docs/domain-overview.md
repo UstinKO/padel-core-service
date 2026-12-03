@@ -1,5 +1,7 @@
 # Доменная карта — padel-core-service
 
+Информационная проекция источников Team Playoff: `/api/public/events/{eventId}/playoff-opponents`, `/api/admin/tournaments/{eventId}/playoff-opponents`; [контракт и доступ](endpoints/tournaments.md). Наблюдение не назначает команды и не изменяет сетку.
+
 > Документ описывает логические домены монолита, их ответственность, зависимости и все эндпоинты.  
 > Цель — подготовка к декомпозиции на микросервисы.
 

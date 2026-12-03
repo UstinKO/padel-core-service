@@ -332,9 +332,9 @@ try {
                     for (const width of [1440,390,320]) {
                         await page.setViewportSize({width,height:1100});
                         await stageHelp(s,'playoff-stage',stage);
-                        await stage.locator('summary').click();
+                        await stage.locator('details.stage-details > summary').click();
                         await stageHelp(s,'playoff-stage',stage);
-                        await stage.locator('summary').click();
+                        await stage.locator('details.stage-details > summary').click();
                         await page.locator(`#pmatch-${id}`).scrollIntoViewIfNeeded();
                         if (lang==='ru') await page.screenshot({path:resolve(output,`compact-playoff-${width}.png`)});
                     }
