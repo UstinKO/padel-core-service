@@ -15,7 +15,7 @@ let currentPage;
 const navigate = async (page, action) => Promise.all([page.waitForNavigation(), action()]);
 async function expandStages(page) {
     for (const stage of await page.locator('#playoffSection details.stage-details').all()) {
-        if (!await stage.evaluate(element => element.open)) await stage.locator('summary').click();
+        if (!await stage.evaluate(element => element.open)) await stage.locator(':scope > summary').click();
     }
 }
 async function waiting(page) {

@@ -14,7 +14,7 @@ import java.net.URI;
 import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes=PublicLiveController.class)
+@RestControllerAdvice(assignableTypes={PublicLiveController.class, PlayoffOpponentController.class})
 @RequiredArgsConstructor
 public class PublicLiveExceptionHandler {
     private final MessageSource messages;
