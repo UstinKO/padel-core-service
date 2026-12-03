@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
@@ -22,7 +22,7 @@ public class PlayerTelegramPoller {
     private final PlayerTelegramApi api;
     private final PlayerTelegramStore store;
     private final PlayerTelegramLinks links;
-    private final PlayerRepository players;
+    private final ReceiptStorage players;
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramDelivery delivery;
     private final TournamentParticipationService participation;
@@ -80,8 +80,8 @@ public class PlayerTelegramPoller {
         if (text.equals("/stop")) {
             onboarding.revoke(message.from().id());
             var connection = store.byUser(message.from().id());
-            var locale = connection.flatMap(c -> players.findById(c.playerId()))
-                    .map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            var locale = connection.flatMap(c -> players.player(c.playerId()))
+                    .map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
             try {
                 reply(updateId, message, "stopped", locale);
             } finally {
@@ -97,15 +97,15 @@ public class PlayerTelegramPoller {
             onboarding.start(updateId, message.from());
         } else if (text.startsWith("/start ")) {
             var linked = links.bind(text.substring(7).strip(), message.from().id(), message.chat().id());
-            var locale = linked.flatMap(players::findById).map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            var locale = linked.flatMap(players::player).map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
             if (linked.isEmpty() || !menu.home("reply:" + updateId, message.from().id())) {
                 reply(updateId, message, linked.isPresent() ? "linked" : "invalidLink", locale);
             }
         } else if (text.equals("/summary")) {
             summary.forBot(message.from().id());
         } else if (text.equals("/start") || text.equals("/help") || text.equals("/events")) {
-            var locale = store.byUser(message.from().id()).flatMap(c -> players.findById(c.playerId()))
-                    .map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+            var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
+                    .map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
             reply(updateId, message, "help", locale);
         } else {
             receipts.message(updateId, message);
@@ -127,12 +127,12 @@ public class PlayerTelegramPoller {
         if (callback.data() == null || !callback.data().startsWith("c:")) {
             return;
         }
-        var player = store.byUser(callback.from().id()).flatMap(c -> players.findById(c.playerId()))
-                .filter(p -> p.isActivo() && access.allowsPlayer(p.getId()));
+        var player = store.byUser(callback.from().id()).flatMap(c -> players.player(c.playerId()))
+                .filter(p -> p.active() && access.allowsPlayer(p.id()));
         if (access.pilot() && player.isEmpty()) {
             return;
         }
-        var locale = player.map(p -> p.getLocale()).orElse(Locale.forLanguageTag("es"));
+        var locale = player.map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
         String response = messages.text("unavailable", locale);
         try {
             var parts = callback.data().split(":", -1);
@@ -143,10 +143,10 @@ public class PlayerTelegramPoller {
             var id = UUID.fromString(parts[1]);
             long expectedStart = Long.parseLong(parts[2], 36);
             if (player.isPresent() && requests.findTournamentId(id).filter(access::allowsEvent).isPresent()) {
-                var review = participation.confirmTelegram(id, player.orElseThrow(), expectedStart);
+                var review = participation.confirmTelegram(id, player.orElseThrow().id(), expectedStart);
                 if (review.status() == ParticipationStatus.CONFIRMED && !review.outdated()) {
                     api.acknowledge(callback.id(), messages.text("confirmed", locale));
-                    confirmation.show(review, player.orElseThrow().getId(), locale, expectedStart, callback.message());
+                    confirmation.show(review, player.orElseThrow().id(), locale, expectedStart, callback.message());
                     return;
                 }
             }
@@ -161,9 +161,9 @@ public class PlayerTelegramPoller {
         String response=messages.text("invalidLink", locale);
         try {
             var id=UUID.fromString(callback.data().substring(2));
-            var player=onboarding.complete(id,callback.from().id()).flatMap(players::findById);
+            var player=onboarding.complete(id,callback.from().id()).flatMap(players::player);
             if (player.isPresent()) {
-                locale=player.orElseThrow().getLocale();
+                locale=player.orElseThrow().locale();
                 response=messages.text("linked",locale);
                 if (!menu.home("onboarding-complete:" + id, callback.from().id())) {
                     delivery.sendOnce("onboarding-complete:"+id,null,null,callback.from().id(),response,List.of());

@@ -7,6 +7,7 @@ import com.padle.core.application.registration.ParticipationRequestStore.Request
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,7 +62,7 @@ public class TournamentParticipationService {
     }
 
     public List<Review> currentReviews(PlayerPadel actor) {
-        return currentForActor(actor).map(request -> review(request, actor, false)).toList();
+        return currentForActor(actor).map(request -> review(request, actor.getId(), false)).toList();
     }
 
     private Stream<RequestContext> currentForActor(PlayerPadel actor) {
@@ -81,53 +84,63 @@ public class TournamentParticipationService {
     }
 
     public Review review(UUID id, PlayerPadel actor, boolean fromEmail) {
-        var requested = findForActor(id, actor);
-        return review(requested, actor, fromEmail);
+        var requested = findForActor(id, actor.getId());
+        return review(requested, actor.getId(), fromEmail);
     }
 
     @Transactional
     public Review answer(UUID id, PlayerPadel actor, Decision decision, boolean fromEmail) {
+        return answer(id, actor.getId(), decision, fromEmail);
+    }
+
+    private Review answer(UUID id, long actorId, Decision decision, boolean fromEmail) {
         long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
         tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        var entry = findForActor(id, actor);
-        var current = review(entry, actor, fromEmail);
+        var entry = findForActor(id, actorId);
+        var current = review(entry, actorId, fromEmail);
         var desired = decision == Decision.CONFIRM ? ParticipationStatus.CONFIRMED : ParticipationStatus.DECLINED;
         if (current.outdated() || current.status() == desired) return current;
         if (decision == Decision.CONFIRM ? !current.canRespond() : !current.canDecline()) {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
-        requests.respond(id, desired, actor.getId(), OffsetDateTime.now());
+        requests.respond(id, desired, actorId, OffsetDateTime.now());
         if (decision == Decision.DECLINE) {
-            tournamentService.declineParticipation(entry.row(), actor.getId());
+            tournamentService.declineParticipation(entry.row(), actorId);
         }
-        return review(id, actor, fromEmail);
+        return review(findForActor(id, actorId), actorId, fromEmail);
     }
 
     @Transactional
     public Review confirmTelegram(UUID id, PlayerPadel actor, long expectedStart) {
+        return confirmTelegram(id, actor.getId(), expectedStart);
+    }
+
+    @Transactional
+    public Review confirmTelegram(UUID id, long actorId, long expectedStart) {
         long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
         var tournament = tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        if (!TelegramParticipationCoordinator.upcoming(tournament)
-                || TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond() != expectedStart) {
+        if (!upcoming(tournament)
+                || startsAt(tournament).getEpochSecond() != expectedStart) {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
-        return answer(id, actor, Decision.CONFIRM, false);
+        return answer(id, actorId, Decision.CONFIRM, false);
     }
 
     @Transactional
     public void declineTelegram(UUID id, PlayerPadel actor, long expectedStart) {
+        long actorId = actor.getId();
         long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
         var tournament = tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        var entry = findForActor(id, actor);
-        var current = review(entry, actor, false);
+        var entry = findForActor(id, actorId);
+        var current = review(entry, actorId, false);
         if (current.outdated() || !current.canDecline()
-                || !TelegramParticipationCoordinator.upcoming(tournament)
-                || TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond() != expectedStart
-                || !entry.row().getPlayer().getId().equals(actor.getId())
+                || !upcoming(tournament)
+                || startsAt(tournament).getEpochSecond() != expectedStart
+                || entry.row().getPlayer().getId() != actorId
                 || pairTerms.members(entry.row()).size() < 2) {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
-        answer(id, actor, Decision.DECLINE, false);
+        answer(id, actorId, Decision.DECLINE, false);
     }
 
     @Transactional
@@ -145,19 +158,19 @@ public class TournamentParticipationService {
                 .orElseThrow(TournamentParticipationService::notFound));
     }
 
-    private RequestContext findForActor(UUID id, PlayerPadel actor) {
+    private RequestContext findForActor(UUID id, long actorId) {
         return requests.findById(id).map(this::context)
-                .filter(entry -> entry.canActFor(actor.getId()))
+                .filter(entry -> entry.canActFor(actorId))
                 .orElseThrow(TournamentParticipationService::notFound);
     }
 
-    private Review review(RequestContext entry, PlayerPadel actor, boolean fromEmail) {
+    private Review review(RequestContext entry, long actorId, boolean fromEmail) {
         var requested = entry.request();
         var row = entry.row();
         var tournament = row.getTournament();
         boolean outdated = !entry.sameCycle();
         var current = outdated ? requests.findCurrent(row.getId())
-                .filter(request -> request.canActFor(row.getPlayer().getId(), row.getPlayer().isGuestAccount(), actor.getId()))
+                .filter(request -> request.canActFor(row.getPlayer().getId(), row.getPlayer().isGuestAccount(), actorId))
                 : Optional.of(requested);
         boolean expired = fromEmail && !requested.expiresAt().isAfter(OffsetDateTime.now());
         var status = current.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED);
@@ -165,15 +178,27 @@ public class TournamentParticipationService {
                 && row.isConfirmed();
         boolean pairCancellation = pairTerms.isCancellable(tournament);
         boolean canConfirm = pairCancellation || tournament.getModalidad() == Modalidad.INDIVIDUAL
-                && TelegramParticipationCoordinator.upcoming(tournament);
+                && upcoming(tournament);
         boolean canRespond = open && canConfirm && status == ParticipationStatus.PENDING;
         boolean canDecline = open && pairCancellation
                 && (status == ParticipationStatus.PENDING || status == ParticipationStatus.CONFIRMED)
                 && (requested.trigger() == Trigger.RESERVE
                     || PairTermsService.accepted(row) || tournament.canCancelRegistration());
         return new Review(requested.id(), tournament.getId(), tournament.getNombre(),
-                row.getPlayer().getNombreCompleto(), status, !row.getPlayer().getId().equals(actor.getId()),
+                row.getPlayer().getNombreCompleto(), status, row.getPlayer().getId() != actorId,
                 canRespond, canDecline, expired, outdated);
+    }
+
+    static Instant startsAt(Tournament tournament) {
+        return tournament.getFechaHoraInicioCompleta().atZone(ZoneId.of(tournament.getTimeZone())).toInstant();
+    }
+
+    private static boolean upcoming(Tournament tournament) {
+        return Boolean.TRUE.equals(tournament.getIsActive()) && !Boolean.TRUE.equals(tournament.getTestTournament())
+                && switch (tournament.getEstado()) {
+                    case REGISTRO_ABIERTO, PUBLICADO, CERRADO -> startsAt(tournament).isAfter(Instant.now());
+                    default -> false;
+                };
     }
 
     private static AccountException notFound() {
