@@ -62,7 +62,7 @@ class TournamentParticipationTelegramTest {
     }
 
     @Test void confirmsSeparatelyFromRegistrationAndRepeatIsSafe() {
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThat(service.confirmTelegram(request.id(), player, start).status()).isEqualTo(ParticipationStatus.CONFIRMED);
         assertThat(service.confirmTelegram(request.id(), player, start).status()).isEqualTo(ParticipationStatus.CONFIRMED);
         verify(requests, times(1)).respond(eq(request.id()), eq(ParticipationStatus.CONFIRMED), eq(player.getId()), any());
@@ -72,25 +72,25 @@ class TournamentParticipationTelegramTest {
     }
     @Test void verifiedTelegramCanAnswerAfterTheEmailLinkExpired() {
         issue(OffsetDateTime.now().minusDays(8));
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThat(service.confirmTelegram(request.id(), player, start).status())
                 .isEqualTo(ParticipationStatus.CONFIRMED);
     }
 
     @Test void movedEventCannotBeConfirmedFromAnOldButton() {
-        long obsoleteStart = TelegramParticipationCoordinator.startsAt(tournament).minusSeconds(3600).getEpochSecond();
+        long obsoleteStart = TournamentParticipationService.startsAt(tournament).minusSeconds(3600).getEpochSecond();
         assertThatThrownBy(() -> service.confirmTelegram(request.id(), player, obsoleteStart)).isInstanceOf(AccountException.class);
         assertThat(request.status()).isEqualTo(ParticipationStatus.PENDING);
     }
     @Test void anotherPlayerCannotUseTheButton() {
         var stranger = PlayerPadel.builder().id(99L).email("stranger@gmail.com").build();
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThatThrownBy(() -> service.confirmTelegram(request.id(), stranger, start)).isInstanceOf(AccountException.class);
         assertThat(request.status()).isEqualTo(ParticipationStatus.PENDING);
     }
     @Test void cancelledAndRegisteredAgainIsADifferentCycle() {
         registration.setCancellationVersion(1L);
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThat(service.confirmTelegram(request.id(), player, start).outdated()).isTrue();
         assertThat(request.status()).isEqualTo(ParticipationStatus.PENDING);
     }
@@ -100,7 +100,7 @@ class TournamentParticipationTelegramTest {
     void individualFormatsCanConfirmWithoutEnablingPairCancellation(TournamentType type) {
         tournament.setTipo(type);
         assertThat(terms.isCancellable(tournament)).isFalse();
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
 
         var answer = service.confirmTelegram(request.id(), player, start);
 
@@ -124,7 +124,7 @@ class TournamentParticipationTelegramTest {
         tournament.setTipo(TournamentType.AMERICANO_TEAMS);
         tournament.setDeadlineCancelacion(tournament.getFechaHoraInicioCompleta().minusHours(1));
         assertThat(terms.isCancellable(tournament)).isTrue();
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
 
         var answer = service.confirmTelegram(request.id(), player, start);
 
@@ -136,7 +136,7 @@ class TournamentParticipationTelegramTest {
     @EnumSource(value = TournamentStatus.class, names = {"BORRADOR", "CANCELADO", "FINALIZADO"})
     void unavailableIndividualEventCannotBeConfirmed(TournamentStatus status) {
         tournament.setEstado(status);
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThatThrownBy(() -> service.confirmTelegram(request.id(), player, start))
                 .isInstanceOf(AccountException.class);
         assertThat(request.status()).isEqualTo(ParticipationStatus.PENDING);
@@ -146,7 +146,7 @@ class TournamentParticipationTelegramTest {
         var started = ZonedDateTime.now(ZoneId.of(tournament.getTimeZone())).minusMinutes(5);
         tournament.setFechaInicio(started.toLocalDate());
         tournament.setHoraInicio(started.toLocalTime());
-        long start = TelegramParticipationCoordinator.startsAt(tournament).getEpochSecond();
+        long start = TournamentParticipationService.startsAt(tournament).getEpochSecond();
         assertThatThrownBy(() -> service.confirmTelegram(request.id(), player, start))
                 .isInstanceOf(AccountException.class);
         assertThat(request.status()).isEqualTo(ParticipationStatus.PENDING);

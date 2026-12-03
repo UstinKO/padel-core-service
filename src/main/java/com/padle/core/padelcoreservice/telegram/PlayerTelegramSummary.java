@@ -8,7 +8,7 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import org.springframework.http.HttpStatus;
 import java.util.Locale;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.telegram.TelegramEvents;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ public class PlayerTelegramSummary {
     private final PlayerTelegramApi api;
     private final OwnerAccounts owners;
     private final OwnerPrincipalMapper principals;
-    private final TournamentRepository tournaments;
+    private final TelegramEvents tournaments;
     private final TelegramParticipationCoordinator participation;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramMessages messages;
@@ -68,16 +68,16 @@ public class PlayerTelegramSummary {
     private void send(Owner owner, String cycle) {
         var today = LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
         var dates = IntStream.range(0, 8).mapToObj(today::plusDays).toList();
-        var events = tournaments.findByFechaInicioInAndActive(dates).stream()
-                .filter(t -> access.allowsEvent(t.getId()))
-                .filter(TelegramParticipationCoordinator::upcoming).toList();
+        var events = tournaments.activeOn(dates).stream()
+                .filter(t -> access.allowsEvent(t.id()))
+                .filter(TelegramEvents.Event::upcoming).toList();
         if (events.isEmpty()) {
             delivery.sendOnce("summary:" + cycle + ":empty", null, null, properties.organizerChatId(),
                     messages.text("summary.empty", Locale.forLanguageTag("ru")), List.of());
         }
         events.forEach(event -> {
-            var summary = participation.summary(event.getId(), owner);
-            delivery.sendOnce("summary:" + cycle + ":" + event.getId(), null, null,
+            var summary = participation.summary(event.id(), owner);
+            delivery.sendOnce("summary:" + cycle + ":" + event.id(), null, null,
                     properties.organizerChatId(), format(summary), List.of());
         });
     }

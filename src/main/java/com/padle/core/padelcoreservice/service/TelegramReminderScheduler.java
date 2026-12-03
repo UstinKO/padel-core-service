@@ -4,11 +4,8 @@ import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.logging.TelegramAlertQueue;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.telegram.LegacyTelegramReminders;
+import com.padle.core.application.telegram.LegacyTelegramReminders.Event;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,8 +32,7 @@ public class TelegramReminderScheduler {
 
     private final TelegramService telegramService;
     private final PlayerTelegramAccess playerAccess;
-    private final TournamentRepository tournamentRepository;
-    private final TournamentRegistrationRepository registrationRepository;
+    private final LegacyTelegramReminders reminders;
     private final InternalClubReadPort clubReads;
 
     @Value("${app.base-url:http://localhost:8080}")
@@ -62,50 +58,49 @@ public class TelegramReminderScheduler {
         datesToCheck.add(windowStart.toLocalDate());
         datesToCheck.add(windowEnd.toLocalDate());
 
-        List<Tournament> candidates = tournamentRepository.findByFechaInicioInAndActive(datesToCheck);
+        List<Event> candidates = reminders.activeOn(datesToCheck);
 
-        List<Tournament> upcoming = candidates.stream()
+        List<Event> upcoming = candidates.stream()
                 .filter(t -> {
-                    LocalDateTime start = LocalDateTime.of(t.getFechaInicio(), t.getHoraInicio());
+                    LocalDateTime start = LocalDateTime.of(t.date(), t.time());
                     return !start.isBefore(windowStart) && start.isBefore(windowEnd);
                 })
-                .filter(t -> !sentReminders.containsKey(t.getId()))
-                .collect(Collectors.toList());
+                .filter(t -> !sentReminders.containsKey(t.id()))
+                .toList();
 
         if (upcoming.isEmpty()) return;
 
         log.info("Отправка Telegram-напоминаний за 3 часа: {} турниров", upcoming.size());
 
-        for (Tournament tournament : upcoming) {
+        for (Event tournament : upcoming) {
             try {
                 sendReminderForTournament(tournament);
-                sentReminders.put(tournament.getId(), LocalDate.now());
-            } catch (Exception e) {
-                log.error("Ошибка при отправке напоминания для турнира {}: {}", tournament.getId(), e.getMessage());
+                sentReminders.put(tournament.id(), LocalDate.now());
+            } catch (RuntimeException e) {
+                log.error("Ошибка при отправке напоминания для турнира {}", tournament.id());
             }
         }
     }
 
     /** Вызывается из тестового контроллера — отправить напоминание для конкретного турнира. */
     public void sendReminderByTournamentId(Long tournamentId) {
-        tournamentRepository.findById(tournamentId).ifPresent(t -> {
+        reminders.event(tournamentId).ifPresent(t -> {
             sendReminderForTournament(t);
-            sentReminders.put(t.getId(), LocalDate.now());
+            sentReminders.put(t.id(), LocalDate.now());
         });
     }
 
-    private void sendReminderForTournament(Tournament tournament) {
-        String clubName = clubReads.findById(tournament.getClubId())
+    private void sendReminderForTournament(Event tournament) {
+        String clubName = clubReads.findById(tournament.clubId())
                 .map(ClubDetails::name)
                 .orElse("el club");
-        String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
+        String timeStr = tournament.time().format(DateTimeFormatter.ofPattern("HH:mm"));
 
         // Подтверждённые игроки с Telegram-юзернеймом
-        List<TournamentRegistration> confirmed = registrationRepository
-                .findByTournamentIdAndStatus(tournament.getId(), RegistrationStatus.CONFIRMED);
+        var confirmed = reminders.recipients(tournament.id());
 
         String mentions = confirmed.stream()
-                .map(r -> r.getPlayer().getTelegramUsername())
+                .map(LegacyTelegramReminders.Recipient::username)
                 .filter(u -> u != null && !u.isBlank())
                 .map(u -> u.startsWith("@") ? u : "@" + u)
                 .collect(Collectors.joining(" "));
@@ -115,7 +110,7 @@ public class TelegramReminderScheduler {
                 "🎾 ¡Faltan 3 horas! Torneo <b>%s</b>\n" +
                 "📍 %s  •  🕐 %s hs.\n" +
                 "Les pedimos llegar 15 minutos antes.",
-                HtmlUtils.htmlEscape(tournament.getNombre()),
+                HtmlUtils.htmlEscape(tournament.name()),
                 HtmlUtils.htmlEscape(clubName),
                 timeStr));
 
@@ -123,7 +118,7 @@ public class TelegramReminderScheduler {
             text.append("\n\n👥 ").append(mentions);
         }
 
-        String tournamentUrl = baseUrl + "/torneo/" + tournament.getId();
+        String tournamentUrl = baseUrl + "/torneo/" + tournament.id();
 
         List<List<TelegramService.UrlButton>> keyboard = List.of(
                 List.of(
@@ -134,15 +129,15 @@ public class TelegramReminderScheduler {
 
         // Личные DM каждому подтверждённому игроку у кого есть telegram_chat_id (написал /start боту)
         int dmSent = 0;
-        for (TournamentRegistration reg : confirmed) {
-            Long playerChatId = reg.getPlayer().getTelegramChatId();
-            if (playerChatId != null && !playerAccess.allowsPlayer(reg.getPlayer().getId())) {
+        for (var reg : confirmed) {
+            Long playerChatId = reg.chatId();
+            if (playerChatId != null && !playerAccess.allowsPlayer(reg.playerId())) {
                 telegramService.sendDm(playerChatId, text.toString(), keyboard);
                 dmSent++;
             }
         }
         log.info("Напоминание для турнира {}: {} из {} игроков получили DM",
-                tournament.getId(), dmSent, confirmed.size());
+                tournament.id(), dmSent, confirmed.size());
     }
 
     // ─────────────────────────────────────────────────────────────

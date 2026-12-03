@@ -22,7 +22,7 @@
 | Счётчики QR | Порт `QrCounters` — application, `JdbcQrCounters` и SQL — persistence ([#1616](https://github.com/UstinKO/padel-core-service/issues/1616)); сервис и правила HTTP — bootstrap. |
 | Чеки и решения проверки | Порт `ReceiptStorage` и проекции принадлежат `padel-application`. Адаптер `JdbcReceiptStorage` в `padel-persistence` читает регистрации и файлы, блокирует строки и записывает решение по чеку. Права и транзакция с оплатой остаются в bootstrap. [Задача #1617](https://github.com/UstinKO/padel-core-service/issues/1617) |
 | Состояние Telegram-конвейера | Перенесено в [#1574](https://github.com/UstinKO/padel-core-service/issues/1574). [Чтение и переключение паузы](#состояние-telegram-конвейера) |
-| Telegram | Привязка, onboarding и настройки игрока перенесены в `padel-persistence` ([#1618](https://github.com/UstinKO/padel-core-service/issues/1618)); хранение доставки, polling и рассылок остаётся в bootstrap |
+| Telegram | Привязка, onboarding и настройки игрока перенесены в [#1618](https://github.com/UstinKO/padel-core-service/issues/1618); доставка, polling, подтверждения и предпросмотр — в [#1619](https://github.com/UstinKO/padel-core-service/issues/1619). [Граница](#доставка-и-опрос-telegram) |
 | Preview, Elo и тестовые входы | Синтетические данные, журнал Elo, обратная связь, тестовые выгрузки и подключение через `DataSource`. Проверка идентификатора preview-БД выполняется до Liquibase. Перенос сохраняет это условие запуска |
 
 ## Дополнительные очки
@@ -150,3 +150,10 @@
 ## Привязка и настройки Telegram
 
 `PlayerTelegramConnections` и `PlayerTelegramRequests` в `padel-application` задают контракты хранения. Адаптеры `JdbcPlayerTelegramConnections` и `JdbcPlayerTelegramRequests` в `padel-persistence` владеют запросами привязок, одноразовых токенов, onboarding и предпочтений. Общая транзакционная блокировка сохраняет атомарность конфликтов, отключения и выбора WhatsApp. Доставка и polling остаются в bootstrap; схема не меняется.
+
+
+## Доставка и опрос Telegram
+
+Порты `PlayerTelegramDeliveryStore`, `TelegramEvents`, `TelegramParticipationData`, `TelegramAudienceData`, `LegacyTelegramPlayers` и `LegacyTelegramReminders` принадлежат `padel-application`. Их JDBC/JPA-адаптеры в `padel-persistence` владеют запросами доставки, аренды и смещения опроса, выборкой мероприятий, регистраций и игроков для подтверждений, предпросмотра и прежних напоминаний. Проверки доступа, группировка аудитории, форматирование и транспорт остаются в bootstrap.
+
+Захват и завершение доставки, захват, продвижение и освобождение аренды выполняются в отдельных транзакциях. Ключ доставки сохраняет защиту от повторной отправки; истёкшая аренда не продвигает смещение, а смещение не уменьшается. Подготовка запросов подтверждения блокирует мероприятие в общей транзакции. Схема не меняется.

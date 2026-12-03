@@ -3,6 +3,8 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections;
+import com.padle.core.persistence.telegram.JdbcPlayerTelegramDeliveryStore;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -54,8 +56,8 @@ class PlayerTelegramPilotTest {
     @Test void anUnexpiredOldTokenCannotBindAnotherAccountAfterPilotIsEnabled() {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForList(anyString(), eq(Long.class), eq("old-token"))).thenReturn(List.of(99L));
-        var store = new PlayerTelegramStore(jdbc, new PlayerTelegramAccess(properties(42L, 10L)),
-                new com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections(jdbc));
+        var store = new PlayerTelegramStore(new JdbcPlayerTelegramDeliveryStore(jdbc), new PlayerTelegramAccess(properties(42L, 10L)),
+                new JdbcPlayerTelegramConnections(jdbc));
         assertThat(store.bind("old-token", 123L, 123L)).isEmpty();
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
