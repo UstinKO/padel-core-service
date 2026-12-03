@@ -3,13 +3,9 @@
 # JDK, Node, pnpm, браузерный userspace и контейнеры закреплены в workflow.
 set -euo pipefail
 export LC_ALL=C
-# При неизвестной версии образа проверки выполняются, но их результат не переиспользуется.
-if [[ -z "${ImageOS:-}" || -z "${ImageVersion:-}" ]]; then
-  echo 'image='
-  exit 0
-fi
 {
-  printf '%s\n' "$ImageOS" "$ImageVersion"
+  printf '%s\n' "${ImageOS:-ubuntu-24.04}"
+  dpkg-query -W -f='${binary:Package}=${Version}\n' libc6 libstdc++6 gzip tar zstd
   cat /etc/os-release
   uname -m
   git --version
