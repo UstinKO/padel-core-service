@@ -351,7 +351,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
-          cache: maven
+      # Проба OpenAPI использует плагины, которые не входят в сборку приложения.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-${{ matrix.batch == 'libraries' && 'ci-openapi-v1' || 'ci-surefire-v1' }}
+          restore-keys: |
+            setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-ci-surefire-v1
+            setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
       - uses: ./.github/actions/ci-build-input
         with:
           revision: ${{ needs.plan.outputs.revision }}
