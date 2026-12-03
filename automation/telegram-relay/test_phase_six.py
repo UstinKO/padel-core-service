@@ -34,6 +34,7 @@ class GitHub:
         self.runs = [run(10)]
         self.halt = []
         self.docs_only = set()
+        self.included = set()
 
     def issue(self, number):
         return self.issues[number]
@@ -65,6 +66,9 @@ class GitHub:
     def halt_issues(self):
         return self.halt
 
+    def contains_revision(self, tip, revision):
+        return tip == "release-tip" and revision in self.included
+
     def deploy_runs(self):
         return self.runs
 
@@ -76,7 +80,7 @@ class GitHub:
         head = f"feature/LFPT-{number}" + ("-continuation" if continuation else "")
         pulls = self.related_pulls if continuation else self.pulls
         pulls[number] = [{"number": pr, "state": "closed", "merged_at": "2026-12-01T10:00:00Z",
-                          "base": {"ref": "master"}, "body": f"Closes #{number}",
+                          "base": {"ref": "realese-2026.12.7"}, "body": f"Closes #{number}",
                           "head": {"sha": sha, "ref": head}, "merge_commit_sha": merge_sha}]
         return pr, sha, merge_sha
 
@@ -100,6 +104,12 @@ class PhaseSixTest(unittest.TestCase):
         self.engine = eng.Engine(eng.EngineConfig(repo=self.gh.repo, max_parallel=1), self.store, telegram,
                                  self.gh, fire=self.fire, is_paused=lambda: self.paused)
         self.phase = PhaseSix(self.engine)
+        self.phase.integration.active_release = lambda: ("realese-2026.12.7", "release-tip")
+        self.phase.integration.green_check = self.green_check
+
+    def green_check(self, pull):
+        check = self.gh.pr_check(pull["head"]["sha"])
+        return check if check and check["head_sha"] == pull["head"]["sha"] and check["conclusion"] == "success" else None
 
     def send(self, message, **_kw):
         self.sent.append(message)
@@ -135,20 +145,13 @@ class PhaseSixTest(unittest.TestCase):
         self.assertEqual(len(self.launched), 1)
         self.assertIsNone(self.task_id(1616))
 
-    def test_blocks_on_any_active_deploy_and_failed_rerun(self):
+    def test_application_deploy_is_independent_of_phase_queue(self):
         self.phase.command("start")
-        self.gh.runs.append(run(5, status="in_progress", conclusion=None))
+        self.gh.deploy_runs = lambda: self.fail("Очередь запросила выкладку приложения")
         self.tick()
-        self.assertEqual(self.launched, [])
-        self.gh.runs[1] = run(5, conclusion="failure", updated="2026-12-01T10:15:00Z")
-        self.tick()
-        self.assertEqual(self.launched, [])
-        self.assertIn("ожидает успешного выпуска", self.sent[-1])
-        self.gh.runs[1]["conclusion"] = "success"
-        self.tick()
-        self.assertEqual(len(self.launched), 1)
+        self.assertIn("issue #1615", self.launched[0])
 
-    def test_advances_only_after_exact_head_and_merge_release(self):
+    def test_advances_only_after_exact_head_and_merge_in_active_branch(self):
         self.phase.command("start")
         self.tick()
         pr, sha, merge_sha = self.gh.merge(1615)
@@ -161,11 +164,11 @@ class PhaseSixTest(unittest.TestCase):
         self.assertEqual(self.store.get(task["id"])["status"], eng.MERGING)
         self.gh.checks[sha] = run(11, "other")
         self.tick()
-        self.assertIn(f"PR Check для #{pr}", self.sent[-1])
+        self.assertIn(f"проверки PR #{pr}", self.sent[-1])
         self.gh.checks[sha] = run(11, sha)
         self.tick()
-        self.assertIn(merge_sha[:8], self.sent[-1])
-        self.gh.runs.append(run(12, merge_sha))
+        self.assertIn("включения PR", self.sent[-1])
+        self.gh.included.add(merge_sha)
         self.tick()
         self.assertEqual(len(self.launched), 1)
         self.assertEqual(self.store.get(task["id"])["status"], eng.DONE)
@@ -182,13 +185,13 @@ class PhaseSixTest(unittest.TestCase):
         pr, sha, release_sha = self.gh.merge(1616, continuation=True)
         self.assertEqual(self.gh.feature_pulls(1616), [])
         self.tick()
-        self.assertIn(f"PR Check для #{pr}", self.sent[-1])
+        self.assertIn(f"проверки PR #{pr}", self.sent[-1])
         self.gh.checks[sha] = run(11, sha)
-        self.gh.runs.append(run(12, "other-release"))
+        self.gh.included.add("other-merge")
         self.tick()
-        self.assertIn(release_sha[:8], self.sent[-1])
+        self.assertIn("включения PR", self.sent[-1])
         self.assertIsNone(self.task_id(1617))
-        self.gh.runs.append(run(13, release_sha))
+        self.gh.included.add(release_sha)
         self.tick()
         self.assertEqual(self.store.get(card)["status"], eng.DONE)
         self.assertEqual(json.loads(self.phase.state()["results"])["1616"]["pr"], pr)
@@ -322,6 +325,35 @@ class PhaseSixTest(unittest.TestCase):
         self.assertEqual(self.task_id(1615), card)
         self.assertEqual(self.launched[-1][-1], previous)
 
+    def test_missing_ci_reuses_card_once_per_head_and_reports_an_unstarted_retry(self):
+        self.phase.command("start")
+        self.tick()
+        card = self.task_id(1615)
+        self.store.update(card, status=eng.MERGING)
+        pull = {"number": 45, "state": "open", "draft": False, "labels": [{"name": "pipeline"}],
+                "body": "Closes #1615", "base": {"ref": "realese-2026.12.7"}, "html_url": "https://github.test/45",
+                "head": {"sha": "abc", "repo": {"full_name": self.gh.repo}}}
+        self.gh.related_pulls[1615] = [pull]
+        self.phase.integration.has_no_jobs = lambda _: True
+        self.engine.now = lambda: 1000
+        self.tick()
+        self.assertIn("не получили заданий", self.sent[-1])
+        self.open_engine()
+        self.engine.now = lambda: 1901
+        self.phase.integration.has_no_jobs = lambda _: True
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.QUEUED)
+        self.assertIn("phase6-ci-recovery: abc", self.store.get(card)["next_text"])
+        self.store.update(card, status=eng.MERGING)
+        self.engine.now = lambda: 2802
+        self.tick()
+        self.assertIn("Требуется внимание", self.sent[-1])
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.phase.integration.has_no_jobs = lambda _: False
+        self.tick()
+        self.assertIsNone(self.phase.state()["notice"])
+        self.assertIsNone(self.task_id(1616))
+
     def test_running_worker_does_not_stall_without_a_github_snapshot(self):
         self.phase.command("start")
         self.executions = {}
@@ -423,7 +455,8 @@ class PhaseSixTest(unittest.TestCase):
         for n in (*ISSUES, 1443, 1446):
             if n != 1447:
                 self.gh.issues[n] = issue(n, done=True)
-        pr, sha, _ = self.gh.merge(1447)
+        pr, sha, merged = self.gh.merge(1447)
+        self.gh.included.add(merged)
         self.gh.checks[sha] = run(11, sha)
         self.gh.docs_only.add(pr)
         self.tick()
@@ -433,7 +466,7 @@ class PhaseSixTest(unittest.TestCase):
         self.gh.issues[1051] = issue(1051, done=True)
         self.tick()
         self.assertIn(f"#1447 → https://github.com/{self.gh.repo}/pull/{pr}", self.sent[-1])
-        self.assertIn("Последний успешный выпуск", self.sent[-1])
+        self.assertIn("Итог приёмки", self.sent[-1])
         count = len(self.sent)
         self.open_engine()
         self.assertIn("завершена", self.phase.command("start"))
