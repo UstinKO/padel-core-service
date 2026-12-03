@@ -61,10 +61,15 @@ jobs:
   verify:
     needs: select
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' }}
-    uses: ./.github/workflows/pr-check.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/verify-candidate.yml
     with:
       # refs/pull/N/merge или, после перестройки стека, новый head ветки (он уже на актуальной базе).
       ref: ${{ needs.select.outputs.verify_ref }}
+      merge_pr: ${{ fromJSON(needs.select.outputs.pr) }}
 
   merge:
     needs: [select, verify]
@@ -91,6 +96,7 @@ jobs:
           BASE_SHA: ${{ needs.select.outputs.base_sha }}
           BASE: ${{ needs.select.outputs.base }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERIFIED: ${{ needs.select.outputs.verify_ref }}
           VERIFY: ${{ needs.verify.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -114,6 +120,14 @@ jobs:
             exit 0
           fi
 
+          if [[ "$VERIFIED" != "$HEAD_SHA" ]]; then
+            merge=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .merge_commit_sha)
+            if [[ "$merge" != "$VERIFIED" ]]; then
+              echo "Ревизия слияния изменилась во время проверки"
+              next
+              exit 0
+            fi
+          fi
           gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA" --subject "${TITLE} (#${PR})"
 
           # GitHub не закрывает issue по «Closes #N», если PR влит от GITHUB_TOKEN (найдено на пилоте #582).

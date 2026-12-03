@@ -135,6 +135,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['init', 'config', 'build', 'up', 'status', 'reset', 'mail', 'stop', 'release', 'rollback', 'recover'])
     parser.add_argument('--port', type=int, default=18114)
+    parser.add_argument('--built-jar', action='store_true', help='Использовать JAR, доставленный из сборки CI')
     args = parser.parse_args()
     if args.command == 'init':
         initialize(args.port)
@@ -150,7 +151,8 @@ def main():
     if args.command == 'config':
         compose(state, 'config', '--quiet')
     elif args.command == 'build':
-        subprocess.run(['./mvnw', '-DskipTests', 'package'], cwd=ROOT, check=True)
+        if not args.built_jar:
+            subprocess.run(['./mvnw', '-DskipTests', 'package'], cwd=ROOT, check=True)
         if managed:
             print('Jar подготовлен; используйте release. Исходный образ для rollback сохранён')
             return

@@ -42,6 +42,16 @@ class ReleaseIntegrationTest(unittest.TestCase):
             with self.subTest(change=change), patch.dict(obj, change):
                 self.assertIsNone(self.integration.green_check(self.pull))
 
+    def test_reused_suites_keep_required_statuses_for_release_queue(self):
+        for name in ("assemble", "automation", "frontend-tests", "backend-tests",
+                     "browser-${{ matrix.group }}", "preview", "package"):
+            self.jobs.append({"name": name, "status": "completed", "conclusion": "skipped"})
+        self.data["actions/runs/8/jobs?filter=latest&per_page=100"]["total_count"] = len(self.jobs)
+        self.assertEqual(self.integration.green_check(self.pull), self.run)
+        build = next(job for job in self.jobs if job["name"] == "build")
+        build["conclusion"] = "failure"
+        self.assertIsNone(self.integration.green_check(self.pull))
+
     def test_empty_workflow_queue_is_distinct_from_an_actual_queued_job(self):
         self.run["status"] = "queued"
         path = "actions/runs/8/jobs?filter=latest&per_page=1"
