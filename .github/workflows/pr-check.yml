@@ -321,7 +321,7 @@ jobs:
         run: npm install --prefix /tmp/padel-browser-qa --no-save --package-lock=false playwright@1.64.1
       - name: Check real browsers against isolated test server
         run: |
-          ./mvnw -Dbrowser.qa=true -Dparticipation.browser=true -Dtest=ParticipationBrowserTest,AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,AdminSessionBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,TeamPlayoffAcceptanceBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
+          ./mvnw -Dbrowser.qa=true -Dparticipation.browser=true -Dtest=ParticipationBrowserTest,AllLevelsBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramBrowserTest,TelegramMessagePreviewBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayerTelegramJoinBrowserTest,TelegramConnectionsBrowserTest,GuestProfileMergeBrowserTest,IndividualRankingBrowserTest,AdminSessionBrowserTest,ActionHelpBrowserTest,IndividualActionHelpBrowserTest,AdminSectionHelpBrowserTest,ConductHistoryHelpBrowserTest,TeamPlayoffAcceptanceBrowserTest,PlayoffOpponentBrowserTest,AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest test
           node --test tests/tournament-publication-link.browser.mjs
       - name: Report browser failure
         if: failure()
@@ -370,6 +370,7 @@ jobs:
             target/all-levels-qa/*
             target/guest-merge-browser-qa/*
             target/team-playoff-acceptance-qa/*
+            target/playoff-opponents-qa/*
             target/individual-ranking-qa/*
             target/action-help-qa/*
             target/individual-action-help-qa/*

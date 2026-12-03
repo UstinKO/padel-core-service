@@ -1,0 +1,34 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="sources(admin)">
+    <link rel="stylesheet" th:href="@{/css/playoff-opponents.css}">
+    <section id="playoffOpponentSources" class="playoff-opponent-fallback"
+             th:attr="data-url=${admin ? '/api/admin/tournaments/' + tournament.id + '/playoff-opponents' : '/api/public/events/' + tournament.id + '/playoff-opponents'},
+          data-admin=${admin},
+          data-title=#{team_playoff.opponent.title},
+          data-waiting=#{team_playoff.opponent.waiting},
+          data-badge-confirmed=#{team_playoff.opponent.CONFIRMED},
+          data-badge-preliminary=#{team_playoff.opponent.PRELIMINARY},
+          data-badge-unknown=#{team_playoff.opponent.UNKNOWN},
+          data-source=#{team_playoff.opponent.source},
+          data-sourcecourt=#{team_playoff.opponent.sourceCourt},
+          data-destinationcourt=#{team_playoff.opponent.destinationCourt},
+          data-unassigned=#{team_playoff.opponent.unassigned},
+          data-completed=#{team_playoff.opponent.completed},
+          data-playing=#{team_playoff.opponent.playing},
+          data-pending=#{team_playoff.opponent.pending},
+          data-details=#{team_playoff.opponent.details},
+          data-confirmed=#{team_playoff.opponent.confirmed},
+          data-preliminary=#{team_playoff.opponent.preliminary},
+          data-unknown=#{team_playoff.opponent.unknown},
+          data-review=#{team_playoff.opponent.review},
+          data-qualification=#{team_playoff.opponent.qualification},
+          data-winner=#{team_playoff.opponent.winner},
+          data-match-label=#{team_playoff.opponent.matchLabel},
+          data-stored-draft=#{team_playoff.opponent.storedDraft},
+          data-changed-draft=#{team_playoff.opponent.changedDraft},
+          data-error=#{team_playoff.opponent.error}">
+        <p data-opponent-error role="status" hidden></p>
+        <div data-score-drafts></div>
+        <div data-opponent-fallback></div>
+    </section>
+    <script defer th:src="@{/js/playoff-opponents.js}"></script>
+</th:block>

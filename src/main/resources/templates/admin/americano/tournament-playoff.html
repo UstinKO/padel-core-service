@@ -819,6 +819,7 @@
         <!-- ══════════════════════════════════════════════════════════════
              РАЗДЕЛ 3: Playoff
         ══════════════════════════════════════════════════════════════ -->
+        <th:block th:replace="~{fragments/playoff-opponents :: sources(true)}"></th:block>
         <div id="playoffSection" th:attr="data-early=${earlyPlayoffStarted}">
         <div th:if="${playoffStarted}" class="section-card">
             <div class="section-header">
@@ -847,7 +848,7 @@
 
                     <div th:each="match : ${round.matches}" class="match-card"
                          th:id="'pmatch-' + ${match.id}"
-                         th:attr="data-team1-id=${match.team1Id},data-team2-id=${match.team2Id}">
+                         th:attr="data-team1-id=${match.team1Id},data-team2-id=${match.team2Id},data-playoff-match=${match.id},data-stage=${match.playoffStage},data-completed=${match.isCompleted},data-match-number=${match.matchNumber}">
 
                         <div class="match-header">
                             <span>
