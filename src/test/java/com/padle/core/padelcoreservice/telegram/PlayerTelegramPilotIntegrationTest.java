@@ -60,7 +60,7 @@ class PlayerTelegramPilotIntegrationTest {
         store.token(outsider.getId(), "old-fixture-token", OffsetDateTime.now().plusMinutes(10), "en");
         assertThat(store.bind("old-fixture-token", 123L, 123L)).isEmpty();
         assertThat(store.connection(outsider.getId())).isEmpty();
-        var link = links.issue(tester, Locale.forLanguageTag("ru"));
+        var link = links.issue(TelegramPlayerAdapter.from(tester), Locale.forLanguageTag("ru"));
         String token = link.url().substring(link.url().indexOf("start=") + 6);
         assertThat(links.bind(token, 456L, 456L)).contains(tester.getId());
         mvc.perform(get("/api/players/me/telegram").with(playerUser(tester)))

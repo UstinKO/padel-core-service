@@ -111,6 +111,20 @@ public class PlayerEventsService {
     }
 
     @Transactional
+    public void withdrawTelegram(PlayerPadel actor, long registrationId, long version, long expectedStart) {
+        var row = lockOwned(actor, registrationId);
+        if (mapper.startsAt(row.getTournament()).toEpochSecond() != expectedStart) {
+            throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
+        }
+        requireAction(row, version, Action.WITHDRAW);
+        if (Boolean.TRUE.equals(row.getIsDoubleRegistration())
+                && registrationService.findActivePairPartner(row.getTournament().getId(), row).isEmpty()) {
+            throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
+        }
+        registrationService.cancelRegistration(row.getTournament().getId(), actor.getId(), null, version);
+    }
+
+    @Transactional
     public void changeContactVisibility(PlayerPadel actor, long registrationId, ContactVisibility request) {
         var row = lockOwned(actor, registrationId);
         requireAction(row, request.version(), Action.CHANGE_CONTACT_VISIBILITY);

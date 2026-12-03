@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       pr:
-        description: Номер релизного PR в master
-        required: true
+        description: Номер PR из сводки подготовки (пусто при совпадении с master)
+        required: false
         type: string
       source:
         description: Релизная ветка или hotfix
@@ -15,11 +15,16 @@ on:
         description: Проверяемая ревизия релизной ветки
         required: true
         type: string
+      record_incident:
+        description: Только завершить запись уже выложенной версии (номер её открытой стоп-задачи)
+        required: false
+        type: string
 
 env:
   RELEASE_SOURCE: ${{ inputs.source }}
   RELEASE_REVISION: ${{ inputs.revision }}
   RELEASE_PR: ${{ inputs.pr }}
+  RECORD_INCIDENT: ${{ inputs.record_incident }}
   CONTROL_BRANCH: ${{ github.event.repository.default_branch }}
 
 permissions:
@@ -47,15 +52,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/bin/release_flow.py check >> "$GITHUB_OUTPUT"
-          echo "previous=$(git ls-remote origin refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
   verify:
     needs: candidate
     uses: ./.github/workflows/pr-check.yml
     with:
       ref: ${{ inputs.revision }}
+      release_package: ${{ needs.candidate.outputs.resume == 'false' }}
   deploy:
     needs: [candidate, verify]
-    if: needs.candidate.outputs.resume == 'false'
+    if: inputs.record_incident == '' && needs.candidate.outputs.resume == 'false'
     permissions:
       contents: read
       pull-requests: read
@@ -64,28 +69,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Получить пакет из проверки этой ревизии
+        uses: ./.github/actions/fetch-release-package
         with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
+          artifact-id: ${{ needs.verify.outputs.package_id }}
+          revision: ${{ inputs.revision }}
+          bundle-sha256: ${{ needs.verify.outputs.bundle_sha256 }}
+          runner-sha256: ${{ needs.verify.outputs.runner_sha256 }}
 
-      - name: Сохранить регламент из основной ветки
-        run: cp .github/bin/release_flow.py "$RUNNER_TEMP/release_flow.py"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.revision }}
-
-      - name: Build verified release artifact
-        run: |
-          ./mvnw --batch-mode --no-transfer-progress clean package -DskipTests
-          python3 automation/releases/build.py --revision "$RELEASE_REVISION"
-
-      - name: Повторно проверить окно и ревизию перед выкладкой
+      - name: Повторно проверить состав и ревизию перед выкладкой
         env:
           GH_TOKEN: ${{ github.token }}
-        run: test "$(python3 "$RUNNER_TEMP/release_flow.py" check)" = resume=false
+        run: |
+          set -euo pipefail
+          python3 .github/bin/release_flow.py check | grep -Fx resume=false
 
       - name: Copy immutable release to server
         uses: appleboy/scp-action@v0.1.7
@@ -93,7 +90,7 @@ jobs:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "target/release-*.tar.gz,target/release-runner.pyz"
+          source: "release-delivery/release-${{ inputs.revision }}.tar.gz,release-delivery/release-runner.pyz"
           target: "/opt/padel-app/temp/"
           strip_components: 1
 
@@ -170,6 +167,7 @@ jobs:
       contents: write
       pull-requests: write
       statuses: write
+      issues: read
     steps:
       - uses: actions/checkout@v4
       - env:

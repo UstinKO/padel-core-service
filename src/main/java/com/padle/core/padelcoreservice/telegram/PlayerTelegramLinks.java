@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,26 +27,26 @@ public class PlayerTelegramLinks {
     private final PlayerTelegramStore store;
     private final PlayerTelegramAccess access;
 
-    public LinkStatus status(PlayerPadel player) {
-        boolean eligible = access.allowsPlayer(player.getId()) && player.isActivo() && !player.isGuestAccount();
+    public LinkStatus status(TelegramPlayer player) {
+        boolean eligible = access.allowsPlayer(player.id()) && player.active() && !player.guest();
         return new LinkStatus(eligible && available(),
-                eligible && store.connection(player.getId()).filter(Connection::enabled).isPresent(),
-                store.preference(player.getId()), eligible, store.invitationDismissed(player.getId()));
+                eligible && store.connection(player.id()).filter(Connection::enabled).isPresent(),
+                store.preference(player.id()), eligible, store.invitationDismissed(player.id()));
     }
 
-    public LinkStatus preference(PlayerPadel player, ContactPreference preference) {
-        if (!access.allowsPlayer(player.getId()) || !player.isActivo() || player.isGuestAccount()) {
+    public LinkStatus preference(TelegramPlayer player, ContactPreference preference) {
+        if (!access.allowsPlayer(player.id()) || !player.active() || player.guest()) {
             throw new AccountException(HttpStatus.CONFLICT, "TELEGRAM_UNAVAILABLE");
         }
-        store.preference(player.getId(), preference);
+        store.preference(player.id(), preference);
         return status(player);
     }
 
-    public LinkStatus invitation(PlayerPadel player, boolean dismissed) {
-        if (!access.allowsPlayer(player.getId()) || !player.isActivo() || player.isGuestAccount()) {
+    public LinkStatus invitation(TelegramPlayer player, boolean dismissed) {
+        if (!access.allowsPlayer(player.id()) || !player.active() || player.guest()) {
             throw new AccountException(HttpStatus.CONFLICT, "TELEGRAM_UNAVAILABLE");
         }
-        store.invitationDismissed(player.getId(), dismissed);
+        store.invitationDismissed(player.id(), dismissed);
         return status(player);
     }
 
@@ -57,8 +57,8 @@ public class PlayerTelegramLinks {
 
     public String botUrl() { return "https://t.me/" + properties.botUsername(); }
 
-    public Link issue(PlayerPadel player, Locale locale) {
-        if (!available() || !access.allowsPlayer(player.getId()) || !player.isActivo() || player.isGuestAccount()) {
+    public Link issue(TelegramPlayer player, Locale locale) {
+        if (!available() || !access.allowsPlayer(player.id()) || !player.active() || player.guest()) {
             throw new AccountException(HttpStatus.CONFLICT, "TELEGRAM_UNAVAILABLE");
         }
         byte[] bytes = new byte[24];
@@ -66,7 +66,7 @@ public class PlayerTelegramLinks {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         var expiry = OffsetDateTime.now().plusMinutes(10);
         String language = Set.of("es", "ru", "en").contains(locale.getLanguage()) ? locale.getLanguage() : "es";
-        store.token(player.getId(), hash(token), expiry, language);
+        store.token(player.id(), hash(token), expiry, language);
         return new Link("https://t.me/" + properties.botUsername() + "?start=" + token, expiry);
     }
 

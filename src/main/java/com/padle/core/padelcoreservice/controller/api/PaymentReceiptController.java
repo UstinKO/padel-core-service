@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.application.receipts.ReceiptData.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptReviewService;
 import jakarta.validation.Valid;

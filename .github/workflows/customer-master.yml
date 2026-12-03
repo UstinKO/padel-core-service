@@ -1,0 +1,56 @@
+name: Влить PR заказчика в master
+run-name: Влить PR заказчика №${{ inputs.pr }} в master
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Номер PR автора eugenegwork-coder в master
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CUSTOMER_PR: ${{ inputs.pr }}
+
+jobs:
+  candidate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      revision: ${{ steps.candidate.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/bin/customer_master.py candidate >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: candidate
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ needs.candidate.outputs.revision }}
+
+  merge:
+    needs: [candidate, verify]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_REVISION: ${{ needs.candidate.outputs.revision }}
+        run: python3 .github/bin/customer_master.py merge

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.padelcoreservice.telegram.TelegramPlayerAdapter;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.AccountService;
@@ -35,25 +36,25 @@ public class PlayerTelegramController {
     @GetMapping("/players/me/telegram")
     @PreAuthorize("hasRole('PLAYER')")
     public LinkStatus status(Authentication auth) {
-        return links.status(accounts.player(auth));
+        return links.status(TelegramPlayerAdapter.from(accounts.player(auth)));
     }
 
     @PostMapping("/players/me/telegram/link")
     @PreAuthorize("hasRole('PLAYER')")
     public Link link(Authentication auth, Locale locale) {
-        return links.issue(accounts.player(auth), locale);
+        return links.issue(TelegramPlayerAdapter.from(accounts.player(auth)), locale);
     }
 
     @PutMapping("/players/me/telegram/preference")
     @PreAuthorize("hasRole('PLAYER')")
     public LinkStatus preference(Authentication auth, @Valid @RequestBody PreferenceChange change) {
-        return links.preference(accounts.player(auth), change.preference());
+        return links.preference(TelegramPlayerAdapter.from(accounts.player(auth)), change.preference());
     }
 
     @PutMapping("/players/me/telegram/invitation")
     @PreAuthorize("hasRole('PLAYER')")
     public LinkStatus invitation(Authentication auth, @Valid @RequestBody InvitationChange change) {
-        return links.invitation(accounts.player(auth), change.dismissed());
+        return links.invitation(TelegramPlayerAdapter.from(accounts.player(auth)), change.dismissed());
     }
 
     @GetMapping("/admin/telegram/connections")
