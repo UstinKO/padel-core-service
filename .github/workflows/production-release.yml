@@ -54,9 +54,14 @@ jobs:
           python3 .github/bin/release_flow.py check >> "$GITHUB_OUTPUT"
   verify:
     needs: candidate
-    uses: ./.github/workflows/pr-check.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/verify-candidate.yml
     with:
       ref: ${{ inputs.revision }}
+      release_pr: ${{ inputs.pr }}
       release_package: ${{ needs.candidate.outputs.resume == 'false' }}
   deploy:
     needs: [candidate, verify]

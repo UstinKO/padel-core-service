@@ -33,7 +33,11 @@ jobs:
 
   verify:
     needs: candidate
-    uses: ./.github/workflows/pr-check.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/verify-candidate.yml
     with:
       ref: ${{ needs.candidate.outputs.revision }}
 

@@ -131,6 +131,14 @@ for pr in $candidates; do
 
   base=$(gh api "repos/$R/commits/$BASE" --jq .sha)
 
+  if [[ "$restacked" == false ]]; then
+    merge=$(gh api "repos/$R/pulls/$pr" --jq .merge_commit_sha)
+    [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || continue
+    parents=$(gh api "repos/$R/git/commits/$merge" --jq '[.parents[].sha] | join(" ")')
+    [[ "$parents" == "$base $head" ]] || continue
+    verify_ref="$merge"
+  fi
+
   echo "✅ Кандидат: #$pr «${title}» (head $head, база $BASE $base)"
   out "pr=$pr"
   out "title=$title"

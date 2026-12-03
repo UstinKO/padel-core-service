@@ -12,6 +12,14 @@ on:
         description: Что проверять, например refs/pull/123/merge
         required: true
         type: string
+      merge_pr:
+        description: Номер PR для строгой перепроверки автомержа
+        required: false
+        type: number
+      release_pr:
+        description: Номер PR кандидата ручного выпуска
+        required: false
+        type: string
       release_package:
         description: Сохранить пакет для доставки в рамках ручного выпуска
         required: false
@@ -20,13 +28,13 @@ on:
     outputs:
       package_id:
         description: ID неизменяемого артефакта этого запуска
-        value: ${{ jobs.backend.outputs.package_id }}
+        value: ${{ jobs.assemble.outputs.package_id }}
       bundle_sha256:
         description: SHA-256 пакета приложения
-        value: ${{ jobs.backend.outputs.bundle_sha256 }}
+        value: ${{ jobs.assemble.outputs.bundle_sha256 }}
       runner_sha256:
         description: SHA-256 автономного runner
-        value: ${{ jobs.backend.outputs.runner_sha256 }}
+        value: ${{ jobs.assemble.outputs.runner_sha256 }}
 
 # У прямых событий одного PR общий номер. Повтор исторического запуска
 # и вызов с явным ref получают собственную группу, в том числе перед выпуском.
@@ -34,203 +42,110 @@ concurrency:
   group: >-
     pr-check-${{ github.event_name == 'pull_request' && !inputs.ref && github.run_attempt == '1'
     && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}-{2}', github.run_id, github.run_attempt, inputs.ref) }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action == 'synchronize' && !inputs.ref && github.run_attempt == '1' }}
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
 
 jobs:
-  frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || '' }}
-      - name: Record checked revision
-        id: revision
-        shell: bash
-        run: |
-          revision=$(git rev-parse HEAD)
-          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.25.0
-          run_install: false
-      - name: Set up Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24.12.0
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - name: Install frontend dependencies
-        run: pnpm --dir frontend install --frozen-lockfile
-      - name: Сверить канонический клубный OpenAPI
-        run: python3 .github/bin/sync-public-club-contract.py
-
-      - name: Check frontend
-        run: pnpm --dir frontend check
-      - name: Проверить публичный и административный календарь
-        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
-      - name: Install Chromium
-        run: pnpm --dir frontend exec playwright install chromium
-      - name: Проверить ожидание и ручные исключения Team Playoff
-        run: node --test tests/team-playoff-scheduling.browser.test.mjs
-      - name: Check preview in desktop and mobile browsers
-        run: pnpm --dir frontend test:e2e
+  plan:
+    runs-on: ubuntu-24.04
     outputs:
-      revision: ${{ steps.revision.outputs.sha }}
-
-
-  admin-session-soak:
-    if: >-
-      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-      && contains(github.event.pull_request.body, 'Session-Soak: 5h')
-    needs: frontend
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: admin_session_soak
-          POSTGRES_USER: epadel_user
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U epadel_user -d admin_session_soak"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    env:
-      DB_URL: jdbc:postgresql://localhost:5432/admin_session_soak
-      DB_USERNAME: epadel_user
-      DB_PASSWORD: test
-      SPRING_PROFILES_ACTIVE: test
+      revision: ${{ steps.plan.outputs.revision }}
+      hits: ${{ steps.plan.outputs.hits }}
+      keys: ${{ steps.plan.outputs.keys }}
+      image: ${{ steps.runtime.outputs.image }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-      - name: Проверить пять реальных часов и час бездействия для четырёх ролей
-        run: ./mvnw -B -Dskip.frontend=true -Dsession.soak.qa=true -Dtest=AdminSessionSoakTest -Dsurefire.failIfNoSpecifiedTests=false test
-      - name: Сохранить результат длительной проверки без учётных данных
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-session-soak
-          path: target/admin-session-soak/
-          retention-days: 7
-          if-no-files-found: warn
-
-  backend:
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:15
+          ref: ${{ job.workflow_sha }}
+          fetch-depth: 0
+      - id: runtime
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: plan
         env:
-          POSTGRES_DB: player_padel_db
-          POSTGRES_USER: epadel_user
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U epadel_user"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.ref || github.sha }}
+          CI_PR: ${{ inputs.merge_pr || inputs.release_pr || github.event.pull_request.number || 0 }}
+          CI_MODE: ${{ inputs.merge_pr && 'merge' || (inputs.release_pr || inputs.release_package) && 'release' || (!inputs.ref && github.event.pull_request.head.repo.full_name == github.repository) && 'pr' || 'full' }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin "$REQUESTED"
+          python3 .github/bin/ci_reuse.py
 
-    env:
-      DB_URL: jdbc:postgresql://localhost:5432/player_padel_db
-      DB_USERNAME: epadel_user
-      DB_PASSWORD: test
-      SPRING_PROFILES_ACTIVE: test
-
+  automation:
+    needs: plan
+    if: ${{ !fromJSON(needs.plan.outputs.hits).automation }}
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.ref || '' }}
-
-      - name: Record checked revision
-        id: revision
-        shell: bash
+          ref: ${{ needs.plan.outputs.revision }}
+          fetch-depth: 0
+      - name: Проверить документацию и автоматизацию
         run: |
-          revision=$(git rev-parse HEAD)
-          printf 'sha=%s\n' "$revision" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-
-      - name: Build and test
-        run: mvn clean verify
-
-      - name: Report test failure causes
-        if: failure()
-        run: |
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          import re
-          causes = set()
-          for path in Path('.').glob('*/target/surefire-reports/*.txt'):
-              text = path.read_text(errors='replace')
-              matches = re.findall(r'^Caused by: (.+)$', text, re.M)
-              if matches:
-                  causes.add(matches[-1][:600])
-          for cause in sorted(causes)[:15]:
-              escaped = cause.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              print('::error title=Test failure cause::' + escaped)
-          PYCODE
-
-      - name: Проверить генерацию Java DTO из OpenAPI
-        run: python3 automation/openapi-probe/verify.py
-
-      - name: Сохранить результаты пробы OpenAPI
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: openapi-dto-probe
-          path: |
-            target/openapi-probe-evidence/
-            automation/openapi-probe/target/input-sha256.json
-            automation/openapi-probe/target/surefire-reports/
-          if-no-files-found: ignore
-          retention-days: 3
-
-      - name: Check agent instructions and pipeline automation
-        run: |
+          python3 .github/bin/docs-drift.py
           python3 -m unittest discover -s .github/bin -p 'test_*.py'
           python3 .github/bin/check-agent-migration.py
-          python3 -m unittest discover -s automation/telegram-relay -p 'test_*.py'
-          python3 -m unittest discover -s automation/codex-worker -p 'test_*.py'
-          python3 -m unittest discover -s automation/ui-preview -p 'test_*.py'
-          python3 -m unittest discover -s automation/releases -p 'test_*.py'
-          python3 -m unittest discover -s automation/swarm -p 'test_*.py'
+          for suite in telegram-relay codex-worker ui-preview releases swarm; do
+            python3 -m unittest discover -s "automation/$suite" -p 'test_*.py'
+          done
+      - id: runtime
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+    outputs:
+      image: ${{ steps.runtime.outputs.image }}
 
-      - name: Check extracted engine artifact
-        run: python3 .github/bin/check-engine-artifact.py
-
-      - name: Проверить библиотеку application в конечном jar
-        run: python3 .github/bin/check-application-artifact.py
-
-      - name: Проверить persistence и единственное дерево Liquibase
-        run: python3 .github/bin/check-persistence-artifact.py
-
-      - name: Проверить контракт и детерминизм генерации
+  assemble:
+    needs: plan
+    if: >-
+      !fromJSON(needs.plan.outputs.hits).frontend || !fromJSON(needs.plan.outputs.hits).backend ||
+      !fromJSON(needs.plan.outputs.hits).browser || !fromJSON(needs.plan.outputs.hits).preview ||
+      inputs.release_package || (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'Release-Package-QA: verify'))
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.files.outputs.artifact-id }}
+      hashes: ${{ steps.archives.outputs.hashes }}
+      image: ${{ steps.revision.outputs.image }}
+      package_id: ${{ steps.upload.outputs.artifact-id }}
+      bundle_sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
+      runner_sha256: ${{ steps.receipt.outputs.runner_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - id: revision
         run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+          cache: maven
+      - name: Собрать приложение, фронтенд и классы тестов
+        run: ./mvnw -B -Pci-defer-surefire clean verify
+      - name: Проверить состав JAR и повторяемость генерации
+        run: |
+          python3 .github/bin/check-engine-artifact.py
+          python3 .github/bin/check-application-artifact.py
+          python3 .github/bin/check-persistence-artifact.py
           python3 .github/bin/check-contract-artifact.py
-          python3 .github/bin/verify-club-generation.py
-          python3 -m unittest discover -s .github/bin -p test_contract_artifact.py
-
+      - id: archives
+        run: bash .github/bin/ci-build-files.sh
+      - id: files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiled-${{ github.run_attempt }}
+          path: target/ci-build/*.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+      - name: Проверить повторяемость генерации Club
+        run: python3 .github/bin/verify-club-generation.py
       - name: Check immutable release package
         run: |
           python3 automation/releases/build.py --revision "$(git rev-parse HEAD)"
@@ -254,7 +169,7 @@ jobs:
       - name: Передать проверенный пакет
         id: upload
         if: steps.receipt.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-package-${{ steps.revision.outputs.sha }}-${{ github.run_attempt }}
           path: |
@@ -264,43 +179,215 @@ jobs:
           compression-level: 0
           retention-days: 2
 
-      - name: Проверить передачу пакета по запросу в PR
-        if: github.event_name == 'pull_request' && steps.upload.outcome == 'success'
-        uses: ./.github/actions/fetch-release-package
-        with:
-          artifact-id: ${{ steps.upload.outputs.artifact-id }}
-          revision: ${{ steps.revision.outputs.sha }}
-          bundle-sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
-          runner-sha256: ${{ steps.receipt.outputs.runner_sha256 }}
 
-      - name: Check isolated UI v2 environment
+  frontend-tests:
+    needs: [plan, assemble]
+    if: ${{ needs.assemble.result == 'success' && !fromJSON(needs.plan.outputs.hits).frontend }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - uses: ./.github/actions/ci-build-input
+        with:
+          artifact: ${{ needs.assemble.outputs.artifact }}
+          hashes: ${{ needs.assemble.outputs.hashes }}
+          part: web
+      - uses: ./.github/actions/ci-node
+      - name: Сверить канонический клубный OpenAPI
+        run: python3 .github/bin/sync-public-club-contract.py
+
+      - name: Check frontend
+        run: pnpm --dir frontend check:compiled
+      - name: Проверить публичный и административный календарь
+        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
+      - name: Install Chromium
+        run: pnpm --dir frontend exec playwright install chromium
+      - name: Проверить ожидание и ручные исключения Team Playoff
+        run: node --test tests/team-playoff-scheduling.browser.test.mjs
+      - name: Check preview in desktop and mobile browsers
+        run: pnpm --dir frontend test:e2e
+      - id: runtime
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+    outputs:
+      image: ${{ steps.runtime.outputs.image }}
+
+  admin-session-soak:
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      && contains(github.event.pull_request.body, 'Session-Soak: 5h')
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    services:
+      postgres:
+        image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
         env:
-          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/frontend/node_modules/@playwright/test/index.mjs
+          POSTGRES_DB: admin_session_soak
+          POSTGRES_USER: epadel_user
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U epadel_user -d admin_session_soak"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/admin_session_soak
+      DB_USERNAME: epadel_user
+      DB_PASSWORD: test
+      SPRING_PROFILES_ACTIVE: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Проверить пять реальных часов и час бездействия для четырёх ролей
+        run: ./mvnw -B -Dskip.frontend=true -Dsession.soak.qa=true -Dtest=AdminSessionSoakTest -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Сохранить результат длительной проверки без учётных данных
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: admin-session-soak
+          path: target/admin-session-soak/
+          retention-days: 7
+          if-no-files-found: warn
+
+
+  backend-tests:
+    needs: [plan, assemble]
+    if: ${{ needs.assemble.result == 'success' && !fromJSON(needs.plan.outputs.hits).backend }}
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
+        env:
+          POSTGRES_DB: player_padel_db
+          POSTGRES_USER: epadel_user
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U epadel_user"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/player_padel_db
+      DB_USERNAME: epadel_user
+      DB_PASSWORD: test
+      SPRING_PROFILES_ACTIVE: test
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - uses: ./.github/actions/ci-build-input
+        with:
+          artifact: ${{ needs.assemble.outputs.artifact }}
+          hashes: ${{ needs.assemble.outputs.hashes }}
+          part: classes
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+          cache: maven
+      - name: Выполнить штатные тесты на собранных классах
+        run: ./mvnw -B surefire:test@default-test
+      - name: Report test failure causes
+        if: failure()
         run: |
-          target/frontend-toolchain/node/node frontend/node_modules/@playwright/test/cli.js install chromium
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          causes = set()
+          for path in Path('.').glob('*/target/surefire-reports/*.txt'):
+              text = path.read_text(errors='replace')
+              matches = re.findall(r'^Caused by: (.+)$', text, re.M)
+              if matches:
+                  causes.add(matches[-1][:600])
+          for cause in sorted(causes)[:15]:
+              escaped = cause.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::error title=Test failure cause::' + escaped)
+          PYCODE
+
+      - name: Проверить генерацию Java DTO из OpenAPI
+        run: python3 automation/openapi-probe/verify.py
+
+      - name: Сохранить результаты пробы OpenAPI
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: openapi-dto-probe
+          path: |
+            target/openapi-probe-evidence/
+            automation/openapi-probe/target/input-sha256.json
+            automation/openapi-probe/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - id: runtime
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+    outputs:
+      image: ${{ steps.runtime.outputs.image }}
+
+  preview:
+    needs: [plan, assemble]
+    if: ${{ needs.assemble.result == 'success' && !fromJSON(needs.plan.outputs.hits).preview }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [environment, playoff, round-robin]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - uses: ./.github/actions/ci-build-input
+        with:
+          artifact: ${{ needs.assemble.outputs.artifact }}
+          hashes: ${{ needs.assemble.outputs.hashes }}
+          part: jar
+      - uses: ./.github/actions/ci-node
+      - name: Подготовить браузер и изолированный стенд
+        run: |
+          mkdir -p target/frontend-toolchain/node
+          ln -s "$(command -v node)" target/frontend-toolchain/node/node
+          pnpm --dir frontend exec playwright install chromium
           python3 automation/ui-preview/preview.py init
           python3 automation/ui-preview/preview.py config
-          python3 automation/ui-preview/preview.py build
+          python3 automation/ui-preview/preview.py build --built-jar
           python3 automation/ui-preview/preview.py up
-          python3 automation/ui-preview/check.py
-          # Разделяем независимые наборы по штатному AUTH-лимиту 10 входов в минуту.
-          sleep 60
+      - name: Проверить изоляцию и сброс
+        if: matrix.suite == 'environment'
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/frontend/node_modules/@playwright/test/index.mjs
+        run: python3 automation/ui-preview/check.py
+      - name: Проверить плей-офф, выпуск и откат
+        if: matrix.suite == 'playoff'
+        run: |
           python3 automation/ui-preview/playoff-pilot.py run --rehearse
           python3 automation/ui-preview/playoff-pilot.py extended
-          # Круговой read-срез: отдельные синтетические данные и собственный AUTH-интервал.
-          sleep 60
+      - name: Проверить круговой турнир и сохранность после перезапуска
+        if: matrix.suite == 'round-robin'
+        run: |
           python3 automation/ui-preview/round-robin-acceptance.py run
           python3 automation/ui-preview/round-robin-write-http.py
           python3 automation/ui-preview/round-robin-acceptance.py capture
           python3 automation/ui-preview/preview.py stop
           python3 automation/ui-preview/preview.py up
           python3 automation/ui-preview/round-robin-acceptance.py compare
-
       - name: Modular pilot evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: modular-pilot-qa
+          name: modular-pilot-qa-${{ matrix.suite }}
           path: |
             target/modular-pilot/report.json
             target/modular-pilot/extended-report.json
@@ -321,54 +408,85 @@ jobs:
           if [ -f automation/ui-preview/runtime/state.json ]; then
             python3 automation/ui-preview/preview.py stop
           fi
+      - id: runtime
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
     outputs:
-      revision: ${{ steps.revision.outputs.sha }}
-      package_id: ${{ steps.upload.outputs.artifact-id }}
-      bundle_sha256: ${{ steps.receipt.outputs.bundle_sha256 }}
-      runner_sha256: ${{ steps.receipt.outputs.runner_sha256 }}
+      image: ${{ steps.runtime.outputs.image }}
 
-  browser-registration:
+  browsers:
+    needs: [plan, assemble]
+    if: ${{ needs.assemble.result == 'success' && !fromJSON(needs.plan.outputs.hits).browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: registration
+            classes: AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest,PlayerTelegramBrowserTest,ParticipationBrowserTest,TelegramConnectionsBrowserTest
+          - group: playoff
+            classes: TeamPlayoffAcceptanceBrowserTest,PlayerTelegramJoinBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest
+          - group: help
+            classes: AdminSectionHelpBrowserTest,ActionHelpBrowserTest,ConductHistoryHelpBrowserTest,RegistrationSourceBrowserTest
+          - group: admin
+            classes: IndividualActionHelpBrowserTest,AdminSessionBrowserTest,IndividualRankingBrowserTest,GuestProfileMergeBrowserTest,TelegramMessagePreviewBrowserTest
     uses: ./.github/workflows/browser-check-group.yml
     with:
-      ref: ${{ inputs.ref || github.sha }}
-      group: registration
-      classes: PlayerTelegramBrowserTest,ActionHelpBrowserTest,AnalyticsTrafficTemplateTest,ConductHistoryHelpBrowserTest,IndividualRankingBrowserTest,TelegramMessagePreviewBrowserTest,RegistrationSourceBrowserTest,PlayerTelegramJoinBrowserTest,TournamentPublicationLinkTemplateTest
+      ref: ${{ needs.plan.outputs.revision }}
+      group: ${{ matrix.group }}
+      classes: ${{ matrix.classes }}
+      artifact: ${{ needs.assemble.outputs.artifact }}
+      hashes: ${{ needs.assemble.outputs.hashes }}
 
-  browser-playoff:
-    uses: ./.github/workflows/browser-check-group.yml
-    with:
-      ref: ${{ inputs.ref || github.sha }}
-      group: playoff
-      classes: TeamPlayoffAcceptanceBrowserTest,AdminSectionHelpBrowserTest,GuestProfileMergeBrowserTest,AdminSessionBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,TelegramConnectionsBrowserTest,ParticipationBrowserTest,IndividualActionHelpBrowserTest
+  frontend:
+    needs: [plan, frontend-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Проверить результат направления
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RESULT: ${{ needs.frontend-tests.result }}
+          SOURCE: ${{ fromJSON(needs.plan.outputs.hits || '{}').frontend }}
+        run: |
+          [[ "$PLAN" == success ]]
+          [[ "$RESULT" == success || ( "$RESULT" == skipped && -n "$SOURCE" ) ]]
+
+  backend:
+    needs: [plan, backend-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Проверить результат направления
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RESULT: ${{ needs.backend-tests.result }}
+          SOURCE: ${{ fromJSON(needs.plan.outputs.hits || '{}').backend }}
+        run: |
+          [[ "$PLAN" == success ]]
+          [[ "$RESULT" == success || ( "$RESULT" == skipped && -n "$SOURCE" ) ]]
 
   browser-marketing:
-    needs: [browser-registration, browser-playoff]
+    needs: [plan, browsers]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
-    outputs:
-      revision: ${{ needs.browser-registration.outputs.revision }}
+    runs-on: ubuntu-24.04
     steps:
-      - name: Подтвердить обе группы на одном коммите
+      - name: Проверить результат направления
         env:
-          FIRST_RESULT: ${{ needs.browser-registration.result }}
-          SECOND_RESULT: ${{ needs.browser-playoff.result }}
-          FIRST_SHA: ${{ needs.browser-registration.outputs.revision }}
-          SECOND_SHA: ${{ needs.browser-playoff.outputs.revision }}
+          PLAN: ${{ needs.plan.result }}
+          RESULT: ${{ needs.browsers.result }}
+          SOURCE: ${{ fromJSON(needs.plan.outputs.hits || '{}').browser }}
         run: |
-          set -euo pipefail
-          printf 'registration %s %s\nplayoff %s %s\n' "$FIRST_RESULT" "$FIRST_SHA" "$SECOND_RESULT" "$SECOND_SHA"
-          [[ "$FIRST_RESULT" == success && "$SECOND_RESULT" == success ]] || exit 1
-          [[ "$FIRST_SHA" =~ ^[0-9a-f]{40}$ && "$FIRST_SHA" == "$SECOND_SHA" ]] || exit 1
+          [[ "$PLAN" == success ]]
+          [[ "$RESULT" == success || ( "$RESULT" == skipped && -n "$SOURCE" ) ]]
       - name: Собрать доступные результаты обеих групп
-        if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.browsers.result != 'skipped' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: browser-part-*
           path: browser-evidence
           merge-multiple: true
       - name: Сохранить общий архив браузерной приёмки
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && needs.browsers.result != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: registration-source-browser-qa
           path: browser-evidence/
@@ -376,49 +494,70 @@ jobs:
           overwrite: true
           if-no-files-found: warn
 
+
+  package-qa:
+    needs: [assemble]
+    if: github.event_name == 'pull_request' && needs.assemble.outputs.package_id != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Проверить передачу пакета по запросу в PR
+        uses: ./.github/actions/fetch-release-package
+        with:
+          artifact-id: ${{ needs.assemble.outputs.package_id }}
+          revision: ${{ github.sha }}
+          bundle-sha256: ${{ needs.assemble.outputs.bundle_sha256 }}
+          runner-sha256: ${{ needs.assemble.outputs.runner_sha256 }}
+
+
   build:
     name: build
-    runs-on: ubuntu-latest
-    needs: [ frontend, backend, browser-marketing ]
+    needs: [plan, assemble, frontend-tests, backend-tests, browsers, preview, automation, frontend, backend, browser-marketing, package-qa]
     if: ${{ always() }}
+    runs-on: ubuntu-24.04
     steps:
-      - name: Check required jobs and revisions
-        shell: bash
+      - name: Сверить обязательные результаты
         env:
-          FRONTEND_RESULT: ${{ needs.frontend.result }}
-          BACKEND_RESULT: ${{ needs.backend.result }}
-          BROWSER_RESULT: ${{ needs.browser-marketing.result }}
-          FRONTEND_REVISION: ${{ needs.frontend.outputs.revision }}
-          BACKEND_REVISION: ${{ needs.backend.outputs.revision }}
-          BROWSER_REVISION: ${{ needs.browser-marketing.outputs.revision }}
-          REQUESTED_REF: ${{ inputs.ref || '' }}
-          EVENT_REVISION: ${{ github.sha }}
+          JOBS: ${{ toJSON(needs) }}
+          REQUIRE_PACKAGE: >-
+            ${{ inputs.release_package || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'Release-Package-QA: verify')) }}
+          QA_PACKAGE: >-
+            ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'Release-Package-QA: verify') }}
+          EXPECTED: ${{ inputs.ref || github.sha }}
         run: |
-          printf '%-18s %-10s %s\n' \
-            frontend "$FRONTEND_RESULT" "$FRONTEND_REVISION" \
-            backend "$BACKEND_RESULT" "$BACKEND_REVISION" \
-            browser-marketing "$BROWSER_RESULT" "$BROWSER_REVISION"
-
-            if [[ "$FRONTEND_RESULT" != success ||
-                  "$BACKEND_RESULT" != success ||
-                  "$BROWSER_RESULT" != success ]]; then
-               echo "::error::One or more required jobs did not succeed"
-               exit 1
-            fi
-
-            if [[ -z "$FRONTEND_REVISION" ||
-                     "$FRONTEND_REVISION" != "$BACKEND_REVISION" ||
-                     "$FRONTEND_REVISION" != "$BROWSER_REVISION" ]]; then
-               echo "::error::Required jobs did not report the same checked revision"
-               exit 1
-            fi
-
-            if [[ -z "$REQUESTED_REF" && "$FRONTEND_REVISION" != "$EVENT_REVISION" ]]; then
-               echo "::error::Checked revision differs from the pull request event revision"
-               exit 1
-               fi
-
-            if [[ "$REQUESTED_REF" =~ ^[0-9a-f]{40}$ && "$FRONTEND_REVISION" != "$REQUESTED_REF" ]]; then
-               echo "::error::Checked revision differs from the requested commit"
-               exit 1
-            fi
+          python3 - <<'PYCODE'
+          import json, os, re
+          jobs = json.loads(os.environ["JOBS"])
+          plan = jobs["plan"]["outputs"]
+          revision = plan["revision"]
+          expected = os.environ["EXPECTED"]
+          assert re.fullmatch(r"[a-f0-9]{40}", revision) and (revision == expected or expected.startswith("refs/pull/"))
+          print("Проверенная ревизия", revision)
+          assert all(jobs[j]["result"] == "success" for j in ("plan", "frontend", "backend", "browser-marketing"))
+          hits = json.loads(plan["hits"])
+          for scope, job in (("frontend","frontend-tests"), ("backend","backend-tests"), ("browser","browsers"),
+                             ("preview","preview"), ("automation","automation")):
+              expected_result = "skipped" if scope in hits else "success"
+              assert jobs[job]["result"] == expected_result, (job, jobs[job]["result"], expected_result)
+          package = os.environ["REQUIRE_PACKAGE"] == "true"
+          assemble = package or any(scope not in hits for scope in ("frontend","backend","browser","preview"))
+          assert jobs["assemble"]["result"] == ("success" if assemble else "skipped")
+          if package:
+              assert jobs["assemble"]["outputs"]["package_id"]
+          assert jobs["package-qa"]["result"] == ("success" if os.environ["QA_PACKAGE"] == "true" else "skipped")
+          PYCODE
+      - name: ci-v1 frontend ${{ fromJSON(needs.plan.outputs.keys).frontend }}
+        if: needs.frontend-tests.result == 'success' && needs.frontend-tests.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
+        run: echo 'Исполнено на проверяемых входах'
+      - name: ci-v1 backend ${{ fromJSON(needs.plan.outputs.keys).backend }}
+        if: needs.backend-tests.result == 'success' && needs.backend-tests.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
+        run: echo 'Исполнено на проверяемых входах'
+      - name: ci-v1 browser ${{ fromJSON(needs.plan.outputs.keys).browser }}
+        if: needs.browsers.result == 'success' && needs.browsers.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
+        run: echo 'Исполнено на проверяемых входах'
+      - name: ci-v1 preview ${{ fromJSON(needs.plan.outputs.keys).preview }}
+        if: needs.preview.result == 'success' && needs.preview.outputs.image == needs.plan.outputs.image && needs.assemble.outputs.image == needs.plan.outputs.image
+        run: echo 'Исполнено на проверяемых входах'
+      - name: ci-v1 automation ${{ fromJSON(needs.plan.outputs.keys).automation }}
+        if: needs.automation.result == 'success' && needs.automation.outputs.image == needs.plan.outputs.image
+        run: echo 'Исполнено на проверяемых входах'

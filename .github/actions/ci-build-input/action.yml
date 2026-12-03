@@ -1,0 +1,31 @@
+name: Получить файлы проверяемой сборки
+description: По ID скачивает результат текущего запуска и сверяет SHA-256 перед распаковкой.
+inputs:
+  artifact:
+    required: true
+    description: ID сборки
+  hashes:
+    required: true
+    description: SHA-256 каждого архива
+  part:
+    required: true
+    description: web, classes или jar
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        artifact-ids: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/ci-build
+        merge-multiple: true
+    - shell: bash
+      env:
+        PART: ${{ inputs.part }}
+        DIGEST: ${{ fromJSON(inputs.hashes)[inputs.part] }}
+      run: |
+        set -euo pipefail
+        case "$PART" in web|classes|jar) ;; *) exit 1 ;; esac
+        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+        archive="$RUNNER_TEMP/ci-build/$PART.tar"
+        printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum --check
+        tar -xf "$archive"
