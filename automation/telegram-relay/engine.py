@@ -445,6 +445,16 @@ CREATE TABLE IF NOT EXISTS phase_six_ci (
     missing_since REAL,
     requested_at REAL
 );
+CREATE TABLE IF NOT EXISTS phase_six_merge_wait (
+    issue INTEGER NOT NULL,
+    pr INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    base TEXT NOT NULL,
+    tip TEXT NOT NULL,
+    since REAL,
+    requested_at REAL,
+    PRIMARY KEY (issue, pr, head, base, tip)
+);
 CREATE TABLE IF NOT EXISTS task_messages (
     message_id INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL
