@@ -29,4 +29,12 @@ class AccountDestinationTest {
         assertThat(AccountDestination.telegramConnect(value)).isFalse();
         assertThat(AccountDestination.telegramConnect("/telegram/join")).isTrue();
     }
+    @ParameterizedTest
+    @ValueSource(strings={"/community/asado", "/community/asado?lang=ru", "/community/asado?lang=es", "/community/asado?lang=en"})
+    void onlyCanonicalAsadoDestinationsSurviveLoginFailure(String value) {
+        assertThat(AccountDestination.asadoPage(value)).isTrue();
+        assertThat(AccountDestination.asadoPage("//evil.test/community/asado")).isFalse();
+        assertThat(AccountDestination.asadoPage("/community/asado?next=https://evil.test")).isFalse();
+        assertThat(AccountDestination.asadoPage("/community/asado?lang=ru&next=evil")).isFalse();
+    }
 }

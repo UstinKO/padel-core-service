@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.AccountFieldError;
+import com.padle.core.application.community.AsadoException;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.controller.TelegramConnectController;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
@@ -21,11 +22,21 @@ import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {AccountController.class, PublicAccountConfigController.class, GuestProfileClaimController.class, ParticipationController.class,
-        PlayerEventsController.class, PlayingSideController.class, PlayerTelegramController.class, TelegramMessagePreviewController.class,
+        PlayerEventsController.class, AsadoController.class, AsadoAdminController.class, PlayingSideController.class, PlayerTelegramController.class, TelegramMessagePreviewController.class,
         TelegramCampaignController.class, TelegramOnboardingController.class, TelegramConnectController.class})
 @RequiredArgsConstructor
 public class AccountExceptionHandler {
     private final AccountResponses responses;
+
+    @ExceptionHandler(AsadoException.class)
+    public ResponseEntity<ProblemDetail> asado(AsadoException exception, HttpServletRequest request) {
+        var status = switch (exception.code()) {
+            case VERSION_CONFLICT, REGISTRATION_CLOSED -> HttpStatus.CONFLICT;
+            case SIGNUP_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            default -> HttpStatus.UNPROCESSABLE_ENTITY;
+        };
+        return result(status, "ASADO_" + exception.code().name(), List.of(), request);
+    }
 
     @ExceptionHandler(ClaimPhoneInUseException.class)
     public ResponseEntity<ProblemDetail> phoneInUse(ClaimPhoneInUseException exception, HttpServletRequest request) {

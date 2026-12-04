@@ -106,6 +106,7 @@
 </header>
 
 <main class="dashboard-main">
+    <p data-asado-cabinet th:if="${asadoHasSignup == true}"><a th:href="@{/community/asado(lang=${#locale.language})}" th:text="#{asado.cabinet}"></a></p>
     <div class="container">
         <!-- Welcome Banner -->
         <div class="welcome-card" th:unless="${previewEloByPlayer != null and previewEloByPlayer.get(player.id) != null}">

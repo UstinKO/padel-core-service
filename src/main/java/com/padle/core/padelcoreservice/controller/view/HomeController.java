@@ -117,6 +117,8 @@ public class HomeController {
                 if (management.isPresent()) return "redirect:" + management.orElseThrow();
             }
             if (isOwner(authentication)) return "redirect:/admin";
+            var asado = AccountDestination.requested(request).filter(AccountDestination::asadoPage);
+            if (asado.isPresent()) return "redirect:" + asado.orElseThrow();
             return "redirect:" + tournament.map(TournamentLogin::registrationUrl).orElse("/players/dashboard");
         }
 
