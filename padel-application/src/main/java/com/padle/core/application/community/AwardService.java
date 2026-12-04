@@ -28,8 +28,10 @@ public class AwardService {
         if (!canVote(playerId,category)) throw new AwardException(INELIGIBLE);
         var value = query == null ? "" : query.strip();
         if (value.length() < 2 || value.length() > 100) return List.of();
-        return store.search(value).stream().filter(p -> permitted(category,p.id()))
-                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId)).toList();
+        return java.util.stream.Stream.concat(store.search(value).stream(),
+                AwardAliases.matching(value).stream().map(store::candidate).flatMap(java.util.Optional::stream))
+                .distinct().filter(p -> permitted(category,p.id()))
+                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId)).limit(50).toList();
     }
     @Transactional
     public Vote vote(long playerId, Category category, long candidateId, long version) {
