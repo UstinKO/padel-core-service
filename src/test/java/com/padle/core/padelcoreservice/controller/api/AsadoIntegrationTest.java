@@ -149,7 +149,7 @@ class AsadoIntegrationTest {
                 .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(header().string("Content-Security-Policy", containsString("connect-src 'self'")));
         mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER + 1))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/error/403"));
         mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER))).param("lang", "ru"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("asado-register")));
     }
