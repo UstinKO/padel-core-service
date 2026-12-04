@@ -10,12 +10,41 @@
     const nodes = new Map();
     const mobile = window.matchMedia('(max-width:768px)');
     const preference = 'playoff-graph-stage:' + copy.url;
+    const viewPreference = 'playoff-graph-view:' + copy.url;
+    let selectedView;
+    let views;
     let selectedStage;
     let latestData;
     let tabs;
     let tabsKey;
     let pendingScroll;
+    let watchingDetails = false;
     try { selectedStage = sessionStorage.getItem(preference); } catch { /* Выбор работает и без хранилища. */ }
+    try { selectedView = sessionStorage.getItem(viewPreference); } catch { /* Выбор работает и без хранилища. */ }
+    function stageView() { return selectedView === 'stages' || selectedView !== 'scheme' && mobile.matches; }
+
+    function viewControls() {
+        if (!views) {
+            views = element('div', null, 'graph-view-controls');
+            views.setAttribute('role', 'group');
+            views.setAttribute('aria-label', copy.graphView);
+            for (const [mode, title] of [['scheme',copy.graphScheme],['stages',copy.graphStages]]) {
+                const button = element('button', title);
+                button.type = 'button';
+                button.dataset.graphView = mode;
+                button.addEventListener('click', () => {
+                    selectedView = mode;
+                    try { sessionStorage.setItem(viewPreference, mode); } catch { /* Не блокируем просмотр. */ }
+                    draw(latestData);
+                });
+                views.append(button);
+            }
+            (admin ? host.parentElement : document.getElementById('bracketViewport')).before(views);
+        }
+        views.hidden = false;
+        views.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed',
+            String(button.dataset.graphView === (stageView() ? 'stages' : 'scheme'))));
+    }
 
     function headerOffset() {
         const header = document.querySelector('header');
@@ -31,6 +60,8 @@
         window.dispatchEvent(new Event('playoff-graph-layout'));
     }
     function applyMode(matches) {
+        viewControls();
+        const compact = stageView();
         const available = stages.filter(stage => matches.some(match => match.stage === stage));
         if (!available.includes(selectedStage)) selectedStage = available[0];
         if (!tabs) {
@@ -64,25 +95,25 @@
                 tabs.append(button);
             });
         }
-        tabs.hidden = !mobile.matches;
-        host.classList.toggle('graph-mobile', mobile.matches);
-        root.classList.toggle('has-compact-playoff', mobile.matches);
+        tabs.hidden = !compact;
+        host.classList.toggle('graph-mobile', compact);
+        root.classList.add('has-compact-playoff');
         const viewport = admin ? host.parentElement : document.getElementById('bracketViewport');
-        viewport.classList.toggle('graph-compact-viewport', mobile.matches);
+        viewport.classList.toggle('graph-compact-viewport', compact);
         const section = admin ? viewport.parentElement : viewport.closest('.section-card');
-        section?.classList.toggle('graph-compact-section', mobile.matches);
-        if (!admin) host.parentElement.classList.toggle('graph-compact-stage', mobile.matches);
-        host.querySelectorAll('[data-graph-stage]').forEach(node => { node.hidden = mobile.matches && node.dataset.graphStage !== selectedStage; });
+        section?.classList.toggle('graph-compact-section', compact);
+        if (!admin) host.parentElement.classList.toggle('graph-compact-stage', compact);
+        host.querySelectorAll('[data-graph-stage]').forEach(node => { node.hidden = compact && node.dataset.graphStage !== selectedStage; });
         tabs.querySelectorAll('button').forEach(button => {
             button.setAttribute('aria-selected', String(button.dataset.graphSelectStage === selectedStage));
             button.tabIndex = button.dataset.graphSelectStage === selectedStage ? 0 : -1;
         });
-        host.setAttribute('role', mobile.matches ? 'tabpanel' : 'group');
-        host.setAttribute('aria-label', mobile.matches ? label(selectedStage) : copy.graphTitle);
+        host.setAttribute('role', compact ? 'tabpanel' : 'group');
+        host.setAttribute('aria-label', compact ? label(selectedStage) : copy.graphTitle);
         headerOffset();
     }
     function reveal(id) {
-        if (!mobile.matches || !latestData || !host) return false;
+        if (!stageView() || !latestData || !host) return false;
         const match = latestData.matches.find(match => match.matchId === Number(id));
         if (!match) return false;
         selectStage(match.stage);
@@ -95,7 +126,7 @@
         return true;
     }
     function captureView() {
-        if (!mobile.matches || !host) return;
+        if (!stageView() || !host) return;
         pendingScroll = {left:window.scrollX, top:window.scrollY};
         const viewport = admin ? host.parentElement : document.getElementById('bracketViewport');
         viewport.style.minHeight = viewport.getBoundingClientRect().height + 'px';
@@ -145,13 +176,34 @@
                 root.after(section);
             }
         } else host = document.getElementById('bracketContent');
+        if (host && !watchingDetails) {
+            watchingDetails = true;
+            host.addEventListener('toggle', event => {
+                if (event.target.tagName === 'DETAILS' && latestData) requestAnimationFrame(reflow);
+            }, true);
+        }
         return host;
+    }
+    function reflow() {
+        if (!host || !latestData || stageView()) return;
+        const matches = latestData.matches.filter(match => stages.includes(match.stage));
+        const ids = new Set(matches.map(match => match.matchId));
+        const links = latestData.transitions.filter(link => ids.has(link.sourceMatchId) && ids.has(link.destinationMatchId));
+        const cards = [...host.querySelectorAll('.graph-positioned')];
+        const height = Math.max(140, ...cards.map(card => card.offsetHeight));
+        positions = layout(matches, links, height);
+        cards.forEach(card => { card.style.top = positions.get(Number(card.dataset.graphMatch)).y + 'px'; });
+        host.style.height = Math.max(...[...positions.values()].map(position => position.y)) + height + 28 + 'px';
+        host.querySelector('.graph-connectors')?.remove();
+        host.prepend(connections(host, links, parseFloat(host.style.width), parseFloat(host.style.height)));
+        window.dispatchEvent(new Event('playoff-graph-layout'));
     }
     function layout(matches, links, cardHeight) {
         const key = JSON.stringify([matches.map(m => [m.matchId, m.stage]).sort((a,b) => a[0]-b[0]),
             links.map(l => [l.sourceMatchId,l.destinationMatchId,l.destinationSlot,l.state]).sort((a,b)=>a[0]-b[0])]);
-        if (key === signature) return positions;
-        signature = key;
+        const geometryKey = key + ':' + cardHeight;
+        if (geometryKey === signature) return positions;
+        signature = geometryKey;
         const incoming = new Map(matches.map(m => [m.matchId, links.filter(l => l.destinationMatchId === m.matchId)
             .sort((a,b)=>a.destinationSlot-b.destinationSlot)]));
         const indexed = new Map(matches.map(m => [m.matchId,m]));
@@ -183,7 +235,17 @@
     function compact(match, data) {
         const card = element('article', null, 'playoff-graph-card');
         card.dataset.graphMatch = match.matchId;
-        card.append(element('div', copy.matchLabel + match.number + ' · ' + copy.sourcecourt + ': ' + (match.court ?? copy.unassigned), 'graph-meta'));
+        card.setAttribute('aria-label', label(match.stage) + ' · ' + copy.matchLabel + match.number);
+        const header = element('div', null, 'graph-meta');
+        header.append(element('span', match.court == null ? copy.unassigned : copy.graphCourt + ' ' + match.court));
+        if (admin) header.append(iconLink(match.matchId, copy.graphOpen, '↗', true));
+        else {
+            card.dataset.playoffMatch = match.matchId;
+            card.dataset.stage = match.stage;
+            card.dataset.team1Id = match.first?.id ?? '';
+            card.dataset.team2Id = match.second?.id ?? '';
+        }
+        card.append(header);
         for (const [slot, member, games] of [[1,match.first,match.firstGames],[2,match.second,match.secondGames]]) {
             const row = element('div', null, 'graph-team');
             row.dataset.graphSlot = slot;
@@ -191,11 +253,22 @@
             const incoming=data.transitions.find(link=>link.destinationMatchId===match.matchId && link.destinationSlot===slot);
             const source=data.matches.find(source=>source.matchId===incoming?.sourceMatchId);
             const title=member ? team(member) : direct ? team(direct.team) : source ? copy.source+source.number : copy.graphWaiting;
-            row.append(element('span',title),element('strong',match.completed ? games : ''));
+            const name = element('div', title, 'graph-team-name');
+            if (direct) name.append(element('small', copy.graphDirect + (direct.state === 'CONFIRMED' ? '' :
+                ' · ' + (direct.state === 'PRELIMINARY' ? copy.badgePreliminary : copy.badgeUnknown)), 'graph-direct'));
+            const score = element('strong', match.completed ? games : '—', 'graph-score');
+            if (match.completed && games > (slot === 1 ? match.secondGames : match.firstGames)) row.classList.add('graph-winner');
+            row.append(name, score);
             card.append(row);
         }
-        card.append(anchor(match.matchId, admin ? copy.graphOpen : copy.graphMatch, admin));
         return card;
+    }
+    function iconLink(id, title, symbol, form = false) {
+        const link = anchor(id, symbol, form);
+        link.className = 'graph-jump';
+        link.setAttribute('aria-label', title);
+        link.title = title;
+        return link;
     }
     function draw(data) {
         if (!Array.isArray(data.matches)) return;
@@ -203,20 +276,19 @@
         if (!matches.length) {
             if (host) host.hidden = true;
             if (tabs) tabs.hidden = true;
+            if (views) views.hidden = true;
             latestData = undefined;
             return;
         }
         if (!prepare()) return;
         latestData = data;
         const pageScroll = pendingScroll || {left:window.scrollX, top:window.scrollY};
-        if (mobile.matches) host.style.minHeight = host.getBoundingClientRect().height + 'px';
+        if (stageView()) host.style.minHeight = host.getBoundingClientRect().height + 'px';
         host.hidden = false;
         const ids = new Set(matches.map(m=>m.matchId));
         const links = data.transitions.filter(l=>ids.has(l.sourceMatchId) && ids.has(l.destinationMatchId)
             && stages.indexOf(data.matches.find(m=>m.matchId===l.destinationMatchId).stage)
                 === stages.indexOf(data.matches.find(m=>m.matchId===l.sourceMatchId).stage)+1);
-        const cardHeight = admin ? 290 : data.waiting.length ? 540 : 340;
-        positions = layout(matches, links, cardHeight);
         if (!admin) {
             nodes.clear();
             const originals = new Map([...host.querySelectorAll('[data-playoff-match]')].map(card=>[Number(card.dataset.playoffMatch),card]));
@@ -226,6 +298,7 @@
         const savedScroll = [scroll.scrollLeft,scroll.scrollTop];
         const active = host.contains(document.activeElement) ? document.activeElement?.getAttribute('href') : null;
         host.classList.add('playoff-graph');
+        host.classList.remove('graph-mobile');
         host.replaceChildren();
         const columns = [...new Set(matches.map(m=>m.stage))];
         for (const stage of columns) {
@@ -234,14 +307,15 @@
             title.dataset.graphStage = stage;
             host.append(title);
         }
-        for (const match of [...matches].sort((a,b) => stages.indexOf(a.stage)-stages.indexOf(b.stage) || positions.get(a.matchId).y-positions.get(b.matchId).y)) {
-            const card = !admin && nodes.has(match.matchId) ? nodes.get(match.matchId) : compact(match, data);
+        for (const match of [...matches].sort((a,b) => stages.indexOf(a.stage)-stages.indexOf(b.stage) || a.matchId-b.matchId)) {
+            const card = compact(match, data);
+            if (!admin && nodes.has(match.matchId)) {
+                nodes.get(match.matchId).querySelectorAll('.playoff-opponent-info').forEach(info => card.append(info));
+            }
             card.dataset.graphMatch = match.matchId;
             card.dataset.graphStage = match.stage;
             if (!admin && !card.id) card.id = 'playoff-match-' + match.matchId;
             card.classList.add('graph-positioned');
-            card.style.left = positions.get(match.matchId).x+'px';
-            card.style.top = positions.get(match.matchId).y+'px';
             card.querySelectorAll('[data-graph-related]').forEach(n=>n.remove());
             const related = element('nav',null,'graph-related');
             related.dataset.graphRelated = '';
@@ -249,18 +323,24 @@
             links.filter(l=>l.destinationMatchId===match.matchId).forEach(link=>{
                 const source = data.matches.find(m=>m.matchId===link.sourceMatchId);
                 const title = (link.state === 'PRELIMINARY' ? copy.badgePreliminary+' · ' : '') + copy.graphFrom + ' ' + label(source.stage) + ' · '+copy.matchLabel+source.number;
-                related.append(anchor(source.matchId,title));
+                related.append(iconLink(source.matchId,title,'←'));
             });
             links.filter(l=>l.sourceMatchId===match.matchId).forEach(link=>{
                 const destination=data.matches.find(m=>m.matchId===link.destinationMatchId);
-                related.append(anchor(destination.matchId,(link.state==='PRELIMINARY'?copy.badgePreliminary+' · ':'')+copy.graphNext+' '+label(destination.stage)+' · '+copy.matchLabel+destination.number));
+                related.append(iconLink(destination.matchId,(link.state==='PRELIMINARY'?copy.badgePreliminary+' · ':'')+copy.graphNext+' '+label(destination.stage)+' · '+copy.matchLabel+destination.number,'→'));
             });
-            if (match.stage !== 'FINAL' && !links.some(l=>l.sourceMatchId===match.matchId)) related.append(element('span',copy.graphWaiting));
-            for (const bye of data.direct || []) if (bye.destinationMatchId===match.matchId) related.append(element('span',
-                team(bye.team)+' · '+copy.graphDirect+(bye.state==='CONFIRMED'?'':' · '+(bye.state==='PRELIMINARY'?copy.badgePreliminary:copy.badgeUnknown)),'graph-direct'));
-            card.append(related);
+            card.querySelector('.graph-meta').append(related);
             host.append(card);
         }
+        const cardHeight = Math.max(140, ...[...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight));
+        positions = layout(matches, links, cardHeight);
+        const orderedCards = [...host.querySelectorAll('.graph-positioned')].sort((a,b) =>
+            stages.indexOf(a.dataset.graphStage)-stages.indexOf(b.dataset.graphStage) || positions.get(Number(a.dataset.graphMatch)).y-positions.get(Number(b.dataset.graphMatch)).y);
+        orderedCards.forEach(card => {
+            const position = positions.get(Number(card.dataset.graphMatch));
+            card.style.left = position.x+'px'; card.style.top = position.y+'px';
+            host.append(card);
+        });
         const width=(Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
         const height=Math.max(...[...positions.values()].map(p=>p.y))+cardHeight+28;
         host.style.width=width+'px'; host.style.height=height+'px';
@@ -271,7 +351,7 @@
         scroll.scrollLeft=savedScroll[0];scroll.scrollTop=savedScroll[1];
         if (active) [...host.querySelectorAll('a')].find(link=>link.getAttribute('href')===active)?.focus({preventScroll:true});
         window.dispatchEvent(new Event('playoff-graph-layout'));
-        if (mobile.matches) {
+        if (stageView()) {
             host.style.minHeight = '';
             const viewport = admin ? host.parentElement : document.getElementById('bracketViewport');
             viewport.style.minHeight = '';
@@ -288,7 +368,7 @@
             const sourceCard=canvas.querySelector(`[data-graph-match="${link.sourceMatchId}"]`);
             const destinationCard=canvas.querySelector(`[data-graph-match="${link.destinationMatchId}"]`);
             const sourceHeight=sourceCard.offsetHeight, destinationHeight=destinationCard.offsetHeight;
-            const slot=destinationCard.querySelector(admin ? `[data-graph-slot="${link.destinationSlot}"]` : link.destinationSlot===1?'.team-left':'.team-right');
+            const slot=destinationCard.querySelector(`[data-graph-slot="${link.destinationSlot}"]`);
             const hostRect=canvas.getBoundingClientRect();
             const scale=hostRect.width/width || 1;
             const slotRect=slot?.getBoundingClientRect();
@@ -313,6 +393,6 @@
         clone.prepend(connections(clone, links, parseFloat(clone.style.width), parseFloat(clone.style.height)));
     }
     mobile.addEventListener('change', () => { if (latestData) draw(latestData); });
-    window.addEventListener('resize', () => { if (mobile.matches) headerOffset(); });
+    window.addEventListener('resize', () => { if (stageView()) headerOffset(); });
     window.PlayoffBracket = {render:draw, reveal, captureView, prepareExport};
 })();
