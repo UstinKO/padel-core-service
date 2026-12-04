@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE_PATH);
+const f=JSON.parse(await readFile(process.argv[2],'utf8'));
+assert.equal(new URL(f.baseUrl).hostname,'127.0.0.1');
+const browser=await chromium.launch();const checks=[];
+try {
+ for(const [lang,width] of [['ru',1440],['es',390],['en',320]]) {
+  const context=await browser.newContext({locale:lang,viewport:{width,height:950}});
+  await context.route('**/*',route=>new URL(route.request().url()).origin===f.baseUrl?route.continue():route.abort());
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
+  assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
+  await page.locator('#voting-login').click();await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
+  const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
+  await Promise.all([page.waitForURL(u=>u.pathname==='/community/awards/2026'),page.locator('form.auth-form button[type=submit]').click()]);
+  const box=page.locator('[data-ballot=DREAM_PARTNER]');
+  await box.locator('[data-search]').fill('Awards Target');await box.locator('input[type=radio][value="'+f.targetId+'"]').check();
+  await box.locator('[data-save]').click();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
+  await page.reload();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
+  await box.locator('[data-search]').fill('Awards Other');await box.locator('input[type=radio][value="'+f.otherId+'"]').check();await box.locator('[data-save]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Other'));
+  assert.equal(await page.locator('[data-ballot=WOMEN_PLAYER_YEAR] [data-search]').isDisabled(),true);
+  const response=await page.request.get(f.baseUrl+'/api/players/me/awards');const data=await response.json();
+  assert.equal(data.votes.filter(v=>v.category==='DREAM_PARTNER').length,1);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').candidateId,f.otherId);
+  assert.equal(Object.hasOwn(data,'totals'),false);assert.equal(Object.hasOwn(data,'winners'),false);
+  await page.locator('#award-idea-text').fill('<img src=x onerror=alert(1)> Private award idea');
+  await page.locator('#award-idea button').click();await page.waitForFunction(()=>document.querySelector('[data-idea-status]').textContent.length>0);
+  assert.equal(await page.locator('#award-idea-text').inputValue(),'');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  assert.deepEqual(errors,[]);await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
+  checks.push({lang,width,persistentVote:true,privateResults:true});await context.close();
+ }
+ await writeFile('target/community-awards-qa/browser.json',JSON.stringify(checks));
+} finally {await browser.close();}

@@ -1,0 +1,81 @@
+(() => {
+  'use strict';
+  const base = '/api/players/me/awards';
+  const text = key => document.querySelector(`[data-message="${key}"]`)?.textContent || '';
+  const state = new Map();
+  const status = document.querySelector('#voting-status');
+  const login = document.querySelector('#voting-login');
+  function csrf() {
+    const value = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
+    return value ? decodeURIComponent(value.substring(11)) : '';
+  }
+  async function request(path = '', options = {}) {
+    const response = await fetch(base + path, {credentials:'same-origin',headers:{'Accept':'application/json','Content-Type':'application/json','X-XSRF-TOKEN':csrf()},...options});
+    if (response.status === 401 || response.status === 403) { login.hidden = false; throw new Error(text('login')); }
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.detail || text('error'));
+    }
+    return response.json();
+  }
+  function choices(box, candidates, ballot) {
+    const target = box.querySelector('[data-options]');
+    target.replaceChildren();
+    if (!candidates.length) { target.textContent = text('none'); return; }
+    candidates.forEach(player => {
+      const label = document.createElement('label');
+      const radio = document.createElement('input');
+      radio.type = 'radio'; radio.name = ballot.category; radio.value = String(player.id);
+      radio.checked = ballot.selected === player.id; radio.disabled = !ballot.available;
+      radio.addEventListener('change', () => { ballot.selected = player.id; box.querySelector('[data-save]').disabled = !ballot.available; });
+      label.append(radio, document.createTextNode(player.name)); target.append(label);
+    });
+  }
+  function saved(box, vote) { box.querySelector('[data-saved]').textContent = vote ? text('saved') + ' ' + vote.candidateName : ''; }
+  async function init() {
+    try {
+      const data = await request(); login.hidden = true;
+      status.textContent = data.open ? '' : text('closed');
+      document.querySelector('#award-idea button').disabled = false;
+      data.ballots.forEach(ballot => {
+        const box = document.querySelector(`[data-ballot="${ballot.category}"]`);
+        const vote = data.votes.find(v => v.category === ballot.category);
+        ballot.version = vote?.version || 0; ballot.selected = vote?.candidateId;
+        state.set(ballot.category, ballot); saved(box, vote);
+        box.querySelector('[data-search]').disabled = !ballot.available;
+        box.querySelector('[data-status]').textContent = ballot.available ? '' : text(data.open ? 'restricted' : 'closed');
+        choices(box, ballot.suggestions, ballot);
+        box.querySelector('[data-save]').disabled = !ballot.available || !ballot.selected;
+      });
+    } catch (error) { status.textContent = error.message; }
+  }
+  document.querySelectorAll('[data-ballot]').forEach(box => {
+    let timer, serial = 0;
+    const category = box.dataset.ballot;
+    box.querySelector('[data-search]').addEventListener('input', event => {
+      clearTimeout(timer); const current = ++serial, q = event.target.value.trim();
+      const ballot = state.get(category); if (!ballot) return;
+      if (q.length < 2) { choices(box, ballot.suggestions, ballot); return; }
+      timer = setTimeout(async () => {
+        try { const players = await request(`/${category}/candidates?q=${encodeURIComponent(q)}`); if (current === serial) choices(box,players,ballot); }
+        catch (error) { if(current === serial) box.querySelector('[data-status]').textContent = error.message; }
+      },250);
+    });
+    box.querySelector('[data-save]').addEventListener('click', async event => {
+      const ballot = state.get(category); if (!ballot?.selected) return;
+      event.target.disabled = true;
+      try {
+        const vote = await request('/'+category,{method:'PUT',body:JSON.stringify({candidateId:ballot.selected,version:ballot.version})});
+        ballot.version = vote.version; saved(box,vote); box.querySelector('[data-status]').textContent = text('savedOk');
+      } catch(error) { box.querySelector('[data-status]').textContent = error.message; }
+      finally { event.target.disabled = !ballot.available; }
+    });
+  });
+  document.querySelector('#award-idea').addEventListener('submit', async event => {
+    event.preventDefault(); const button = event.currentTarget.querySelector('button'); button.disabled = true;
+    try { await request('/proposals',{method:'POST',body:JSON.stringify({text:document.querySelector('#award-idea-text').value})}); document.querySelector('[data-idea-status]').textContent = text('sent'); document.querySelector('#award-idea-text').value = ''; }
+    catch(error) { document.querySelector('[data-idea-status]').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  init();
+})();
