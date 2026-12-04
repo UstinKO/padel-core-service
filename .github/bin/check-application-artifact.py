@@ -19,6 +19,9 @@ REQUIRED.update(PREFIX + 'elo/' + name + '.class' for name in (
     'EloMatchHistory', 'EloMatchHistory$Match', 'PreviewEloCorrections', 'PreviewEloCorrections$Score',
     'EloPilotFeedback', 'EloPilotFeedback$Entry', 'EloPilotFeedback$Source', 'EloPilotFeedback$Topic',
     'EloPilotFeedback$MailStatus'))
+REQUIRED.update(PREFIX + 'testtournament/' + name + '.class' for name in (
+    'ManualTournamentRegistration', 'TestTournamentPlayers', 'TestTournamentRoster',
+    'TestTournamentRoster$Stats', 'TestTournamentRosterReader'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
