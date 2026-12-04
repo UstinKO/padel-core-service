@@ -37,7 +37,9 @@
         if (!admin) window.BracketZoomExport?.reveal?.(target);
         target.tabIndex = -1;
         target.focus({preventScroll: true});
-        target.scrollIntoView({behavior: 'smooth', block: 'center'});
+        const scrollTarget = !admin && document.getElementById('bracketContent')?.contains(target)
+            ? document.getElementById('bracketViewport') : target;
+        scrollTarget.scrollIntoView({behavior:'smooth', block:'center'});
         target.classList.add('playoff-source-highlight');
         setTimeout(() => target.classList.remove('playoff-source-highlight'), 2400);
     }

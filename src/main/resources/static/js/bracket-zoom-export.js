@@ -249,8 +249,12 @@
         BracketZoomExport.reveal = function (target) {
             if (!content.contains(target)) return;
             var card = target.closest('.graph-positioned') || target;
-            panX = viewport.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * scale;
-            panY = viewport.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2) * scale;
+            var contentRect = content.getBoundingClientRect();
+            var cardRect = card.getBoundingClientRect();
+            var cardX = (cardRect.left - contentRect.left + cardRect.width / 2) / scale;
+            var cardY = (cardRect.top - contentRect.top + cardRect.height / 2) / scale;
+            panX = viewport.clientWidth / 2 - cardX * scale;
+            panY = viewport.clientHeight / 2 - cardY * scale;
             applyTransform();
         };
         window.addEventListener('playoff-graph-layout', applyTransform);

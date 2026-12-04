@@ -8,11 +8,49 @@ const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).
 const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
 const output=resolve('target/playoff-bracket-qa');await mkdir(output,{recursive:true});
 const report={cases:[],errors:[]};
-const exportStyle='header{visibility:hidden!important}.section-card{overflow:visible!important}html,body{overflow:visible!important}.bracket-viewport,.playoff-graph-scroll{overflow:visible!important;max-height:none!important}.bracket-stage{transform:none!important}';
+const exportStyle='#bracketContent{background:#f8fafc!important}header{visibility:hidden!important}.section-card{overflow:visible!important}html,body{overflow:visible!important}.bracket-viewport,.playoff-graph-scroll{overflow:visible!important;max-height:none!important}.bracket-stage{transform:none!important}';
 function links(data){return data.transitions.map(l=>[l.sourceMatchId,l.destinationMatchId,l.destinationSlot,l.state].join(':')).sort();}
 async function actual(p){return p.locator('.graph-connectors path').evaluateAll(paths=>paths.map(n=>[n.dataset.graphSource,n.dataset.graphDestination,n.dataset.graphDestinationSlot,n.dataset.state].join(':')).sort());}
 async function positions(p){return p.locator('.graph-positioned').evaluateAll(cards=>cards.map(c=>[c.dataset.graphMatch,c.style.left,c.style.top]).sort());}
 async function refresh(p){const response=p.waitForResponse(r=>r.url().includes('/playoff-opponents') && r.status()===200);await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await response;await p.waitForTimeout(550);}
+async function mobileComparison(p, example, data) {
+ const link=data.transitions.find(link=>data.matches.find(match=>match.matchId===link.sourceMatchId)?.stage==='ROUND_OF_16'
+  && data.matches.find(match=>match.matchId===link.sourceMatchId)?.number===1);
+ assert.ok(link);
+ const viewport=p.locator('#bracketViewport');
+ async function photo(name,id){
+  await p.evaluate(id=>{
+   document.getElementById('bracketViewport').scrollLeft=0;
+   document.getElementById('bracketViewport').scrollTop=0;
+   window.BracketZoomExport.reveal(document.getElementById('playoff-match-'+id));
+  },id);
+  await viewport.evaluate(node=>node.scrollIntoView({block:'start'}));
+  await p.evaluate(()=>window.scrollBy(0,-90));
+  await viewport.screenshot({path:resolve(output,name)});
+  const shown=await p.locator('#playoff-match-'+id).boundingBox(),bounds=await viewport.boundingBox();
+  assert.ok(shown.x<bounds.x+bounds.width && shown.x+shown.width>bounds.x && shown.y<bounds.y+bounds.height && shown.y+shown.height>bounds.y,'Selected match is in the phone canvas');
+  assert.ok((await p.locator('#bracketStage').getAttribute('style')).includes('scale(1)'),'Both phone examples use 100%');
+ }
+ for(const mode of ['before','after']){
+  const block=route=>route.abort();
+  if(mode==='before')await p.route('**/js/playoff-bracket*.js',block);
+  await p.setViewportSize({width:390,height:1000});
+  await p.goto(new URL(`/tournaments/team-playoff/${example.event}?lang=ru`,base).href);
+  if(mode==='after')await p.waitForFunction(count=>document.querySelectorAll('.graph-positioned').length===count,data.matches.length);
+  await p.locator('#bracketZoomReset').click();
+  await photo(`${example.pairs}-phone-${mode}-round16.png`,link.sourceMatchId);
+  if(mode==='after'){
+   await p.locator(`#playoff-match-${link.sourceMatchId} a[href="#playoff-match-${link.destinationMatchId}"]`).click();
+   await p.locator(`#playoff-match-${link.destinationMatchId}.playoff-source-highlight`).waitFor();
+   const box=await p.locator('#playoff-match-'+link.destinationMatchId).boundingBox(),v=await viewport.boundingBox();
+   assert.ok(box.x>=v.x-1 && box.x+box.width<=v.x+v.width+1,'Next link brings quarterfinal into the phone canvas');
+  }
+  await photo(`${example.pairs}-phone-${mode}-quarter.png`,link.destinationMatchId);
+  if(mode==='before')await p.unroute('**/js/playoff-bracket*.js',block);
+ }
+ await writeFile(resolve(output,`${example.pairs}-phone-path.json`),JSON.stringify({pairs:example.pairs,scale:1,source:link.sourceMatchId,destination:link.destinationMatchId,slot:link.destinationSlot,sourceTeam:data.matches.find(m=>m.matchId===link.sourceMatchId).first.name},null,2));
+}
+
 try {
  const admin=await browser.newContext({viewport:{width:1440,height:1000}}),publicContext=await browser.newContext({viewport:{width:1440,height:1000}});
  for(const context of [admin,publicContext]){await context.route('**/*',route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort());await context.addCookies([{name:'cookieConsent',value:'rejected',url:base.href}]);}
@@ -92,6 +130,7 @@ try {
    const unchanged=await(await admin.request.get(new URL(`/api/admin/tournaments/${example.event}/playoff-opponents`,base).href)).json();
    assert.deepEqual(unchanged,data,'UI reads never change fixtures or results');
    report.cases.push({pairs:example.pairs,advanced:example.advanced,lang,widths:[1440,390,320],views:['admin','public'],draftPreserved:true,otherResultUpdated:true,links:data.transitions.length});
+   if(lang==='ru' && example.advanced){await mobileComparison(viewer,example,data);}
   }
  }
  assert.deepEqual(report.errors,[]);
