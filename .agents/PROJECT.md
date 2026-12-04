@@ -786,3 +786,11 @@ LFPT-1487: общий action-help используется на этапах Kin
 `AsadoController` обслуживает GET/PUT `/api/players/me/asado` и POST `/api/players/me/asado/cancel`;
 `AsadoAdminController` — GET `/api/admin/community/asado` и PUT `/api/admin/community/asado/{playerId}/payment`.
 `AsadoConfiguration` связывает порт и настройки. Схема v1.102: отдельная заявка и снимки истории, без турнирной записи. [Контракт](../docs/endpoints/asado.md).
+
+### LFPT-1750 — интерфейс асадо
+
+- Участник: `/community/asado`; организатор: `/admin/community/asado`, проверка управления событием.
+- `AsadoPageController` + `templates/community/asado.html` + `static/js/community-asado.js` и `static/css/community-asado.css`.
+- `community-asado-dashboard.js` показывает ссылку существующей заявки в кабинете.
+- Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
+- Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.

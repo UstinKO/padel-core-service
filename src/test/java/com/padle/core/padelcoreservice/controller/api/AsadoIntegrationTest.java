@@ -139,6 +139,21 @@ class AsadoIntegrationTest {
         }
     }
 
+    @Test
+    void realPagesRequireAccountReturnToAsadoAndKeepAdminRegisterPrivate() throws Exception {
+        event(); var player = player();
+        mvc.perform(get("/community/asado").param("lang", "ru"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("/login?destination=*"));
+        mvc.perform(get("/community/asado").with(playerUser(player)).param("lang", "ru"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Твой Telegram")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Content-Security-Policy", containsString("connect-src 'self'")));
+        mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER + 1))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER))).param("lang", "ru"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("asado-register")));
+    }
+
     private PlayerPadel player() {
         return players.saveAndFlush(PlayerPadel.builder().nombre("Asado").apellido("Test")
                 .email(UUID.randomUUID() + "@example.test").passwordHash("test-hash").activo(true)

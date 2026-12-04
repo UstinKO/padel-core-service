@@ -106,6 +106,7 @@
 </header>
 
 <main class="dashboard-main">
+    <p data-asado-cabinet hidden><a th:href="@{/community/asado(lang=${#locale.language})}" th:text="#{asado.cabinet}"></a></p>
     <div class="container">
         <!-- Welcome Banner -->
         <div class="welcome-card" th:unless="${previewEloByPlayer != null and previewEloByPlayer.get(player.id) != null}">
@@ -610,6 +611,7 @@
 <script th:src="@{/js/pair-registration-response.js}"></script>
 <script th:src="@{/js/level-utils.js}"></script>
 <script th:src="@{/js/dashboard-event-actions.js}"></script>
+<script th:src="@{/js/community-asado-dashboard.js}" defer></script>
 <script th:src="@{/js/dashboard.js}"></script>
 <script th:if="${previewEloByPlayer != null}" th:src="@{/js/elo-preview-evolution.js}" defer></script>
 <script th:src="@{/js/vendor/libphonenumber/libphonenumber-max.js}"></script>
