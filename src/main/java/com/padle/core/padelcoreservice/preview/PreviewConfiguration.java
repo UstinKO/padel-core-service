@@ -1,9 +1,11 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.preview.PreviewDatabaseVerifier;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -12,12 +14,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.web.filter.OncePerRequestFilter;
+
 import java.io.IOException;
-import javax.sql.DataSource;
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.stream.Stream;
-import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 
 @Configuration(proxyBeanMethods = false)
 @Profile("preview")
@@ -38,14 +38,8 @@ public class PreviewConfiguration {
     }
 
     @Bean
-    DatabaseIdentity previewDatabaseIdentity(DataSource source, PreviewProperties properties) throws SQLException {
-        try (var connection = source.getConnection();
-             var statement = connection.prepareStatement("SELECT instance_id FROM ui_preview.control WHERE current_database()='padel_ui_v2_preview'");
-             var result = statement.executeQuery()) {
-            if (!result.next() || !properties.instanceId().equals(result.getObject(1)) || result.next()) {
-                throw new IllegalStateException("Маркер базы preview не совпадает");
-            }
-        }
+    DatabaseIdentity previewDatabaseIdentity(PreviewDatabaseVerifier verifier, PreviewProperties properties) {
+        verifier.verify(properties.instanceId());
         return new DatabaseIdentity(true);
     }
 
