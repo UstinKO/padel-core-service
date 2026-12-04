@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
 import com.padle.core.padelcoreservice.rating.EloPilotSnapshot;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
@@ -96,17 +96,17 @@ class PilotEloRefreshTest {
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(frozen, 40, Map.of())));
         byte[] original = Files.readAllBytes(snapshotPath);
         var properties = new EloPilotProperties(true, Set.of(1L), snapshotPath);
-        var jdbc = mock(JdbcClient.class);
+        var storage = mock(EloMatchHistory.class);
         var king = mock(KingOfCourtService.class);
         var americano = mock(AmericanoService.class);
         var playoff = mock(TeamPlayoffService.class);
-        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .doesNotThrowAnyException();
         assertThat(Files.readAllBytes(snapshotPath)).isEqualTo(original);
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(frozen, 40, Map.of(), true)));
-        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("не воспроизводит");
-        verifyNoInteractions(jdbc, king, americano, playoff);
+        verifyNoInteractions(storage, king, americano, playoff);
     }
 
     @Test
@@ -155,16 +155,16 @@ class PilotEloRefreshTest {
         var weighted = new PreviewEloReplay(40, true).replay(day, history.names(), history.events());
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(weighted, 40, Map.of(), true)));
         var properties = new EloPilotProperties(true, Set.of(1L), snapshotPath);
-        var jdbc = mock(JdbcClient.class);
+        var storage = mock(EloMatchHistory.class);
         var king = mock(KingOfCourtService.class);
         var americano = mock(AmericanoService.class);
         var playoff = mock(TeamPlayoffService.class);
-        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .doesNotThrowAnyException();
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(weighted, 40, Map.of(), false)));
-        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("не воспроизводит");
-        verifyNoInteractions(jdbc, king, americano, playoff);
+        verifyNoInteractions(storage, king, americano, playoff);
     }
 
     @Test
@@ -181,16 +181,16 @@ class PilotEloRefreshTest {
         var snapshot = new PreviewEloReplay(40).replay(day, history.names(), history.events());
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(snapshot, 40, Map.of())));
         var properties = new EloPilotProperties(true, Set.of(1L), snapshotPath);
-        var jdbc = mock(JdbcClient.class);
+        var storage = mock(EloMatchHistory.class);
         var king = mock(KingOfCourtService.class);
         var americano = mock(AmericanoService.class);
         var playoff = mock(TeamPlayoffService.class);
-        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .doesNotThrowAnyException();
-        assertThat(new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff, true).isFormatWeighted()).isTrue();
+        assertThat(new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff, true).isFormatWeighted()).isTrue();
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(snapshot, 80, Map.of())));
-        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, jdbc, king, americano, playoff))
+        assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("не воспроизводит");
-        verifyNoInteractions(jdbc, king, americano, playoff);
+        verifyNoInteractions(storage, king, americano, playoff);
     }
 }
