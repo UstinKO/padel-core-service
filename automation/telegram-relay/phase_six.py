@@ -195,6 +195,10 @@ class PhaseSix:
         base, tip = self.integration.active_release()
         if pull["base"]["ref"] != base:
             self.reset_merge_wait(number)
+            if (task["status"] == eng.MERGING and eng.READY in labels
+                    and not {label["name"] for label in issue.get("labels", [])} & BLOCKING_LABELS
+                    and not self.blockers(number)):
+                self.request_retarget(number, task, pull, base)
             return
         missing = self.integration.has_no_jobs(pull)
         self.track_ci_wait(number, task, pull, missing)
@@ -205,6 +209,29 @@ class PhaseSix:
             self.track_merge_wait(number, task, pull, base, tip)
         else:
             self.reset_merge_wait(number)
+
+    def request_retarget(self, number, task, pull, base):
+        tid, pr, head = task["id"], pull["number"], pull["head"]["sha"]
+        source = pull["base"]["ref"]
+        key = f"retarget:{pr}:{source}:{base}"
+        notified = set(json.loads(task["notified"]))
+        if key in notified:
+            return
+        text = (f"[отправитель: architect]\n[telegram_launch_message_id: {tid}]\n"
+                f"Продолжи задачу #{number} в существующем PR #{pr}. Его цель {source}, "
+                f"согласованная цель {base}, проверенная вершина PR {head}. "
+                "Перед изменением проверь актуальные PR, ветки, стоп-кран и отсутствие другого исполнения. "
+                "Сними pipeline:ready, перенеси только коммиты этой задачи на согласованную базу, "
+                "сохрани чужие коммиты и используй защиту от параллельного изменения ветки. "
+                "Укажи правильную цель в том же PR, сверь полный diff и повтори проверки и ревью. "
+                "Верни pipeline:ready только после зелёных проверок новой ревизии. Сливает оркестратор.")
+        with self.db:
+            changed = self.db.execute(
+                "UPDATE tasks SET status=?, next_text=?, notified=?, launch_key=NULL, fire_after=0 "
+                "WHERE id=? AND status=? AND notified=?",
+                (eng.QUEUED, text, json.dumps(sorted(notified | {key})), tid, eng.MERGING, task["notified"]))
+        if changed.rowcount:
+            self.notice(f"Автомерж PR #{pr} ждёт переноса из {source} в {base}. Задача передана воркеру.")
 
     def reset_merge_wait(self, number):
         with self.db:
