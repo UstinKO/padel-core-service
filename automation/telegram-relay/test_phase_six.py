@@ -354,6 +354,88 @@ class PhaseSixTest(unittest.TestCase):
         self.assertIsNone(self.phase.state()["notice"])
         self.assertIsNone(self.task_id(1616))
 
+    def ready_merge(self):
+        self.phase.command("start")
+        self.tick()
+        card = self.task_id(1615)
+        self.store.update(card, status=eng.MERGING)
+        pull = {"number": 45, "state": "open", "draft": False, "mergeable": True,
+                "labels": [{"name": "pipeline"}, {"name": eng.READY}], "body": "Closes #1615",
+                "base": {"ref": "realese-2026.12.7"}, "html_url": "https://github.test/45",
+                "head": {"sha": "abc", "repo": {"full_name": self.gh.repo}}}
+        self.gh.related_pulls[1615] = [pull]
+        self.gh.checks["abc"] = run(11, "abc")
+        self.phase.integration.has_no_jobs = lambda _: False
+        self.phase.integration.merge_busy = lambda: False
+        self.engine.now = lambda: 1000
+        return card, pull
+
+    def test_green_pr_with_lost_merge_signal_reuses_card_once_across_restart(self):
+        card, pull = self.ready_merge()
+        self.phase.notice("Очередь фазы 6 ждёт решения. Конфликт при вливании.")
+        self.tick()
+        self.assertIsNone(self.phase.state()["notice"])
+        self.engine.now = lambda: 1899
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.open_engine()
+        self.phase.integration.has_no_jobs = lambda _: False
+        self.phase.integration.merge_busy = lambda: False
+        self.engine.now = lambda: 1900
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.QUEUED)
+        self.assertIn("phase6-merge-recovery: abc realese-2026.12.7 release-tip", self.store.get(card)["next_text"])
+        self.engine.tick(force_github=False)
+        self.assertEqual(self.launched[-1], self.store.get(card)["next_text"])
+        self.store.update(card, status=eng.MERGING)
+        self.open_engine()
+        self.phase.integration.has_no_jobs = lambda _: False
+        self.phase.integration.merge_busy = lambda: False
+        self.engine.now = lambda: 2801
+        self.tick()
+        self.assertIn("Требуется внимание", self.sent[-1])
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.assertIsNone(self.task_id(1616))
+        pull["head"]["sha"] = "def"
+        self.gh.checks["def"] = run(12, "def")
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.engine.now = lambda: 3702
+        self.tick()
+        self.assertIn("phase6-merge-recovery: def", self.store.get(card)["next_text"])
+
+    def test_merge_wait_respects_active_run_base_pause_dependencies_and_checks(self):
+        card, pull = self.ready_merge()
+        self.tick()
+        self.engine.now = lambda: 2000
+        self.phase.integration.merge_busy = lambda: True
+        self.tick()
+        self.phase.integration.merge_busy = lambda: False
+        self.phase.integration.active_release = lambda: ("realese-2026.12.7", "new-tip")
+        self.tick()
+        self.engine.now = lambda: 3000
+        self.paused = True
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.paused = False
+        self.gh.dependencies[1615] = [1616]
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.gh.dependencies[1615] = []
+        self.gh.checks["abc"] = run(12, "abc", conclusion="failure")
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.gh.checks["abc"] = run(13, "abc")
+        pull["labels"].append({"name": eng.L_CONFLICT})
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        pull["labels"].pop()
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.engine.now = lambda: 3900
+        self.tick()
+        self.assertIn("phase6-merge-recovery: abc realese-2026.12.7 new-tip", self.store.get(card)["next_text"])
+
     def test_running_worker_does_not_stall_without_a_github_snapshot(self):
         self.phase.command("start")
         self.executions = {}

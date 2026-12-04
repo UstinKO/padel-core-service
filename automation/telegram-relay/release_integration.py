@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import os
+import re
 from zoneinfo import ZoneInfo
 
 from release_calendar import active
@@ -29,6 +30,24 @@ class ReleaseIntegration:
         runs = self.get("actions/workflows/pr-check.yml/runs"
                         f"?event=pull_request&head_sha={head}&per_page=100")["workflow_runs"]
         return max((run for run in runs if self.matches_pull(run, pull)), key=lambda r: r["id"], default=None)
+
+    def merge_busy(self):
+        # У Pipeline Merge одна общая очередь. Старый активный прогон может
+        # находиться далеко за первой страницей завершённых запусков.
+        for workflow in ("pipeline-merge.yml", "production-release.yml"):
+            for status in ("in_progress", "queued", "pending", "waiting", "requested"):
+                page = self.get(f"actions/workflows/{workflow}/runs?status={status}&per_page=1")
+                if page["total_count"]:
+                    return True
+        return False
+
+    def dependencies_in_base(self, pull, tip):
+        for number in re.findall(r"^[ \t]*Depends-On:[ \t]*#([0-9]+)", pull.get("body") or "", re.MULTILINE):
+            dependency = self.github.pull(int(number))
+            merged = dependency.get("merge_commit_sha")
+            if not dependency.get("merged_at") or not merged or not self.github.contains_revision(tip, merged):
+                return False
+        return True
 
     def has_no_jobs(self, pull):
         run = self.latest_pr_run(pull)
