@@ -2,11 +2,8 @@ name: Pipeline Merge
 
 on:
   workflow_run:
-    workflows: ["PR Check"]
+    workflows: ["PR Check", "Pipeline PR Labels"]
     types: [completed]
-  pull_request_target:
-    branches: ['realese-*']
-    types: [labeled, unlabeled]
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -17,7 +14,10 @@ on:
         default: false
 
 concurrency:
-  group: pipeline-merge
+  # Сигналы из форков получают отдельную группу, чтобы сохранить ожидающий запуск очереди.
+  group: >-
+    ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name != github.repository
+    && format('external-run-{0}', github.run_id) || 'pipeline-merge' }}
   cancel-in-progress: false
 
 permissions:
@@ -25,6 +25,7 @@ permissions:
 
 jobs:
   select:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write       # перестройка стека: push в ветку PR (LFPT-0590)

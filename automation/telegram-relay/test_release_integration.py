@@ -42,6 +42,21 @@ class ReleaseIntegrationTest(unittest.TestCase):
             with self.subTest(change=change), patch.dict(obj, change):
                 self.assertIsNone(self.integration.green_check(self.pull))
 
+    def test_merge_wait_checks_pending_workflows_and_dependencies_in_the_release(self):
+        self.integration.get = lambda path: {"total_count": int("production-release.yml/runs?status=waiting&" in path)}
+        self.assertTrue(self.integration.merge_busy())
+        self.integration.get = lambda path: {"total_count": 0}
+        self.assertFalse(self.integration.merge_busy())
+        self.pull["body"] = "Closes #1\nDepends-On: #6 (бэкенд)"
+        self.gh.pull.return_value = {"merged_at": None, "merge_commit_sha": "before-merge"}
+        self.assertFalse(self.integration.dependencies_in_base(self.pull, "base"))
+        self.gh.pull.return_value = {"merged_at": "today", "merge_commit_sha": "included"}
+        self.gh.contains_revision.return_value = False
+        self.assertFalse(self.integration.dependencies_in_base(self.pull, "base"))
+        self.gh.contains_revision.return_value = True
+        self.assertTrue(self.integration.dependencies_in_base(self.pull, "base"))
+        self.gh.contains_revision.assert_called_with("base", "included")
+
     def test_reused_suites_keep_required_statuses_for_release_queue(self):
         for name in ("assemble", "automation", "frontend-tests", "backend-tests",
                      "browser-${{ matrix.group }}", "preview", "package"):

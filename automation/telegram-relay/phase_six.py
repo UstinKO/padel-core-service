@@ -16,6 +16,7 @@ MILESTONE = 6
 REPOSITORY = "UstinKO/padel-core-service"
 CI_GRACE_SECONDS = 15 * 60
 WAITING_STATES = {eng.QUEUED, eng.RUNNING, eng.MERGING}
+BLOCKING_LABELS = {eng.L_CONFLICT, eng.L_FAILED, eng.L_NEEDS_INPUT, eng.L_DEPLOY_FAILED}
 
 
 def completed(issue: dict) -> bool:
@@ -54,6 +55,7 @@ class PhaseSix:
                     """)
             elif action == "pause":
                 self.db.execute("UPDATE phase_six SET status = 'paused' WHERE id = 1 AND status = 'running'")
+                self.db.execute("UPDATE phase_six_merge_wait SET since = NULL WHERE since IS NOT NULL")
         self.next_poll = 0.0
         row = self.state()
         if row is None:
@@ -94,15 +96,14 @@ class PhaseSix:
             return False
 
     def allow_timeout_retry(self, number: int) -> bool:
-        blocking_labels = {eng.L_FAILED, eng.L_CONFLICT, eng.L_DEPLOY_FAILED, eng.L_NEEDS_INPUT}
         try:
             issue = self.gh.issue(number)
-            if issue["state"] != "open" or any(label["name"] in blocking_labels for label in issue.get("labels", [])):
+            if issue["state"] != "open" or any(label["name"] in BLOCKING_LABELS for label in issue.get("labels", [])):
                 self.notice(f"Повтор GitHub #{number} после таймаута ждёт решения по задаче.")
                 return False
             for pr in self.candidate_pulls(number):
                 if pr.get("merged_at") or (pr["state"] == "open" and (
-                        any(label["name"] in blocking_labels | {eng.READY} for label in pr.get("labels", []))
+                        any(label["name"] in BLOCKING_LABELS | {eng.READY} for label in pr.get("labels", []))
                         or not self.retryable_pr_check(pr["head"]["sha"]))):
                     self.notice(f"Повтор GitHub #{number} после таймаута ждёт результата PR #{pr['number']}.")
                     return False
@@ -134,11 +135,13 @@ class PhaseSix:
                 or self.gh.repo.casefold() != REPOSITORY.casefold()):
             return
         self.next_poll = now + self.engine.cfg.poll_interval
-        if self.engine.is_paused() or self.gh.halt_issues():
-            self.notice("Очередь фазы 6 ожидает снятия общей паузы конвейера.")
-            return
         results = json.loads(row["results"])
         number = self.next_issue(results)
+        if self.engine.is_paused() or self.gh.halt_issues():
+            if number is not None:
+                self.reset_merge_wait(number)
+            self.notice("Очередь фазы 6 ожидает снятия общей паузы конвейера.")
+            return
         if number is None:
             self.finish(results)
             return
@@ -172,24 +175,95 @@ class PhaseSix:
                 pulls[pr_number] = pull
         return [p for p in pulls.values() if p["base"]["ref"] == "master" or eng.release_branch(p["base"]["ref"])]
 
-    def watch_checks(self, number: int, task) -> None:
+    def watch_checks(self, number: int, task, issue: dict) -> None:
         if (self.engine.execution_status and task["execution_id"]
                 and self.engine.execution_status(task["execution_id"]) != "succeeded"):
             return
         pulls = [p for p in self.candidate_pulls(number)
                  if p["state"] == "open" and closes_issue(p, number)]
         if len(pulls) != 1:
+            self.reset_merge_wait(number)
             return
         pull = self.gh.pull(pulls[0]["number"])
         labels = {label["name"] for label in pull["labels"]}
         if (pull["state"] != "open" or pull["draft"] or not closes_issue(pull, number)
                 or "pipeline" not in labels or pull["head"]["repo"]["full_name"] != self.gh.repo
-                or labels & {eng.L_CONFLICT, eng.L_FAILED, eng.L_NEEDS_INPUT, eng.L_DEPLOY_FAILED}):
+                or labels & BLOCKING_LABELS):
+            self.reset_merge_wait(number)
             return
-        if pull["base"]["ref"] != self.integration.active_release()[0]:
+        base, tip = self.integration.active_release()
+        if pull["base"]["ref"] != base:
+            self.reset_merge_wait(number)
             return
         missing = self.integration.has_no_jobs(pull)
         self.track_ci_wait(number, task, pull, missing)
+        if (not missing and task["status"] == eng.MERGING and eng.READY in labels
+                and pull.get("mergeable") is True
+                and not {label["name"] for label in issue.get("labels", [])} & BLOCKING_LABELS
+                and self.integration.green_check(pull)):
+            self.track_merge_wait(number, task, pull, base, tip)
+        else:
+            self.reset_merge_wait(number)
+
+    def reset_merge_wait(self, number):
+        with self.db:
+            self.db.execute("UPDATE phase_six_merge_wait SET since = NULL WHERE issue = ? AND since IS NOT NULL",
+                            (number,))
+            self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1 AND notice LIKE 'Автомерж PR #%'")
+
+    def track_merge_wait(self, number, task, pull, base, tip):
+        pr, head = pull["number"], pull["head"]["sha"]
+        key = (number, pr, head, base, tip)
+        where = "WHERE (issue, pr, head, base, tip) = (?, ?, ?, ?, ?)"
+        now = self.engine.now()
+        with self.db:
+            changed = self.db.execute("""
+                UPDATE phase_six_merge_wait SET since = NULL WHERE issue = ? AND since IS NOT NULL
+                AND (pr, head, base, tip) != (?, ?, ?, ?)
+                """, key)
+            if changed.rowcount:
+                self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1 AND notice LIKE 'Автомерж PR #%'")
+            self.db.execute("""
+                INSERT INTO phase_six_merge_wait (issue, pr, head, base, tip, since) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (issue, pr, head, base, tip) DO UPDATE SET since = excluded.since WHERE since IS NULL
+                """, (*key, now))
+        watch = self.db.execute("SELECT since, requested_at FROM phase_six_merge_wait " + where, key).fetchone()
+        if now - watch["since"] < CI_GRACE_SECONDS:
+            return
+        if self.blockers(number) or not self.integration.dependencies_in_base(pull, tip) or self.integration.merge_busy():
+            self.reset_merge_wait(number)
+            return
+        marker = f"<!-- phase6-merge-recovery: {head} {base} {tip} -->"
+        if watch["requested_at"] is not None or marker in (pull.get("body") or ""):
+            self.notice(f"Автомерж PR #{pr} после повтора всё ещё ожидает запуска. "
+                        f"Требуется внимание архитектора. {pull['html_url']}")
+            with self.db:
+                self.db.execute("UPDATE phase_six_merge_wait SET since = ? " + where, (now, *key))
+            return
+        tid = task["id"]
+        prompt = (
+            f"[отправитель: architect]\n[telegram_launch_message_id: {tid}]\n"
+            f"Проверь автомерж существующего PR #{pr} задачи #{number} в {REPOSITORY}. "
+            "Перед действием перечитай состояние очереди, стоп-задач, зависимостей, PR и запусков. "
+            f"Продолжай только при открытом готовом PR этого репозитория на head {head}, "
+            f"в активную ветку {base} на {tip}, при зелёных проверках, со снятыми блокировками, "
+            "без паузы, активной выкладки и ожидающего или работающего Pipeline Merge. "
+            f"Если это подтверждено и в теле PR ещё нет строки {marker}, сохрани его текущее описание "
+            f"и добавь эту строку один раз через редактирование PR. Событие edited запустит PR Check, "
+            "по его завершении Pipeline Merge перечитает очередь. Сохрани код, ветку и метки. "
+            "Слияние выполняет штатный оркестратор. Верни управление релею."
+        )
+        with self.db:
+            reserved = self.db.execute("UPDATE phase_six_merge_wait SET requested_at = ?, since = ? "
+                                       + where + " AND requested_at IS NULL", (now, now, *key))
+            if not reserved.rowcount:
+                return
+            queued = self.db.execute("UPDATE tasks SET next_text = ?, status = ?, launch_key = NULL, fire_after = 0 "
+                                     "WHERE id = ? AND status = ?", (prompt, eng.QUEUED, tid, eng.MERGING))
+            if not queued.rowcount:
+                self.db.rollback()
+                return
+        self.notice(f"Автомерж PR #{pr} ожидает запуска. Воркеру поручен один повтор для {head[:8]}. {pull['html_url']}")
 
     def track_ci_wait(self, number, task, pull, missing):
         pr, head = pull["number"], pull["head"]["sha"]
@@ -242,17 +316,18 @@ class PhaseSix:
         if task:
             if task["status"] in (eng.MERGING, eng.RUNNING, eng.STALLED):
                 notice = self.state()["notice"] or ""
-                if task["status"] == eng.RUNNING and notice and not notice.startswith("Проверки PR #"):
+                if task["status"] in (eng.RUNNING, eng.MERGING) and notice and not notice.startswith(
+                        ("Проверки PR #", "Автомерж PR #")):
                     with self.db:
                         self.db.execute("UPDATE phase_six SET notice = NULL WHERE id = 1")
-                self.watch_checks(number, task)
+                self.watch_checks(number, task, issue)
                 if task["status"] == eng.STALLED and not (self.state()["notice"] or "").startswith("Проверки PR #"):
                     self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.task_status_line(task)}.")
             elif task["status"] not in WAITING_STATES:
+                self.reset_merge_wait(number)
                 self.notice(f"Очередь фазы 6 ждёт решения. {eng.task_label(task)} — {eng.task_status_line(task)}.")
             return
-        if {label["name"] for label in issue.get("labels", [])} & {
-                eng.L_FAILED, eng.L_CONFLICT, eng.L_DEPLOY_FAILED, eng.L_NEEDS_INPUT}:
+        if {label["name"] for label in issue.get("labels", [])} & BLOCKING_LABELS:
             self.notice(f"Задача #{number} требует решения перед запуском. Проверьте метки в GitHub.")
             return
         blocked = self.blockers(number)
