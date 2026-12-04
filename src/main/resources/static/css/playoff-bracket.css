@@ -15,3 +15,19 @@
 .playoff-graph .opponent-empty > .match-body{display:none!important}
 .playoff-graph .vs-block{flex:0 0 auto!important;min-width:3rem;overflow-wrap:normal}
 .playoff-graph .vs-block > .vs-badge{white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:2.5rem}
+
+.graph-stage-tabs{display:flex;gap:6px;padding:8px;background:#fff;z-index:5;border:1px solid #e2e8f0;border-radius:10px;margin:0 0 8px;position:sticky}
+.graph-stage-tabs[hidden]{display:none!important}
+.graph-stage-tabs button{flex:1;min-width:0;min-height:44px;border:1px solid #dbe5ef;border-radius:8px;background:#fff;color:#475569;font-size:.85rem;font-weight:650;cursor:pointer}
+.graph-stage-tabs button[aria-selected="true"]{background:#fff1e8;color:#b45309;border-color:#ff6b35}
+.graph-stage-tabs button:focus-visible{outline:2px solid #ff6b35;outline-offset:2px}
+.graph-mobile{display:flex!important;flex-direction:column;gap:12px;width:100%!important;height:auto!important;padding:8px!important;box-sizing:border-box;scroll-margin-top:calc(var(--graph-header-offset,72px) + 62px)}
+.graph-mobile .graph-positioned{position:relative!important;inset:auto!important;width:100%!important;max-width:none;margin:0!important;scroll-margin-top:calc(var(--graph-header-offset,72px) + 62px)}
+.graph-mobile .graph-stage-title{position:static!important;width:auto;margin:0;padding:2px 4px;font-size:.9rem}
+.graph-mobile .graph-positioned[hidden],.graph-mobile .graph-stage-title[hidden],.graph-mobile .graph-connectors{display:none!important}
+.graph-mobile .playoff-opponent-info{display:block!important}
+.graph-compact-viewport{overflow:visible!important;touch-action:pan-y!important;height:auto!important;max-height:none!important;cursor:auto!important}
+.graph-compact-stage{display:block!important;width:100%;transform:none!important}
+.graph-compact-section{overflow:visible!important}
+.graph-compact-section .zoom-group,.graph-compact-section #bracketFitScreen{display:none!important}
+#playoffOpponentSources.has-compact-playoff .opponent-mobile{display:none!important}

@@ -13,6 +13,40 @@ function links(data){return data.transitions.map(l=>[l.sourceMatchId,l.destinati
 async function actual(p){return p.locator('.graph-connectors path').evaluateAll(paths=>paths.map(n=>[n.dataset.graphSource,n.dataset.graphDestination,n.dataset.graphDestinationSlot,n.dataset.state].join(':')).sort());}
 async function positions(p){return p.locator('.graph-positioned').evaluateAll(cards=>cards.map(c=>[c.dataset.graphMatch,c.style.left,c.style.top]).sort());}
 async function refresh(p){const response=p.waitForResponse(r=>r.url().includes('/playoff-opponents') && r.status()===200);await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await response;await p.waitForTimeout(550);}
+async function compactStages(p,data){
+ const host=p.locator('.playoff-graph.graph-mobile');
+ const available=[...new Set(data.matches.map(match=>match.stage))];
+ for(const stage of available){
+  await p.locator(`[data-graph-select-stage="${stage}"]`).click();
+  assert.equal(await host.locator('.graph-positioned:visible').count(),data.matches.filter(match=>match.stage===stage).length);
+  assert.equal(await host.locator(`.graph-positioned:visible:not([data-graph-stage="${stage}"])`).count(),0);
+  assert.equal(await host.locator('.graph-positioned:visible').evaluateAll(cards=>cards.every((card,index)=>{
+   if(!index)return true;
+   const gap=card.getBoundingClientRect().top-cards[index-1].getBoundingClientRect().bottom;
+   return gap>=11 && gap<=13;
+  })),true,'Phone cards have a 12px gap without branch spacers');
+ }
+ const selected=await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage');
+ await p.waitForTimeout(1000);
+ const scroll=await p.evaluate(()=>window.scrollY);
+ await refresh(p);
+ assert.equal(await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage'),selected,'Refresh retains selected stage');
+ const after=await p.evaluate(()=>window.scrollY);
+ assert.ok(Math.abs(after-scroll)<=2,`Refresh retains native page scroll: ${p.url()}, ${await p.evaluate(()=>innerWidth)}px, ${scroll} → ${after}`);
+ if(await p.locator('#bracketContent').count()){
+  const exported=await p.evaluate(()=>{
+   const host=document.getElementById('bracketContent'),clone=host.cloneNode(true),slot=document.createElement('div');
+   slot.style.cssText='position:absolute;left:-100000px;top:0';slot.append(clone);document.body.append(slot);
+   window.PlayoffBracket.prepareExport(clone);
+   const result={cards:[...clone.querySelectorAll('.graph-positioned')].filter(n=>n.offsetHeight>0).length,width:clone.offsetWidth,paths:clone.querySelectorAll('.graph-connectors path').length};
+   slot.remove();return result;
+  });
+  assert.equal(exported.cards,data.matches.length,'Mobile export includes all stages');
+  assert.ok(exported.width>1000);
+  assert.equal(exported.paths,data.transitions.length);
+  assert.equal(await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage'),selected,'Export leaves mobile stage unchanged');
+ }
+}
 async function mobileComparison(p, example, data) {
  const link=data.transitions.find(link=>data.matches.find(match=>match.matchId===link.sourceMatchId)?.stage==='ROUND_OF_16'
   && data.matches.find(match=>match.matchId===link.sourceMatchId)?.number===1);
@@ -20,16 +54,18 @@ async function mobileComparison(p, example, data) {
  const viewport=p.locator('#bracketViewport');
  async function photo(name,id){
   await p.evaluate(id=>{
+   if(window.PlayoffBracket?.reveal(id))return;
    document.getElementById('bracketViewport').scrollLeft=0;
    document.getElementById('bracketViewport').scrollTop=0;
    window.BracketZoomExport.reveal(document.getElementById('playoff-match-'+id));
   },id);
-  await viewport.evaluate(node=>node.scrollIntoView({block:'start'}));
-  await p.evaluate(()=>window.scrollBy(0,-90));
-  await viewport.screenshot({path:resolve(output,name)});
+  const compact=await p.locator('#bracketContent.graph-mobile').count();
+  if(!compact){await viewport.evaluate(node=>node.scrollIntoView({block:'start'}));await p.evaluate(()=>window.scrollBy(0,-90));}
+  await p.waitForTimeout(1000);
+  await p.screenshot({path:resolve(output,name)});
   const shown=await p.locator('#playoff-match-'+id).boundingBox(),bounds=await viewport.boundingBox();
   assert.ok(shown.x<bounds.x+bounds.width && shown.x+shown.width>bounds.x && shown.y<bounds.y+bounds.height && shown.y+shown.height>bounds.y,'Selected match is in the phone canvas');
-  assert.ok((await p.locator('#bracketStage').getAttribute('style')).includes('scale(1)'),'Both phone examples use 100%');
+  assert.ok(compact || (await p.locator('#bracketStage').getAttribute('style')).includes('scale(1)'),'Both phone examples use 100%');
  }
  for(const mode of ['before','after']){
   const block=route=>route.abort();
@@ -37,7 +73,7 @@ async function mobileComparison(p, example, data) {
   await p.setViewportSize({width:390,height:1000});
   await p.goto(new URL(`/tournaments/team-playoff/${example.event}?lang=ru`,base).href);
   if(mode==='after')await p.waitForFunction(count=>document.querySelectorAll('.graph-positioned').length===count,data.matches.length);
-  await p.locator('#bracketZoomReset').click();
+  if(mode==='before')await p.locator('#bracketZoomReset').click();
   await photo(`${example.pairs}-phone-${mode}-round16.png`,link.sourceMatchId);
   if(mode==='after'){
    await p.locator(`#playoff-match-${link.sourceMatchId} a[href="#playoff-match-${link.destinationMatchId}"]`).click();
@@ -96,7 +132,14 @@ try {
      await p.setViewportSize({width,height:1000});
      await p.waitForTimeout(200);
      const old=await positions(p);
-     if(p===viewer){
+     if(width<769)await compactStages(p,data);
+     if(width===390 && lang==='ru' && p===viewer){
+      const selected=await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage');
+      await p.reload();
+      await p.waitForFunction(()=>document.querySelector('.graph-mobile'));
+      assert.equal(await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage'),selected,'Reload retains selected stage');
+     }
+     if(p===viewer && width>768){
       await p.locator('#bracketFitScreen').click();
       await p.locator('#bracketZoomReset').click();
       await p.locator('#bracketZoomIn').click();
@@ -114,12 +157,12 @@ try {
      })),true,'VS stays on one line');
      if(lang==='ru' && width===390){
       await p.locator(p===control?'.playoff-graph-scroll':'#bracketViewport').evaluate(node=>node.scrollIntoView({block:'start'}));
-      if(p===viewer)await p.evaluate(()=>window.BracketZoomExport.reveal(document.querySelector('.graph-positioned')));
-      await p.evaluate(()=>window.scrollBy(0,-90));
+      await p.evaluate(()=>{const card=document.querySelector('.graph-positioned');if(!window.PlayoffBracket.reveal(card.dataset.graphMatch))window.BracketZoomExport?.reveal(card);});
+      await p.waitForTimeout(1000);
       await p.screenshot({path:resolve(output,`${example.pairs}-${example.advanced?'assigned':'waiting'}-phone-${p===control?'admin':'public'}.png`)});
      }
-     if(p===viewer)await p.evaluate(()=>window.BracketZoomExport.reveal(document.querySelector('.graph-positioned')));
-     const link=p.locator('.graph-related a').first();if(await link.count())await link.click();
+     if(p===viewer && width>768)await p.evaluate(()=>window.BracketZoomExport.reveal(document.querySelector('.graph-positioned')));
+     const link=p.locator('.graph-related a:visible').first();if(await link.count())await link.click();
      if(lang==='ru' && width!==320){await p.locator(p===control?'#adminPlayoffGraph':'#bracketContent').screenshot({style:exportStyle,path:resolve(output,`${example.pairs}-${example.advanced?'assigned':'waiting'}-${p===control?'admin':'public'}-${width}.png`)});}
     }
     assert.equal(await control.locator(`#pg2-${example.draft}`).inputValue(),'5');

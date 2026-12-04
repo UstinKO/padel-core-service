@@ -64,7 +64,16 @@
             }
         }
 
+        function compactMode() { return content.classList.contains('graph-mobile'); }
         function applyTransform() {
+            if (compactMode()) {
+                stage.style.transform = 'none';
+                viewport.style.height = 'auto';
+                viewport.classList.remove('grabbable', 'grabbing');
+                dragging = false;
+                activeMode = null;
+                return;
+            }
             if (!isMobile()) {
                 viewport.style.height = Math.ceil(naturalSize().height * scale) + 'px';
             }
@@ -163,7 +172,7 @@
         var dragPanStartY = 0;
 
         viewport.addEventListener('mousedown', function (e) {
-            if (e.button !== 0) return;
+            if (compactMode() || e.button !== 0) return;
             dragging = true;
             dragStartX = e.clientX;
             dragStartY = e.clientY;
@@ -172,7 +181,7 @@
             viewport.classList.add('grabbing');
         });
         window.addEventListener('mousemove', function (e) {
-            if (!dragging) return;
+            if (compactMode() || !dragging) return;
             panX = dragPanStartX + (e.clientX - dragStartX);
             panY = dragPanStartY + (e.clientY - dragStartY);
             applyTransform();
@@ -204,6 +213,7 @@
         var activeMode = null; // 'pinch' | 'pan'
 
         viewport.addEventListener('touchstart', function (e) {
+            if (compactMode()) return;
             userAdjustedZoom = true;
             if (e.touches.length === 2) {
                 activeMode = 'pinch';
@@ -219,6 +229,7 @@
         }, { passive: true });
 
         viewport.addEventListener('touchmove', function (e) {
+            if (compactMode()) return;
             if (activeMode === 'pinch' && e.touches.length === 2) {
                 e.preventDefault();
                 var newDistance = touchDistance(e.touches);
@@ -234,6 +245,7 @@
         }, { passive: false });
 
         viewport.addEventListener('touchend', function (e) {
+            if (compactMode()) { activeMode = null; return; }
             if (e.touches.length === 0) {
                 activeMode = null;
             } else if (e.touches.length === 1) {
@@ -247,7 +259,7 @@
         }, { passive: true });
 
         BracketZoomExport.reveal = function (target) {
-            if (!content.contains(target)) return;
+            if (compactMode() || !content.contains(target)) return;
             var card = target.closest('.graph-positioned') || target;
             var contentRect = content.getBoundingClientRect();
             var cardRect = card.getBoundingClientRect();
@@ -288,6 +300,7 @@
                 clone.removeAttribute('id');
                 exportSlot.innerHTML = '';
                 exportSlot.appendChild(clone);
+                window.PlayoffBracket?.prepareExport(clone);
 
                 var originalLabel = btnDownload.innerHTML;
                 btnDownload.disabled = true;
