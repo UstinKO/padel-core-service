@@ -1,18 +1,16 @@
 package com.padle.core.padelcoreservice.preview;
 
-import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.preview.PlayoffPilotResults;
+import com.padle.core.application.preview.PreviewFixtureStorage;
+import com.padle.core.application.preview.PreviewFixtureStorage.Player;
 import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Accounts;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Scenario;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Stage;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
+import com.padle.core.padelcoreservice.service.americano.PlayoffFixtureActions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -24,19 +22,18 @@ import java.util.stream.IntStream;
 @Profile("preview")
 @RequiredArgsConstructor
 class PlayoffPilotData {
-    private final JdbcClient jdbc;
+    private final PreviewFixtureStorage storage;
     private final PreviewProperties properties;
     private final PasswordEncoder passwords;
-    private final TeamPlayoffService playoff;
-    private final AmericanoMatchRepository matches;
-    private final TournamentRepository tournaments;
+    private final PlayoffFixtureActions playoff;
+    private final PlayoffPilotResults results;
 
     Accounts accounts() {
         String hash = passwords.encode(properties.fixturePassword());
-        long club = club("Playoff pilot");
-        long foreignClub = club("Playoff pilot other club");
-        long manager = manager("pilot-manager@example.test", club, hash);
-        long foreignManager = manager("pilot-foreign@example.test", foreignClub, hash);
+        long club = storage.createPilotClub("Playoff pilot");
+        long foreignClub = storage.createPilotClub("Playoff pilot other club");
+        long manager = storage.createPilotManager("pilot-manager@example.test", club, hash);
+        long foreignManager = storage.createPilotManager("pilot-foreign@example.test", foreignClub, hash);
         var players = IntStream.range(0, 32).mapToObj(index -> player(index, hash)).toList();
         return new Accounts(manager, foreignManager, club, foreignClub, players);
     }
@@ -49,7 +46,7 @@ class PlayoffPilotData {
 
     private Scenario scenario(Accounts accounts, int count, Stage stage) {
         String key = stage.name().toLowerCase(Locale.ROOT) + "-" + count;
-        long event = event(accounts, key, count);
+        long event = storage.createPilotEvent(accounts.clubId(), accounts.managerId(), "Playoff pilot " + key, count);
         var teams = IntStream.range(0, count).mapToObj(index -> team(event, accounts.playerIds(), index)).toList();
         if (stage != Stage.ROSTER) {
             qualify(event, teams);
@@ -60,35 +57,10 @@ class PlayoffPilotData {
         return new Scenario(key, count, stage, event, teams);
     }
 
-    private long club(String name) {
-        return jdbc.sql("INSERT INTO club_db(nombre,direccion,is_active) VALUES (:name,'Synthetic',true) RETURNING id")
-                .param("name", name).query(Long.class).single();
-    }
-
-    private long manager(String email, long club, String hash) {
-        return jdbc.sql("""
-                INSERT INTO owners_db(email,password,first_name,last_name,role,club_id,is_active)
-                VALUES (:email,:password,'Pilot','Manager','CLUB_ADMIN',:club,true) RETURNING id
-                """).param("email", email).param("password", hash).param("club", club).query(Long.class).single();
-    }
-
     private long player(int index, String hash) {
-        return jdbc.sql("""
-                INSERT INTO player_padel_db(nombre,apellido,email,password_hash,email_confirmado,activo,
-                    nivel_jugador,preferred_locale,oauth2_user,telefono)
-                VALUES ('Pilot',:name,:email,:password,true,true,'C9','es',false,:phone) RETURNING id
-                """).param("name", "Player " + index).param("email", "pilot-player-" + index + "@example.test")
-                .param("password", hash).param("phone", "+549110009" + "%04d".formatted(index)).query(Long.class).single();
-    }
-
-    private long event(Accounts accounts, String key, int count) {
-        return jdbc.sql("""
-                INSERT INTO tournaments_db(club_id,nombre,fecha_inicio,hora_inicio,genero_formato,categoria_nivel,
-                    tipo,modalidad,cupo_max,precio,estado,contacto_organizador,is_active,created_by,owner_id)
-                VALUES (:club,:name,current_date+7,'12:00','MIXTO','C9','AMERICANO_TEAMS','DOBLES',:capacity,0,
-                    'REGISTRO_ABIERTO','+5491123456789',true,:owner,:owner) RETURNING id
-                """).param("club", accounts.clubId()).param("name", "Playoff pilot " + key)
-                .param("capacity", count).param("owner", accounts.managerId()).query(Long.class).single();
+        String email = "pilot-player-" + index + "@example.test";
+        String phone = "+549110009" + "%04d".formatted(index);
+        return storage.createPlayer(new Player("Pilot", "Player " + index, email, hash, phone));
     }
 
     private long team(long event, List<Long> players, int index) {
@@ -98,7 +70,7 @@ class PlayoffPilotData {
         request.setRegistrationSource("ADMIN_MANUAL");
         request.setHasPaid(true);
         request.setAttended(true);
-        return playoff.addTeam(event, request).getId();
+        return playoff.addTeam(event, request);
     }
 
     private void qualify(long event, List<Long> teams) {
@@ -126,28 +98,25 @@ class PlayoffPilotData {
     }
 
     private void playQualification(long event, long first, long second, int index) {
-        long match = playoff.createQualificationMatch(event, first, second, 1).getId();
+        long match = playoff.createQualificationMatch(event, first, second, 1);
         playoff.submitQualResult(match, 6, index % 6);
     }
 
     private boolean qualified(long event, List<Long> teams) {
-        var completed = matches.findByTournamentIdAndPhase(event, TournamentPhase.QUALIFICATION).stream()
-                .filter(AmericanoMatch::isCompleted).toList();
-        return teams.stream().allMatch(team -> completed.stream()
-                .filter(match -> team.equals(match.getTeam1Id()) || team.equals(match.getTeam2Id())).count() == 2);
+        var appearances = results.completedQualificationTeamIds(event);
+        return teams.stream().allMatch(team -> appearances.stream().filter(team::equals).count() == 2);
     }
 
     private void finish(long event) {
         playoff.initPlayoff(event);
         for (int stage = 0; stage < 8; stage++) {
-            var current = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(event).stream()
-                    .filter(AmericanoMatch::isInProgress).filter(match -> match.getPlayoffStage() != null).toList();
+            var current = results.activePlayoffMatchIds(event);
             if (current.isEmpty()) {
                 break;
             }
-            current.forEach(match -> playoff.submitPlayoffResult(match.getId(), 6, 3));
+            current.forEach(match -> playoff.submitPlayoffResult(match, 6, 3));
         }
-        if (tournaments.findById(event).orElseThrow().getEstado() != TournamentStatus.FINALIZADO) {
+        if (results.tournamentStatus(event) != TournamentStatus.FINALIZADO) {
             throw new IllegalStateException("Финал пилота не завершён");
         }
     }

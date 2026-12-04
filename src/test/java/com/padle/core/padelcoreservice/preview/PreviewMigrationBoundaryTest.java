@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.persistence.preview.JdbcPreviewDatabaseVerifier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -17,15 +18,26 @@ import static org.mockito.Mockito.when;
 class PreviewMigrationBoundaryTest {
     @Test
     void wrongMarkerPreventsMigrationInitialization() throws Exception {
-        verifyBoundary(false);
+        verifyBoundary(1, false);
     }
 
     @Test
     void correctMarkerAllowsMigrationInitialization() throws Exception {
-        verifyBoundary(true);
+        verifyBoundary(1, true);
     }
 
-    private void verifyBoundary(boolean valid) throws Exception {
+    @Test
+    void missingMarkerPreventsMigrationInitialization() throws Exception {
+        verifyBoundary(0, false);
+    }
+
+    @Test
+    void multipleMarkersPreventMigrationInitialization() throws Exception {
+        verifyBoundary(2, true);
+    }
+
+    private void verifyBoundary(int rowsFound, boolean firstMatches) throws Exception {
+        boolean valid = rowsFound == 1 && firstMatches;
         var marker = UUID.randomUUID();
         var source = mock(DataSource.class);
         var connection = mock(Connection.class);
@@ -34,10 +46,11 @@ class PreviewMigrationBoundaryTest {
         when(source.getConnection()).thenReturn(connection);
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(rows);
-        when(rows.next()).thenReturn(true, false);
-        when(rows.getObject(1)).thenReturn(valid ? marker : UUID.randomUUID());
+        when(rows.next()).thenReturn(rowsFound > 0, rowsFound > 1, false);
+        when(rows.getObject(1)).thenReturn(firstMatches ? marker : UUID.randomUUID());
         var migrated = new AtomicBoolean();
-        new ApplicationContextRunner().withUserConfiguration(PreviewConfiguration.class)
+        new ApplicationContextRunner()
+                .withUserConfiguration(PreviewConfiguration.class, JdbcPreviewDatabaseVerifier.class)
                 .withPropertyValues("spring.profiles.active=preview", "app.preview.instance-id=" + marker)
                 .withBean(DataSource.class, () -> source)
                 .withBean(PreviewFixtureService.class, () -> mock(PreviewFixtureService.class))
@@ -48,6 +61,7 @@ class PreviewMigrationBoundaryTest {
                         assertThat(context).hasNotFailed();
                     } else {
                         assertThat(context).hasFailed();
+                        assertThat(context.getStartupFailure()).hasRootCauseMessage("Маркер базы preview не совпадает");
                     }
                 });
     }

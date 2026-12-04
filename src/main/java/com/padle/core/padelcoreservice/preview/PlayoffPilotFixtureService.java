@@ -1,22 +1,21 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.preview.PreviewFixtureState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @Profile("preview")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayoffPilotFixtureService {
-    private final JdbcClient jdbc;
+    private final PreviewFixtureState state;
     private final PreviewProperties properties;
     private final PreviewFixtureService preview;
     private final PlayoffPilotData data;
@@ -29,8 +28,7 @@ public class PlayoffPilotFixtureService {
     public record Fixtures(Accounts accounts, List<Scenario> scenarios) { }
 
     public Optional<Fixtures> snapshot() {
-        return jdbc.sql("SELECT (state->'playoffPilot')::text FROM ui_preview.control WHERE instance_id=:id")
-                .param("id", properties.instanceId()).query(String.class).optional()
+        return state.readPlayoff(properties.instanceId())
                 .map(value -> json.readValue(value, Fixtures.class));
     }
 
@@ -52,15 +50,12 @@ public class PlayoffPilotFixtureService {
     private void lock() {
         // Действующая проверка имени БД и UUID выполняется до любой записи пилота.
         preview.seed();
-        jdbc.sql("SELECT instance_id FROM ui_preview.control WHERE instance_id=:id FOR UPDATE")
-                .param("id", properties.instanceId()).query(UUID.class).optional()
-                .orElseThrow(() -> new IllegalStateException("Маркер preview не совпадает"));
+        state.lockPlayoff(properties.instanceId());
     }
 
     private Fixtures save(Accounts accounts) {
         var fixtures = new Fixtures(accounts, data.scenarios(accounts));
-        jdbc.sql("UPDATE ui_preview.control SET state=jsonb_set(state,'{playoffPilot}',CAST(:state AS jsonb)) WHERE instance_id=:id")
-                .param("state", json.writeValueAsString(fixtures)).param("id", properties.instanceId()).update();
+        state.savePlayoff(properties.instanceId(), json.writeValueAsString(fixtures));
         return fixtures;
     }
 }

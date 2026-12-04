@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 
 import com.padle.core.application.tournament.GenderFormat;
@@ -28,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -52,7 +52,7 @@ class RoundRobinEloIntegrationTest {
     @Autowired PlayerRepository players;
     @Autowired TournamentRegistrationRepository registrations;
     @Autowired AmericanoMatchRepository matches;
-    @Autowired JdbcClient jdbc;
+    @Autowired EloMatchHistory storage;
     @Autowired EntityManager em;
 
     @ParameterizedTest
@@ -80,7 +80,7 @@ class RoundRobinEloIntegrationTest {
         int loser = mode == RoundRobinScoringMode.SETS ? 4 : 14;
         service.submitMatchResult(circle.get(0).getId(), winner, loser);
         em.flush();
-        var live = new PreviewEloLiveEvents(jdbc, king, americano, playoff);
+        var live = new PreviewEloLiveEvents(storage, king, americano, playoff);
         var event = live.load(LocalDate.now()).events().stream().filter(e -> e.key().equals("S-" + tournament.getId())).findFirst().orElseThrow();
         assertThat(event.format()).isEqualTo("pair");
         assertThat(event.resultsUrl()).isEqualTo("/tournaments/team-americano/" + tournament.getId());
@@ -96,17 +96,21 @@ class RoundRobinEloIntegrationTest {
         service.submitMatchResult(extra.getId(), winner, loser);
         service.finishTournament(tournament.getId());
         em.flush();
-        var complete = live.load(LocalDate.now()).events().stream().filter(e -> e.key().equals("S-" + tournament.getId())).findFirst().orElseThrow();
+        var completeHistory = live.load(LocalDate.now());
+        var complete = completeHistory.events().stream()
+                .filter(e -> e.key().equals("S-" + tournament.getId())).findFirst().orElseThrow();
         assertThat(complete.games()).hasSize(7);
         assertThat(complete.games()).filteredOn(PreviewEloReplay.Game::verifiedFinal).hasSize(1);
-        assertThat(complete.games()).extracting(PreviewEloReplay.Game::batch).contains(1, 2, 3, 4);
+        assertThat(complete.games()).extracting(PreviewEloReplay.Game::batch).containsExactly(1, 1, 2, 2, 3, 3, 4);
+        assertThat(completeHistory.names()).containsKeys(complete.games().stream()
+                .flatMap(game -> game.ids().stream()).distinct().toArray(Long[]::new));
         var corrected = circle.get(0);
         service.submitMatchResult(corrected.getId(), loser, winner);
         em.flush();
         var changed = live.load(LocalDate.now()).events().stream().filter(e -> e.key().equals("S-" + tournament.getId())).findFirst().orElseThrow();
         assertThat(changed.games()).filteredOn(g -> g.key().equals("pair:" + corrected.getId()))
                 .singleElement().satisfies(g -> {assertThat(g.left()).isEqualTo(loser); assertThat(g.right()).isEqualTo(winner);});
-        var before = new PreviewEloReplay(40, true).replay(LocalDate.now(), live.load(LocalDate.now()).names(), List.of(complete));
+        var before = new PreviewEloReplay(40, true).replay(LocalDate.now(), completeHistory.names(), List.of(complete));
         var after = new PreviewEloReplay(40, true).replay(LocalDate.now(), live.load(LocalDate.now()).names(), List.of(changed));
         assertThat(after).isNotEqualTo(before);
     }
