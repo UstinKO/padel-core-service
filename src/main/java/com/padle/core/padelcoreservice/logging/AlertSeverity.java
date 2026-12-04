@@ -8,6 +8,7 @@ package com.padle.core.padelcoreservice.logging;
  */
 public enum AlertSeverity {
 
+    RECOVERY("🟢", "Recovery"),
     APPLICATION_ERROR("🔴", "Application Error"),
     SECURITY_WARNING("🟡", "Security Warning"),
     USER_VALIDATION_ERROR("🟠", "User/Validation Error");

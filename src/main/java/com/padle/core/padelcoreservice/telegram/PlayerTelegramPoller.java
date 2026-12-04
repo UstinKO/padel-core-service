@@ -2,6 +2,8 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.logging.AlertSeverity;
+import com.padle.core.padelcoreservice.logging.StructuredAlert;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
@@ -19,6 +21,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PlayerTelegramPoller {
+    private static final int INCIDENT_THRESHOLD = 3;
+
     private final PlayerTelegramApi api;
     private final PlayerTelegramStore store;
     private final PlayerTelegramLinks links;
@@ -34,6 +38,9 @@ public class PlayerTelegramPoller {
     private final PlayerTelegramOnboarding onboarding;
     private final PlayerTelegramMenu menu;
 
+    private long consecutiveFailures;
+    private boolean incidentOpen;
+
     public void poll() {
         if (!api.available()) {
             return;
@@ -43,7 +50,7 @@ public class PlayerTelegramPoller {
             return;
         }
         try {
-            for (var update : api.updates(store.offset())) {
+            for (var update : readUpdates(store.offset())) {
                 if (!store.advance(lease, store.offset())) {
                     return;
                 }
@@ -53,10 +60,37 @@ public class PlayerTelegramPoller {
                 }
             }
         } catch (RestClientException exception) {
-            // URI исключения содержит токен бота и не должен попадать в журнал.
-            log.warn("Telegram: временно недоступно чтение обновлений");
+            log.warn("Telegram: ошибка обработки полученного обновления ({})", PollFailure.from(exception).getMessage());
         } finally {
             store.release(lease);
+        }
+    }
+
+    private List<Update> readUpdates(long offset) {
+        List<Update> updates;
+        try {
+            updates = api.updates(offset);
+        } catch (RestClientException exception) {
+            recordFailure(PollFailure.from(exception));
+            return List.of();
+        }
+        if (incidentOpen) {
+            StructuredAlert.of(AlertSeverity.RECOVERY, "Опрос игрового бота восстановлен", "PLAYER_TELEGRAM_POLL_RECOVERED")
+                    .field("Неудачных попыток подряд", consecutiveFailures).warn(log);
+        }
+        consecutiveFailures = 0;
+        incidentOpen = false;
+        return updates;
+    }
+
+    private void recordFailure(PollFailure failure) {
+        consecutiveFailures++;
+        if (!incidentOpen && (failure.immediate() || consecutiveFailures >= INCIDENT_THRESHOLD)) {
+            incidentOpen = true;
+            StructuredAlert.of(AlertSeverity.APPLICATION_ERROR, "Сбой опроса игрового бота", "PLAYER_TELEGRAM_POLL_FAILED")
+                    .field("Причина", failure.getMessage()).field("Неудачных попыток подряд", consecutiveFailures).warn(log);
+        } else {
+            log.info("Telegram: сбой getUpdates ({}), неудачных попыток подряд {}", failure.getMessage(), consecutiveFailures);
         }
     }
 

@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.padelcoreservice.logging.AlertSeverity;
 import com.padle.core.padelcoreservice.logging.TelegramAlertQueue;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.LegacyTelegramReminders;
@@ -145,13 +146,23 @@ public class TelegramReminderScheduler {
     // ─────────────────────────────────────────────────────────────
     @Scheduled(fixedDelay = 30_000)
     public void flushErrorAlerts() {
-        if (TelegramAlertQueue.QUEUE.isEmpty()) return;
+        List<String> entries = new ArrayList<>();
+        TelegramAlertQueue.QUEUE.drainTo(entries, 5);
+        var errors = new ArrayList<String>();
+        for (String entry : entries) {
+            if (entry.startsWith(AlertSeverity.RECOVERY.emoji())) {
+                sendErrorBatch(errors, 0);
+                errors.clear();
+                telegramService.sendMessage(entry);
+            } else {
+                errors.add(entry);
+            }
+        }
+        sendErrorBatch(errors, TelegramAlertQueue.QUEUE.size());
+    }
 
-        List<String> errors = new ArrayList<>();
-        TelegramAlertQueue.QUEUE.drainTo(errors, 5); // максимум 5 за раз
-
+    private void sendErrorBatch(List<String> errors, int remaining) {
         if (errors.isEmpty()) return;
-
         int total = errors.size();
         StringBuilder msg = new StringBuilder();
         msg.append(String.format("🚨 <b>Errores de aplicación</b> (%d)\n━━━━━━━━━━━━━━━━\n", total));
@@ -160,7 +171,6 @@ public class TelegramReminderScheduler {
         }
 
         // Если в очереди ещё остались ошибки — сигнализируем
-        int remaining = TelegramAlertQueue.QUEUE.size();
         if (remaining > 0) {
             msg.append(String.format("\n<i>+%d errores más en cola</i>", remaining));
         }
