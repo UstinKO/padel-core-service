@@ -1,6 +1,6 @@
 .playoff-graph-section{margin:1rem 0;background:#fff;border:1px solid #dbe5ef;border-radius:12px;padding:1rem;min-width:0}
 .playoff-graph-scroll{max-width:100%;max-height:75vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.playoff-graph{position:relative!important;display:block!important;padding:0!important;min-width:0;isolation:isolate}
+.playoff-graph{position:relative!important;display:block!important;padding:0!important;min-width:0;isolation:isolate;background:#f8fafc}
 .playoff-graph .graph-stage-title{position:absolute;top:8px;margin:0;width:296px;color:#475569;font-size:.9rem;font-weight:700}
 .playoff-graph .graph-positioned{position:absolute!important;width:296px!important;min-width:0!important;max-width:296px;margin:0!important;box-sizing:border-box;background:#fff;border:1px solid #dbe5ef;border-radius:10px;overflow-wrap:anywhere;z-index:1}
 .playoff-graph-card{padding:12px;color:#1e293b;font-size:.85rem}
