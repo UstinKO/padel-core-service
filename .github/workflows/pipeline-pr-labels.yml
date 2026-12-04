@@ -1,5 +1,4 @@
 name: Pipeline PR Labels
-run-name: ${{ github.event.action }} ${{ github.event.label.name }}
 
 on:
   pull_request:

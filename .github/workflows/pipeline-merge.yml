@@ -14,10 +14,10 @@ on:
         default: false
 
 concurrency:
-  # Пропущенный сигнал из форка не должен вытеснить ожидающий запуск основной очереди.
+  # Сигналы из форков получают отдельную группу, чтобы сохранить ожидающий запуск очереди.
   group: >-
-    ${{ github.event.workflow_run.name == 'Pipeline PR Labels' && github.event.workflow_run.head_repository.full_name != github.repository
-    && format('ignored-labels-{0}', github.run_id) || 'pipeline-merge' }}
+    ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name != github.repository
+    && format('external-run-{0}', github.run_id) || 'pipeline-merge' }}
   cancel-in-progress: false
 
 permissions:
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   select:
-    if: github.event.workflow_run.name != 'Pipeline PR Labels' || github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write       # перестройка стека: push в ветку PR (LFPT-0590)
