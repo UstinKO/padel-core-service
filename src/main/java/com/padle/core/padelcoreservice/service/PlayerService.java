@@ -270,8 +270,7 @@ public class PlayerService {
 
     // Выдача/перевыпуск временного пароля для гостевого аккаунта.
     // Можно вызывать многократно — каждый раз генерируется новый пароль, старый
-    // перестаёт подходить. Заодно чинит исходный невалидный bcrypt-хэш-заглушку
-    // из TestTournamentController.resolveOrCreateGuestPlayer.
+    // перестаёт подходить. Новый хэш также заменяет заглушку в старых гостевых аккаунтах.
     @Transactional
     public String generarCredencialesInvitado(Long id) {
         PlayerPadel player = playerRepository.findById(id)
@@ -371,9 +370,8 @@ public class PlayerService {
 
     /**
      * Находит игрока по телефону (среди активных) либо создаёт нового «гостевого»
-     * (тот же паттерн email, что в TestTournamentController.resolveOrCreateGuestPlayer /
-     * PlayerPadel.isGuestEmail, но с корректно захэшированным паролем — см.
-     * OAuth2UserManagementService.createOrUpdateUser). Не создаёт дубль профиля, если телефон
+     * с адресом в формате {@link PlayerPadel#isGuestEmail} и с захэшированным паролем.
+     * Не создаёт дубль профиля, если телефон
      * уже принадлежит активному игроку.
      */
     @Transactional

@@ -139,7 +139,7 @@ public class PlayerPadel {
 
     /**
      * Гостевой аккаунт — создан администратором за игрока, который сам ещё не
-     * регистрировался (см. TestTournamentController.resolveOrCreateGuestPlayer).
+     * регистрировался самостоятельно.
      * У таких аккаунтов временный email вида guest.<timestamp>@1padel.guest —
      * единственный признак, по которому в /perfil и в админке разрешается смена
      * email/выдача временного пароля.

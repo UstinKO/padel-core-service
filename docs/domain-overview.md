@@ -701,6 +701,8 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 
 ## 10a. Служебные и внутренние эндпоинты
 
+[Владельцы хранения тестового управления](modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами).
+
 | Метод | URL | Auth | Описание |
 |-------|-----|------|----------|
 | `GET` | `/error/403`, `/error/rate-limit` | — | Страницы ошибок доступа и превышения лимита (`HomeController`). |
@@ -725,30 +727,30 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 | `POST` | `/test/telegram/reminders` | SUPER_ADMIN + CSRF | Telegram (LFPT-0423): Прогнать рассылку напоминаний. |
 | `POST` | `/test/telegram/reminders/force/{tournamentId}` | SUPER_ADMIN + CSRF | Telegram (LFPT-0423): Принудительно отправить напоминание по турниру. |
 | `GET` | `/test/telegram/status` | SUPER_ADMIN + CSRF | Telegram (LFPT-0423): Состояние бота и планировщика. |
-| `GET` | `/test/tournaments` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Страница `test/tournaments.html`. |
-| `POST` | `/test/tournaments/{tournamentId}/register-test-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Массово записать тестовых игроков. |
-| `POST` | `/test/tournaments/{tournamentId}/clear-test-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Удалить тестовые регистрации турнира. |
-| `POST` | `/test/tournaments/{tournamentId}/register-real-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записать реальных игроков по ID. |
-| `POST` | `/test/tournaments/{tournamentId}/register-pair` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записать пару из базы. |
-| `POST` | `/test/tournaments/{tournamentId}/register-pair-with-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записать пару, выбранную вручную. |
-| `POST` | `/test/tournaments/{tournamentId}/register-guest-pair` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записать пару, где один/оба не в базе. |
-| `POST` | `/test/tournaments/{tournamentId}/register-guest-player` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записать гостя на одиночный турнир. |
+| `GET` | `/test/tournaments` | SUPER_ADMIN | Страница `test/tournaments.html`. |
+| `POST` | `/test/tournaments/{tournamentId}/register-test-players` | SUPER_ADMIN | Массово записать тестовых игроков. |
+| `POST` | `/test/tournaments/{tournamentId}/clear-test-players` | SUPER_ADMIN | Удалить тестовые регистрации турнира. |
+| `POST` | `/test/tournaments/{tournamentId}/register-real-players` | SUPER_ADMIN | Записать реальных игроков по ID. |
+| `POST` | `/test/tournaments/{tournamentId}/register-pair` | SUPER_ADMIN | Записать пару из базы. |
+| `POST` | `/test/tournaments/{tournamentId}/register-pair-with-players` | SUPER_ADMIN | Записать пару, выбранную вручную. |
+| `POST` | `/test/tournaments/{tournamentId}/register-guest-pair` | SUPER_ADMIN | Записать пару, где один/оба не в базе. |
+| `POST` | `/test/tournaments/{tournamentId}/register-guest-player` | SUPER_ADMIN | Записать гостя на одиночный турнир. |
 | `POST` | `/test/tournaments/{tournamentId}/remove-player/{playerId}` | SUPER_ADMIN | `RegistrationCancellationController` → `TournamentService`: отменить участие (`CANCELLED`, неактивно), сохраняя регистрацию, оплаты и маркетинговую историю. Повторный запрос безопасен; уведомления после commit. |
-| `GET` | `/test/tournaments/{tournamentId}/stats` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Статистика турнира. |
-| `GET` | `/test/tournaments/{tournamentId}/stats-enhanced` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Статистика с парами. |
-| `GET` | `/test/tournaments/stats-all` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Статистика всех турниров одним запросом (вместо N параллельных `/stats`, исчерпывавших пул HikariCP). |
-| `GET` | `/test/tournaments/{tournamentId}/players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Записанные игроки, сгруппированные по парам. |
-| `GET` | `/test/tournaments/available-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Игроки, доступные для записи. |
-| `GET` | `/test/tournaments/available-players-for-pairs` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Игроки для составления пар. |
-| `GET` | `/test/tournaments/available-pairs` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Уже записанные пары. |
-| `GET` | `/test/tournaments/search-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Поиск по имени/email. |
-| `POST` | `/test/tournaments/create-test-player` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Создать тестового игрока. |
-| `POST` | `/test/tournaments/create-test-players-bulk` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Массово создать тестовых игроков. |
-| `POST` | `/test/tournaments/delete-test-players-bulk` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Удалить тестовых игроков. |
-| `GET` | `/test/tournaments/test-players-count` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Число тестовых игроков. |
-| `GET` | `/test/tournaments/debug/registrations/{tournamentId}` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Отладка: регистрации турнира. |
-| `GET` | `/test/tournaments/debug/player-count` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Отладка: число игроков. |
-| `GET` | `/test/tournaments/debug/first-players` | SUPER_ADMIN | Тестовые данные, JDBC (`TestTournamentController`): Отладка: первые 5 игроков. |
+| `GET` | `/test/tournaments/{tournamentId}/stats` | SUPER_ADMIN | Статистика турнира. |
+| `GET` | `/test/tournaments/{tournamentId}/stats-enhanced` | SUPER_ADMIN | Статистика с парами. |
+| `GET` | `/test/tournaments/stats-all` | SUPER_ADMIN | Статистика всех турниров через один вызов на одном соединении. |
+| `GET` | `/test/tournaments/{tournamentId}/players` | SUPER_ADMIN | Записанные игроки, сгруппированные по парам. |
+| `GET` | `/test/tournaments/available-players` | SUPER_ADMIN | Игроки, доступные для записи. |
+| `GET` | `/test/tournaments/available-players-for-pairs` | SUPER_ADMIN | Игроки для составления пар. |
+| `GET` | `/test/tournaments/available-pairs` | SUPER_ADMIN | Возможные пары из доступных игроков. |
+| `GET` | `/test/tournaments/search-players` | SUPER_ADMIN | Поиск по имени/email. |
+| `POST` | `/test/tournaments/create-test-player` | SUPER_ADMIN | Создать тестового игрока. |
+| `POST` | `/test/tournaments/create-test-players-bulk` | SUPER_ADMIN | Массово создать тестовых игроков. |
+| `POST` | `/test/tournaments/delete-test-players-bulk` | SUPER_ADMIN | Удалить тестовых игроков. |
+| `GET` | `/test/tournaments/test-players-count` | SUPER_ADMIN | Число тестовых игроков. |
+| `GET` | `/test/tournaments/debug/registrations/{tournamentId}` | SUPER_ADMIN | Отладка: регистрации турнира. |
+| `GET` | `/test/tournaments/debug/player-count` | SUPER_ADMIN | Отладка: число игроков. |
+| `GET` | `/test/tournaments/debug/first-players` | SUPER_ADMIN | Отладка: первые 5 игроков. |
 
 ---
 

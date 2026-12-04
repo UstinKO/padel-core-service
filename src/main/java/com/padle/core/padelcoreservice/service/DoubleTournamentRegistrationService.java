@@ -486,9 +486,8 @@ public class DoubleTournamentRegistrationService {
     /**
      * Email у партнёра не обязателен (контакт — телефон и/или Telegram), но
      * {@code player_padel_db.email}/{@code password_hash} — NOT NULL в БД, поэтому для партнёра
-     * без email генерируется гостевой email (тот же паттерн, что в
-     * {@code PlayerService.crearJugadorInvitado}/{@code TestTournamentController.resolveOrCreateGuestPlayer}
-     * — {@link PlayerPadel#isGuestEmail}) и случайный пароль, который партнёр не узнаёт
+     * без email генерируется адрес в гостевом формате ({@link PlayerPadel#isGuestEmail})
+     * и случайный пароль, который партнёр не узнаёт
      * (как и остальные гостевые аккаунты — учётка не предназначена для входа).
      */
     private PlayerPadel buildGuestPartnerAccount(

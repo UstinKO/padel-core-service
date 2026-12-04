@@ -437,13 +437,16 @@ JWT-эндпоинты остаются для мобильного клиент
 
 ## Тестовые контроллеры (только для внутреннего использования)
 
-### `TestTournamentController` → `/test/tournaments`
-**Файл:** `controller/test/TestTournamentController.java`  
-**Шаблон:** `test/tournaments.html`
+### Управление тестовыми турнирами
 
-Работает напрямую через JDBC (не через JPA). Используется организатором для заполнения тестовыми данными.
+Маршруты `/test/tournaments` доступны роли SUPER_ADMIN. Страница использует шаблон
+`test/tournaments.html`, запросы изменений требуют CSRF. За статистику и массовые регистрации
+отвечает `TestTournamentController`, за выборки и создание тестовых игроков —
+`TestTournamentPlayersController`, за список заявок — `TestTournamentRosterController`,
+за ручную запись игрока и пары — `TestManualRegistrationController`.
 
-**При выносе фронта:** этот контроллер остаётся в монолите — или переносится как внутренний инструмент.
+Контроллеры вызывают прикладные порты. SQL и JDBC принадлежат модулю хранения.
+[Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами)
 
 ### `DataExportController` → `/admin/export`
 **Файл:** `controller/test/DataExportController.java`

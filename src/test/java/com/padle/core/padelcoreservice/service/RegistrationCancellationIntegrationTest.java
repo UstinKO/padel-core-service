@@ -1597,6 +1597,50 @@ class RegistrationCancellationIntegrationTest {
         }
     }
 
+    @Test
+    void testTournamentBatchUsesCapacityAndClearOnlyDeletesMatchingTournamentAndPlayerIds() throws Exception {
+        var event = tournament(1);
+        var otherEvent = tournament(4);
+        var first = player();
+        var later = player();
+        var otherRegistration = registrations.saveAndFlush(TournamentRegistration.builder()
+                .tournament(otherEvent).player(first).status(RegistrationStatus.CONFIRMED).position(1).build());
+        var admin = user("admin").roles("SUPER_ADMIN");
+        String route = "/test/tournaments/" + event.getId();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        mvc.perform(get(route + "/stats").with(user("organizer").roles("ORGANIZER"))
+                        .header("Accept", "application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(route + "/register-test-players").with(admin).header("Accept", "application/json")
+                        .param("startId", first.getId().toString()).param("count", "1"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(route + "/register-test-players").with(admin).with(csrf())
+                        .param("startId", first.getId().toString()).param("count", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.successfullyRegistered").value(1))
+                .andExpect(jsonPath("$.tournamentStats.confirmed").value(1));
+        mvc.perform(post(route + "/register-real-players").with(admin).with(csrf())
+                        .contentType("application/json").content("{\"playerIds\":[%d,%d]}"
+                                .formatted(first.getId(), later.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyRegistered").value(1))
+                .andExpect(jsonPath("$.waitlistedPlayers[0].playerId").value(later.getId().intValue()));
+
+        mvc.perform(post(route + "/clear-test-players").with(admin).with(csrf())
+                        .param("maxPlayerId", first.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deletedCount").value(1))
+                .andExpect(jsonPath("$.tournamentStats.confirmed").value(0))
+                .andExpect(jsonPath("$.tournamentStats.waitlistCount").value(1));
+        mvc.perform(get(route + "/players").with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mainCount").value(0))
+                .andExpect(jsonPath("$.waitlistPlayers[0].id").value(later.getId().intValue()));
+        assertThat(registrations.existsById(otherRegistration.getId())).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void adminRebooksPairWithoutLosingHistory(boolean withAttribution) throws Exception {

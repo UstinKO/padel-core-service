@@ -76,8 +76,12 @@ PREVIEW_ADAPTERS = {PERSISTENCE + 'preview/' + name + '.class' for name in (
     'JdbcPreviewDatabaseVerifier', 'JdbcPreviewFixtureState', 'JdbcPreviewFixtureStorage', 'JpaPlayoffPilotResults')}
 ELO_ADAPTERS = {PERSISTENCE + 'elo/' + name + '.class' for name in (
     'JdbcEloMatchHistory', 'JdbcPreviewEloCorrections', 'JdbcEloPilotFeedback')}
+TEST_TOOL_ADAPTERS = {PERSISTENCE + 'testtournament/' + name + '.class' for name in (
+    'JdbcManualTournamentRegistration', 'JdbcTestTournamentPlayers', 'JdbcTestTournamentRoster',
+    'JdbcTestTournamentRosterReader', 'TestRegistrationWrites')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
+            | TEST_TOOL_ADAPTERS
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -140,6 +144,11 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',
     'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
     'rating/feedback/EloPilotFeedbackService'))
+TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name in (
+    'TestTournamentController', 'TestManualRegistrationController', 'TestTournamentPlayersController',
+    'TestTournamentRosterController', 'TestTournamentStatsResponse', 'TestRegistrationMessages'))
+TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
+                 b'admin_registration_requests_db')
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
@@ -244,6 +253,14 @@ def check_archive(path, source):
                     raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
                 if any(marker in code for marker in participation_types):
                     raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
+        for facade in TEST_TOOL_CLIENTS:
+            if facade + '.class' not in names:
+                raise ValueError('В bootstrap отсутствует HTTP-адаптер тестовых турниров: ' + facade)
+        for name in names:
+            if name.endswith('.class') and name.removesuffix('.class').split('$', 1)[0] in TEST_TOOL_CLIENTS:
+                code = app.read(name)
+                if any(marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL):
+                    raise ValueError('Тестовый инструмент обращается к БД в обход порта: ' + name)
         for facade in STORAGE_CLIENTS:
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):
