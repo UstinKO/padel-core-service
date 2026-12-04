@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+    <title th:text="#{asado.title}"></title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/images/2.svg}">
+    <link rel="stylesheet" th:href="@{/css/community-asado.css}">
+    <script th:src="@{/js/csrf.js}" defer></script>
+    <script th:src="@{/js/community-asado.js}" defer></script>
+</head>
+<body>
+<header class="asado-header"><a class="asado-brand" href="/">1‑<span>PADEL</span></a>
+    <nav th:aria-label="#{asado.language}">
+        <a th:each="language : ${#strings.arraySplit('es,ru,en',',')}"
+           th:href="@{${asadoAdmin ? '/admin/community/asado' : '/community/asado'}(lang=${language})}"
+           th:text="${#strings.toUpperCase(language)}" th:attr="aria-current=${#locale.language == language ? 'page' : null}"></a>
+    </nav>
+</header>
+<main class="asado-main" id="asado-app" th:attr="data-mode=${asadoAdmin ? 'admin' : 'participant'},data-profile-telegram=${telegram}">
+    <a class="back-link" th:href="${asadoAdmin ? '/admin' : '/players/dashboard'}" th:text="#{asado.back}"></a>
+    <p class="asado-eyebrow" th:text="#{asado.eyebrow}"></p>
+    <h1 th:text="${asadoAdmin ? #messages.msg('asado.admin.title') : #messages.msg('asado.title')}"></h1>
+    <p class="asado-event"><time th:datetime="${event.fechaInicio}" th:text="${#temporals.format(event.fechaInicio, 'dd.MM.yyyy')}"></time><span> · </span><span th:text="${event.clubNombre}"></span></p>
+    <p class="asado-rule" th:text="#{asado.separate}"></p>
+    <p id="asado-feedback" class="asado-feedback" role="status" aria-live="polite" tabindex="-1" th:text="#{asado.loading}"></p>
+    <a id="asado-login" th:href="@{/login(destination=${'/community/asado?lang=' + #locale.language})}" th:text="#{asado.login}" hidden></a>
+
+    <section th:if="${!asadoAdmin}" class="asado-card" aria-labelledby="asado-form-title">
+        <h2 id="asado-form-title" th:text="#{asado.signup}"></h2>
+        <p class="asado-account" th:text="${playerName}"></p>
+        <div id="asado-current" class="asado-current" hidden></div>
+        <p id="asado-closed" class="asado-closed" th:text="#{asado.closed}" hidden></p>
+        <form id="asado-form">
+            <fieldset id="asado-fields" disabled>
+                <label for="asado-telegram" th:text="#{asado.telegram}"></label>
+                <input id="asado-telegram" name="telegram" type="text" required maxlength="64" placeholder="@username" autocomplete="off" aria-describedby="asado-telegram-help">
+                <p class="field-help" id="asado-telegram-help" th:text="#{asado.telegram.help}"></p>
+                <label for="asado-people" th:text="#{asado.people}"></label>
+                <input id="asado-people" name="people" type="number" min="1" max="2147483647" step="1" value="1" required inputmode="numeric" aria-describedby="asado-people-help">
+                <p class="field-help" id="asado-people-help" th:text="#{asado.people.help}"></p>
+                <p class="asado-price"><span th:text="#{asado.total}"></span><output id="asado-total" for="asado-people" aria-live="polite"></output></p>
+                <label for="asado-method" th:text="#{asado.method}"></label>
+                <select id="asado-method" name="paymentMethod" required>
+                    <option value="" th:text="#{asado.method.choose}"></option>
+                    <option value="TRANSFER" th:text="#{asado.method.transfer}"></option>
+                    <option value="ON_SITE" th:text="#{asado.method.onsite}"></option>
+                </select>
+                <p class="field-help" th:text="#{asado.payment.help}"></p>
+                <button type="submit" id="asado-save" th:text="#{asado.signup}"></button>
+            </fieldset>
+            <button type="button" class="secondary" id="asado-cancel" th:text="#{asado.cancel}" hidden></button>
+        </form>
+        <a class="asado-game" th:href="@{/torneo/{id}(id=${event.id},lang=${#locale.language})}" th:text="#{asado.game}"></a>
+    </section>
+
+    <section th:if="${asadoAdmin}" aria-labelledby="asado-register-title">
+        <h2 id="asado-register-title" th:text="#{asado.admin.list}"></h2>
+        <div id="asado-totals" class="asado-totals" aria-live="polite"></div>
+        <p class="field-help" th:text="#{asado.admin.help}"></p>
+        <div class="asado-table-wrap"><table>
+            <caption class="sr-only" th:text="#{asado.admin.list}"></caption>
+            <thead><tr><th th:text="#{asado.admin.name}"></th><th>Telegram</th><th th:text="#{asado.people.short}"></th><th th:text="#{asado.method}"></th><th th:text="#{asado.total}"></th><th th:text="#{asado.received}"></th><th th:text="#{asado.outstanding}"></th><th th:text="#{asado.overpaid}"></th><th th:text="#{asado.admin.action}"></th></tr></thead>
+            <tbody id="asado-register"></tbody>
+        </table></div>
+    </section>
+
+    <div id="asado-texts" hidden>
+        <span th:each="key : ${#strings.arraySplit('loading,failed,saved,cancelled,active,signup,update,cancel.confirm,closed,total,received,outstanding,overpaid,people.short,method.transfer,method.onsite,admin.save,admin.empty,admin.active,session',',')}"
+              th:attr="data-key=${key}" th:text="${#messages.msg('asado.' + key)}"></span>
+    </div>
+</main>
+</body></html>
