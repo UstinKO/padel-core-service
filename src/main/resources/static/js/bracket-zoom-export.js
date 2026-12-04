@@ -10,7 +10,7 @@
     'use strict';
 
     var MOBILE_BREAKPOINT = 768;
-    var MIN_DESKTOP_SCALE = 0.75;
+    var MIN_DESKTOP_SCALE = 0.9;
     var MIN_SCALE = 0.15;
     var MAX_SCALE = 2.0;
     var ZOOM_STEP = 0.1;
@@ -65,14 +65,11 @@
         }
 
         function applyTransform() {
-            clampPan();
-            stage.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
-
             if (!isMobile()) {
-                // На десктопе высота viewport подстраивается под текущий масштаб,
-                // чтобы под уменьшенной сеткой не оставалось пустого места.
                 viewport.style.height = Math.ceil(naturalSize().height * scale) + 'px';
             }
+            clampPan();
+            stage.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
 
             var natural = naturalSize();
             var overflowing = natural.width * scale > viewport.clientWidth + 1
@@ -95,12 +92,12 @@
             return Math.min(1, fit);
         }
 
-        function applyFitScale(recenter) {
+        function applyFitScale(recenter, overview) {
             var fit = computeFitScale(isMobile());
-            if (!isMobile() && fit < MIN_DESKTOP_SCALE) {
+            if (!overview && !isMobile() && fit < MIN_DESKTOP_SCALE) {
                 fit = MIN_DESKTOP_SCALE;
             }
-            scale = fit;
+            scale = !overview && isMobile() ? Math.max(0.9, fit) : fit;
             if (recenter) {
                 panX = 0;
                 panY = 0;
@@ -154,7 +151,7 @@
         if (btnFit) {
             btnFit.addEventListener('click', function () {
                 userAdjustedZoom = false;
-                applyFitScale(true);
+                applyFitScale(true, true);
             });
         }
 
@@ -248,6 +245,15 @@
                 singleTouchPanStartY = panY;
             }
         }, { passive: true });
+
+        BracketZoomExport.reveal = function (target) {
+            if (!content.contains(target)) return;
+            var card = target.closest('.graph-positioned') || target;
+            panX = viewport.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * scale;
+            panY = viewport.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2) * scale;
+            applyTransform();
+        };
+        window.addEventListener('playoff-graph-layout', applyTransform);
 
         // ══ Resize / поворот экрана ══
         var resizeTimer = null;
