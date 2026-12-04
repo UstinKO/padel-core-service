@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.101
+> **Версия схемы:** v1.102
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -1134,3 +1134,9 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 Ссылок FK на команды/матчи нет: записи переживают восстановление истории через удаление и вставку. NULL в существующей записи фиксирует явную отмену; триггеры сохраняют первые времена. Старые времена прибытия и отсутствующие старты не выдумываются. Реестр completedAt из v1.97 сохраняется. [Правила](../specs/features/LFPT-1541-team-waiting-timeline.md).
 
 Миграция v1.101 завершает ранее ошибочно оставленные IN_PROGRESS раунды CONFIRMED_ROUND_OF_16 только при наличии матчей и завершении каждого из них. Счета, реестры времени и открытая ранняя сетка не меняются. [Правила](../specs/features/LFPT-1675-early-round-completion.md).
+
+## Отдельная запись на асадо (v1.102)
+
+`community_asado_signup`: составной ключ tournament_id/player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at.
+`community_asado_change`: снимки каждой версии, action, actor_id, organizer, changed_at; запись и история атомарны.
+Оплаты отменённых заявок сохраняются. Турнирные регистрации и платежи не изменяются. [Контракт](endpoints/asado.md).

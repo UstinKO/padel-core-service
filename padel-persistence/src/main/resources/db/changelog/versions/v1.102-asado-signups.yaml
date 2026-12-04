@@ -1,0 +1,42 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-asado-signups
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_asado_signup (
+                tournament_id BIGINT NOT NULL REFERENCES tournaments_db(id),
+                player_id BIGINT NOT NULL REFERENCES player_padel_db(id),
+                telegram VARCHAR(33) NOT NULL CHECK (telegram ~ '^@[a-z][a-z0-9_]{4,31}$'),
+                people INTEGER NOT NULL CHECK (people > 0),
+                payment_method VARCHAR(16) NOT NULL CHECK (payment_method IN ('TRANSFER', 'ON_SITE')),
+                unit_price NUMERIC(14,2) NOT NULL CHECK (unit_price > 0),
+                amount_paid NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (amount_paid >= 0),
+                active BOOLEAN NOT NULL DEFAULT TRUE,
+                version BIGINT NOT NULL CHECK (version > 0),
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (tournament_id, player_id)
+              );
+              CREATE TABLE community_asado_change (
+                tournament_id BIGINT NOT NULL,
+                player_id BIGINT NOT NULL,
+                version BIGINT NOT NULL,
+                action VARCHAR(16) NOT NULL,
+                actor_id BIGINT NOT NULL,
+                organizer BOOLEAN NOT NULL,
+                telegram VARCHAR(33) NOT NULL,
+                people INTEGER NOT NULL,
+                payment_method VARCHAR(16) NOT NULL,
+                unit_price NUMERIC(14,2) NOT NULL,
+                amount_paid NUMERIC(14,2) NOT NULL,
+                active BOOLEAN NOT NULL,
+                changed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (tournament_id, player_id, version),
+                FOREIGN KEY (tournament_id, player_id) REFERENCES community_asado_signup(tournament_id, player_id)
+              );
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE community_asado_change;
+              DROP TABLE community_asado_signup;
