@@ -22,6 +22,8 @@ public interface PlayoffOpponentMapper {
     @Mapping(target = "first", source = "first")
     @Mapping(target = "second", source = "second")
     @Mapping(target = "winnerTeamId", expression = "java(winner(match))")
+    @Mapping(target = "firstGames", source = "match.team1Games")
+    @Mapping(target = "secondGames", source = "match.team2Games")
     Source source(AmericanoMatch match, Team first, Team second);
 
     default Long winner(AmericanoMatch match) {

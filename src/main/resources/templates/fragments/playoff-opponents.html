@@ -1,5 +1,6 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="sources(admin)">
     <link rel="stylesheet" th:href="@{/css/playoff-opponents.css}">
+    <link rel="stylesheet" th:href="@{/css/playoff-bracket.css}">
     <section id="playoffOpponentSources" class="playoff-opponent-fallback"
              th:attr="data-url=${admin ? '/api/admin/tournaments/' + tournament.id + '/playoff-opponents' : '/api/public/events/' + tournament.id + '/playoff-opponents'},
           data-admin=${admin},
@@ -25,10 +26,23 @@
           data-match-label=#{team_playoff.opponent.matchLabel},
           data-stored-draft=#{team_playoff.opponent.storedDraft},
           data-changed-draft=#{team_playoff.opponent.changedDraft},
+          data-graph-title=#{team_playoff.graph.title},
+          data-graph-round16=#{team_playoff.stage.round_of_16},
+          data-graph-quarter=#{team_playoff.stage.quarter_final},
+          data-graph-semi=#{team_playoff.stage.semi_final},
+          data-graph-final=#{team_playoff.stage.final},
+          data-graph-from=#{team_playoff.graph.from},
+          data-graph-next=#{team_playoff.graph.next},
+          data-graph-direct=#{team_playoff.graph.direct},
+          data-graph-waiting=#{team_playoff.graph.waiting},
+          data-graph-open=#{team_playoff.graph.open},
+          data-graph-match=#{team_playoff.graph.match},
+          data-graph-path=#{team_playoff.graph.path},
           data-error=#{team_playoff.opponent.error}">
         <p data-opponent-error role="status" hidden></p>
         <div data-score-drafts></div>
         <div data-opponent-fallback></div>
     </section>
+    <script defer th:src="@{/js/playoff-bracket.js}"></script>
     <script defer th:src="@{/js/playoff-opponents.js}"></script>
 </th:block>

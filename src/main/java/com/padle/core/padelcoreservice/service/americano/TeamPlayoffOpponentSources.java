@@ -37,10 +37,25 @@ public class TeamPlayoffOpponentSources {
     @Timed(name = "team.playoff.sources.time", tags = {"operation=read"})
     public PlayoffOpponentSources read(long eventId) {
         var fixtures = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(eventId);
+        var ranked = teams.findPlayoffRankingByTournamentId(eventId);
+        var byId = ranked.stream().collect(Collectors.toMap(AmericanoTeam::getId, Function.identity()));
+        var playoff = fixtures.stream().filter(match -> match.getPlayoffStage() != null).toList();
+        var nodes = playoff.stream().map(match -> mapper.source(match,
+                mapper.team(byId.get(match.getTeam1Id())), mapper.team(byId.get(match.getTeam2Id())))).toList();
+        var opponents = waiting(fixtures, ranked.stream()
+                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList());
+        var stored = confirmedLinks(playoff, playoff);
+        var links = PlayoffBracketProjection.transitions(nodes, stored, opponents.transitions());
+        var direct = PlayoffBracketProjection.direct(nodes, opponents.waiting(), ranked.stream()
+                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).map(mapper::team).toList(),
+                ranked.stream().allMatch(team -> team.getMatchesPlayed() >= 2));
+        return new PlayoffOpponentSources(opponents.waiting(), links, opponents.reason(),
+                opponents.pendingMatchIds(), nodes, direct);
+    }
+
+    private PlayoffOpponentSources waiting(List<AmericanoMatch> fixtures, List<AmericanoTeam> ranked) {
         var quarters = stage(fixtures, PlayoffStage.QUARTER_FINAL);
         if (quarters.isEmpty()) return new PlayoffOpponentSources(List.of(), List.of());
-        var ranked = teams.findPlayoffRankingByTournamentId(eventId).stream()
-                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
         var byId = ranked.stream().collect(Collectors.toMap(AmericanoTeam::getId, Function.identity()));
         var incoming = stage(fixtures, PlayoffStage.ROUND_OF_16);
         var links = confirmedLinks(incoming, quarters);
@@ -151,7 +166,9 @@ public class TeamPlayoffOpponentSources {
     private static ArrayList<Transition> confirmedLinks(List<AmericanoMatch> incoming, List<AmericanoMatch> quarters) {
         return incoming.stream().filter(match -> match.getNextMatchId() != null)
                 .filter(match -> Objects.equals(match.getNextMatchSlot(), 1) || Objects.equals(match.getNextMatchSlot(), 2))
-                .filter(match -> quarters.stream().anyMatch(q -> q.getId().equals(match.getNextMatchId()) && validLink(match, q)))
+                .filter(match -> quarters.stream().anyMatch(q -> q.getId().equals(match.getNextMatchId())
+                        && PlayoffBracketProjection.adjacent(match.getPlayoffStage().name(), q.getPlayoffStage().name())
+                        && validLink(match, q)))
                 .map(match -> new Transition(match.getId(), match.getNextMatchId(), match.getNextMatchSlot(), State.CONFIRMED))
                 .collect(Collectors.toCollection(ArrayList::new));
     }

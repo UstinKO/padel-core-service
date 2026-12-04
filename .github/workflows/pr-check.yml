@@ -369,6 +369,7 @@ jobs:
             target/guest-merge-browser-qa/*
             target/team-playoff-acceptance-qa/*
             target/playoff-opponents-qa/*
+            target/playoff-bracket-qa/*
             target/individual-ranking-qa/*
             target/action-help-qa/*
             target/individual-action-help-qa/*
