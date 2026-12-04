@@ -8,7 +8,7 @@
     const campaignStrings = Object.fromEntries([...root.querySelectorAll('[data-campaign-strings] [data-key]')].map(node => [node.dataset.key,node.textContent]));
     const ct = key => campaignStrings[key] || t(key);
     const tournamentId = root.dataset.tournamentId ? Number(root.dataset.tournamentId) : null;
-    const groups = new Set(), categories = new Set(), included = new Set(), excluded = new Set();
+    const groups = new Set(tournamentId ? ['MAIN'] : []), categories = new Set(), included = new Set(), excluded = new Set();
     let candidates = [], version = 0, loadVersion = 0, busy = false, loaded = false;
     let prepared = null, prepareKey = crypto.randomUUID(), testKey = crypto.randomUUID(), testQueued = false, sending = false, uncertain = false;
     let historyPage = 0, historyVersion = 0, historyTimer, confirmation = null, historyDetail = null;
