@@ -1,26 +1,20 @@
-package com.padle.core.padelcoreservice.rating.feedback;
+package com.padle.core.persistence.elo;
 
+import com.padle.core.application.elo.EloPilotFeedback;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
-public class EloPilotFeedbackRepository {
-    public enum Source { DASHBOARD, RANKING }
-    public enum Topic { QUESTION, IDEA, ERROR, OTHER }
-    public enum MailStatus { PENDING, SENT, FAILED }
-
-    public record Entry(long id, long playerId, String authorName, Source source, Topic topic,
-                        String message, LocalDateTime createdAt, MailStatus mailStatus) { }
-
+public class JdbcEloPilotFeedback implements EloPilotFeedback {
     private final JdbcClient jdbc;
 
+    @Override
     public Optional<Long> insert(long playerId, String author, UUID requestKey, Source source,
                                  Topic topic, String message) {
         return jdbc.sql("""
@@ -34,11 +28,13 @@ public class EloPilotFeedbackRepository {
                 .query(Long.class).optional();
     }
 
+    @Override
     public void markMail(long id, MailStatus status) {
         jdbc.sql("UPDATE elo_pilot_feedback_db SET mail_status = :status WHERE id = :id")
                 .param("status", status.name()).param("id", id).update();
     }
 
+    @Override
     public List<Entry> latest(Long before) {
         return jdbc.sql("""
                 SELECT id, player_id, author_name, source, topic, message,

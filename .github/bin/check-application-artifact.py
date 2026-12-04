@@ -12,6 +12,13 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
             for name in ['PublicClub', 'PublicClubQuery', 'ClubReadPort', 'ClubDetails', 'InternalClubReadPort',
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
+REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (
+    'PreviewDatabaseVerifier', 'PreviewFixtureState', 'PreviewFixtureStorage', 'PreviewFixtureStorage$Player',
+    'PlayoffPilotResults'))
+REQUIRED.update(PREFIX + 'elo/' + name + '.class' for name in (
+    'EloMatchHistory', 'EloMatchHistory$Match', 'PreviewEloCorrections', 'PreviewEloCorrections$Score',
+    'EloPilotFeedback', 'EloPilotFeedback$Entry', 'EloPilotFeedback$Source', 'EloPilotFeedback$Topic',
+    'EloPilotFeedback$MailStatus'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
