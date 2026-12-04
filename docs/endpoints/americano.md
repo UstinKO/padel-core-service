@@ -379,3 +379,7 @@
 | POST | `/tournaments/team-playoff/api/matches/{matchId}/confirm-pair` | Явное закрепление предложенного состава; approvedOverride/overrideReason для исключения |
 
 Создание и очередь квалификации дополнительно принимают approvedOverride и overrideReason. Проверка глобального остатка повторяется под блокировкой турнира; отказ 409. Court-board.scheduling содержит serverTime и ожидания команд (currentSeconds nullable, maximumSeconds, totalSeconds, since, reason). Рекомендация содержит mixed; оба DTO команды — время ожидания. Queue содержит team1WaitingSeconds/team2WaitingSeconds отдельно от возраста пары. Early-playoff принимает overrideReason, возвращает consequences (пары, которые станут повторными), manualStatus=remainder. При неизвестном/ограниченном расчёте положительного доказательства нет. Подробности: [спецификация](../../specs/features/LFPT-1520-team-playoff-scheduling.md).
+
+## Информационные связи сетки Team Playoff
+
+GET `/api/public/events/{eventId}/playoff-opponents` и GET `/api/admin/tournaments/{eventId}/playoff-opponents` сохраняют прежний допуск. `matches` содержит публичные данные всех матчей плей-офф и счёт; `transitions` — связи до финала; `direct` — фактические или предварительные места прямого прохода. Исторический переход выводится только по однозначному ID победителя и слоту соседнего этапа. Чтение не сохраняет назначения. [Правила](../../specs/features/LFPT-1740-playoff-bracket-links.md).

@@ -778,3 +778,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 Источники соперника Team Playoff: `TeamPlayoffOpponentSources` читает отдельную проекцию, `PlayoffOpponentMapper` преобразует публичные имена/номера, `PlayoffOpponentController` защищает public/admin-чтение. DTO содержит состояния и ID-переходы для подписей/соединений; чтение не назначает участников. [Контракт](../specs/features/LFPT-1717-playoff-opponent-sources.md).
 
 `playoff-opponents.js` / `playoff-opponents.css` и fragment `playoff-opponents` показывают read-only источники соперника Team Playoff, включая мобильный список над публичной сеткой. Используют score-preserving `teamPlayoffEarly.refreshBracket`, событие `playoff-bracket-updated`, focus/online и polling 20s; не назначают пары и не отправляют формы.
+
+Сетка Team Playoff: TeamPlayoffOpponentSources и PlayoffBracketProjection дополняют прежний снимок всеми матчами, переходами до финала и прямыми проходами. Однозначный исторический переход проверяется по ID победителя и слоту соседнего этапа без записи; контракты — docs/endpoints/americano.md.
