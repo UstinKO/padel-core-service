@@ -103,6 +103,7 @@ try {
     assert.equal((await p.goto(new URL(path+'?lang='+lang,base).href)).status(),200);
     await p.waitForFunction(count=>document.querySelectorAll('.graph-positioned').length===count,data.matches.length);
     assert.deepEqual(await actual(p),links(data));
+    if(lang==='ru')assert.equal(await p.locator('[data-graph-view][aria-pressed="true"]').getAttribute('data-graph-view'),p.viewportSize().width<769?'stages':'scheme','Initial view follows viewport without saved preference');
    }
    await control.locator('#playoffSection details.stage-details').evaluateAll(stages=>stages.forEach(s=>s.open=true));
    await control.locator(`#pg1-${example.draft}`).fill('6');await control.locator(`#pg2-${example.draft}`).fill('5');
@@ -128,51 +129,65 @@ try {
    }
    let writes=0;const count=r=>{if(r.method()==='POST')writes++;};control.on('request',count);
    for(const width of [1440,390,320]){
-    for(const p of [control,viewer]){
-     await p.setViewportSize({width,height:1000});
-     await p.waitForTimeout(200);
-     const old=await positions(p);
-     if(width<769)await compactStages(p,data);
-     if(width===390 && lang==='ru' && p===viewer){
-      const selected=await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage');
-      await p.reload();
-      await p.waitForFunction(()=>document.querySelector('.graph-mobile'));
-      assert.equal(await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage'),selected,'Reload retains selected stage');
+    for(const mode of ['scheme','stages']){
+     for(const p of [control,viewer]){
+      const chosen=await p.locator('[data-graph-view][aria-pressed="true"]').getAttribute('data-graph-view');
+      await p.setViewportSize({width,height:1000});
+      await p.waitForTimeout(200);
+      if(width!==1440||mode==='stages')assert.equal(await p.locator('[data-graph-view][aria-pressed="true"]').getAttribute('data-graph-view'),chosen,'Explicit view survives resize');
+      await p.locator(`[data-graph-view="${mode}"]`).click();
+      await p.waitForTimeout(200);
+      assert.equal(await p.locator(`[data-graph-view="${mode}"]`).getAttribute('aria-pressed'),'true');
+      const old=await positions(p);
+      if(mode==='stages')await compactStages(p,data);
+      if(width===390 && lang==='ru' && p===viewer){
+       const selected=await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage');
+       await p.reload();
+       await p.waitForFunction(count=>document.querySelectorAll('.graph-positioned').length===count,data.matches.length);
+       assert.equal(await p.locator(`[data-graph-view="${mode}"]`).getAttribute('aria-pressed'),'true','Reload retains chosen view');
+       assert.equal(await p.locator('[data-graph-select-stage][aria-selected="true"]').getAttribute('data-graph-select-stage'),selected,'Reload retains selected stage');
+      }
+      if(p===viewer && mode==='scheme'){
+       await p.locator('#bracketFitScreen').click();
+       await p.locator('#bracketZoomReset').click();
+       await p.locator('#bracketZoomIn').click();
+      }
+      const transform=p===viewer?await p.locator('#bracketStage').getAttribute('style'):null;
+      await refresh(p);
+      assert.equal(await p.locator(`[data-graph-view="${mode}"]`).getAttribute('aria-pressed'),'true','Refresh retains chosen view');
+      if(transform)assert.equal(await p.locator('#bracketStage').getAttribute('style'),transform,'Refresh preserves zoom and pan');
+      assert.deepEqual(await positions(p),old,'Unchanged links retain positions');
+      assert.deepEqual(await actual(p),links(data),'Both views match canonical transitions');
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No page overflow');
+      const overlap=await p.locator('.graph-positioned').evaluateAll(cards=>cards.some(a=>cards.some(b=>a!==b&&a.style.left===b.style.left&&a.offsetTop<b.offsetTop&&a.offsetTop+a.offsetHeight>b.offsetTop)));
+      assert.equal(overlap,false,'Cards in one stage must not overlap');
+      assert.equal(await p.locator('.graph-team .graph-score').count(),data.matches.length*2,'Each pair has its own score');
+      assert.equal(await p.locator('.graph-team .graph-direct').count(),data.direct.length,'Direct entry stays beside its pair');
+      assert.ok((await p.locator('.graph-related a').allTextContents()).every(t=>t==='←'||t==='→'),'No repeated prose links');
+      if(mode==='stages'){
+       const link=p.locator('.graph-related a:visible').first();
+       if(await link.count()){
+        const id=(await link.getAttribute('href')).split('-').at(-1);
+        await link.click();
+        await p.locator(`[data-graph-match="${id}"].playoff-source-highlight`).waitFor();
+        assert.ok(await p.locator(`[data-graph-match="${id}"]`).isVisible(),'Arrow reveals the related match');
+       }
+      }
+      if(lang==='ru' && ((width===390 && mode==='stages')||(width===1440 && mode==='scheme'))){
+       await p.locator(p===control?'.playoff-graph-scroll':'#bracketViewport').evaluate(node=>node.scrollIntoView({block:'start'}));
+       await p.waitForTimeout(1000);
+       await p.screenshot({path:resolve(output,`${example.pairs}-${example.advanced?'assigned':'waiting'}-${p===control?'admin':'public'}-${width}-${mode}.png`)});
+      }
      }
-     if(p===viewer && width>768){
-      await p.locator('#bracketFitScreen').click();
-      await p.locator('#bracketZoomReset').click();
-      await p.locator('#bracketZoomIn').click();
-     }
-     const transform=p===viewer?await p.locator('#bracketStage').getAttribute('style'):null;
-     await refresh(p);
-     if(transform)assert.equal(await p.locator('#bracketStage').getAttribute('style'),transform,'Refresh preserves zoom and pan');
-     assert.deepEqual(await positions(p),old,'Unchanged links retain positions');
-     assert.deepEqual(await actual(p),links(data),'Both views match canonical transitions');
-     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No page overflow');
-     const overlap=await p.locator('.graph-positioned').evaluateAll(cards=>cards.some(a=>cards.some(b=>a!==b&&a.style.left===b.style.left&&a.offsetTop<b.offsetTop&&a.offsetTop+a.offsetHeight>b.offsetTop)));
-     assert.equal(overlap,false,'Cards in one stage must not overlap');
-     assert.equal(await p.locator('.playoff-graph .vs-block > .vs-badge').evaluateAll(badges=>badges.every(badge=>{
-      const range=document.createRange();range.selectNodeContents(badge);return range.getClientRects().length<=1;
-     })),true,'VS stays on one line');
-     if(lang==='ru' && width===390){
-      await p.locator(p===control?'.playoff-graph-scroll':'#bracketViewport').evaluate(node=>node.scrollIntoView({block:'start'}));
-      await p.evaluate(()=>{const card=document.querySelector('.graph-positioned');if(!window.PlayoffBracket.reveal(card.dataset.graphMatch))window.BracketZoomExport?.reveal(card);});
-      await p.waitForTimeout(1000);
-      await p.screenshot({path:resolve(output,`${example.pairs}-${example.advanced?'assigned':'waiting'}-phone-${p===control?'admin':'public'}.png`)});
-     }
-     if(p===viewer && width>768)await p.evaluate(()=>window.BracketZoomExport.reveal(document.querySelector('.graph-positioned')));
-     const link=p.locator('.graph-related a:visible').first();if(await link.count())await link.click();
-     if(lang==='ru' && width!==320){await p.locator(p===control?'#adminPlayoffGraph':'#bracketContent').screenshot({style:exportStyle,path:resolve(output,`${example.pairs}-${example.advanced?'assigned':'waiting'}-${p===control?'admin':'public'}-${width}.png`)});}
+     assert.equal(await control.locator(`#pg2-${example.draft}`).inputValue(),'5');
+     assert.equal(await control.locator(`#pg1-${example.draft}`).inputValue(),'6');
+     assert.equal(writes,0,'Changing views, stages and paths must not submit scores');
     }
-    assert.equal(await control.locator(`#pg2-${example.draft}`).inputValue(),'5');
-    assert.equal(await control.locator(`#pg1-${example.draft}`).inputValue(),'6');
-    assert.equal(writes,0,'Reading paths must not submit scores');
    }
    control.off('request',count);
    const unchanged=await(await admin.request.get(new URL(`/api/admin/tournaments/${example.event}/playoff-opponents`,base).href)).json();
    assert.deepEqual(unchanged,data,'UI reads never change fixtures or results');
-   report.cases.push({pairs:example.pairs,advanced:example.advanced,lang,widths:[1440,390,320],views:['admin','public'],draftPreserved:true,otherResultUpdated:true,links:data.transitions.length});
+   report.cases.push({pairs:example.pairs,advanced:example.advanced,lang,widths:[1440,390,320],views:['admin','public'],modes:['scheme','stages'],draftPreserved:true,otherResultUpdated:true,links:data.transitions.length});
    if(lang==='ru' && example.advanced){await mobileComparison(viewer,example,data);}
   }
  }
