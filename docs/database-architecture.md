@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.102
+> **Версия схемы:** v1.103
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -1140,3 +1140,7 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 `community_asado_signup`: составной ключ tournament_id/player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at.
 `community_asado_change`: снимки каждой версии, action, actor_id, organizer, changed_at; запись и история атомарны.
 Оплаты отменённых заявок сохраняются. Турнирные регистрации и платежи не изменяются. [Контракт](endpoints/asado.md).
+
+## Голосование сообщества (v1.103)
+
+Таблицы community_award_vote, community_award_eligibility, community_award_proposal. [Контракт](community-awards.md).

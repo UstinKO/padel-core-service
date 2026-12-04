@@ -1,0 +1,107 @@
+package com.padle.core.padelcoreservice.controller.api;
+
+import com.padle.core.application.community.AwardModels.*;
+import com.padle.core.application.community.AwardService;
+import com.padle.core.application.tournament.*;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
+import com.padle.core.padelcoreservice.service.EmailService;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.community.JdbcAsadoStore;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
+import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties={
+        "app.community.awards.open=true","app.community.awards.closes-at=2099-01-01T00:00:00Z",
+        "app.community.awards.self-voting=FORBIDDEN","app.analytics.meta.enabled=false","app.analytics.meta.access-token=",
+        "spring.mail.username=","spring.mail.password=","disposable-email-domains.checkers.daily-updated-domains=false",
+        "disposable-email-domains.checkers.reload.enabled=false","spring.security.oauth2.client.registration.google.client-id=test",
+        "spring.security.oauth2.client.registration.google.client-secret=test","recaptcha.site-key=test","recaptcha.secret-key=test"
+})
+@AutoConfigureMockMvc
+@Transactional
+class AwardIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AwardService awards;
+    @Autowired PlayerRepository players;
+    @MockitoBean EmailService email;
+    @Test void accountCsrfPrivateVotesAndReplacement() throws Exception {
+        var voter=player();var target=player();var other=player();
+        mvc.perform(get("/api/players/me/awards").accept("application/json")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).contentType("application/json")
+                .content(choice(target.getId(),0))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(target.getId(),0))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(other.getId(),0))).andExpect(status().isConflict());
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(other.getId(),1))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(get("/api/players/me/awards").with(playerUser(target))).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.votes").isEmpty())
+                .andExpect(jsonPath("$.totals").doesNotExist()).andExpect(jsonPath("$.winners").doesNotExist());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
+    }
+    @Test void eligibilityAndSuggestionsArePrivateAndSearchOmitsContact() throws Exception {
+        var voter=player();var target=player();
+        mvc.perform(get("/api/players/me/awards/DREAM_PARTNER/candidates").param("q","Awards").with(playerUser(voter)))
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("example.test"))))
+                .andExpect(content().string(not(containsString("telefono"))));
+        mvc.perform(put("/api/players/me/awards/WOMEN_PLAYER_YEAR").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(target.getId(),0))).andExpect(status().isUnprocessableEntity());
+        awards.eligibility(voter.getId(),true,false,1);awards.eligibility(target.getId(),false,true,1);
+        mvc.perform(put("/api/players/me/awards/WOMEN_PLAYER_YEAR").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(target.getId(),0))).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/community/awards/proposals").with(playerUser(voter))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/players/me/awards/proposals").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"text\":\"Private idea\"}")).andExpect(status().isOk());
+        mvc.perform(get("/api/players/me/awards").with(playerUser(voter))).andExpect(content().string(not(containsString("Private idea"))));
+    }
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void concurrentFirstVotesSerializeAndPersistOneVote() throws Exception {
+        var voter=player();var target=player();
+        var gate=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var one=pool.submit(()->{gate.await();return awards.vote(voter.getId(),Category.DREAM_PARTNER,target.getId(),0);});
+            var two=pool.submit(()->{gate.await();return awards.vote(voter.getId(),Category.DREAM_PARTNER,target.getId(),0);});
+            gate.countDown();assertThat(one.get(10,TimeUnit.SECONDS).version()).isEqualTo(1);
+            assertThat(two.get(10,TimeUnit.SECONDS).version()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();jdbc.update("DELETE FROM community_award_vote WHERE voter_id=?",voter.getId());
+            players.deleteById(voter.getId());players.deleteById(target.getId());
+        }
+    }
+    private String choice(long id,long version) {return "{\"candidateId\":%d,\"version\":%d}".formatted(id,version);}
+    private PlayerPadel player() {
+        return players.saveAndFlush(PlayerPadel.builder().nombre("Awards").apellido("Test")
+                .email(UUID.randomUUID()+"@example.test").passwordHash("test-hash").activo(true)
+                .emailConfirmado(true).nivelJugador(Nivel.C9).preferredLocale("ru").build());
+    }
+}

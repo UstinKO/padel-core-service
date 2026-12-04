@@ -1,0 +1,23 @@
+package com.padle.core.application.community;
+
+import java.time.Instant;
+import java.util.List;
+
+public final class AwardModels {
+    private AwardModels() {}
+    public enum Category { STABILITY, OPPONENTS_NIGHTMARE, DREAM_PARTNER, WOMEN_PLAYER_YEAR, FIRE_ON_COURT }
+    public enum SelfVoting { UNDECIDED, ALLOWED, FORBIDDEN }
+    public record Settings(int year, long tournamentId, boolean open, Instant closesAt, SelfVoting selfVoting) {
+        public Settings {
+            if (open && (closesAt == null || selfVoting == SelfVoting.UNDECIDED))
+                throw new IllegalArgumentException("Voting requires an agreed deadline and self-voting policy");
+        }
+    }
+    public record Candidate(long id, String name) {}
+    public record Vote(Category category, long candidateId, String candidateName, long version) {}
+    public record Ballot(Category category, boolean available, List<Candidate> suggestions) {}
+    public record Overview(int year, boolean open, Instant closesAt, SelfVoting selfVoting,
+                           List<Ballot> ballots, List<Vote> votes) {}
+    public record Eligibility(long playerId, String name, boolean voter, boolean candidate) {}
+    public record Proposal(long id, long playerId, String name, String text, Instant createdAt) {}
+}
