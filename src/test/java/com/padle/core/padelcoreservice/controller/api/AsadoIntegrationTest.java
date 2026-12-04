@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -82,6 +83,9 @@ class AsadoIntegrationTest {
                 .andExpect(jsonPath("$.amountPaid").value(0)).andExpect(jsonPath("$.version").value(1));
         mvc.perform(put("/api/players/me/asado").with(playerUser(player)).with(csrf()).contentType("application/json")
                 .content(input("@valid_name", 2, 0))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get("/players/dashboard").with(playerUser(player)).param("lang", "ru"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("data-asado-cabinet")))
+                .andExpect(content().string(not(containsString("community-asado-dashboard.js"))));
         var reopened = new AsadoService(new JdbcAsadoStore(jdbc), asado.settings());
         assertThat(reopened.overview(player.getId()).signup().orElseThrow().people()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_asado_change WHERE tournament_id=?", Long.class, EVENT)).isEqualTo(1);
@@ -137,6 +141,21 @@ class AsadoIntegrationTest {
             players.deleteById(player.getId()); clubs.deleteById(tournament.getClubId());
             jdbc.update("DELETE FROM owners_db WHERE id=?", ORGANIZER);
         }
+    }
+
+    @Test
+    void realPagesRequireAccountReturnToAsadoAndKeepAdminRegisterPrivate() throws Exception {
+        event(); var player = player();
+        mvc.perform(get("/community/asado").param("lang", "ru"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("/login?destination=*"));
+        mvc.perform(get("/community/asado").with(playerUser(player)).param("lang", "ru"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Твой Telegram")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Content-Security-Policy", containsString("connect-src 'self'")));
+        mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER + 1))))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/error/403"));
+        mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER))).param("lang", "ru"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("asado-register")));
     }
 
     private PlayerPadel player() {

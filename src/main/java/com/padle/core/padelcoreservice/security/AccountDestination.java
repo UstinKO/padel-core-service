@@ -50,6 +50,10 @@ public final class AccountDestination {
         return safe(request.getParameter(PARAMETER));
     }
 
+    public static boolean asadoPage(String value) {
+        return value != null && value.matches("/community/asado(?:\\?lang=(?:es|ru|en))?");
+    }
+
     public static boolean telegramConnect(String value) {
         return "/telegram/join".equals(value) || (value != null && value.matches("/telegram/connect(?:\\?request=[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?"));
     }

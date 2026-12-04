@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.player;
 
+import com.padle.core.application.community.AsadoService;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
@@ -46,6 +47,7 @@ public class PlayerDashboardController {
     private final ObjectMapper objectMapper;
     private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
     private final PlayerService players;
+    private final AsadoService asado;
 
     @Timed(
             name = "player.dashboard.time",
@@ -84,6 +86,7 @@ public class PlayerDashboardController {
 
             model.addAttribute("player", players.getPlayerById(player.getId()).orElseThrow());
             model.addAttribute("torneosInscritos", myTournamentIds.size());
+            model.addAttribute("asadoHasSignup", asado.overview(player.getId()).signup().isPresent());
 
             // Передаем данные турниров в JSON для JavaScript
             try {
