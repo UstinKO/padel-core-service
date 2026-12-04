@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.TelegramCampaignStore.TextVersions;
 import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -17,6 +18,12 @@ public final class CampaignModels {
             en = Objects.requireNonNullElse(en, "");
         }
         public static Texts empty() { return new Texts("", "", ""); }
+        static Texts fromStored(TextVersions versions) {
+            return new Texts(versions.es(), versions.ru(), versions.en());
+        }
+        TextVersions toStored() {
+            return new TextVersions(es, ru, en);
+        }
         public boolean localized() { return !es.isBlank() || !ru.isBlank() || !en.isBlank(); }
         public String forLanguage(String language) {
             return switch (language) { case "ru" -> ru; case "en" -> en; default -> es; };
@@ -33,13 +40,4 @@ public final class CampaignModels {
     public record Recipient(long playerId, String name, String state, String reason, int attempt, String language, String text) {}
     public record View(UUID id, Long tournamentId, String author, String text, String kind, String state,
                        OffsetDateTime createdAt, List<Recipient> recipients, boolean canConfirm, boolean canRetry, Texts texts) {}
-    public record Header(UUID id, long ownerId, Long tournamentId, String author, String text, String kind,
-                         String state, String fingerprint, OffsetDateTime createdAt, OffsetDateTime expiresAt, Texts texts) {}
-    public record Creation(Header header, boolean created) {}
-    public record Link(long playerId, long chatId, OffsetDateTime connectedAt) {}
-    public record Dispatch(UUID campaignId, long playerId, int attempt) {
-        public String key() { return "campaign:" + campaignId + ":" + playerId + ":" + attempt; }
-    }
-    public record StoredRecipient(long playerId, String name, String category, String groups, Long chatId,
-                                  OffsetDateTime connectedAt, String state, String reason, int attempt, String language, String text) {}
 }

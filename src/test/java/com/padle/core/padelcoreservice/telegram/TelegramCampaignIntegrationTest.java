@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.receipts.ReceiptData;
+import com.padle.core.application.telegram.TelegramCampaignStore;
+import com.padle.core.application.telegram.TelegramCampaignStore.Dispatch;
 import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -163,6 +165,35 @@ class TelegramCampaignIntegrationTest {
         assertThat(store.rows(global.campaignId()).get(0).reason()).isEqualTo("ACCESS_CHANGED");
         verify(api,never()).send(anyLong(),anyString(),anyList());
     }
+    @Test void dispatchRechecksTheRegistrationOfAPartnerWithoutTheirOwnEntry() {
+        var owner = owner(OwnerRole.ORGANIZER);
+        var event = event(owner);
+        var partner = player();
+        link(partner);
+        var registration = registrations.saveAndFlush(TournamentRegistration.builder()
+                .tournament(event).player(player()).partner(partner).status(RegistrationStatus.CONFIRMED)
+                .isActive(true).position(1).build());
+
+        var first = campaigns.prepare(owner, prepare(event.getId(), Set.of(), Set.of(partner.getId())));
+        campaigns.confirm(owner, first.campaignId());
+        worker.tick();
+        assertThat(campaigns.get(owner, first.campaignId()).recipients()).singleElement()
+                .extracting(Recipient::state).isEqualTo("SENT");
+
+        var second = campaigns.prepare(owner, prepare(event.getId(), Set.of(), Set.of(partner.getId())));
+        campaigns.confirm(owner, second.campaignId());
+        registration.setStatus(RegistrationStatus.PARTICIPATED);
+        registrations.saveAndFlush(registration);
+        worker.tick();
+
+        assertThat(campaigns.get(owner, second.campaignId()).recipients()).singleElement().satisfies(recipient -> {
+            assertThat(recipient.playerId()).isEqualTo(partner.getId());
+            assertThat(recipient.state()).isEqualTo("SKIPPED");
+            assertThat(recipient.reason()).isEqualTo("REGISTRATION_CHANGED");
+        });
+        verify(api, times(1)).send(chat(partner), "Тестовое сообщение", List.of());
+    }
+
     @Test void retryOnlyRepeatsCertainFailuresAndUsesAnIdempotentAction() {
         var admin=owner(OwnerRole.SUPER_ADMIN); var a=player();var b=player();var c=player();link(a);link(b);link(c);
         when(api.send(eq(chat(b)),anyString(),anyList())).thenReturn(new Result("FAILED",null),new Result("SENT",456L));
@@ -183,7 +214,8 @@ class TelegramCampaignIntegrationTest {
         try {
             var futures=pool.invokeAll(List.<Callable<Optional<Dispatch>>>of(store::claim,store::claim));
             var one=futures.get(0).get().orElseThrow(); var two=futures.get(1).get().orElseThrow();
-            assertThat(one.playerId()).isNotEqualTo(two.playerId());
+            assertThat(List.of(one, two)).extracting(Dispatch::playerId).containsExactlyInAnyOrder(a.getId(), b.getId());
+            assertThat(List.of(one, two)).extracting(Dispatch::attempt).containsExactly(1, 1);
             connections.claim(one.key(),null,null,8_100_000_000L+one.playerId()); connections.finish(one.key(),new Result("SENT",44L));
             jdbc.update("UPDATE telegram_campaign_recipients SET updated_at=CURRENT_TIMESTAMP-INTERVAL '3 minutes' WHERE campaign_id=?",draft.campaignId());
             store.recover(); worker.tick();

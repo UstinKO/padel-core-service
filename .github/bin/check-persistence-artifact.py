@@ -71,13 +71,14 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
 SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
+TELEGRAM_CAMPAIGN_ADAPTER = PERSISTENCE + 'telegram/JdbcTelegramCampaignStore'
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
                SOLO_ROSTER_ADAPTER + '.class', PAIR_PROPOSAL_ADAPTER + '.class',
-               PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class',
+               PERSISTENCE + 'telegram/JdbcTelegramPipelineControl.class', TELEGRAM_CAMPAIGN_ADAPTER + '.class',
                PERSISTENCE + 'telegram/JdbcPlayerTelegramConnections.class', PERSISTENCE + 'telegram/JdbcPlayerTelegramRequests.class',
                PERSISTENCE + 'telegram/JdbcPlayerTelegramDeliveryStore.class', PERSISTENCE + 'telegram/JpaTelegramEvents.class',
                PERSISTENCE + 'telegram/JpaLegacyTelegramPlayers.class', PERSISTENCE + 'telegram/JpaLegacyTelegramReminders.class',
@@ -107,7 +108,8 @@ LEGACY_STORAGE.update(LEGACY + name for name in (
     'service/TournamentAuditExportService',
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
-    'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType'))
+    'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType',
+    'telegram/TelegramCampaignStore'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
@@ -117,6 +119,8 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramPoller', 'telegram/PlayerTelegramNotifications',
     'telegram/PlayerTelegramSummary', 'telegram/PlayerTelegramScheduler', 'service/TelegramBotPoller',
     'service/TelegramParticipationCoordinator', 'service/TelegramReminderScheduler', 'service/TelegramMessagePreviewService',
+    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard', 'telegram/TelegramCampaignWorker',
+    'telegram/TelegramCampaignDispatch', 'mapper/TelegramAudienceMapper', 'mapper/TelegramAudienceMapperImpl',
     'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
     'controller/api/PaymentReceiptController', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
     'service/marketing/QrStatsService', 'marketing/MarketingReportService', 'marketing/RegistrationSourceReportService',
@@ -196,7 +200,7 @@ def check_archive(path, source):
         if changelog_names(app, CLASSES) or changelog_names(app):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
-            raise ValueError('В bootstrap осталась копия перенесённого JPA')
+            raise ValueError('В bootstrap осталась копия перенесённого класса хранения')
         participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
@@ -215,6 +219,9 @@ def check_archive(path, source):
                         marker in code for marker in (b'player_telegram_connections', b'player_telegram_tokens',
                                                       b'player_telegram_onboarding', b'player_contact_preferences')):
                     raise ValueError('Хранение привязки Telegram осталось в bootstrap: ' + name)
+                if any(marker in code for marker in (b'telegram_campaigns', b'telegram_campaign_recipients',
+                                                      b'telegram_campaign_actions', TELEGRAM_CAMPAIGN_ADAPTER.encode())):
+                    raise ValueError('Bootstrap обращается к хранению кампаний в обход порта: ' + name)
                 if b'tournament_social_packages' in code or SOCIAL_PACKAGE_ADAPTER.encode() in code:
                     raise ValueError('Bootstrap обращается к комплекту публикации в обход порта: ' + name)
                 if b'tournament_result_exports' in code or (PERSISTENCE + 'results/JdbcResultExportAudit').encode() in code:

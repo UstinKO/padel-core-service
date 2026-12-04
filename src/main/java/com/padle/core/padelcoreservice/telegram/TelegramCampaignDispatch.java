@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.telegram.CampaignModels.*;
+import com.padle.core.application.telegram.TelegramCampaignStore;
+import com.padle.core.application.telegram.TelegramCampaignStore.Dispatch;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
