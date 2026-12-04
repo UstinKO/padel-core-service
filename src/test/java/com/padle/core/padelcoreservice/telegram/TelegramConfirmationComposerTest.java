@@ -1,0 +1,155 @@
+package com.padle.core.padelcoreservice.telegram;
+
+import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.application.registration.ParticipationRequestStore.Request;
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.telegram.TelegramParticipationData.*;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
+import com.padle.core.padelcoreservice.service.TournamentAccessService;
+import com.padle.core.padelcoreservice.telegram.TelegramConfirmationModels.*;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.Connection;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class TelegramConfirmationComposerTest {
+    private final TelegramParticipationData data = mock(TelegramParticipationData.class);
+    private final TournamentAccessService rights = mock(TournamentAccessService.class);
+    private final PlayerTelegramAccess access = mock(PlayerTelegramAccess.class);
+    private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final TelegramParticipationCoordinator participation = mock(TelegramParticipationCoordinator.class);
+    private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
+    private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
+    private final PlayerTelegramMessages messages = mock(PlayerTelegramMessages.class);
+    private final PlayerTelegramNotifications notifications = new PlayerTelegramNotifications(data,
+            mock(InternalClubReadPort.class), participation, store, messages, delivery, access, mock(PlayerTelegramReceipts.class));
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data, rights, access, api, participation, notifications, transactions);
+    private final Owner owner = Owner.builder().id(1L).build();
+    private final Player player = new Player(2L, "Игрок", Locale.forLanguageTag("ru"), true, false);
+    private Event event;
+    private Registration row;
+    private Optional<Request> current = Optional.empty();
+
+    @BeforeEach void setup() {
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        event = new Event(10L, "Турнир", 3L, LocalDateTime.now().plusDays(1), "UTC", true, false, TournamentStatus.PUBLICADO);
+        row = new Registration(20L, 0, player, null, true, true, event);
+        when(data.event(10L)).thenReturn(Optional.of(event));
+        when(data.lockEvent(10L)).thenReturn(Optional.of(event));
+        when(data.registrations(10L)).thenAnswer(call -> List.of(row));
+        when(data.registration(20L)).thenAnswer(call -> Optional.of(row));
+        when(api.available()).thenReturn(true);
+        when(access.allowsEvent(10L)).thenReturn(true);
+        when(access.allowsPlayer(anyLong())).thenReturn(true);
+        when(store.connection(2L)).thenReturn(Optional.of(new Connection(2L, 4L, 4L, true)));
+        when(store.menuSession(4L)).thenReturn(Optional.of("generation-1"));
+        when(participation.current(any())).thenAnswer(call -> current);
+        when(participation.recipient(any(), any())).thenReturn(Optional.of(2L));
+        when(data.player(2L)).thenReturn(Optional.of(player));
+        when(messages.eventName(anyString(), any())).thenReturn("Турнир");
+        when(messages.text(eq("request"), any(), any(Object[].class))).thenReturn("Исходный текст");
+        when(participation.request(10L, owner)).thenAnswer(call -> {
+            current = Optional.of(new Request(UUID.randomUUID(), 20L, 0, null, Trigger.ORGANIZER,
+                    ParticipationStatus.PENDING, OffsetDateTime.now().plusDays(7), null));
+            return List.of(20L);
+        });
+    }
+
+    @Test void previewDoesNotSendOrOpenParticipationRequests() {
+        var preview = composer.preview(10L, owner);
+        assertThat(preview.messages()).singleElement().satisfies(message -> {
+            assertThat(message.language()).isEqualTo("ru");
+            assertThat(message.text()).isEqualTo("Исходный текст");
+        });
+        verifyNoInteractions(delivery);
+        verify(participation, never()).request(anyLong(), any());
+    }
+
+    @Test void sendsEditedTextWithExistingConfirmButtonAndConsumesDraft() {
+        var preview = composer.preview(10L, owner);
+        var command = command(preview, "Изменено <b>обычный текст</b>\nДополнение");
+        composer.send(10L, owner, command);
+        var ordered = inOrder(transactions, delivery);
+        ordered.verify(transactions).commit(any());
+        ordered.verify(delivery).sendOnce(anyString(), eq(10L), eq(20L), eq(4L), eq(command.messages().get(0).text()),
+                argThat(buttons -> buttons.stream().flatMap(List::stream).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("c:"))));
+        assertThatThrownBy(() -> composer.send(10L, owner, command)).isInstanceOf(AccountException.class);
+        verify(participation, times(1)).request(10L, owner);
+    }
+
+    @Test void rejectsAnotherAuthorAndInjectedOrDuplicateRegistrationBeforeAnyWrite() {
+        var preview = composer.preview(10L, owner);
+        assertThatThrownBy(() -> composer.send(10L, Owner.builder().id(9L).build(), command(preview, "Текст")))
+                .isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> composer.send(10L, owner, new Send(preview.draftId(), true, List.of(new Edit(99L, "Текст")))))
+                .isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> composer.send(10L, owner, new Send(preview.draftId(), true, List.of(new Edit(20L, "A"), new Edit(20L, "B")))))
+                .isInstanceOf(AccountException.class);
+        verify(participation, never()).request(anyLong(), any());
+        verifyNoInteractions(delivery);
+    }
+
+    @Test void disconnectAndRelinkToTheSameTelegramInvalidatePreview() {
+        var preview = composer.preview(10L, owner);
+        when(store.menuSession(4L)).thenReturn(Optional.of("generation-2"));
+        assertThatThrownBy(() -> composer.send(10L, owner, command(preview, "Текст"))).isInstanceOf(AccountException.class);
+        verify(participation, never()).request(anyLong(), any());
+    }
+
+    @Test void changedRegistrationAndResponseInvalidatePreview() {
+        var preview = composer.preview(10L, owner);
+        row = new Registration(20L, 1, player, null, true, true, event);
+        assertThatThrownBy(() -> composer.send(10L, owner, command(preview, "Текст"))).isInstanceOf(AccountException.class);
+        row = new Registration(20L, 0, player, null, true, true, event);
+        current = Optional.of(new Request(UUID.randomUUID(), 20L, 0, null, Trigger.ORGANIZER,
+                ParticipationStatus.CONFIRMED, OffsetDateTime.now().plusDays(1), null));
+        assertThatThrownBy(() -> composer.send(10L, owner, command(preview, "Текст"))).isInstanceOf(AccountException.class);
+        verifyNoInteractions(delivery);
+    }
+
+    @Test void doesNotOfferAnotherSendForRecordedUnknownOrFailedDelivery() {
+        when(store.deliveryResult(anyString())).thenReturn(Optional.of(new Result("UNKNOWN", null)));
+        assertThat(composer.preview(10L, owner).messages()).isEmpty();
+    }
+
+    @Test void commitFailureCannotDispatchMessages() {
+        var preview = composer.preview(10L, owner);
+        doThrow(new TransactionSystemException("fixture"))
+                .when(transactions).commit(any());
+        assertThatThrownBy(() -> composer.send(10L, owner, command(preview, "Edited")))
+                .isInstanceOf(TransactionSystemException.class);
+        verifyNoInteractions(delivery);
+    }
+
+    @Test void emptyOversizeAndUnconfirmedMessagesCannotOpenRequests() {
+        var preview = composer.preview(10L, owner);
+        for (var text : List.of(" ", "x".repeat(4097))) {
+            assertThatThrownBy(() -> composer.send(10L, owner, command(preview, text))).isInstanceOf(AccountException.class);
+        }
+        assertThatThrownBy(() -> composer.send(10L, owner, new Send(preview.draftId(), false, List.of(new Edit(20L, "Текст")))))
+                .isInstanceOf(AccountException.class);
+        verify(participation, never()).request(anyLong(), any());
+    }
+
+    private Send command(Preview preview, String text) {
+        return new Send(preview.draftId(), true, List.of(new Edit(20L, text)));
+    }
+}
