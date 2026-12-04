@@ -317,3 +317,7 @@ databaseChangeLog:
   - include:
       file: versions/v1.101-complete-early-playoff-rounds.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/v1.102-asado-signups.yaml
+      relativeToChangelogFile: true

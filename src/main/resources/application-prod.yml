@@ -68,6 +68,11 @@ server:
 
 app:
   base-url: ${APP_BASE_URL}
+  community:
+    asado:
+      tournament-id: 226
+      unit-price: 20000.00
+      registration-open: ${APP_COMMUNITY_ASADO_REGISTRATION_OPEN:true}
   participation:
     response-email:
       enabled: ${PADEL_PARTICIPATION_RESPONSE_EMAIL_ENABLED:true}

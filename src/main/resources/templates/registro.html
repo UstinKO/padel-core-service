@@ -54,6 +54,7 @@
                     data-password-rules=#{registro.field.password.hint},
                     data-captcha-required=#{registro.web.captcha},
                     data-submitting=#{auth.entry.submitting}">
+                    <input type="hidden" name="destination" th:if="${param.destination != null}" th:value="${param.destination[0]}">
                     <input type="hidden" name="tournamentId" th:if="${tournamentId != null}" th:value="${tournamentId}">
                     <!-- Ограничение частоты запросов -->
                     <div th:if="${param.error != null and param.error[0] == 'rate-limit'}"
@@ -231,7 +232,7 @@
 
                 <p class="auth-entry-switch">
                     <span th:text="#{registro.has_account}">¿Ya tienes cuenta?</span>
-                    <a th:href="@{/login(tournamentId=${tournamentId})}" class="auth-link" th:text="#{registro.login_link}">Inicia sesión</a>
+                    <a th:href="@{/login(tournamentId=${tournamentId},destination=${param.destination != null ? param.destination[0] : null})}" class="auth-link" th:text="#{registro.login_link}">Inicia sesión</a>
                 </p>
             </div>
         </div>

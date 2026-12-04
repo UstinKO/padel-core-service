@@ -268,7 +268,7 @@ hikari:
 - **Только Liquibase** управляет схемой (`ddl-auto = none`).
 - Файлы миграций находятся в `padel-persistence/src/main/resources/db/changelog/versions/`.
 - Мастер-файл расположен в `padel-persistence/src/main/resources/db/changelog/changelog-master.yaml`. Порядок include определяет порядок выполнения.
-- Текущая версия: **v1.101**
+- Текущая версия: **v1.102**
 
 **Добавление новой миграции:**
 ```
@@ -713,3 +713,9 @@ Maven Surefire задаёт общий бюджет тестового JVM: Hika
 Кампании Telegram используют отдельную PostgreSQL-очередь и неизменяемый снимок текста/адресатов, существующие transport и ledger; [контракт и ограничения](endpoints/player-telegram.md). Флаг отправки по умолчанию выключен.
 
 Журнал `tournament_result_exports` хранит факт формирования универсального отчёта: субъект, время UTC, турнир, формат, контактный режим и число строк. Телефонов, результатов и содержимого файла в журнале нет. Таблица сохраняет аудит независимо от удаления мероприятия. См. [контракт экспорта](endpoints/tournament-results-export.md).
+
+## Отдельная запись на асадо (v1.102)
+
+`community_asado_signup`: составной ключ tournament_id/player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at.
+`community_asado_change`: снимки каждой версии, action, actor_id, organizer, changed_at; запись и история атомарны.
+Оплаты отменённых заявок сохраняются. Турнирные регистрации и платежи не изменяются. [Контракт](endpoints/asado.md).

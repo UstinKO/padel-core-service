@@ -783,3 +783,18 @@ LFPT-1487: общий action-help используется на этапах Kin
 Сетка Team Playoff: TeamPlayoffOpponentSources и PlayoffBracketProjection дополняют прежний снимок всеми матчами, переходами до финала и прямыми проходами. Однозначный исторический переход проверяется по ID победителя и слоту соседнего этапа без записи; контракты — docs/endpoints/americano.md.
 
 Отображение графа Team Playoff — общий `playoff-bracket.js` / CSS, подключённые фрагментом `playoff-opponents`. В пульте это обзор со ссылками на прежние формы; публичная схема переиспользует карточки и масштаб. До 768 px оба обзора показывают плотный список выбранного этапа с переключателями и переходами к связанным матчам; sessionStorage сохраняет этап, полный экспорт остаётся общей схемой. Расширенный PlayoffOpponentBrowserTest исполняет 12/16 пар в обоих состояниях и интерфейсах.
+
+## Асадо
+
+`AsadoService` и `AsadoStore` находятся в padel-application/community, `JdbcAsadoStore` — padel-persistence/community.
+`AsadoController` обслуживает GET/PUT `/api/players/me/asado` и POST `/api/players/me/asado/cancel`;
+`AsadoAdminController` — GET `/api/admin/community/asado` и PUT `/api/admin/community/asado/{playerId}/payment`.
+`AsadoConfiguration` связывает порт и настройки. Схема v1.102: отдельная заявка и снимки истории, без турнирной записи. [Контракт](../docs/endpoints/asado.md).
+
+### LFPT-1750 — интерфейс асадо
+
+- Участник: `/community/asado`; организатор: `/admin/community/asado`, проверка управления событием.
+- `AsadoPageController` + `templates/community/asado.html` + `static/js/community-asado.js` и `static/css/community-asado.css`.
+- `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
+- Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
+- Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
