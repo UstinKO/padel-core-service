@@ -6,7 +6,11 @@ import json
 import os
 import re
 import subprocess
+import sys
+from pathlib import Path
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automation" / "telegram-relay"))
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 PREFIX = "realese-"
@@ -44,9 +48,6 @@ def tip(name):
 
 def active(refs, today):
     # check/finalize также работают из одиночной доверенной копии этого скрипта.
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automation" / "telegram-relay"))
     from release_calendar import active as select_branch
     return select_branch(refs, today)
 
@@ -54,6 +55,15 @@ def active(refs, today):
 def active_branch(today):
     refs = git("ls-remote", "--heads", "origin", "refs/heads/realese-*")
     return active([line.split("refs/heads/")[1] for line in refs.splitlines()], today)
+
+
+def task_branch(today, phase_six=False, pr=None):
+    from release_calendar import PHASE_SIX_RELEASE
+    if pr is not None:
+        from phase_six import ISSUES, closes_issue
+        pull = api(f"pulls/{pr}")
+        phase_six = any(closes_issue(pull, issue) for issue in ISSUES)
+    return PHASE_SIX_RELEASE if phase_six else active_branch(today)
 
 
 def cut(today):
@@ -254,10 +264,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["active", "cut", "prepare", "check", "finalize"])
     parser.add_argument("source", nargs="?")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--phase-six", action="store_true")
+    target.add_argument("--pr", type=int)
     args = parser.parse_args()
     now = datetime.now(MOSCOW)
     if args.command == "active":
-        print(active_branch(now.date()))
+        print(task_branch(now.date(), args.phase_six or os.getenv("PADEL_PHASE_SIX") == "1", args.pr))
     elif args.command == "cut":
         cut(now.date())
     elif args.command == "prepare":

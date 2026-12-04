@@ -113,7 +113,7 @@ jobs:
 
           python3 .github/bin/check-phase-pr.py
           target=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)
-          [[ "$target" == "$BASE" && "$BASE" == "$(python3 .github/bin/release_flow.py active)" ]] || exit 0
+          [[ "$target" == "$BASE" && "$BASE" == "$(python3 .github/bin/release_flow.py active --pr "$PR")" ]] || exit 0
           current=$(gh api "repos/${GH_REPO}/commits/$BASE" --jq .sha)
           if [ "$current" != "$BASE_SHA" ]; then
             echo "$BASE изменилась (${BASE_SHA::7} → ${current::7}) во время проверки — перепроверю на новом."

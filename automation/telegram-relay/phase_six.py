@@ -6,6 +6,7 @@ import re
 from typing import Optional
 
 import engine as eng
+from release_calendar import PHASE_SIX_RELEASE
 from release_integration import ReleaseIntegration
 
 log = logging.getLogger("telegram-relay.phase-six")
@@ -341,6 +342,7 @@ class PhaseSix:
 
         body = (
             f"Выполни GitHub issue #{number} по develop-feature. Это последовательная очередь фазы 6. "
+            f"Целевая ветка этой фазы — {PHASE_SIX_RELEASE}. Создай ветку от неё и укажи её базой PR. "
             f"Работай только с #{number}, проверь все PR по протоколу и поставь pipeline:ready "
             "после проверок этого коммита и финального ревью. Верни управление оркестратору после готовности PR."
         )
