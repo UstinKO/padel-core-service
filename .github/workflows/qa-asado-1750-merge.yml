@@ -1,0 +1,14 @@
+name: Проверка объединённой записи на асадо
+run-name: Проверка асадо — a7900a2822230da4a908527fbed5a57f90c05cef
+on:
+  push:
+    branches: ["qa/LFPT-1750-merge-a7900a2"]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  verify:
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: a7900a2822230da4a908527fbed5a57f90c05cef
