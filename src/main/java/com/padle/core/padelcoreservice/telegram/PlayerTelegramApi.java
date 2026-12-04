@@ -32,7 +32,7 @@ public class PlayerTelegramApi {
         var response = http.exchange(url("getUpdates") + "?offset=" + offset + "&limit=20&timeout=0",
                 HttpMethod.GET, HttpEntity.EMPTY, new ParameterizedTypeReference<ApiResponse<List<Update>>>() {}).getBody();
         if (response == null || !response.ok() || response.result() == null) {
-            throw new RestClientException("Telegram не подтвердил чтение обновлений");
+            throw PollFailure.rejected(response == null || response.ok() ? null : response.errorCode());
         }
         return response.result();
     }
