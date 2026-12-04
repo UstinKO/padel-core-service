@@ -29,6 +29,10 @@ REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore$NewRecipient', 'TelegramCampaignStore$Dispatch', 'TelegramCampaignStore$StoredRecipient',
     'TelegramAudienceData', 'TelegramAudienceData$Event', 'TelegramAudienceData$Player'))
 REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in (
+    'AdminXlsxExportSource', 'AdminXlsxExportSource$Dataset', 'AdminXlsxExportSource$SheetRows',
+    'AdminXlsxExportSource$CellValue', 'AdminXlsxExportSource$EmptyValue', 'AdminXlsxExportSource$NumberValue',
+    'AdminXlsxExportSource$BooleanValue', 'AdminXlsxExportSource$TextValue', 'AdminXlsxExportSource$DateValue',
+    'AdminXlsxExportSource$ReadFailure',
     'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat', 'ResultExportSource',
     'ResultExportSource$Inputs', 'ResultExportSource$Event', 'ResultExportSource$KingRun',
     'ResultExportSource$Team', 'ResultExportSource$Profile', 'ResultExportSource$Match', 'TournamentAuditExport'))
@@ -99,7 +103,7 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
 FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
-             b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/']
+             b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
 
 
 def type_references(code):

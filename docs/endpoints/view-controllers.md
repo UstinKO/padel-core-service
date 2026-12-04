@@ -451,7 +451,7 @@ JWT-эндпоинты остаются для мобильного клиент
 ### `DataExportController` → `/admin/export`
 **Файл:** `controller/test/DataExportController.java`
 
-Возвращает Excel-файл (`application/vnd.ms-excel`), не HTML. **Не view-контроллер**, оставить как есть.
+Суперадминистратор скачивает вложение `padel_db_export_yyyy-MM-dd_HH-mm.xlsx` с типом `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Контроллер собирает книгу и выдаёт вложение. Данные листов читает адаптер хранения. [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#административная-выгрузка-xlsx)
 
 ---
 
