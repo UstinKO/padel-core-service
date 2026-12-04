@@ -220,6 +220,9 @@ public class SecurityConfig {
                                 "/app",
                                 "/app/**"
                         ).permitAll()
+                        // Только GET-оболочка: контроллер перенаправляет анонимного посетителя
+                        // на вход с каноническим destination; данные остаются в защищённом API.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/community/asado").permitAll()
                         .requestMatchers("/players/dashboard", "/legacy/players/dashboard").authenticated()
                         .requestMatchers("/players/lista").authenticated()
                         .requestMatchers("/players/perfil/**").authenticated()
@@ -408,7 +411,7 @@ public class SecurityConfig {
 
             boolean notConfirmed = exception instanceof DisabledException
                     || exception instanceof org.springframework.security.authentication.LockedException;
-            var destination = AccountDestination.requested(request).filter(value -> AccountDestination.telegramConnect(value)
+            var destination = AccountDestination.requested(request).filter(value -> AccountDestination.telegramConnect(value) || AccountDestination.asadoPage(value)
                     || AccountDestination.sessionManagementPage(value).isPresent());
             response.sendRedirect(TournamentLogin.failureUrl(
                     notConfirmed ? "not_confirmed" : "true", TournamentLogin.requestedTournament(request))

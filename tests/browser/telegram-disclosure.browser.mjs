@@ -79,7 +79,7 @@ try {
             assert.equal(await panel.locator('.telegram-disclosure-expand').innerText(), labels[language][0]);
             for (const width of [1440, 390, 320]) {
                 await fits(width);
-                assert.ok((await panel.boundingBox()).height < 560, 'Свёрнутый блок слишком высокий');
+                assert.ok((await panel.boundingBox()).height < 560, 'Panel too tall: ' + width + 'px, ' + (await panel.boundingBox()).height + 'px');
                 if (account.role === 'SUPER_ADMIN' && language === 'ru') {
                     await panel.screenshot({ path: `${output}/disclosure-closed-${width}.png` });
                 }
