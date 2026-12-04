@@ -28,6 +28,7 @@
             panel.querySelectorAll('button').forEach(button => { button.disabled = false; });
             const connect = panel.querySelector('[data-tg-connect]');
             if (connect) connect.disabled = panel.dataset.available !== 'true';
+            panel.dispatchEvent(new Event('telegram:state'));
         }
     };
     const initProfile = (profile, initialState) => {
@@ -154,6 +155,7 @@
             admin.querySelector('[data-tg-confirmed]').textContent = String(confirmed);
             admin.querySelector('[data-tg-pending]').textContent = String(rows.length - confirmed);
             admin.querySelector('[data-tg-missing]').textContent = String(rows.filter(row => !row.connected).length);
+            admin.querySelector('[data-tg-connected]').textContent = String(rows.filter(row => row.connected).length);
             const list = admin.querySelector('[data-tg-participants]');
             list.replaceChildren();
             rows.forEach(row => {
@@ -166,6 +168,8 @@
                 if (!row.connected) notes.push(text(admin, 'noTelegram'));
                 if (row.preference === 'WHATSAPP') notes.push(text(admin, 'whatsappManual'));
                 else if (!row.connected) notes.push(text(admin, 'manualContact'));
+                if (row.delivery === 'SENT') notes.push(text(admin, 'deliverySent'));
+                if (row.delivery === 'NOT_SENT' && row.connected) notes.push(text(admin, 'deliveryUnsent'));
                 if (['FAILED', 'BLOCKED', 'UNKNOWN'].includes(row.delivery)) notes.push(text(admin, 'deliveryError'));
                 detail.textContent = notes.join(' · ');
                 item.append(name, detail);
@@ -174,10 +178,6 @@
         };
         const refresh = async () => { render(await request(base)); status(admin, ''); };
         admin.querySelector('[data-tg-refresh]').addEventListener('click', () => locked(admin, refresh));
-        admin.querySelector('[data-tg-request]').addEventListener('click', () => locked(admin, async () => {
-            render(await request(base + '/confirmations', 'POST'));
-            status(admin, text(admin, 'sent'));
-        }));
         const summary = admin.querySelector('[data-tg-summary]');
         if (summary) summary.addEventListener('click', () => locked(admin, async () => {
             await request('/api/admin/telegram/summary', 'POST');
