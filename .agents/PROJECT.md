@@ -791,6 +791,6 @@ LFPT-1487: общий action-help используется на этапах Kin
 
 - Участник: `/community/asado`; организатор: `/admin/community/asado`, проверка управления событием.
 - `AsadoPageController` + `templates/community/asado.html` + `static/js/community-asado.js` и `static/css/community-asado.css`.
-- `community-asado-dashboard.js` показывает ссылку существующей заявки в кабинете.
+- `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
 - Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
 - Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
