@@ -10,7 +10,7 @@
     'use strict';
 
     var MOBILE_BREAKPOINT = 768;
-    var MIN_DESKTOP_SCALE = 0.75;
+    var MIN_DESKTOP_SCALE = 0.9;
     var MIN_SCALE = 0.15;
     var MAX_SCALE = 2.0;
     var ZOOM_STEP = 0.1;
@@ -64,15 +64,21 @@
             }
         }
 
+        function compactMode() { return content.classList.contains('graph-mobile'); }
         function applyTransform() {
-            clampPan();
-            stage.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
-
+            if (compactMode()) {
+                stage.style.transform = 'none';
+                viewport.style.height = 'auto';
+                viewport.classList.remove('grabbable', 'grabbing');
+                dragging = false;
+                activeMode = null;
+                return;
+            }
             if (!isMobile()) {
-                // На десктопе высота viewport подстраивается под текущий масштаб,
-                // чтобы под уменьшенной сеткой не оставалось пустого места.
                 viewport.style.height = Math.ceil(naturalSize().height * scale) + 'px';
             }
+            clampPan();
+            stage.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
 
             var natural = naturalSize();
             var overflowing = natural.width * scale > viewport.clientWidth + 1
@@ -95,12 +101,12 @@
             return Math.min(1, fit);
         }
 
-        function applyFitScale(recenter) {
+        function applyFitScale(recenter, overview) {
             var fit = computeFitScale(isMobile());
-            if (!isMobile() && fit < MIN_DESKTOP_SCALE) {
+            if (!overview && !isMobile() && fit < MIN_DESKTOP_SCALE) {
                 fit = MIN_DESKTOP_SCALE;
             }
-            scale = fit;
+            scale = !overview && isMobile() ? Math.max(0.9, fit) : fit;
             if (recenter) {
                 panX = 0;
                 panY = 0;
@@ -154,7 +160,7 @@
         if (btnFit) {
             btnFit.addEventListener('click', function () {
                 userAdjustedZoom = false;
-                applyFitScale(true);
+                applyFitScale(true, true);
             });
         }
 
@@ -166,7 +172,7 @@
         var dragPanStartY = 0;
 
         viewport.addEventListener('mousedown', function (e) {
-            if (e.button !== 0) return;
+            if (compactMode() || e.button !== 0) return;
             dragging = true;
             dragStartX = e.clientX;
             dragStartY = e.clientY;
@@ -175,7 +181,7 @@
             viewport.classList.add('grabbing');
         });
         window.addEventListener('mousemove', function (e) {
-            if (!dragging) return;
+            if (compactMode() || !dragging) return;
             panX = dragPanStartX + (e.clientX - dragStartX);
             panY = dragPanStartY + (e.clientY - dragStartY);
             applyTransform();
@@ -207,6 +213,7 @@
         var activeMode = null; // 'pinch' | 'pan'
 
         viewport.addEventListener('touchstart', function (e) {
+            if (compactMode()) return;
             userAdjustedZoom = true;
             if (e.touches.length === 2) {
                 activeMode = 'pinch';
@@ -222,6 +229,7 @@
         }, { passive: true });
 
         viewport.addEventListener('touchmove', function (e) {
+            if (compactMode()) return;
             if (activeMode === 'pinch' && e.touches.length === 2) {
                 e.preventDefault();
                 var newDistance = touchDistance(e.touches);
@@ -237,6 +245,7 @@
         }, { passive: false });
 
         viewport.addEventListener('touchend', function (e) {
+            if (compactMode()) { activeMode = null; return; }
             if (e.touches.length === 0) {
                 activeMode = null;
             } else if (e.touches.length === 1) {
@@ -248,6 +257,19 @@
                 singleTouchPanStartY = panY;
             }
         }, { passive: true });
+
+        BracketZoomExport.reveal = function (target) {
+            if (compactMode() || !content.contains(target)) return;
+            var card = target.closest('.graph-positioned') || target;
+            var contentRect = content.getBoundingClientRect();
+            var cardRect = card.getBoundingClientRect();
+            var cardX = (cardRect.left - contentRect.left + cardRect.width / 2) / scale;
+            var cardY = (cardRect.top - contentRect.top + cardRect.height / 2) / scale;
+            panX = viewport.clientWidth / 2 - cardX * scale;
+            panY = viewport.clientHeight / 2 - cardY * scale;
+            applyTransform();
+        };
+        window.addEventListener('playoff-graph-layout', applyTransform);
 
         // ══ Resize / поворот экрана ══
         var resizeTimer = null;
@@ -278,6 +300,7 @@
                 clone.removeAttribute('id');
                 exportSlot.innerHTML = '';
                 exportSlot.appendChild(clone);
+                window.PlayoffBracket?.prepareExport(clone);
 
                 var originalLabel = btnDownload.innerHTML;
                 btnDownload.disabled = true;

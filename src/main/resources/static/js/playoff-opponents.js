@@ -31,12 +31,16 @@
         const target = sourceCard(id);
         if (!target) return;
         event.preventDefault();
+        if (window.PlayoffBracket?.reveal(id)) return;
         for (let parent = target.parentElement; parent; parent = parent.parentElement) {
             if (parent.tagName === 'DETAILS') parent.open = true;
         }
+        if (!admin) window.BracketZoomExport?.reveal?.(target);
         target.tabIndex = -1;
         target.focus({preventScroll: true});
-        target.scrollIntoView({behavior: 'smooth', block: 'center'});
+        const scrollTarget = !admin && document.getElementById('bracketContent')?.contains(target)
+            ? document.getElementById('bracketViewport') : target;
+        scrollTarget.scrollIntoView({behavior:'smooth', block:'center'});
         target.classList.add('playoff-source-highlight');
         setTimeout(() => target.classList.remove('playoff-source-highlight'), 2400);
     }
@@ -98,6 +102,7 @@
                 fallback.append(mobile);
             }
         }
+        window.PlayoffBracket?.render(data);
     }
 
     async function refreshActualCards() {
@@ -112,8 +117,8 @@
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.getElementById('bracketContent');
         if (!next) throw new Error();
+        window.PlayoffBracket?.captureView();
         bracket.replaceChildren(...next.childNodes);
-        window.dispatchEvent(new Event('resize'));
     }
 
     async function refresh() {
@@ -126,8 +131,7 @@
             if (!response.ok) throw new Error();
             const data = await response.json();
             if (current !== revision) return;
-            // Разрешённая правка счёта может не изменить связи между матчами.
-            // Обновляем и сами карточки через существующий механизм сохранения черновиков.
+            // Обновляем карточки вместе со связями, используя существующее сохранение черновиков.
             if (snapshot && (snapshot.waiting.length || snapshot.transitions.length || snapshot.reason
                     || JSON.stringify(snapshot) !== JSON.stringify(data))) await refreshActualCards();
             snapshot = data;
