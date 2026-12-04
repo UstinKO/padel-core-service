@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.padelcoreservice.security.AccountDestination;
 import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.padelcoreservice.config.RecaptchaProperties;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
@@ -150,6 +151,9 @@ public class PlayerPadelController {
             } catch (Exception e) {
                 log.error("❌ No se pudo autenticar automáticamente: {}", e.getMessage());
             }
+
+            var asado = AccountDestination.requested(httpRequest).filter(AccountDestination::asadoPage);
+            if (asado.isPresent()) return "redirect:" + asado.orElseThrow();
 
             return "redirect:" + TournamentLogin.requestedTournament(httpRequest)
                     .map(TournamentLogin::registrationUrl).orElse("/?welcome=true");
