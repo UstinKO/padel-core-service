@@ -13,8 +13,14 @@ public final class AwardModels {
                 throw new IllegalArgumentException("Voting requires an agreed deadline and self-voting policy");
         }
     }
-    public record Candidate(long id, String name) {}
-    public record Vote(Category category, long candidateId, String candidateName, long version) {}
+    public record Candidate(Long id, String name, String guestCandidateKey) {
+        public Candidate(long id, String name) { this(id, name, null); }
+    }
+    public record Vote(Category category, Long candidateId, String candidateName, long version, String guestCandidateKey) {
+        public Vote(Category category, long candidateId, String candidateName, long version) {
+            this(category, candidateId, candidateName, version, null);
+        }
+    }
     public record Ballot(Category category, boolean available, List<Candidate> suggestions) {}
     public record Overview(int year, boolean open, Instant closesAt, SelfVoting selfVoting,
                            List<Ballot> ballots, List<Vote> votes) {}

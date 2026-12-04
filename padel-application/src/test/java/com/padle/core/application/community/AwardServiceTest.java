@@ -73,11 +73,49 @@ class AwardServiceTest {
         assertThatThrownBy(()->service.propose(10,"x".repeat(1501))).hasMessage("INVALID_PROPOSAL");
         service.propose(10,"  My idea  ");assertThat(store.proposal).isEqualTo("My idea");
     }
+    @Test void approvedGuestCandidateAppearsWithoutCreatingAProfileAndRemainsInItsCategory() {
+        store.guests=List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov"));
+        assertThat(service.overview(10).ballots().stream().filter(b->b.category()==DREAM_PARTNER).findFirst().orElseThrow().suggestions())
+                .extracting(Candidate::guestCandidateKey).contains("nikita-khvostikov");
+        assertThat(service.search(10,DREAM_PARTNER,"Хвостиков")).extracting(Candidate::guestCandidateKey).containsExactly("nikita-khvostikov");
+        assertThat(service.search(10,DREAM_PARTNER,"XBOCTUKOB")).hasSize(1);
+        var vote=service.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0);
+        assertThat(vote.candidateId()).isNull();assertThat(vote.guestCandidateKey()).isEqualTo("nikita-khvostikov");
+        assertThat(store.people).isEmpty();
+        assertThatThrownBy(()->service.vote(10,FIRE_ON_COURT,null,"nikita-khvostikov",0)).hasMessage("INVALID_CANDIDATE");
+        assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,null,"made-up-person",0)).hasMessage("INVALID_CANDIDATE");
+        assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,208L,"nikita-khvostikov",0)).hasMessage("INVALID_CANDIDATE");
+        assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,null,null,0)).hasMessage("INVALID_CANDIDATE");
+    }
+    @Test void guestRetryAndChangingBetweenProfileAndGuestPreserveOneVersionedVote() {
+        candidate(208);store.guests=List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov"));
+        var previous=new Vote(DREAM_PARTNER,null,"Nikita Khvostikov",2,"nikita-khvostikov");store.existing=List.of(previous);
+        assertThat(service.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0)).isSameAs(previous);
+        assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,208L,null,1)).hasMessage("VERSION_CONFLICT");
+        assertThat(service.vote(10,DREAM_PARTNER,208L,null,2).version()).isEqualTo(3);
+        store.existing=List.of(new Vote(DREAM_PARTNER,208,"Player 208",3));
+        assertThat(service.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",3).version()).isEqualTo(4);
+    }
+    @Test void agreedDeadlineClosesExactlyAt2359BuenosAires() {
+        var deadline=ZonedDateTime.of(2026,12,26,23,59,0,0,ZoneId.of("America/Argentina/Buenos_Aires")).toInstant();
+        assertThat(deadline).isEqualTo(Instant.parse("2026-12-27T02:59:00Z"));
+        store.guests=List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov"));
+        var settings=new Settings(2026,226,true,deadline,SelfVoting.FORBIDDEN);
+        var before=new AwardService(store,settings,Clock.fixed(deadline.minusSeconds(1),ZoneOffset.UTC));
+        assertThat(before.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0).version()).isEqualTo(1);
+        var after=new AwardService(store,settings,Clock.fixed(deadline,ZoneOffset.UTC));
+        assertThatThrownBy(()->after.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0)).hasMessage("CLOSED");
+    }
     private static class Memory implements AwardStore {
         final Map<Long,Candidate> people=new HashMap<>();
         final Set<Long> voters=new HashSet<>(),candidates=new HashSet<>();
         final List<Vote> saved=new ArrayList<>();
-        List<Vote> existing=List.of();List<Candidate> results=List.of();String proposal;
+        List<Vote> existing=List.of();List<Candidate> results=List.of(),guests=List.of();String proposal;
+        public List<Candidate> guestCandidates(int year,Category c) { return c==DREAM_PARTNER?guests:List.of(); }
+        public Vote saveGuest(int year,long id,Category c,String key,long version) {
+            var guest=guests.stream().filter(g->key.equals(g.guestCandidateKey())).findFirst().orElseThrow();
+            var vote=new Vote(c,null,guest.name(),version,key);saved.add(vote);return vote;
+        }
         public void lockPlayer(long id) {}
         public Optional<Candidate> candidate(long id) {return Optional.ofNullable(people.get(id));}
         public List<Candidate> search(String q) {return results;}

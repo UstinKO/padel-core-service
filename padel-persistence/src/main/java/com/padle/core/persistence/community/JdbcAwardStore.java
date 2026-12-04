@@ -25,20 +25,38 @@ public class JdbcAwardStore implements AwardStore {
                 ORDER BY lower(nombre),lower(apellido),id LIMIT 50
                 """,(rs,n)->new Candidate(rs.getLong("id"),rs.getString("name")),query);
     }
+    @Override public List<Candidate> guestCandidates(int year,Category category) {
+        return jdbc.query("""
+                SELECT guest_candidate_key,display_name FROM community_award_guest_candidate
+                WHERE award_year=? AND category=? ORDER BY display_name,guest_candidate_key
+                """,(rs,n)->new Candidate(null,rs.getString("display_name"),rs.getString("guest_candidate_key")),year,category.name());
+    }
     @Override public List<Vote> votes(int year,long id) {
         return jdbc.query("""
-                SELECT v.category,v.candidate_id,concat(p.nombre,' ',p.apellido) name,v.version
-                FROM community_award_vote v JOIN player_padel_db p ON p.id=v.candidate_id
+                SELECT v.category,v.candidate_id,v.guest_candidate_key,v.version,
+                       CASE WHEN v.guest_candidate_key IS NOT NULL THEN g.display_name ELSE concat(p.nombre,' ',p.apellido) END name
+                FROM community_award_vote v LEFT JOIN player_padel_db p ON p.id=v.candidate_id
+                LEFT JOIN community_award_guest_candidate g ON g.award_year=v.award_year
+                     AND g.category=v.category AND g.guest_candidate_key=v.guest_candidate_key
                 WHERE v.award_year=? AND v.voter_id=? ORDER BY v.category
-                """,(rs,n)->new Vote(Category.valueOf(rs.getString("category")),rs.getLong("candidate_id"),
-                rs.getString("name"),rs.getLong("version")),year,id);
+                """,(rs,n)->new Vote(Category.valueOf(rs.getString("category")),rs.getObject("candidate_id",Long.class),
+                rs.getString("name"),rs.getLong("version"),rs.getString("guest_candidate_key")),year,id);
     }
     @Override public Vote save(int year,long voter,Category c,long target,long version) {
         jdbc.update("""
                 INSERT INTO community_award_vote(award_year,voter_id,category,candidate_id,version)
                 VALUES (?,?,?,?,?) ON CONFLICT(award_year,voter_id,category)
-                DO UPDATE SET candidate_id=EXCLUDED.candidate_id,version=EXCLUDED.version,updated_at=now()
+                DO UPDATE SET candidate_id=EXCLUDED.candidate_id,guest_candidate_key=NULL,version=EXCLUDED.version,updated_at=now()
                 """,year,voter,c.name(),target,version);
+        return votes(year,voter).stream().filter(v->v.category()==c).findFirst().orElseThrow();
+    }
+    @Override public Vote saveGuest(int year,long voter,Category c,String guestKey,long version) {
+        jdbc.update("""
+                INSERT INTO community_award_vote(award_year,voter_id,category,guest_candidate_key,version)
+                VALUES (?,?,?,?,?) ON CONFLICT(award_year,voter_id,category)
+                DO UPDATE SET candidate_id=NULL,guest_candidate_key=EXCLUDED.guest_candidate_key,
+                version=EXCLUDED.version,updated_at=now()
+                """,year,voter,c.name(),guestKey,version);
         return votes(year,voter).stream().filter(v->v.category()==c).findFirst().orElseThrow();
     }
     @Override public boolean eligible(int year,long id,boolean candidate) {

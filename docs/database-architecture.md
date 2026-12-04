@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.103
+> **Версия схемы:** v1.104
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 
@@ -1144,3 +1144,7 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 ## Голосование сообщества (v1.103)
 
 Таблицы community_award_vote, community_award_eligibility, community_award_proposal. [Контракт](community-awards.md).
+
+## Кандидаты наград без профиля (v1.104)
+
+community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).
