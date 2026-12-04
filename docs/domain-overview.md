@@ -854,3 +854,7 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 |---|---|---|
 | GET | `/api/admin/events/calendar` | Все доступные события выбранного месяца и клубы, без записи данных; [контракт](endpoints/admin-event-calendar.md) |
 `FinishedResultsController`: `GET`/`POST /admin/tournaments/{tournamentId}/finished-results/data` — чтение и исправление завершённых результатов с проверкой прав на турнир, CSRF и версии. [Контракт редактора](finished-results-editor.md).
+
+## Асадо
+
+Отдельная запись с Telegram и количеством людей, независимая от падела. [Контракт и права](endpoints/asado.md).
