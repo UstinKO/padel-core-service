@@ -68,7 +68,7 @@ class AsadoIntegrationTest {
         mvc.perform(put("/api/players/me/asado").with(playerUser(player)).with(csrf()).param("lang", "ru")
                 .contentType("application/json").content(input("+5491123456789", 2, 0)))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ASADO_TELEGRAM_REQUIRED"))
-                .andExpect(jsonPath("$.detail").value(containsString("Telegram")));
+                .andExpect(jsonPath("$.detail").value(containsString("Telegram"), String.class));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_asado_signup", Long.class)).isZero();
     }
 
