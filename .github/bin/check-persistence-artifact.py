@@ -72,8 +72,10 @@ HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
 SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 TELEGRAM_CAMPAIGN_ADAPTER = PERSISTENCE + 'telegram/JdbcTelegramCampaignStore'
+PREVIEW_ADAPTERS = {PERSISTENCE + 'preview/' + name + '.class' for name in (
+    'JdbcPreviewDatabaseVerifier', 'JdbcPreviewFixtureState', 'JdbcPreviewFixtureStorage', 'JpaPlayoffPilotResults')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
-            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES
+            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -131,7 +133,9 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
-    'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl'))
+    'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
+    'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
+    'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData'))
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
