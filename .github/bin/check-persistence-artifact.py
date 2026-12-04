@@ -74,8 +74,10 @@ SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages
 TELEGRAM_CAMPAIGN_ADAPTER = PERSISTENCE + 'telegram/JdbcTelegramCampaignStore'
 PREVIEW_ADAPTERS = {PERSISTENCE + 'preview/' + name + '.class' for name in (
     'JdbcPreviewDatabaseVerifier', 'JdbcPreviewFixtureState', 'JdbcPreviewFixtureStorage', 'JpaPlayoffPilotResults')}
+ELO_ADAPTERS = {PERSISTENCE + 'elo/' + name + '.class' for name in (
+    'JdbcEloMatchHistory', 'JdbcPreviewEloCorrections', 'JdbcEloPilotFeedback')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
-            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS
+            | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -111,7 +113,7 @@ LEGACY_STORAGE.update(LEGACY + name for name in (
     'model/ParticipationRequest', 'repository/ParticipationRequestRepository', 'model/enums/ParticipationStatus',
     'model/Ranking', 'repository/RankingRepository', 'service/RankingService',
     'model/Match', 'repository/MatchRepository', 'model/enums/MatchStatus', 'model/enums/MatchType',
-    'telegram/TelegramCampaignStore'))
+    'telegram/TelegramCampaignStore', 'rating/feedback/EloPilotFeedbackRepository'))
 LEGACY_STORAGE.update(LEGACY + 'model/americano/' + name for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for name in AMERICANO_MODELS)
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
@@ -135,7 +137,9 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
     'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
-    'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData'))
+    'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',
+    'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
+    'rating/feedback/EloPilotFeedbackService'))
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
@@ -230,6 +234,8 @@ def check_archive(path, source):
                     raise ValueError('Bootstrap обращается к комплекту публикации в обход порта: ' + name)
                 if b'tournament_result_exports' in code or (PERSISTENCE + 'results/JdbcResultExportAudit').encode() in code:
                     raise ValueError('Bootstrap обращается к журналу выгрузок в обход порта: ' + name)
+                if any(marker in code for marker in (b'ui_preview.elo_score_corrections', b'elo_pilot_feedback_db')):
+                    raise ValueError('SQL истории Elo или обратной связи остался в bootstrap: ' + name)
                 if b'pair_replacement_notices_db' in code or PAIR_NOTICE_ADAPTER.encode() in code:
                     raise ValueError('Bootstrap обращается к уведомлениям о замене партнёра в обход порта: ' + name)
                 if b'solo_roster_operations_db' in code or SOLO_ROSTER_ADAPTER.encode() in code:

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
 import com.padle.core.padelcoreservice.rating.EloPilotSnapshot;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
@@ -9,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,23 +38,23 @@ public class PilotEloRefresh {
     private final PreviewEloReplay replay;
     private final boolean formatWeighted;
     private final boolean excludeMixedPairs;
-    private final JdbcClient jdbc;
+    private final EloMatchHistory storage;
 
-    public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, JdbcClient jdbc,
+    public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, EloMatchHistory storage,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff)
             throws IOException {
-        this(mapper, properties, historyPath, jdbc, king, americano, playoff, false, false);
+        this(mapper, properties, historyPath, storage, king, americano, playoff, false, false);
     }
 
-    public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, JdbcClient jdbc,
+    public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, EloMatchHistory storage,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff,
                            boolean formatWeighted) throws IOException {
-        this(mapper, properties, historyPath, jdbc, king, americano, playoff, formatWeighted, false);
+        this(mapper, properties, historyPath, storage, king, americano, playoff, formatWeighted, false);
     }
 
     @Autowired
     public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties,
-                           @Value("${app.rating.pilot.history}") Path historyPath, JdbcClient jdbc,
+                           @Value("${app.rating.pilot.history}") Path historyPath, EloMatchHistory storage,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff,
                            @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted,
                            @Value("${app.rating.pilot.exclude-mixed-pairs:true}") boolean excludeMixedPairs)
@@ -77,9 +77,9 @@ public class PilotEloRefresh {
         }
         this.formatWeighted = formatWeighted || initial.formatWeighted();
         this.excludeMixedPairs = excludeMixedPairs;
-        this.jdbc = jdbc;
+        this.storage = storage;
         replay = new PreviewEloReplay(initial.startStep(), this.formatWeighted);
-        live = new PreviewEloLiveEvents(jdbc, king, americano, playoff);
+        live = new PreviewEloLiveEvents(storage, king, americano, playoff);
     }
 
     public boolean isFormatWeighted() {
@@ -88,16 +88,13 @@ public class PilotEloRefresh {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PreviewEloRanking.Snapshot calculate() {
-        var testIds = Set.copyOf(jdbc.sql("SELECT id FROM tournaments_db WHERE is_test_tournament = true")
-                .query(Long.class).list());
+        var testIds = storage.testTournamentIds();
         var excluded = new HashSet<>(source.excludedEvents());
         testIds.forEach(id -> excluded.add("S-" + id));
         var history = excludeTestTournaments(correctJuneQuarterfinal(source.merge(
                 live.load(source.liveAfter(), source.managedIds(), excluded))), testIds);
         if (excludeMixedPairs) {
-            var mixedPairIds = Set.copyOf(jdbc.sql("""
-                    SELECT id FROM tournaments_db WHERE genero_formato = 'MIXTO' AND modalidad = 'DOBLES'
-                    """).query(Long.class).list());
+            var mixedPairIds = storage.mixedPairTournamentIds();
             history = excludeMixedPairs(history, mixedPairIds);
         }
         var asOf = history.events().stream().map(PreviewEloReplay.Event::day).max(LocalDate::compareTo)
@@ -117,11 +114,8 @@ public class PilotEloRefresh {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<Long, List<UnratedTournament>> mixedPairHistory() {
         if (!excludeMixedPairs) return Map.of();
-        var testIds = Set.copyOf(jdbc.sql("SELECT id FROM tournaments_db WHERE is_test_tournament = true")
-                .query(Long.class).list());
-        var mixedIds = Set.copyOf(jdbc.sql("""
-                SELECT id FROM tournaments_db WHERE genero_formato = 'MIXTO' AND modalidad = 'DOBLES'
-                """).query(Long.class).list());
+        var testIds = storage.testTournamentIds();
+        var mixedIds = storage.mixedPairTournamentIds();
         var excluded = new HashSet<>(source.excludedEvents());
         testIds.forEach(id -> excluded.add("S-" + id));
         var history = excludeTestTournaments(correctJuneQuarterfinal(source.merge(

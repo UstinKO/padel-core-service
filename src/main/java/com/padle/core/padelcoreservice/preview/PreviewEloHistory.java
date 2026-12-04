@@ -1,10 +1,11 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.elo.PreviewEloCorrections;
+import com.padle.core.application.elo.PreviewEloCorrections.Score;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +16,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Profile("preview")
@@ -27,18 +28,18 @@ import java.util.stream.Collectors;
 public class PreviewEloHistory {
     private final PreviewEloReplay.History history;
     private final Map<String, PreviewEloReplay.Game> historicalGames;
-    private final JdbcClient jdbc;
+    private final PreviewEloCorrections storage;
     private final PreviewEloLiveEvents liveEvents;
     private final PreviewEloReplay replay;
     private final boolean includeTestResults;
     private final int startStep;
 
-    public PreviewEloHistory(ObjectMapper mapper, @Value("${app.preview.elo-history}") Path path, JdbcClient jdbc,
+    public PreviewEloHistory(ObjectMapper mapper, @Value("${app.preview.elo-history}") Path path, PreviewEloCorrections storage,
                              PreviewEloLiveEvents liveEvents, PreviewConfiguration.DatabaseIdentity identity,
                              @Value("${app.preview.elo-start-step:0}") int startStep,
                              @Value("${app.preview.elo-include-test-results:true}") boolean includeTestResults)
             throws IOException {
-        this.jdbc = jdbc;
+        this.storage = storage;
         this.liveEvents = liveEvents;
         this.startStep = startStep;
         this.includeTestResults = includeTestResults;
@@ -51,18 +52,8 @@ public class PreviewEloHistory {
         if (historicalGames.isEmpty()) {
             throw new IllegalArgumentException("История Elo не содержит матчей");
         }
-        jdbc.sql("""
-                CREATE TABLE IF NOT EXISTS ui_preview.elo_score_corrections (
-                    match_key text PRIMARY KEY,
-                    left_score integer NOT NULL CHECK (left_score >= 0),
-                    right_score integer NOT NULL CHECK (right_score >= 0),
-                    reason text NOT NULL,
-                    updated_at timestamptz NOT NULL DEFAULT now()
-                )
-                """).update();
+        storage.initialize();
     }
-
-    private record Score(int left, int right) { }
 
     int startStep() {
         return startStep;
@@ -77,13 +68,10 @@ public class PreviewEloHistory {
         if (!includeTestResults) {
             return replay.replay(cutoff, history.names(), history.events());
         }
-        var corrections = jdbc.sql("SELECT match_key,left_score,right_score FROM ui_preview.elo_score_corrections")
-                .query((row, index) -> Map.entry(row.getString(1), new Score(row.getInt(2), row.getInt(3))))
-                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        var corrections = storage.scores();
         var live = liveEvents.load(cutoff);
-        var events = new ArrayList<PreviewEloReplay.Event>(history.events().size() + live.events().size());
-        history.events().forEach(event -> events.add(corrected(event, corrections)));
-        events.addAll(live.events());
+        var events = Stream.concat(history.events().stream().map(event -> corrected(event, corrections)),
+                live.events().stream()).toList();
         var names = new HashMap<>(live.names());
         names.putAll(history.names());
         var combined = new PreviewEloReplay.History(names, events, history.aliases());
@@ -110,13 +98,6 @@ public class PreviewEloHistory {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимый счёт");
         }
-        jdbc.sql("""
-                INSERT INTO ui_preview.elo_score_corrections(match_key,left_score,right_score,reason)
-                VALUES (:key,:left,:right,:reason)
-                ON CONFLICT (match_key) DO UPDATE
-                  SET left_score=excluded.left_score,right_score=excluded.right_score,
-                      reason=excluded.reason,updated_at=now()
-                """).param("key", matchKey).param("left", left).param("right", right)
-                .param("reason", reason).update();
+        storage.save(matchKey, left, right, reason);
     }
 }
