@@ -66,6 +66,7 @@ function startTeamPlayoffPublicUpdates(tournamentId) {
 
     function scheduleReload() {
         clearTimeout(reloadTimer);
+        if (window.PlayoffBracket && document.getElementById('bracketContent')) return;
         if (connected && navigator.onLine) {
             reloadTimer = setTimeout(() => window.location.reload(), 1500);
         }

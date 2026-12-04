@@ -781,3 +781,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 `playoff-opponents.js` / `playoff-opponents.css` и fragment `playoff-opponents` показывают read-only источники соперника Team Playoff, включая мобильный список над публичной сеткой. Используют score-preserving `teamPlayoffEarly.refreshBracket`, событие `playoff-bracket-updated`, focus/online и polling 20s; не назначают пары и не отправляют формы.
 
 Сетка Team Playoff: TeamPlayoffOpponentSources и PlayoffBracketProjection дополняют прежний снимок всеми матчами, переходами до финала и прямыми проходами. Однозначный исторический переход проверяется по ID победителя и слоту соседнего этапа без записи; контракты — docs/endpoints/americano.md.
+
+Отображение графа Team Playoff — общий `playoff-bracket.js` / CSS, подключённые фрагментом `playoff-opponents`. В пульте это обзор со ссылками на прежние формы; публичная схема переиспользует карточки и масштаб. Расширенный PlayoffOpponentBrowserTest исполняет 12/16 пар в обоих состояниях и интерфейсах.
