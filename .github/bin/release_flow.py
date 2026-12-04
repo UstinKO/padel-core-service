@@ -56,11 +56,21 @@ def active_branch(today):
     return active([line.split("refs/heads/")[1] for line in refs.splitlines()], today)
 
 
+def weekly_pair(today, source=None):
+    if source is None:
+        friday = today - timedelta(days=(today.weekday() - 4) % 7)
+        source_day = friday + timedelta(days=3)
+    else:
+        source_day, _ = source_version(source)
+        if source != branch(source_day):
+            raise ValueError("Укажите недельную релизную ветку в каноническом формате")
+    return branch(source_day), branch(source_day + timedelta(days=7))
+
+
 def cut(today):
     if today.weekday() != 4:
         raise ValueError("Открытие новой ветки выполняется в пятницу по Москве")
-    source = branch(today + timedelta(days=3))
-    target = branch(today + timedelta(days=10))
+    source, target = weekly_pair(today)
     if active_branch(today) != target:
         api("git/refs", "-f", f"ref=refs/heads/{target}", "-f", "sha=" + tip(source))
     print(target)
