@@ -46,18 +46,37 @@ def included(pull, tip):
                 and flow.contains(pull["merge_commit_sha"], tip))
 
 
+def close_accepted_milestone():
+    path = f"milestones/{MILESTONE}"
+    milestone = flow.api(path)
+    if milestone["open_issues"]:
+        return False
+    if milestone["state"] == "closed":
+        return True
+    updated = flow.api(path, "--method", "PATCH", "-f", "state=closed")
+    if updated["open_issues"]:
+        flow.api(path, "--method", "PATCH", "-f", "state=open")
+        print("При закрытии раздела появились новые задачи. Раздел снова открыт.")
+        return False
+    print(f"Раздел #{MILESTONE} закрыт после проверки состава и приёмки.")
+    return updated["state"] == "closed"
+
+
 def main():
     today = datetime.now(flow.MOSCOW).date()
     version = flow.source_version(SOURCE)
+    if not version[0] - timedelta(days=3) <= today <= version[0]:
+        print("Дата вне согласованного окна завершения фазы.")
+        return
+    sha = flow.tip(SOURCE)
+    if not accepted(sha) or not close_accepted_milestone():
+        return
     if today != version[0]:
-        print("Ожидается согласованная дата выпуска по Москве.")
+        print("Фаза завершена. Выкладка ожидает понедельника по Москве.")
         return
     released = flow.tags()
     if max(released) >= version:
         print("Этот или более новый выпуск уже зарегистрирован.")
-        return
-    sha = flow.tip(SOURCE)
-    if not accepted(sha):
         return
     flow.check_halt()
     master = flow.tip("master")

@@ -1,13 +1,12 @@
 name: Выпустить принятую фазу 6 7 декабря
 on:
   schedule:
-    - cron: '11,41 21-23 6 12 *'
-    - cron: '11,41 0-20 7 12 *'
+    - cron: '11,41 * 4-7 12 *'
   workflow_dispatch:
 
 permissions:
   contents: read
-  issues: read
+  issues: write
   pull-requests: write
   actions: write
 
