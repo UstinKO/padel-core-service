@@ -370,6 +370,20 @@ class PhaseSixTest(unittest.TestCase):
         self.engine.now = lambda: 1000
         return card, pull
 
+    def test_ready_pull_for_other_week_is_retargeted_once_in_its_existing_card(self):
+        card, pull = self.ready_merge()
+        pull["base"]["ref"] = "realese-2026.12.14"
+        self.tick()
+        task = self.store.get(card)
+        self.assertEqual(task["status"], eng.QUEUED)
+        self.assertIn("существующем PR #45", task["next_text"])
+        self.assertIn("согласованная цель realese-2026.12.7", task["next_text"])
+        self.store.update(card, status=eng.MERGING)
+        self.open_engine()
+        self.tick()
+        self.assertEqual(self.store.get(card)["status"], eng.MERGING)
+        self.assertIsNone(self.task_id(1616))
+
     def test_green_pr_with_lost_merge_signal_reuses_card_once_across_restart(self):
         card, pull = self.ready_merge()
         self.phase.notice("Очередь фазы 6 ждёт решения. Конфликт при вливании.")

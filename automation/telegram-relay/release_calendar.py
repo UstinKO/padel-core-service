@@ -4,6 +4,9 @@ from datetime import date, timedelta
 import re
 
 
+PHASE_SIX_RELEASE = "realese-2026.12.7"
+
+
 def active(refs, today):
     # В пятницу открывается выпуск через десять дней. До фактического создания
     # его ветки предыдущая продолжает принимать работу.

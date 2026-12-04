@@ -1,11 +1,9 @@
 """Проверки GitHub для последовательной интеграции фазы 6 в недельную ветку."""
 
-from datetime import datetime
 import os
 import re
-from zoneinfo import ZoneInfo
 
-from release_calendar import active
+from release_calendar import PHASE_SIX_RELEASE
 
 REQUIRED_JOBS = {"frontend", "backend", "browser-marketing", "build"}
 
@@ -19,11 +17,8 @@ class ReleaseIntegration:
         return self.github._get(self.root + path)
 
     def active_release(self):
-        prefix = "refs/heads/"
-        refs = {r["ref"].removeprefix(prefix): r["object"]["sha"]
-                for r in self.get("git/matching-refs/heads/realese-")}
-        name = active(refs, datetime.now(ZoneInfo("Europe/Moscow")).date())
-        return name, refs[name]
+        ref = self.get("git/ref/heads/" + PHASE_SIX_RELEASE)
+        return PHASE_SIX_RELEASE, ref["object"]["sha"]
 
     def latest_pr_run(self, pull):
         head = pull["head"]["sha"]

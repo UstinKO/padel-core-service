@@ -1,0 +1,29 @@
+name: Выпустить принятую фазу 6 7 декабря
+on:
+  schedule:
+    - cron: '11,41 21-23 6 12 *'
+    - cron: '11,41 0-20 7 12 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: phase-six-december-7-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'UstinKO/padel-core-service' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Проверить приёмку и запросить штатную выкладку в согласованный день
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/bin/phase_six_release.py
