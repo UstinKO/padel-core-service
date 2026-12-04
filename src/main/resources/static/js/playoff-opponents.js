@@ -31,6 +31,7 @@
         const target = sourceCard(id);
         if (!target) return;
         event.preventDefault();
+        if (window.PlayoffBracket?.reveal(id)) return;
         for (let parent = target.parentElement; parent; parent = parent.parentElement) {
             if (parent.tagName === 'DETAILS') parent.open = true;
         }
@@ -116,6 +117,7 @@
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.getElementById('bracketContent');
         if (!next) throw new Error();
+        window.PlayoffBracket?.captureView();
         bracket.replaceChildren(...next.childNodes);
     }
 

@@ -15,6 +15,11 @@ let page;
 async function expand() {
     await page.locator('#playoffSection details.stage-details').evaluateAll(stages => stages.forEach(s => s.open = true));
 }
+async function showWaitingStage(p) {
+    if (await p.locator('#bracketContent.graph-mobile').count()) {
+        await p.locator('[data-graph-select-stage="QUARTER_FINAL"]').click();
+    }
+}
 async function api(context, path, data) {
     const csrf = (await context.cookies()).find(c => c.name === 'XSRF-TOKEN');
     const response = await context.request.fetch(new URL(path, base).href, {
@@ -80,11 +85,14 @@ try {
         for (const width of [1440,390,320]) {
             for (const p of [page,publicPage]) {
                 await p.setViewportSize({width,height:1000});
+                await p.waitForTimeout(100);
+                await showWaitingStage(p);
                 const box=p.locator('.playoff-opponent-info:visible').first();
                 if (!await box.locator('details').evaluate(d=>d.open)) await box.locator('summary').click();
                 assert.equal(await box.locator('details').evaluate(d=>d.open),true);
                 await box.locator('.opponent-source-link').click();
                 assert.ok(await p.locator('.playoff-source-highlight').count());
+                await showWaitingStage(p);
                 const bounds=await box.boundingBox();
                 assert.ok(bounds.width<=width,`Card overflow ${lang}/${width}`);
                 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Page overflow ${lang}/${width}`);
@@ -241,6 +249,8 @@ try {
                 assert.equal(await p.locator(`.playoff-opponent-info[data-state="${expected}"] .opponent-state`).first().textContent(),stateTitles[lang][expected]);
                 for (const width of [1440,390]) {
                     await p.setViewportSize({width,height:1000});
+                    await p.waitForTimeout(100);
+                    await showWaitingStage(p);
                     const box=p.locator(`.playoff-opponent-info[data-state="${expected}"]:visible`).first();
                     await box.scrollIntoViewIfNeeded();
                     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
