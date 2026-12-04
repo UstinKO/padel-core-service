@@ -59,6 +59,12 @@ class AwardServiceTest {
         assertThat(service.search(10,DREAM_PARTNER,"x")).isEmpty();
         assertThatThrownBy(()->service.search(10,WOMEN_PLAYER_YEAR,"ni")).hasMessage("INELIGIBLE");
     }
+    @Test void approvedPublicAliasesResolveOnlyToAnExistingProfile() {
+        candidate(219);
+        assertThat(service.search(10,DREAM_PARTNER,"Берегайлова")).extracting(Candidate::id).containsExactly(219L);
+        assertThat(service.search(10,DREAM_PARTNER,"any_pryanik")).extracting(Candidate::id).containsExactly(219L);
+        assertThat(service.search(10,DREAM_PARTNER,"Хвостиков")).isEmpty();
+    }
     @Test void overviewOnlyReadsOwnVotesAndProposalsAreValidated() {
         var mine=new Vote(FIRE_ON_COURT,169,"Anatolii",1);
         store.existing=List.of(mine);
