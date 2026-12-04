@@ -64,7 +64,7 @@ class AwardIntegrationTest {
         mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
                 .content(choice(other.getId(),1))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
         mvc.perform(get("/api/players/me/awards").with(playerUser(target))).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.votes.length()").value(0))
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.votes.length()").value(0L))
                 .andExpect(jsonPath("$.totals").doesNotExist()).andExpect(jsonPath("$.winners").doesNotExist());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
     }

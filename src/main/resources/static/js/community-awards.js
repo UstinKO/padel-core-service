@@ -21,7 +21,7 @@
   function choices(box, candidates, ballot) {
     const target = box.querySelector('[data-options]');
     target.replaceChildren();
-    if (!candidates.length) { target.textContent = text('none'); return; }
+    if (!candidates.length) { target.textContent = ballot.available ? text('none') : ''; return; }
     candidates.forEach(player => {
       const label = document.createElement('label');
       const radio = document.createElement('input');
