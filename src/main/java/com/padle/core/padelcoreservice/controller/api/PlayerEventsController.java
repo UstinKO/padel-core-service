@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.controller.api;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.ContactVisibility;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.Overview;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.Withdrawal;
-import com.padle.core.padelcoreservice.service.AccountService;
+import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('PLAYER')")
 @RequiredArgsConstructor
 public class PlayerEventsController {
-    private final AccountService accounts;
+    private final PlayerService players;
     private final PlayerEventsService events;
 
     @ModelAttribute
@@ -28,20 +28,20 @@ public class PlayerEventsController {
 
     @GetMapping
     public Overview overview(Authentication authentication) {
-        return events.overview(accounts.player(authentication));
+        return events.overview(players.authenticatedPlayerForTournament(authentication));
     }
 
     @PostMapping("/{registrationId}/withdraw")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void withdraw(@PathVariable long registrationId, @Valid @RequestBody Withdrawal input,
                          Authentication authentication) {
-        events.withdraw(accounts.player(authentication), registrationId, input.version());
+        events.withdraw(players.authenticatedPlayerForTournament(authentication), registrationId, input.version());
     }
 
     @PutMapping("/{registrationId}/contact-visibility")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void visibility(@PathVariable long registrationId, @Valid @RequestBody ContactVisibility input,
                            Authentication authentication) {
-        events.changeContactVisibility(accounts.player(authentication), registrationId, input);
+        events.changeContactVisibility(players.authenticatedPlayerForTournament(authentication), registrationId, input);
     }
 }

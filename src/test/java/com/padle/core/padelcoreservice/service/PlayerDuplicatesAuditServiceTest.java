@@ -5,10 +5,10 @@ import com.padle.core.padelcoreservice.dto.DuplicateMatchType;
 import com.padle.core.padelcoreservice.dto.DuplicatesAuditReportDto;
 import com.padle.core.padelcoreservice.dto.PlayerSummaryDto;
 import com.padle.core.padelcoreservice.mapper.PlayerSummaryMapperImpl;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.identity.PlayerDuplicateAuditSource;
+import com.padle.core.application.identity.PlayerDuplicateAuditSource.Snapshot;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,54 +30,42 @@ import static org.mockito.Mockito.when;
 class PlayerDuplicatesAuditServiceTest {
 
     @Mock
-    private PlayerRepository playerRepository;
-    @Mock
-    private TournamentRegistrationRepository registrationRepository;
+    private PlayerDuplicateAuditSource source;
 
     private PlayerDuplicatesAuditService service;
 
     // Точный дубль по телефону (разный формат)
-    private final PlayerPadel juanUno = player(1L, "Juan", "Perez", "juan1@test.com", "+5491122334455", null, false);
-    private final PlayerPadel juanDos = player(2L, "Juan", "Perez", "juan2@test.com", "01122334455", null, false);
+    private final Profile juanUno = player(1L, "Juan", "Perez", "juan1@test.com", "+5491122334455", null, false);
+    private final Profile juanDos = player(2L, "Juan", "Perez", "juan2@test.com", "01122334455", null, false);
     // Точный дубль по Telegram (разный регистр)
-    private final PlayerPadel pedroUno = player(3L, "Pedro", "Gomez", "pedro1@test.com", null, "PedroG", false);
-    private final PlayerPadel pedroDos = player(4L, "Pedro", "Gomez", "pedro2@test.com", null, "pedrog", false);
+    private final Profile pedroUno = player(3L, "Pedro", "Gomez", "pedro1@test.com", null, "PedroG", false);
+    private final Profile pedroDos = player(4L, "Pedro", "Gomez", "pedro2@test.com", null, "pedrog", false);
     // Вероятный дубль по имени (разный регистр/пробелы), без совпадающих контактов
-    private final PlayerPadel mariaUno = player(5L, "Maria", "Lopez", "maria1@test.com", null, null, false);
-    private final PlayerPadel mariaDos = player(6L, " maria ", "LOPEZ", "maria2@test.com", null, null, false);
+    private final Profile mariaUno = player(5L, "Maria", "Lopez", "maria1@test.com", null, null, false);
+    private final Profile mariaDos = player(6L, " maria ", "LOPEZ", "maria2@test.com", null, null, false);
     // Гостевой аккаунт администратора
-    private final PlayerPadel guest = player(7L, "Carlos", "Ruiz", "guest.123@1padel.guest", "5491100000000", null, false);
+    private final Profile guest = player(7L, "Carlos", "Ruiz", "guest.123@1padel.guest", "5491100000000", null, false);
     // Google OAuth2
-    private final PlayerPadel oauthPlayer = player(8L, "Ana", "Diaz", "ana@test.com", "5491100000001", null, true);
-    // Создан через confirmPartnerRegistration (эвристика — по id в findPartnerInviteCreatedPlayerIds)
-    private final PlayerPadel partnerCreated = player(9L, "Luis", "Gomez", "luis@test.com", "5491100000002", null, false);
+    private final Profile oauthPlayer = player(8L, "Ana", "Diaz", "ana@test.com", "5491100000001", null, true);
+    // Создан при подтверждении приглашения партнёра.
+    private final Profile partnerCreated = player(9L, "Luis", "Gomez", "luis@test.com", "5491100000002", null, false);
     // Обычная самостоятельная регистрация, ни с кем не совпадает
-    private final PlayerPadel selfRegistered = player(10L, "Sofia", "Martinez", "sofia@test.com", "5491100000003", null, false);
+    private final Profile selfRegistered = player(10L, "Sofia", "Martinez", "sofia@test.com", "5491100000003", null, false);
 
-    private static PlayerPadel player(
+    private static Profile player(
             Long id, String nombre, String apellido, String email, String telefono,
             String telegramUsername, boolean oauth2User) {
-        return PlayerPadel.builder()
-                .id(id)
-                .nombre(nombre)
-                .apellido(apellido)
-                .email(email)
-                .telefono(telefono)
-                .telegramUsername(telegramUsername)
-                .oauth2User(oauth2User)
-                .nivelJugador(Nivel.SIN_ESPECIFICAR)
-                .activo(true)
-                .build();
+        return new Profile(id, nombre, apellido, email, telefono, telegramUsername, Nivel.SIN_ESPECIFICAR,
+                "es", oauth2User, null, true, true, null, null, null);
     }
 
     @BeforeEach
     void setUp() {
-        service = new PlayerDuplicatesAuditService(playerRepository, registrationRepository, new PlayerSummaryMapperImpl());
+        service = new PlayerDuplicatesAuditService(source, new PlayerSummaryMapperImpl());
 
-        List<PlayerPadel> allPlayers = List.of(
+        List<Profile> allPlayers = List.of(
                 juanUno, juanDos, pedroUno, pedroDos, mariaUno, mariaDos, guest, oauthPlayer, partnerCreated, selfRegistered);
-        when(playerRepository.findAll()).thenReturn(allPlayers);
-        when(registrationRepository.findPartnerInviteCreatedPlayerIds()).thenReturn(List.of(partnerCreated.getId()));
+        when(source.snapshot()).thenReturn(new Snapshot(allPlayers, Set.of(partnerCreated.id())));
     }
 
     @Test
@@ -95,7 +83,7 @@ class PlayerDuplicatesAuditServiceTest {
                 .filter(g -> g.matchType() == DuplicateMatchType.PHONE)
                 .toList();
         assertThat(phoneGroups).hasSize(1);
-        assertThat(ids(phoneGroups.get(0))).containsExactlyInAnyOrder(juanUno.getId(), juanDos.getId());
+        assertThat(ids(phoneGroups.get(0))).containsExactlyInAnyOrder(juanUno.id(), juanDos.id());
     }
 
     @Test
@@ -106,7 +94,7 @@ class PlayerDuplicatesAuditServiceTest {
                 .filter(g -> g.matchType() == DuplicateMatchType.TELEGRAM)
                 .toList();
         assertThat(telegramGroups).hasSize(1);
-        assertThat(ids(telegramGroups.get(0))).containsExactlyInAnyOrder(pedroUno.getId(), pedroDos.getId());
+        assertThat(ids(telegramGroups.get(0))).containsExactlyInAnyOrder(pedroUno.id(), pedroDos.id());
     }
 
     @Test
@@ -114,10 +102,10 @@ class PlayerDuplicatesAuditServiceTest {
         DuplicatesAuditReportDto report = service.buildReport();
 
         assertThat(report.probableDuplicates()).hasSize(1);
-        assertThat(ids(report.probableDuplicates().get(0))).containsExactlyInAnyOrder(mariaUno.getId(), mariaDos.getId());
+        assertThat(ids(report.probableDuplicates().get(0))).containsExactlyInAnyOrder(mariaUno.id(), mariaDos.id());
         // Juan/Juan (mismo nombre) ya están cubiertos por el grupo exacto de teléfono —
         // no deben aparecer también como "probable".
-        assertThat(report.probableDuplicates()).noneMatch(g -> ids(g).contains(juanUno.getId()));
+        assertThat(report.probableDuplicates()).noneMatch(g -> ids(g).contains(juanUno.id()));
     }
 
     @Test
@@ -126,7 +114,7 @@ class PlayerDuplicatesAuditServiceTest {
 
         assertThat(report.partnerFlowSuspects())
                 .extracting(PlayerSummaryDto::id)
-                .containsExactly(partnerCreated.getId());
+                .containsExactly(partnerCreated.id());
     }
 
     @Test
@@ -152,8 +140,7 @@ class PlayerDuplicatesAuditServiceTest {
 
     @Test
     void baseVacia_noFallaYDevuelveReporteVacio() {
-        when(playerRepository.findAll()).thenReturn(List.of());
-        when(registrationRepository.findPartnerInviteCreatedPlayerIds()).thenReturn(List.of());
+        when(source.snapshot()).thenReturn(new Snapshot(List.of(), Set.of()));
 
         DuplicatesAuditReportDto report = service.buildReport();
 

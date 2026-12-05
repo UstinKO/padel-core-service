@@ -22,7 +22,8 @@ IDENTITY_CLASSES = {
                  'PasswordResetTokenMapper', 'PasswordResetTokenMapperImpl',
                  'OwnerEntity', 'OwnerRepository', 'JpaOwnerAccounts', 'OwnerAccountMapper', 'OwnerAccountMapperImpl',
                  'PlayerPadel', 'PlayerRepository', 'JpaPlayerProfiles', 'PlayerProfileMapper', 'PlayerProfileMapperImpl',
-                 'JdbcGuestProfileClaims', 'JdbcGuestProfileHistory')
+                 'JdbcGuestProfileClaims', 'JdbcGuestProfileHistory', 'JdbcProfileMergePreparation',
+                 'JpaProfileMergePlayers', 'JpaPlayerDuplicateAuditSource')
 }
 TOURNAMENT_ENTITIES = {
     PERSISTENCE + 'tournament/' + name + '.class' for name in ('Tournament', 'TournamentRegistration', 'Payment')
@@ -152,6 +153,16 @@ TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_pad
                  b'admin_registration_requests_db')
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
+IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'service/AccountService', 'service/PlayerRegistrationService', 'service/PlayerContactService',
+    'service/PlayerPhoneGuard', 'service/PasswordResetService', 'service/GuestProfileClaimService',
+    'service/PlayerDuplicatesAuditService', 'security/PlayerUserService',
+    'security/oauth2/CustomOAuth2UserService', 'security/oauth2/OAuth2UserManagementService',
+    'mapper/PlayerMapper', 'mapper/PlayerMapperImpl', 'mapper/PlayerPrincipalMapper',
+    'mapper/PlayerPrincipalMapperImpl', 'mapper/PlayerSummaryMapper', 'mapper/PlayerSummaryMapperImpl',
+    'controller/AuthController', 'controller/api/AccountController', 'controller/api/GuestProfileClaimController',
+    'controller/api/PlayerContactController')}
+IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
 ADMIN_XLSX_CONTROLLER = CLASSES + LEGACY + 'controller/test/DataExportController'
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
@@ -222,6 +233,9 @@ def check_archive(path, source):
             raise ValueError('В bootstrap осталась копия перенесённого класса хранения')
         if ADMIN_XLSX_CONTROLLER + '.class' not in names:
             raise ValueError('В bootstrap отсутствует контроллер административной выгрузки XLSX')
+        missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
+        if missing_identity:
+            raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
         participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
@@ -231,6 +245,9 @@ def check_archive(path, source):
                 if name.removesuffix('.class').split('$', 1)[0] == ADMIN_XLSX_CONTROLLER and any(
                         marker in code for marker in DATABASE_TYPES + (b'SELECT ', b'/repository/')):
                     raise ValueError('Контроллер административной выгрузки обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in IDENTITY_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
+                    raise ValueError('Клиент identity обращается к БД в обход порта: ' + name)
                 if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
                         marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
                                                       b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',

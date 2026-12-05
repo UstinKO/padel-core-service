@@ -62,6 +62,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -357,9 +358,9 @@ class GuestProfileClaimIntegrationTest {
     void earlierRequestsRemainInCanonicalHistoryButSourcePendingRequestIsClosed() {
         var source = player(false, null);
         var account = player(false, null);
-        var pending = claims.request(source, new Request(MOBILE));
+        var pending = claims.request(profile(source), new Request(MOBILE));
         claims.manualMerge(registeredInput(source, account), 9876L);
-        assertThat(claims.ownRequests(account)).anySatisfy(receipt -> {
+        assertThat(claims.ownRequests(profile(account))).anySatisfy(receipt -> {
             assertThat(receipt.reference()).isEqualTo(pending.reference());
             assertThat(receipt.status()).isEqualTo(GuestProfileClaims.Status.REJECTED);
         });
@@ -665,8 +666,8 @@ class GuestProfileClaimIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void twoAccountsCannotBothClaimTheSameGuest() throws Exception {
         var fixture = transaction.execute(status -> List.of(player(true, MOBILE), player(false, null), player(false, null)));
-        var first = claims.request(fixture.get(1), new Request(MOBILE)).reference();
-        var second = claims.request(fixture.get(2), new Request(LOCAL)).reference();
+        var first = claims.request(profile(fixture.get(1)), new Request(MOBILE)).reference();
+        var second = claims.request(profile(fixture.get(2)), new Request(LOCAL)).reference();
         var executor = Executors.newFixedThreadPool(2);
         try {
             var start = new CountDownLatch(1);

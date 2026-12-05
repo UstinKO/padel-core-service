@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.*;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.AccountService;
+import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -21,7 +21,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ParticipationController {
     private final TournamentParticipationService participation;
-    private final AccountService accounts;
+    private final PlayerService players;
 
     @ModelAttribute
     public void noStore(HttpServletResponse response) {
@@ -31,26 +31,26 @@ public class ParticipationController {
     @GetMapping("/players/me/participation")
     @PreAuthorize("hasRole('PLAYER')")
     public List<RequestSummary> requests(Authentication auth) {
-        return participation.list(accounts.player(auth));
+        return participation.list(players.authenticatedPlayerForTournament(auth));
     }
 
     @GetMapping("/players/me/participation/{id}")
     @PreAuthorize("hasRole('PLAYER')")
     public Review review(@PathVariable UUID id, Authentication auth) {
-        return participation.review(id, accounts.player(auth), false);
+        return participation.review(id, players.authenticatedPlayerForTournament(auth), false);
     }
 
     @PostMapping("/players/me/participation/{id}")
     @PreAuthorize("hasRole('PLAYER')")
     public Review answer(@PathVariable UUID id, @Valid @RequestBody Answer answer, Authentication auth) {
-        return participation.answer(id, accounts.player(auth), answer.decision(), false);
+        return participation.answer(id, players.authenticatedPlayerForTournament(auth), answer.decision(), false);
     }
 
     @PutMapping("/players/me/tournaments/{id}/replacement-search")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('PLAYER')")
     public void replacementSearch(@PathVariable long id, @Valid @RequestBody ReplacementSearch search, Authentication auth) {
-        participation.setReplacementSearch(id, accounts.player(auth), search.enabled());
+        participation.setReplacementSearch(id, players.authenticatedPlayerForTournament(auth), search.enabled());
     }
 
     @GetMapping("/admin/tournaments/{id}/participation")
