@@ -3,6 +3,8 @@ package com.padle.core.persistence.identity;
 import com.padle.core.application.identity.PlayerProfiles.NewPlayer;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.identity.PlayerProfiles.ProfileUpdate;
+import com.padle.core.application.identity.PlayerSidePreferences.Participant;
+import com.padle.core.application.identity.PlayerSidePreferences.State;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -13,6 +15,19 @@ import org.mapstruct.ReportingPolicy;
 interface PlayerProfileMapper {
 
     Profile toProfile(PlayerPadel player);
+
+    @Mapping(target = "playerId", source = "id")
+    @Mapping(target = "level", source = "nivelJugador")
+    Participant toParticipant(PlayerPadel player);
+
+    @Mapping(target = "promptAfter", source = "playingSidePromptAfter")
+    State toSideState(PlayerPadel player);
+
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "playingSide", source = "playingSide")
+    @Mapping(target = "nivelJugador", source = "nivelJugador")
+    @Mapping(target = "playingSidePromptAfter", source = "promptAfter")
+    void updateSideState(State state, @MappingTarget PlayerPadel player);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "fechaRegistro", ignore = true)

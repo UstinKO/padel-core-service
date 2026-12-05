@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -296,6 +297,23 @@ public class TournamentRegistration {
     @Column(name = "replacement_search", nullable = false)
     @Builder.Default
     private boolean replacementSearch = false;
+
+    public boolean isActivePartnerOf(TournamentRegistration registration) {
+        return !getId().equals(registration.getId())
+                && Boolean.TRUE.equals(getIsActive()) && Boolean.TRUE.equals(getIsDoubleRegistration())
+                && (registration.getPairBookingId() != null
+                        ? registration.getPairBookingId().equals(getPairBookingId())
+                        : (registration.getMainPlayerId() != null
+                            && Objects.equals(getMainPlayerId(), registration.getMainPlayerId()))
+                            || Optional.ofNullable(getPartner())
+                                    .map(partner -> partner.getId().equals(registration.getPlayer().getId()))
+                                    .orElse(false));
+    }
+
+    public boolean hasAcceptedPairTerms() {
+        return pairBookingId != null && pairBookedBy != null && pairTermsAcceptedAt != null
+                && pairTermsVersion != null && pairTermsVersion > 0 && Objects.equals(pairBookedBy, pairTermsAcceptedBy);
+    }
 
     public boolean needsReplacementInMain() {
         return isConfirmed() && Boolean.TRUE.equals(isActive) && Boolean.TRUE.equals(isDoubleRegistration)

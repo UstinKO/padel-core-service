@@ -132,7 +132,7 @@ public class PlayerTelegramMenu {
     }
 
     private List<Entry> entries(PlayerPadel player) {
-        return events.overview(player).upcoming().stream()
+        return events.overview(player.getId()).upcoming().stream()
                 .filter(row -> access.allowsEvent(row.event().id())).toList();
     }
 
@@ -280,7 +280,7 @@ public class PlayerTelegramMenu {
     }
 
     private void withdraw(String key, Callback callback, PlayerPadel player, Entry entry) {
-        events.withdrawTelegram(player, entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
+        events.withdrawTelegram(player.getId(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 

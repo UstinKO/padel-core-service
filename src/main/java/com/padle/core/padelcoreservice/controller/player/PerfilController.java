@@ -7,7 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.ProfileUpdate;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class PerfilController {
 
     private final PlayerService playerService;
+    private final PlayerProfiles profiles;
     private final PlayerSessionAuthentication playerSessions;
     private final PlayerUserService playerUsers;
 
@@ -41,7 +43,7 @@ public class PerfilController {
 
         log.info("Viendo perfil de jugador: {}", principal.getEmail());
 
-        model.addAttribute("player", playerService.getPlayerById(principal.getId()).orElseThrow());
+        model.addAttribute("player", profiles.findById(principal.getId()).orElseThrow());
         return "players/perfil";
     }
 
@@ -52,7 +54,6 @@ public class PerfilController {
             @RequestParam(required = false) String apellido,
             @RequestParam(required = false) String email,
             @RequestParam(required = false) String telefono,
-            // ДОБАВЛЕНО: поле для Telegram ника
             @RequestParam(required = false) String telegramUsername,
             @RequestParam(required = false) String nivelJugador,
             @RequestParam(required = false) String preferredLocale,
@@ -70,23 +71,29 @@ public class PerfilController {
         log.info("Actualizando perfil de jugador: {}", principal.getEmail());
 
         try {
-            PlayerPadel player = playerService.getPlayerById(principal.getId()).orElseThrow();
+            var player = profiles.findById(principal.getId()).orElseThrow();
             boolean actualizado = false;
+            String updatedName = player.nombre();
+            String updatedLastName = player.apellido();
+            String updatedEmail = player.email();
+            String updatedPhone = player.telefono();
+            String updatedLocale = player.preferredLocale();
+            String updatedTelegram = player.telegramUsername();
 
-            if (nombre != null && !nombre.isEmpty() && !nombre.equals(player.getNombre())) {
-                player.setNombre(nombre);
+            if (nombre != null && !nombre.isEmpty() && !nombre.equals(player.nombre())) {
+                updatedName = nombre;
                 actualizado = true;
             }
 
-            if (apellido != null && !apellido.isEmpty() && !apellido.equals(player.getApellido())) {
-                player.setApellido(apellido);
+            if (apellido != null && !apellido.isEmpty() && !apellido.equals(player.apellido())) {
+                updatedLastName = apellido;
                 actualizado = true;
             }
 
             // Email — по умолчанию нельзя менять вообще. Единственное исключение:
             // временный гостевой email (@1padel.guest), выданный админом при регистрации игрока
             // "за него" — тогда игрок может один раз указать свой настоящий email.
-            if (email != null && !email.equals(player.getEmail())) {
+            if (email != null && !email.equals(player.email())) {
                 if (!player.isGuestAccount()) {
                     redirectAttributes.addFlashAttribute("errorMessage",
                             "No puedes cambiar tu email");
@@ -105,14 +112,14 @@ public class PerfilController {
                     return "redirect:/perfil";
                 }
 
-                player.setEmail(newEmail);
+                updatedEmail = newEmail;
                 actualizado = true;
-                log.info("Email de invitado actualizado para jugador ID {}: nuevo email establecido", player.getId());
+                log.info("Email de invitado actualizado para jugador ID {}: nuevo email establecido", player.id());
             }
 
-            if (telefono != null && !telefono.equals(player.getTelefono())) {
+            if (telefono != null && !telefono.equals(player.telefono())) {
                 String newPhone = telefono.isBlank() ? null : telefono.trim();
-                player.setTelefono(newPhone);
+                updatedPhone = newPhone;
                 actualizado = true;
             }
 
@@ -138,36 +145,33 @@ public class PerfilController {
                         "Nivel de juego inválido");
                 return "redirect:/perfil";
             }
-            if (nivelParsed != player.getNivelJugador()) {
-                player.setNivelJugador(nivelParsed);
+            if (nivelParsed != player.nivelJugador()) {
                 actualizado = true;
             }
 
-            // Idioma preferido
             if (preferredLocale != null && !preferredLocale.isBlank()
                     && java.util.Set.of("es", "ru", "en").contains(preferredLocale)
-                    && !preferredLocale.equals(player.getPreferredLocale())) {
-                player.setPreferredLocale(preferredLocale);
+                    && !preferredLocale.equals(player.preferredLocale())) {
+                updatedLocale = preferredLocale;
                 actualizado = true;
             }
 
-            // ДОБАВЛЕНО: обновляем Telegram ник
-            if (telegramUsername != null && !telegramUsername.equals(player.getTelegramUsername())) {
+            if (telegramUsername != null && !telegramUsername.equals(player.telegramUsername())) {
                 if (!telegramUsername.isBlank()) {
                     String tg = telegramUsername.trim();
                     // Добавляем @ если не указан
                     if (!tg.startsWith("@")) {
                         tg = "@" + tg;
                     }
-                    if (!tg.equals(player.getTelegramUsername())
+                    if (!tg.equals(player.telegramUsername())
                             && playerService.existsByTelegramUsername(tg)) {
                         redirectAttributes.addFlashAttribute("errorMessage",
                                 "Este usuario de Telegram ya está en uso por otro jugador");
                         return "redirect:/perfil";
                     }
-                    player.setTelegramUsername(tg);
+                    updatedTelegram = tg;
                 } else {
-                    player.setTelegramUsername(null);
+                    updatedTelegram = null;
                 }
                 actualizado = true;
             }
@@ -179,7 +183,7 @@ public class PerfilController {
                     return "redirect:/perfil";
                 }
 
-                if (!playerService.checkPassword(player.getId(), currentPassword)) {
+                if (!playerService.checkPassword(player.id(), currentPassword)) {
                     redirectAttributes.addFlashAttribute("errorMessage",
                             "La contraseña actual es incorrecta");
                     return "redirect:/perfil";
@@ -191,14 +195,15 @@ public class PerfilController {
                     return "redirect:/perfil";
                 }
 
-                playerService.cambiarPassword(player.getId(), newPassword);
+                playerService.cambiarPassword(player.id(), newPassword);
                 actualizado = true;
-                log.info("Contraseña actualizada para jugador: {}", player.getEmail());
+                log.info("Contraseña actualizada para jugador: {}", player.email());
             }
 
             if (actualizado) {
-                playerService.actualizarJugador(player);
-                playerSessions.replace(authentication, playerUsers.loadUserByUsername(player.getEmail()), request, response);
+                playerService.actualizarJugador(player.id(), new ProfileUpdate(updatedName, updatedLastName,
+                        updatedEmail, updatedPhone, updatedTelegram, nivelParsed, updatedLocale));
+                playerSessions.replace(authentication, playerUsers.loadUserByUsername(updatedEmail), request, response);
                 redirectAttributes.addFlashAttribute("successMessage",
                         "Perfil actualizado correctamente");
             } else {
@@ -222,7 +227,7 @@ public class PerfilController {
                 errorMessage = "Este número de teléfono ya está en uso por otro jugador";
             }
             redirectAttributes.addFlashAttribute("errorMessage", errorMessage);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("Error actualizando perfil: {}", e.getMessage(), e);
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Error al actualizar el perfil");

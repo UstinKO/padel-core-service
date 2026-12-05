@@ -8,7 +8,6 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.LegacyPlayerMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -17,13 +16,9 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,14 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -50,6 +41,7 @@ public class PlayerService {
 
     private final PlayerRepository playerRepository;
     private final PlayerProfiles profiles;
+    private final PlayerDirectoryService directory;
     private final PlayerPhoneGuard phoneGuard;
     private final LegacyPlayerMapper legacyMapper;
     private final PasswordEncoder passwordEncoder;
@@ -133,35 +125,21 @@ public class PlayerService {
         }
     }
 
-    // ✅ Resto de métodos sin cambios...
-    @Transactional(readOnly = true)
-    public Page<PlayerResponseDto> obtenerTodosJugadores(Pageable pageable) {
-        return playerRepository.findAll(pageable)
-                .map(legacyMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public PlayerResponseDto obtenerJugadorPorId(Long id) {
-        PlayerPadel player = playerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
-        return legacyMapper.toResponse(player);
-    }
-
-    @Transactional(readOnly = true)
     public PlayerResponseDto obtenerJugadorPorEmail(String email) {
-        PlayerPadel player = playerRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con email: " + email));
-        return legacyMapper.toResponse(player);
+        return directory.obtenerJugadorPorEmail(email);
+    }
+
+    public List<PlayerResponseDto> getAllPlayers() {
+        return directory.getAllPlayers();
+    }
+
+    public List<PlayerResponseDto> searchActivePlayers(String query) {
+        return directory.searchActivePlayers(query);
     }
 
     @Transactional(readOnly = true)
     public boolean hasTournamentRegistrations(Long id) {
         return registrationRepository.existsByPlayerId(id);
-    }
-
-    @Transactional(readOnly = true)
-    public Set<Long> getPlayerIdsWithRegistrations() {
-        return new HashSet<>(registrationRepository.findDistinctPlayerIds());
     }
 
     // Разрешено только для игроков без единой регистрации на турнир —
@@ -274,56 +252,11 @@ public class PlayerService {
     }
 
     @Transactional
-    public void actualizarJugador(PlayerPadel player) {
-        requireAvailableChangedPhone(player);
-        playerRepository.lockPlayers(List.of(player.getId())).stream().findFirst().ifPresent(current -> {
-            player.setPlayingSide(current.getPlayingSide());
-            player.setPlayingSidePromptAfter(current.getPlayingSidePromptAfter());
-        });
-        playerRepository.save(player);
-        log.info("Jugador actualizado con ID: {}", player.getId());
-    }
-
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> getAllPlayers() {
-        log.debug("Obteniendo todos los jugadores");
-        return playerRepository.findAllByOrderByFechaRegistroDesc().stream()
-                .map(legacyMapper::toResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> searchPartnerCandidates(String query, Long tournamentId, Long excludeId) {
-        return playerRepository
-                .searchPartnerCandidates(query, tournamentId, excludeId,
-                        extractPhoneDigits(query), query.replace("@", ""))
-                .stream()
-                .map(legacyMapper::toResponse)
-                .collect(Collectors.toList());
-    }
-
-    // Цифры запроса для поиска по телефону в разных форматах (+54, пробелы, тире, скобки).
-    // Пустая строка (не null — ветка в searchPartnerCandidates сравнивает с ''), если цифр
-    // меньше 4: короткий фрагмент иначе совпал бы с любым телефоном в базе. Если цифр больше
-    // 10 — оставляем только последние 10 (как PlayerDuplicatesAuditService): сравниваем по
-    // "национальному" хвосту номера, чтобы код страны/мобильный префикс не мешал сопоставить
-    // разные форматы одного и того же номера.
-    private static String extractPhoneDigits(String query) {
-        String digits = query.replaceAll("\\D", "");
-        if (digits.length() < 4) {
-            return "";
+    public void actualizarJugador(long id, PlayerProfiles.ProfileUpdate update) {
+        if (profiles.findById(id).filter(saved -> Objects.equals(saved.telefono(), update.telefono())).isEmpty()) {
+            phoneGuard.requireAvailable(update.telefono(), id);
         }
-        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
-    }
-
-    // Поиск для формы «Добавить команду» Team Playoff — см.
-    // PlayerRepository.searchActivePlayers.
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> searchActivePlayers(String query) {
-        return playerRepository.searchActivePlayers(query, PageRequest.of(0, 20))
-                .stream()
-                .map(legacyMapper::toResponse)
-                .collect(Collectors.toList());
+        profiles.updateWebProfile(id, update);
     }
 
     /**

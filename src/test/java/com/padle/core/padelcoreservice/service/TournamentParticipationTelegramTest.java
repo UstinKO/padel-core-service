@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PlayerEventRegistrations;
+import com.padle.core.application.registration.PlayerEventRegistrations.Event;
+import com.padle.core.application.registration.PlayerEventRegistrations.ReviewRegistration;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.ParticipationRequestStore;
@@ -29,10 +32,12 @@ class TournamentParticipationTelegramTest {
     private final ParticipationRequestStore requests = mock(ParticipationRequestStore.class);
     private final TournamentRegistrationRepository registrations = mock(TournamentRegistrationRepository.class);
     private final TournamentRepository tournaments = mock(TournamentRepository.class);
+    private final PlayerEventRegistrations eventRegistrations = mock(PlayerEventRegistrations.class);
     private final PairTermsService terms = mock(PairTermsService.class, CALLS_REAL_METHODS);
     private final TournamentParticipationService service = new TournamentParticipationService(requests, tournaments,
             registrations, mock(TournamentService.class), terms,
-            mock(TournamentAccessService.class), mock(ParticipationRequests.class));
+            mock(TournamentAccessService.class), mock(ParticipationRequests.class),
+            new PlayerParticipationReviews(requests, eventRegistrations));
     private final PlayerPadel player = PlayerPadel.builder().id(42L).email("fixture@gmail.com").build();
     private Tournament tournament;
     private TournamentRegistration registration;
@@ -52,6 +57,15 @@ class TournamentParticipationTelegramTest {
                     request.trigger(), call.getArgument(1), request.expiresAt(), null);
             return null;
         }).when(requests).respond(any(), any(), anyLong(), any());
+        lenient().when(eventRegistrations.findForReview(20L)).thenAnswer(invocation -> Optional.of(
+                new ReviewRegistration(registration.getId(), new Event(tournament.getId(), tournament.getClubId(),
+                        tournament.getNombre(), tournament.getTipo(), tournament.getEstado(), tournament.getModalidad(),
+                        tournament.getGeneroFormato(), tournament.getCategoriaNivel(), tournament.getFechaInicio(),
+                        tournament.getHoraInicio(), tournament.getTimeZone(), tournament.getIsActive(),
+                        tournament.getEffectiveDeadlineCancelacion()), registration.getCancellationVersion(),
+                        registration.getStatus(), registration.getIsActive(), registration.hasAcceptedPairTerms(),
+                        player.getId(), player.getNombreCompleto(), player.isGuestAccount(), tournament.getTestTournament())));
+
     }
 
     private void issue(OffsetDateTime now) {

@@ -21,9 +21,7 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
-import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
-import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -69,7 +67,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -175,123 +172,6 @@ public class TournamentService {
                                                  TournamentType tipo, TournamentStatus estado) {
         return filterPublicOnly(mapToDtoWithDetails(
                 tournamentRepository.searchTournaments(clubId, genero, nivel, tipo, estado)));
-    }
-
-    @Timed(
-            name = "tournament.dashboard.visible.time",
-            description = "Time taken to fetch visible tournaments for player dashboard",
-            tags = {"service=tournament", "operation=dashboardVisible"}
-    )
-    @Transactional(readOnly = true)
-    public List<TournamentDto> getVisibleTournamentsForPlayer(Set<Long> activeRegistrationTournamentIds) {
-        List<Tournament> visible = tournamentRepository.findByIsActiveTrue().stream()
-                .filter(t -> t.getEstado() == TournamentStatus.REGISTRO_ABIERTO
-                        || t.getEstado() == TournamentStatus.PUBLICADO)
-                .filter(t -> t.getVisibilidad() != TournamentVisibility.SOLO_POR_ENLACE
-                        || activeRegistrationTournamentIds.contains(t.getId()))
-                .toList();
-        List<TournamentDto> dtos = mapToDtoWithDetails(visible);
-        dtos.sort(Comparator.comparing(TournamentDto::getFechaInicio)
-                .thenComparing(TournamentDto::getHoraInicio));
-        return dtos;
-    }
-
-    /**
-     * Результат для дашборда игрока: исторические турниры + id турниров с активной регистрацией.
-     * Оба списка строятся из одного запроса регистраций.
-     */
-    public record PlayerDashboardTournaments(List<TournamentDto> historical, List<Long> activeTournamentIds) {}
-
-    @Timed(
-            name = "tournament.dashboard.historical.time",
-            description = "Time taken to fetch historical + active-registration tournaments for player dashboard",
-            tags = {"service=tournament", "operation=dashboardHistorical"}
-    )
-    @Transactional(readOnly = true)
-    public PlayerDashboardTournaments getHistoricalAndActiveTournamentsByPlayer(Long playerId) {
-        List<TournamentRegistration> registrations = registrationRepository.findActiveRegistrationsByPlayerId(playerId);
-
-        List<Tournament> historicalTournaments = registrations.stream()
-                .map(TournamentRegistration::getTournament)
-                .filter(t -> t.getEstado() == TournamentStatus.CERRADO
-                        || t.getEstado() == TournamentStatus.FINALIZADO
-                        || t.getEstado() == TournamentStatus.CANCELADO)
-                .collect(Collectors.toList());
-        List<TournamentDto> historicalDtos = mapToDtoWithDetails(historicalTournaments);
-        historicalDtos.sort(Comparator.comparing(TournamentDto::getFechaInicio)
-                .thenComparing(TournamentDto::getHoraInicio));
-
-        List<Long> activeTournamentIds = registrations.stream()
-                .map(r -> r.getTournament().getId())
-                .collect(Collectors.toList());
-
-        return new PlayerDashboardTournaments(historicalDtos, activeTournamentIds);
-    }
-
-    /**
-     * Одна запись «Мои мероприятия» — турнир + статус и позиция в листе ожидания
-     * собственной регистрации игрока (не инварианты статуса самого турнира).
-     */
-    public record MyTournamentEntry(TournamentDto tournament, RegistrationStatus registrationStatus,
-                                     Integer waitlistPosition, LocalDateTime registrationDate,
-                                     ParticipationStatus participationStatus,
-                                     boolean replacementNeeded) {
-        public MyTournamentEntry(TournamentDto tournament, RegistrationStatus registrationStatus,
-                                 Integer waitlistPosition, LocalDateTime registrationDate) {
-            this(tournament, registrationStatus, waitlistPosition, registrationDate,
-                    ParticipationStatus.NOT_REQUIRED, false);
-        }
-    }
-
-    /**
-     * Обзор «Мои мероприятия» для клиента 1Padel.App — только чтение, то же разбиение
-     * турниров по {@link TournamentStatus}, что и в дашборде игрока
-     * ({@link #getHistoricalAndActiveTournamentsByPlayer}), но с сохранением статуса/
-     * позиции в листе ожидания каждой регистрации.
-     */
-    public record PlayerTournamentsOverview(List<MyTournamentEntry> upcoming, List<TournamentDto> historical) {}
-
-    @Timed(
-            name = "tournament.my.tournaments.time",
-            description = "Time taken to fetch player's own tournaments overview",
-            tags = {"service=tournament", "operation=myTournaments"}
-    )
-    @Transactional(readOnly = true)
-    public PlayerTournamentsOverview getMyTournamentsOverview(Long playerId) {
-        List<TournamentRegistration> registrations = registrationRepository.findActiveRegistrationsByPlayerId(playerId);
-
-        List<TournamentRegistration> upcomingRegistrations = registrations.stream()
-                .filter(r -> r.getTournament().getEstado() == TournamentStatus.PUBLICADO
-                        || r.getTournament().getEstado() == TournamentStatus.REGISTRO_ABIERTO)
-                .toList();
-        Map<Long, TournamentDto> upcomingDtosByTournamentId = mapToDtoWithDetails(
-                upcomingRegistrations.stream().map(TournamentRegistration::getTournament).toList())
-                .stream()
-                .collect(Collectors.toMap(TournamentDto::getId, dto -> dto));
-        var requests = participationRequests.current(upcomingRegistrations);
-        List<MyTournamentEntry> upcoming = upcomingRegistrations.stream()
-                .map(r -> new MyTournamentEntry(
-                        upcomingDtosByTournamentId.get(r.getTournament().getId()),
-                        r.getStatus(),
-                        r.getWaitlistPosition(),
-                        r.getRegistrationDate(),
-                        Optional.ofNullable(requests.get(r.getId())).map(Request::status)
-                                .orElse(ParticipationStatus.NOT_REQUIRED),
-                        r.needsReplacementInMain()))
-                .sorted(Comparator.comparing(e -> e.tournament().getFechaInicio()))
-                .collect(Collectors.toList());
-
-        List<Tournament> historicalTournaments = registrations.stream()
-                .map(TournamentRegistration::getTournament)
-                .filter(t -> t.getEstado() == TournamentStatus.CERRADO
-                        || t.getEstado() == TournamentStatus.FINALIZADO
-                        || t.getEstado() == TournamentStatus.CANCELADO)
-                .collect(Collectors.toList());
-        List<TournamentDto> historicalDtos = mapToDtoWithDetails(historicalTournaments);
-        historicalDtos.sort(Comparator.comparing(TournamentDto::getFechaInicio)
-                .thenComparing(TournamentDto::getHoraInicio));
-
-        return new PlayerTournamentsOverview(upcoming, historicalDtos);
     }
 
     // ==================== Методы для регистрации ====================
@@ -579,22 +459,12 @@ public class TournamentService {
         }
     }
 
-    Optional<TournamentRegistration> findActivePairPartner(Long tournamentId,
-                                                                    TournamentRegistration registration) {
+    Optional<TournamentRegistration> findActivePairPartner(Long tournamentId, TournamentRegistration registration) {
         if (!Boolean.TRUE.equals(registration.getIsDoubleRegistration())) {
             return Optional.empty();
         }
         return registrationRepository.findByTournamentId(tournamentId).stream()
-                .filter(other -> !other.getId().equals(registration.getId()))
-                .filter(other -> Boolean.TRUE.equals(other.getIsActive()))
-                .filter(other -> Boolean.TRUE.equals(other.getIsDoubleRegistration()))
-                .filter(other -> registration.getPairBookingId() != null
-                        ? registration.getPairBookingId().equals(other.getPairBookingId())
-                        : (registration.getMainPlayerId() != null
-                        && Objects.equals(other.getMainPlayerId(), registration.getMainPlayerId()))
-                        || Optional.ofNullable(other.getPartner())
-                                .map(player -> player.getId().equals(registration.getPlayer().getId()))
-                                .orElse(false))
+                .filter(row -> row.isActivePartnerOf(registration))
                 .findFirst();
     }
 

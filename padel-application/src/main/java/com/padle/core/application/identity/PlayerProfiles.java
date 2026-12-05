@@ -35,6 +35,8 @@ public interface PlayerProfiles {
 
     Profile update(Long id, ProfileUpdate update);
 
+    void updateWebProfile(Long id, ProfileUpdate update);
+
     boolean updateActiveLevel(Long id, Nivel nivel, LocalDateTime updatedAt);
 
     void updatePassword(Long id, String passwordHash);
