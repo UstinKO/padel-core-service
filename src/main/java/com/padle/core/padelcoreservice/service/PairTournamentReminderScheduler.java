@@ -92,7 +92,7 @@ public class PairTournamentReminderScheduler {
         int sent = 0;
         for (TournamentRegistration registration : confirmed) {
             if (registration.getPlayer().isGuestAccount()) {
-                GuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.REMINDER);
+                LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.REMINDER);
                 continue;
             }
             String email = registration.getPlayer().getEmail();

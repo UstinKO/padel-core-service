@@ -1,14 +1,13 @@
 package com.padle.core.padelcoreservice.service.cancellation;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
+import com.padle.core.application.registration.CancellationHistory.Candidate;
 import com.padle.core.application.registration.CancellationHistory.Entry;
 import com.padle.core.application.registration.CancellationHistory.Result;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.CancellationHistoryMapper;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.View;
@@ -48,43 +47,30 @@ public class RegistrationCancellationService {
     private final MessageSource messages;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Result cancel(List<TournamentRegistration> source, CancellationContext context, String legacyReason) {
-        var rows = source.stream().filter(row -> Boolean.TRUE.equals(row.getIsActive())).toList();
-        if (rows.isEmpty()) return new Result(false, null, null);
-        long tournamentId = rows.get(0).getTournament().getId();
-        if (rows.stream().anyMatch(row -> row.getTournament().getId() != tournamentId)) {
+    public Result cancel(List<Candidate> source, CancellationContext context, String reason) {
+        var rows = source.stream().filter(row -> Boolean.TRUE.equals(row.active())).toList();
+        if (rows.isEmpty()) {
+            return new Result(false, null, null);
+        }
+        long tournamentId = rows.get(0).tournamentId();
+        if (rows.stream().anyMatch(row -> row.tournamentId() != tournamentId)) {
             throw new IllegalArgumentException("Отмена должна относиться к одному турниру");
         }
         var id = UUID.randomUUID();
         var at = LocalDateTime.now();
         insertEvent(id, tournamentId, at, context);
         rows.forEach(row -> {
-            long version = row.getCancellationVersion() + 1;
-            PlayerPadel partner = row.getPartner();
-            Long partnerId = partner == null ? null : partner.getId();
-            history.member(id, new Member(row.getId(), version, row.getPlayer().getId(), row.getStatus(),
-                    row.getRegistrationDate(), row.getPairBookingId(), partnerId));
-            row.setCancellationVersion(version);
-            row.cancel(legacyReason);
-            row.setCancellationDate(at);
+            long version = row.version() + 1;
+            history.member(id, new Member(row.id(), version, row.playerId(), row.status(),
+                    row.registrationDate(), row.pairBookingId(), row.partnerId()));
+            registrations.cancel(row.id(), version, at, reason);
         });
         return new Result(true, id, at);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancelIndividual(View row, CancellationContext context, String reason) {
-        if (!Boolean.TRUE.equals(row.isActive())) {
-            return false;
-        }
-        var eventId = UUID.randomUUID();
-        var at = LocalDateTime.now();
-        long version = row.cancellationVersion() + 1;
-        Long partnerId = row.partner() == null ? null : row.partner().id();
-        insertEvent(eventId, row.tournamentId(), at, context);
-        history.member(eventId, new Member(row.id(), version, row.player().id(), row.status(),
-                row.registrationDate(), row.pairBookingId(), partnerId));
-        registrations.cancel(row.id(), version, at, reason);
-        return true;
+        return cancel(List.of(Candidate.from(row)), context, reason).changed();
     }
 
     private void insertEvent(UUID id, long tournamentId, LocalDateTime at, CancellationContext context) {
@@ -93,22 +79,25 @@ public class RegistrationCancellationService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void saveReceipt(UUID event, TournamentRegistration row, long actor, String token, Cancellation quote) {
-        history.saveReceipt(event, receiptKey(row, actor, token), json.writeValueAsString(mapper.receipt(quote, "")));
+    public void saveReceipt(UUID event, long registrationId, long version, long actor, String token, Cancellation quote) {
+        var key = new ReceiptKey(registrationId, version, actor, digest(token));
+        history.saveReceipt(event, key, json.writeValueAsString(mapper.receipt(quote, "")));
     }
 
-    public Optional<Cancellation> replay(TournamentRegistration row, long actor, String token) {
-        if (Boolean.TRUE.equals(row.getIsActive())) return Optional.empty();
-        return history.receipt(receiptKey(row, actor, token))
+    public Optional<Cancellation> replay(Candidate row, long actor, String token) {
+        if (Boolean.TRUE.equals(row.active())) {
+            return Optional.empty();
+        }
+        return history.receipt(new ReceiptKey(row.id(), row.version(), actor, digest(token)))
                 .map(body -> mapper.receipt(json.readValue(body, Cancellation.class), token));
     }
 
     @Timed(name = "registration.cancellation.history.time", tags = {"operation=player"})
-    public List<Entry> forPlayer(PlayerPadel player, Collection<Long> eventIds) {
-        if (player == null || player.getId() == null) {
+    public List<Entry> forPlayer(Long playerId, Collection<Long> eventIds) {
+        if (playerId == null) {
             throw new AccessDeniedException("CANCELLATION_HISTORY_FORBIDDEN");
         }
-        return history.forPlayer(player.getId(), eventIds);
+        return history.forPlayer(playerId, eventIds);
     }
 
     @Timed(name = "registration.cancellation.history.time", tags = {"operation=manager"})
@@ -125,10 +114,6 @@ public class RegistrationCancellationService {
             throw new TournamentRegistrationException(messages.getMessage(
                     "registration.cancellation.comment.invalid", null, LocaleContextHolder.getLocale()));
         }
-    }
-
-    private ReceiptKey receiptKey(TournamentRegistration row, long actor, String token) {
-        return new ReceiptKey(row.getId(), row.getCancellationVersion(), actor, digest(token));
     }
 
     private String digest(String token) {

@@ -13,5 +13,16 @@ public final class CancellationHistory {
     public record Entry(UUID eventId, long tournamentId, long registrationId, long version,
                         LocalDateTime cancelledAt, ActorKind initiator, Scope scope, Reason reasonCode,
                         String organizerComment) {}
+
+    public record Candidate(Long id, long tournamentId, long playerId, Boolean active, long version,
+                            RegistrationStatus status, LocalDateTime registrationDate, UUID pairBookingId,
+                            Long partnerId) {
+        public static Candidate from(TournamentRegistrations.View row) {
+            Long partnerId = row.partner() == null ? null : row.partner().id();
+            return new Candidate(row.id(), row.tournamentId(), row.player().id(), row.isActive(),
+                    row.cancellationVersion(), row.status(), row.registrationDate(), row.pairBookingId(), partnerId);
+        }
+    }
+
     public record Result(boolean changed, UUID eventId, LocalDateTime cancelledAt) {}
 }

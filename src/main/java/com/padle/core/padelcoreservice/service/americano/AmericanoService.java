@@ -20,6 +20,7 @@ import com.padle.core.padelcoreservice.mapper.americano.AmericanoMapper;
 import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
 import com.padle.core.persistence.conduct.americano.AmericanoRound;
@@ -222,7 +223,8 @@ public class AmericanoService {
         }
 
         RegistrationStatus oldStatus = registration.getStatus();
-        cancellations.cancel(List.of(registration),cancellations.organizer(currentOwner,Scope.PARTICIPANT,reason),reason);
+        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)),
+                cancellations.organizer(currentOwner, Scope.PARTICIPANT, reason), reason);
         registrationRepository.save(registration);
 
         sendRegistrationCancelledEmail(registration.getPlayer(), registration.getTournament(), reason);

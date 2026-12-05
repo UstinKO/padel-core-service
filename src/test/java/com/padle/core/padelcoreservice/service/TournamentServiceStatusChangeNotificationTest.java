@@ -190,6 +190,8 @@ class TournamentServiceStatusChangeNotificationTest {
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, mainPlayer.getId())).thenReturn(Optional.of(mainReg));
         when(registrationRepository.findByTournamentId(1L)).thenReturn(List.of(mainReg, partnerReg));
+        when(registrationRepository.getReferenceById(mainReg.getId())).thenReturn(mainReg);
+        when(registrationRepository.getReferenceById(partnerReg.getId())).thenReturn(partnerReg);
         lenient().when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         // confirmedCount >= cupoMax de la prueba para no disparar processWaitlistForTournament
