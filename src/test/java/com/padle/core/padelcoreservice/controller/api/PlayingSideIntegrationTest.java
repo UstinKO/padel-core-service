@@ -19,7 +19,7 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -223,7 +223,7 @@ class PlayingSideIntegrationTest {
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
-    @Autowired TournamentRegistrationMapper registrationMapper;
+    @Autowired LegacyTournamentRegistrationMapper registrationMapper;
 
     private Tournament event() {
         var club = clubs.save(Club.builder().nombre("Fixture "+UUID.randomUUID()).isActive(true).build());

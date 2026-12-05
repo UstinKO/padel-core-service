@@ -17,7 +17,7 @@ import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -65,7 +65,7 @@ public class DoubleTournamentRegistrationService {
     private final RegistrationCancellationService cancellations;
     private final PlayerRepository playerRepository;
     private final TournamentRegistrationRepository registrationRepository;
-    private final TournamentRegistrationMapper registrationMapper;
+    private final LegacyTournamentRegistrationMapper registrationMapper;
     private final TournamentNotificationService notificationService;
     private final EmailService emailService;
     private final TournamentRepository tournamentRepository;
@@ -840,7 +840,7 @@ public class DoubleTournamentRegistrationService {
 
         TournamentRegistration savedRegistration = saveNewOrCancelledRegistration(newRegistration);
         if (savedRegistration.isConfirmed()) {
-            participationRequests.open(savedRegistration, Trigger.REPLACEMENT);
+            participationRequests.open(savedRegistration.getId(), Trigger.REPLACEMENT);
         }
         if (PairTermsService.accepted(savedRegistration)) {
             var offer = pairTerms.acceptedOffer(oldPlayerReg.getTournament(), savedRegistration);
@@ -1074,7 +1074,7 @@ public class DoubleTournamentRegistrationService {
         registrationRepository.save(soloReg);
         TournamentRegistration savedPartner = saveNewOrCancelledRegistration(partnerWithTerms(soloReg, partnerReg));
         if (isReplacementNeeded) {
-            participationRequests.open(savedPartner, Trigger.REPLACEMENT, playerId);
+            participationRequests.open(savedPartner.getId(), Trigger.REPLACEMENT, playerId);
         } else {
             tournamentService.processWaitlistForTournament(tournamentId);
         }
@@ -1265,7 +1265,7 @@ public class DoubleTournamentRegistrationService {
         newcomer.setPosition(remaining.getPosition());
         partnerWithTerms(remaining, newcomer);
         registrationRepository.saveAllAndFlush(List.of(remaining, newcomer));
-        participationRequests.open(newcomer, Trigger.REPLACEMENT, mainPlayerId);
+        participationRequests.open(newcomer.getId(), Trigger.REPLACEMENT, mainPlayerId);
     }
 
     private void lockTournamentForPairToken(String token) {

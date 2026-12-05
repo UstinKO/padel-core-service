@@ -135,11 +135,11 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void confirmationUsesExistingRequestAndStaleOrChangedSessionCannotAct() {
-        when(participation.confirmTelegram(requestId, player, start.toEpochSecond())).thenReturn(
+        when(participation.confirmTelegram(requestId, player.getId(), start.toEpochSecond())).thenReturn(
                 new ParticipationDtos.Review(requestId, 10L, "Fixture event", "Fixture Player",
                         ParticipationStatus.CONFIRMED, false, false, false, false, false));
         click("confirm", action("c"));
-        verify(participation).confirmTelegram(requestId, player, start.toEpochSecond());
+        verify(participation).confirmTelegram(requestId, player.getId(), start.toEpochSecond());
         when(store.menuSession(123L)).thenReturn(Optional.of("new-session"));
         click("old-link", action("x"));
         verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());

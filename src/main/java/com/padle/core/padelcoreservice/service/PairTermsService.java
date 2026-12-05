@@ -210,6 +210,10 @@ public class PairTermsService {
                 PairSettlementService.names(members(row)), false));
     }
 
+    int memberCount(long registrationId) {
+        return members(registrations.getReferenceById(registrationId)).size();
+    }
+
     List<TournamentRegistration> members(TournamentRegistration row) {
         if (!Boolean.TRUE.equals(row.getIsActive())) return List.of();
         if (!Boolean.TRUE.equals(row.getIsDoubleRegistration())) return List.of(row);

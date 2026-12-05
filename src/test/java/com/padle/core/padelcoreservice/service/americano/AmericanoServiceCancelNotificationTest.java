@@ -56,7 +56,7 @@ class AmericanoServiceCancelNotificationTest {
     @ValueSource(booleans = {true, false})
     void cancelacionPorAdmin_conMotivo_enviaEmailConElMotivo(boolean clubExists) {
         service = new AmericanoService(
-                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),null,null,null,null),
+                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),null,null,null,null,null),
                 tournamentRepository, registrationRepository, americanoPlayerRepository,
                 null, null, clubReads, null, null, null, emailService, tournamentAccessService, null);
 

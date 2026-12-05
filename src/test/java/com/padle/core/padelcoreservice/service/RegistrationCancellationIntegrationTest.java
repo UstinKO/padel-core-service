@@ -70,6 +70,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -1347,6 +1348,95 @@ class RegistrationCancellationIntegrationTest {
         verifyNoInteractions(email);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void concurrentRegistrationUsesOneLastPositionAndNotifiesOncePerNewRow(boolean repeat) throws Exception {
+        var event = tournament(2);
+        registration(event, RegistrationStatus.CONFIRMED);
+        var firstPlayer = playerWithPhone();
+        var secondPlayer = repeat ? firstPlayer : playerWithPhone();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        TestTransaction.start();
+        try {
+            tournaments.lockById(event.getId()).orElseThrow();
+            var first = executor.submit(() -> registerAfter(start, event.getId(), firstPlayer.getId()));
+            var second = executor.submit(() -> registerAfter(start, event.getId(), secondPlayer.getId()));
+            start.countDown();
+            awaitWaitingRegistrations();
+            TestTransaction.end();
+            var statuses = List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+            if (repeat) {
+                assertThat(statuses).containsExactlyInAnyOrder(Optional.of(RegistrationStatus.CONFIRMED), Optional.empty());
+            } else {
+                assertThat(statuses).containsExactlyInAnyOrder(Optional.of(RegistrationStatus.CONFIRMED), Optional.of(RegistrationStatus.WAITLIST));
+            }
+        } finally {
+            if (TestTransaction.isActive()) {
+                TestTransaction.end();
+            }
+            executor.shutdownNow();
+        }
+
+        TestTransaction.start();
+        assertThat(registrations.countByTournamentIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED)).isEqualTo(2);
+        assertThat(registrations.countByTournamentIdAndStatus(event.getId(), RegistrationStatus.WAITLIST)).isEqualTo(repeat ? 0 : 1);
+        verify(email).sendTournamentConfirmationEmail(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(email, times(repeat ? 0 : 1)).sendWaitlistNotificationEmail(
+                any(), any(), any(), any(), any(), any(), eq(1), any());
+        verifyNoMoreInteractions(email);
+    }
+
+    private void awaitWaitingRegistrations() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        do {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            Long blocked = jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock'
+                      AND query ILIKE '%tournaments_db%for%update%'
+                    """, Long.class);
+            if (Long.valueOf(2).equals(blocked)) {
+                return;
+            }
+            Thread.sleep(25);
+        } while (System.nanoTime() < deadline);
+        fail("Обе операции должны ожидать блокировку строки турнира");
+    }
+
+    private Optional<RegistrationStatus> registerAfter(CountDownLatch start, long tournamentId, long playerId) throws InterruptedException {
+        assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            return Optional.of(service.registerPlayer(tournamentId, playerId).getStatus());
+        } catch (TournamentRegistrationException exception) {
+            assertThat(exception).hasMessage("Ya estás registrado en este torneo");
+            return Optional.empty();
+        }
+    }
+
+    @Test
+    void rolledBackNewRegistrationLeavesNoRowOrConfirmationEmail() {
+        var event = tournament(1);
+        var player = playerWithPhone();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(service.registerPlayer(event.getId(), player.getId()).getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        entities.flush();
+        assertThat(registrations.countByTournamentIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED)).isEqualTo(1);
+        verifyNoInteractions(email);
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        verifyNoInteractions(email);
+    }
+
     @Test
     void concurrentCancellationPromotesReserveAndNotifiesOnlyOnceAfterCommit() throws Exception {
         Tournament tournament = tournament(1);
@@ -1486,25 +1576,25 @@ class RegistrationCancellationIntegrationTest {
         mvc.perform(post(link).param("decision", "CONFIRM").with(playerUser(booker.getPlayer())))
                 .andExpect(redirectedUrl("/error/403"));
         assertThat(guestRequest.getStatus()).isEqualTo(ParticipationStatus.PENDING);
-        assertThat(participation.list(booker.getPlayer())).hasSize(2);
-        assertThatThrownBy(() -> participation.review(guestRequest.getId(), other, true))
+        assertThat(participation.list(booker.getPlayer().getId())).hasSize(2);
+        assertThatThrownBy(() -> participation.review(guestRequest.getId(), other.getId(), true))
                 .isInstanceOf(AccountException.class);
 
         for (var request : List.of(ownRequest, guestRequest)) {
-            assertThat(participation.answer(request.getId(), booker.getPlayer(), Decision.CONFIRM, true).status())
+            assertThat(participation.answer(request.getId(), booker.getPlayer().getId(), Decision.CONFIRM, true).status())
                     .isEqualTo(ParticipationStatus.CONFIRMED);
-            assertThat(participation.answer(request.getId(), booker.getPlayer(), Decision.CONFIRM, true).status())
+            assertThat(participation.answer(request.getId(), booker.getPlayer().getId(), Decision.CONFIRM, true).status())
                     .isEqualTo(ParticipationStatus.CONFIRMED);
         }
         assertThat(booker.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(guest.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
 
         guest.getPlayer().setEmail(UUID.randomUUID() + "@example.test");
-        assertThat(participation.list(booker.getPlayer())).extracting(RequestSummary::requestId)
+        assertThat(participation.list(booker.getPlayer().getId())).extracting(RequestSummary::requestId)
                 .containsExactly(ownRequest.getId());
-        assertThatThrownBy(() -> participation.review(guestRequest.getId(), booker.getPlayer(), false))
+        assertThatThrownBy(() -> participation.review(guestRequest.getId(), booker.getPlayer().getId(), false))
                 .isInstanceOf(AccountException.class);
-        assertThat(participation.review(guestRequest.getId(), guest.getPlayer(), false).delegated()).isFalse();
+        assertThat(participation.review(guestRequest.getId(), guest.getPlayer().getId(), false).delegated()).isFalse();
     }
 
     @Test
@@ -1523,16 +1613,16 @@ class RegistrationCancellationIntegrationTest {
 
         var firstRequest = requestFor(first);
         var secondRequest = requestFor(second);
-        assertThatThrownBy(() -> participation.review(secondRequest.getId(), first.getPlayer(), false))
+        assertThatThrownBy(() -> participation.review(secondRequest.getId(), first.getPlayer().getId(), false))
                 .isInstanceOf(AccountException.class);
-        assertThat(participation.answer(firstRequest.getId(), first.getPlayer(), Decision.CONFIRM, false).status())
+        assertThat(participation.answer(firstRequest.getId(), first.getPlayer().getId(), Decision.CONFIRM, false).status())
                 .isEqualTo(ParticipationStatus.CONFIRMED);
-        assertThat(participation.answer(firstRequest.getId(), first.getPlayer(), Decision.DECLINE, false).status())
+        assertThat(participation.answer(firstRequest.getId(), first.getPlayer().getId(), Decision.DECLINE, false).status())
                 .isEqualTo(ParticipationStatus.DECLINED);
         assertThat(second.needsReplacementInMain()).isTrue();
         assertThat(queued.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
 
-        assertThat(participation.answer(secondRequest.getId(), second.getPlayer(), Decision.DECLINE, false).status())
+        assertThat(participation.answer(secondRequest.getId(), second.getPlayer().getId(), Decision.DECLINE, false).status())
                 .isEqualTo(ParticipationStatus.DECLINED);
         assertThat(queued.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(queuedPartner.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
@@ -1549,8 +1639,8 @@ class RegistrationCancellationIntegrationTest {
         pair(remaining, leaving);
         service.processWaitlistForTournament(event.getId());
         var existingRequest = requestFor(remaining);
-        participation.answer(existingRequest.getId(), remaining.getPlayer(), Decision.CONFIRM, false);
-        participation.answer(requestFor(leaving).getId(), leaving.getPlayer(), Decision.DECLINE, false);
+        participation.answer(existingRequest.getId(), remaining.getPlayer().getId(), Decision.CONFIRM, false);
+        participation.answer(requestFor(leaving).getId(), leaving.getPlayer().getId(), Decision.DECLINE, false);
 
         PlayerPadel newcomer = player();
         doubles.addPartnerToSoloRegistration(event.getId(), remaining.getPlayer().getId(),
@@ -1786,6 +1876,12 @@ class RegistrationCancellationIntegrationTest {
                 .moneda("ARS").estado(TournamentStatus.REGISTRO_ABIERTO).contactoOrganizador("test@example.test").build());
         tournamentIds.add(tournament.getId());
         return tournament;
+    }
+
+    private PlayerPadel playerWithPhone() {
+        var player = player();
+        player.setTelefono(String.format(Locale.ROOT, "+549116%07d", player.getId()));
+        return player;
     }
 
     private PlayerPadel player() {

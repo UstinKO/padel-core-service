@@ -242,7 +242,7 @@ public class PlayerTelegramMenu {
         var request = entry.participation().stream().filter(row -> !row.delegated())
                 .filter(row -> row.availableActions().contains(Decision.DECLINE))
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        participation.declineTelegram(request.requestId(), player, entry.event().startsAt().toEpochSecond());
+        participation.declineTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 
@@ -257,7 +257,7 @@ public class PlayerTelegramMenu {
                 .filter(row -> row.availableActions().contains(Decision.CONFIRM)
                         || row.status() == ParticipationStatus.CONFIRMED)
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        var review = participation.confirmTelegram(request.requestId(), player, entry.event().startsAt().toEpochSecond());
+        var review = participation.confirmTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }

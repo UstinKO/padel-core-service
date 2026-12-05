@@ -12,7 +12,7 @@ import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
-interface PlayerProfileMapper {
+public interface PlayerProfileMapper {
 
     Profile toProfile(PlayerPadel player);
 
