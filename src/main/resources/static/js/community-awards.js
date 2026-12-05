@@ -3,6 +3,7 @@
   const base = '/api/players/me/awards';
   const text = key => document.querySelector(`[data-message="${key}"]`)?.textContent || '';
   const state = new Map();
+  const candidateKey = candidate => candidate.guestCandidateKey ? 'guest:' + candidate.guestCandidateKey : String(candidate.id ?? candidate.candidateId);
   const status = document.querySelector('#voting-status');
   const login = document.querySelector('#voting-login');
   function csrf() {
@@ -25,10 +26,10 @@
     candidates.forEach(player => {
       const label = document.createElement('label');
       const radio = document.createElement('input');
-      radio.type = 'radio'; radio.name = ballot.category; radio.value = String(player.id);
-      radio.checked = ballot.selected === player.id; radio.disabled = !ballot.available;
-      radio.addEventListener('change', () => { ballot.selected = player.id; box.querySelector('[data-save]').disabled = !ballot.available; });
-      label.append(radio, document.createTextNode(player.name)); target.append(label);
+      radio.type = 'radio'; radio.name = ballot.category; radio.value = candidateKey(player);
+      radio.checked = ballot.selected === candidateKey(player); radio.disabled = !ballot.available;
+      radio.addEventListener('change', () => { ballot.selected = candidateKey(player); box.querySelector('[data-save]').disabled = !ballot.available; });
+      label.append(radio, document.createTextNode(player.name + (player.guestCandidateKey ? ' · ' + text('withoutProfile') : ''))); target.append(label);
     });
   }
   function saved(box, vote) { box.querySelector('[data-saved]').textContent = vote ? text('saved') + ' ' + vote.candidateName : ''; }
@@ -40,7 +41,7 @@
       data.ballots.forEach(ballot => {
         const box = document.querySelector(`[data-ballot="${ballot.category}"]`);
         const vote = data.votes.find(v => v.category === ballot.category);
-        ballot.version = vote?.version || 0; ballot.selected = vote?.candidateId;
+        ballot.version = vote?.version || 0; ballot.selected = vote ? candidateKey(vote) : undefined;
         state.set(ballot.category, ballot); saved(box, vote);
         box.querySelector('[data-search]').disabled = !ballot.available;
         box.querySelector('[data-status]').textContent = ballot.available ? '' : text(data.open ? 'restricted' : 'closed');
@@ -65,7 +66,12 @@
       const ballot = state.get(category); if (!ballot?.selected) return;
       event.target.disabled = true;
       try {
-        const vote = await request('/'+category,{method:'PUT',body:JSON.stringify({candidateId:ballot.selected,version:ballot.version})});
+        const guest = ballot.selected.startsWith('guest:');
+        const vote = await request('/'+category,{method:'PUT',body:JSON.stringify({
+          candidateId:guest ? null : Number(ballot.selected),
+          guestCandidateKey:guest ? ballot.selected.substring(6) : null,
+          version:ballot.version
+        })});
         ballot.version = vote.version; saved(box,vote); box.querySelector('[data-status]').textContent = text('savedOk');
       } catch(error) { box.querySelector('[data-status]').textContent = error.message; }
       finally { event.target.disabled = !ballot.available; }

@@ -24,5 +24,10 @@ final class AwardAliases {
         return NAMES.entrySet().stream().filter(e -> normalize(e.getValue()).contains(normalized))
                 .map(Map.Entry::getKey).sorted().toList();
     }
+    static boolean matchesGuest(AwardModels.Candidate candidate,String query) {
+        var names = candidate.name() + ("nikita-khvostikov".equals(candidate.guestCandidateKey())
+                ? " Никита Хвостиков @XBOCTUKOB" : "");
+        return normalize(names).contains(normalize(query));
+    }
     private static String normalize(String value) { return value.toLowerCase(Locale.ROOT).replace('ё','е'); }
 }

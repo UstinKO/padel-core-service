@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
 public class AwardConfiguration {
     @Bean public AwardService awardService(AwardStore store,
             @Value("${app.community.awards.open:false}") boolean open,
-            @Value("${app.community.awards.closes-at:}") String deadline,
-            @Value("${app.community.awards.self-voting:UNDECIDED}") SelfVoting selfVoting) {
+            @Value("${app.community.awards.closes-at:2026-12-27T02:59:00Z}") String deadline,
+            @Value("${app.community.awards.self-voting:FORBIDDEN}") SelfVoting selfVoting) {
         return new AwardService(store,new Settings(2026,226,open,deadline.isBlank()?null:Instant.parse(deadline),selfVoting),Clock.systemUTC());
     }
 }

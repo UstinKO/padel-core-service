@@ -98,6 +98,46 @@ class AwardIntegrationTest {
             players.deleteById(voter.getId());players.deleteById(target.getId());
         }
     }
+    @Test void guestVotePersistsWithoutAProfileAndCanReplaceAProfileVote() throws Exception {
+        var voter=player();var target=player();
+        var profilesBefore=jdbc.queryForObject("SELECT count(*) FROM player_padel_db",Long.class);
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"guestCandidateKey\":\"nikita-khvostikov\",\"version\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.guestCandidateKey").value("nikita-khvostikov"))
+                .andExpect(jsonPath("$.candidateName").value("Nikita Khvostikov")).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"guestCandidateKey\":\"nikita-khvostikov\",\"version\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        assertThat(awards.overview(voter.getId()).votes()).singleElement().satisfies(v->{
+            assertThat(v.candidateId()).isNull();assertThat(v.guestCandidateKey()).isEqualTo("nikita-khvostikov");
+        });
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content(choice(target.getId(),1))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"guestCandidateKey\":\"nikita-khvostikov\",\"version\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(put("/api/players/me/awards/FIRE_ON_COURT").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"guestCandidateKey\":\"nikita-khvostikov\",\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(playerUser(voter)).with(csrf()).contentType("application/json")
+                .content("{\"guestCandidateKey\":\"made-up-person\",\"version\":3}"))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM player_padel_db",Long.class)).isEqualTo(profilesBefore);
+    }
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void concurrentGuestVotesCreateOnlyOnePersistentChoice() throws Exception {
+        var voter=player();var gate=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var one=pool.submit(()->{gate.await();return awards.vote(voter.getId(),Category.DREAM_PARTNER,null,"nikita-khvostikov",0);});
+            var two=pool.submit(()->{gate.await();return awards.vote(voter.getId(),Category.DREAM_PARTNER,null,"nikita-khvostikov",0);});
+            gate.countDown();assertThat(one.get(10,TimeUnit.SECONDS).version()).isEqualTo(1);
+            assertThat(two.get(10,TimeUnit.SECONDS).version()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();jdbc.update("DELETE FROM community_award_vote WHERE voter_id=?",voter.getId());players.deleteById(voter.getId());
+        }
+    }
     private String choice(long id,long version) {return "{\"candidateId\":%d,\"version\":%d}".formatted(id,version);}
     private PlayerPadel player() {
         return players.saveAndFlush(PlayerPadel.builder().nombre("Awards").apellido("Test")

@@ -20,9 +20,16 @@ try {
   await page.reload();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
   await box.locator('[data-search]').fill('Awards Other');await box.locator('input[type=radio][value="'+f.otherId+'"]').check();await box.locator('[data-save]').click();
   await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Other'));
+  await box.locator('[data-search]').fill('');
+  await box.locator('input[type=radio][value="guest:nikita-khvostikov"]').check();
+  await box.locator('[data-save]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Khvostikov'));
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Khvostikov'));
+  assert.equal(await box.locator('input[type=radio][value="guest:nikita-khvostikov"]:checked').count(),1);
   assert.equal(await page.locator('[data-ballot=WOMEN_PLAYER_YEAR] [data-search]').isDisabled(),true);
   const response=await page.request.get(f.baseUrl+'/api/players/me/awards');const data=await response.json();
-  assert.equal(data.votes.filter(v=>v.category==='DREAM_PARTNER').length,1);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').candidateId,f.otherId);
+  assert.equal(data.votes.filter(v=>v.category==='DREAM_PARTNER').length,1);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').candidateId,null);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').guestCandidateKey,'nikita-khvostikov');
   assert.equal(Object.hasOwn(data,'totals'),false);assert.equal(Object.hasOwn(data,'winners'),false);
   await page.locator('#award-idea-text').fill('<img src=x onerror=alert(1)> Private award idea');
   await page.locator('#award-idea button').click();await page.waitForFunction(()=>document.querySelector('[data-idea-status]').textContent.length>0);

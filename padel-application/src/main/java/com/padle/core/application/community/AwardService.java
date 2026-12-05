@@ -21,32 +21,51 @@ public class AwardService {
     public Overview overview(long playerId) {
         return new Overview(settings.year(), isOpen(), settings.closesAt(), settings.selfVoting(),
                 Arrays.stream(Category.values()).map(c -> new Ballot(c, isOpen() && canVote(playerId,c),
-                        suggested(c).stream().map(store::candidate).flatMap(java.util.Optional::stream)
-                                .filter(p -> permitted(c,p.id())).toList())).toList(), store.votes(settings.year(),playerId));
+                        java.util.stream.Stream.concat(
+                                suggested(c).stream().map(store::candidate).flatMap(java.util.Optional::stream)
+                                        .filter(p -> permitted(c,p.id()))
+                                        .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId)),
+                                store.guestCandidates(settings.year(),c).stream()).toList())).toList(), store.votes(settings.year(),playerId));
     }
     public List<Candidate> search(long playerId, Category category, String query) {
         if (!canVote(playerId,category)) throw new AwardException(INELIGIBLE);
         var value = query == null ? "" : query.strip();
         if (value.length() < 2 || value.length() > 100) return List.of();
-        return java.util.stream.Stream.concat(store.search(value).stream(),
+        var profiles = java.util.stream.Stream.concat(store.search(value).stream(),
                 AwardAliases.matching(value).stream().map(store::candidate).flatMap(java.util.Optional::stream))
                 .distinct().filter(p -> permitted(category,p.id()))
-                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId)).limit(50).toList();
+                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId));
+        var guests = store.guestCandidates(settings.year(),category).stream()
+                .filter(p -> AwardAliases.matchesGuest(p,value));
+        return java.util.stream.Stream.concat(profiles,guests).limit(50).toList();
     }
     @Transactional
     public Vote vote(long playerId, Category category, long candidateId, long version) {
+        return vote(playerId,category,Long.valueOf(candidateId),null,version);
+    }
+    @Transactional
+    public Vote vote(long playerId, Category category, Long candidateId, String guestKey, long version) {
         store.lockPlayer(playerId);
         if (!isOpen()) throw new AwardException(CLOSED);
         if (!canVote(playerId,category)) throw new AwardException(INELIGIBLE);
-        long target = canonical(candidateId);
-        if (version < 0 || !permitted(category,target) || store.candidate(target).isEmpty())
-            throw new AwardException(INVALID_CANDIDATE);
-        if (settings.selfVoting() == SelfVoting.FORBIDDEN && target == canonical(playerId))
-            throw new AwardException(SELF_VOTE);
+        if (version < 0 || (candidateId == null) == (guestKey == null)) throw new AwardException(INVALID_CANDIDATE);
         var previous = store.votes(settings.year(),playerId).stream().filter(v -> v.category() == category).findFirst();
-        if (previous.filter(v -> v.candidateId() == target).isPresent()) return previous.orElseThrow();
-        if (previous.map(Vote::version).orElse(0L) != version) throw new AwardException(VERSION_CONFLICT);
+        if (guestKey != null) {
+            if (store.guestCandidates(settings.year(),category).stream().noneMatch(c -> guestKey.equals(c.guestCandidateKey())))
+                throw new AwardException(INVALID_CANDIDATE);
+            if (previous.filter(v -> guestKey.equals(v.guestCandidateKey())).isPresent()) return previous.orElseThrow();
+            requireVersion(previous,version);
+            return store.saveGuest(settings.year(),playerId,category,guestKey,version + 1);
+        }
+        long target = canonical(candidateId);
+        if (!permitted(category,target) || store.candidate(target).isEmpty()) throw new AwardException(INVALID_CANDIDATE);
+        if (settings.selfVoting() == SelfVoting.FORBIDDEN && target == canonical(playerId)) throw new AwardException(SELF_VOTE);
+        if (previous.filter(v -> v.candidateId() != null && v.candidateId() == target).isPresent()) return previous.orElseThrow();
+        requireVersion(previous,version);
         return store.save(settings.year(),playerId,category,target,version + 1);
+    }
+    private static void requireVersion(java.util.Optional<Vote> previous,long version) {
+        if (previous.map(Vote::version).orElse(0L) != version) throw new AwardException(VERSION_CONFLICT);
     }
     public List<Eligibility> eligibility() { return store.eligibility(settings.year()); }
     @Transactional

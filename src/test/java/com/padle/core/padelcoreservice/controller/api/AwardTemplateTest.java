@@ -41,8 +41,9 @@ class AwardTemplateTest {
             var context=new WebContext(exchange,Locale.forLanguageTag(language));
             context.setVariable(ThymeleafEvaluationContext.THYMELEAF_EVALUATION_CONTEXT_CONTEXT_VARIABLE_NAME,new ThymeleafEvaluationContext(application,new DefaultConversionService()));
             context.setVariable("returnPath","/community/awards/2026?lang="+language);
+            context.setVariable("votingDeadline","26.12.2026 23:59");
             var html=engine.process("community/awards",context);
-            assertThat(html).contains(label,"/community/asado?lang="+language,"/torneo/226?lang="+language,"community-awards.js","20 000");
+            assertThat(html).contains(label,"/community/asado?lang="+language,"/torneo/226?lang="+language,"community-awards.js","20 000","26.12.2026 23:59");
             assertThat(html).doesNotContain("??yearend","th:text=","localStorage","const AWARDS","archive:A186","Предпросмотр","В макете");
             var output=Path.of("target/community-awards-qa");Files.createDirectories(output);Files.writeString(output.resolve(language+".html"),html);
             var admin=engine.process("community/awards-admin",context);

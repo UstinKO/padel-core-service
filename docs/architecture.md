@@ -268,7 +268,7 @@ hikari:
 - **Только Liquibase** управляет схемой (`ddl-auto = none`).
 - Файлы миграций находятся в `padel-persistence/src/main/resources/db/changelog/versions/`.
 - Мастер-файл расположен в `padel-persistence/src/main/resources/db/changelog/changelog-master.yaml`. Порядок include определяет порядок выполнения.
-- Текущая версия: **v1.103**
+- Текущая версия: **v1.104**
 
 **Добавление новой миграции:**
 ```
@@ -723,3 +723,7 @@ Maven Surefire задаёт общий бюджет тестового JVM: Hika
 ## Голосование сообщества (v1.103)
 
 Таблицы community_award_vote, community_award_eligibility, community_award_proposal. [Контракт](community-awards.md).
+
+## Кандидаты наград без профиля (v1.104)
+
+community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).

@@ -5,6 +5,9 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Locale;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,6 +29,9 @@ public class AwardPageController {
     @GetMapping("/community/awards/2026")
     public String page(Model model,Locale locale) {
         model.addAttribute("returnPath","/community/awards/2026?lang="+locale.getLanguage());
+        model.addAttribute("votingDeadline",Optional.ofNullable(awards.settings().closesAt())
+                .map(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.of("America/Argentina/Buenos_Aires"))::format)
+                .orElse(""));
         return "community/awards";
     }
     @GetMapping("/admin/community/awards")
