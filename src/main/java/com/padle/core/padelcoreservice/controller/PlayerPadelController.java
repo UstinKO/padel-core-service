@@ -152,7 +152,7 @@ public class PlayerPadelController {
                 log.error("❌ No se pudo autenticar automáticamente: {}", e.getMessage());
             }
 
-            var asado = AccountDestination.requested(httpRequest).filter(AccountDestination::asadoPage);
+            var asado = AccountDestination.requested(httpRequest).filter(value -> AccountDestination.asadoPage(value) || AccountDestination.awardPage(value));
             if (asado.isPresent()) return "redirect:" + asado.orElseThrow();
 
             return "redirect:" + TournamentLogin.requestedTournament(httpRequest)

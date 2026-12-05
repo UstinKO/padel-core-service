@@ -37,4 +37,12 @@ class AccountDestinationTest {
         assertThat(AccountDestination.asadoPage("/community/asado?next=https://evil.test")).isFalse();
         assertThat(AccountDestination.asadoPage("/community/asado?lang=ru&next=evil")).isFalse();
     }
+    @ParameterizedTest
+    @ValueSource(strings={"/community/awards/2026", "/community/awards/2026?lang=ru", "/community/awards/2026?lang=es", "/community/awards/2026?lang=en"})
+    void yearEndReturnIsLimitedToTheCanonicalLocalPage(String value) {
+        assertThat(AccountDestination.awardPage(value)).isTrue();
+        assertThat(AccountDestination.awardPage("//evil.test/community/awards/2026")).isFalse();
+        assertThat(AccountDestination.awardPage("/community/awards/2026?lang=ru&next=evil")).isFalse();
+        assertThat(AccountDestination.awardPage("/community/awards/2026/anything")).isFalse();
+    }
 }
