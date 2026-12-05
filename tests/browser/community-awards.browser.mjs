@@ -11,6 +11,7 @@ try {
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
   assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
+  if(lang!=='ru')assert.doesNotMatch(await page.locator('#evening').innerText(),/[А-Яа-яЁё]/u);
   await page.locator('#voting-login').click();await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
   const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
   await Promise.all([page.waitForURL(u=>u.pathname==='/community/awards/2026'),page.locator('form.auth-form button[type=submit]').click()]);
