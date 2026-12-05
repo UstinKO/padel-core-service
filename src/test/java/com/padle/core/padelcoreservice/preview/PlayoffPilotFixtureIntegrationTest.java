@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
@@ -128,7 +129,7 @@ class PlayoffPilotFixtureIntegrationTest {
         var state = fixtures.seed();
         for (var scenario : state.scenarios()) {
             var source = tournaments.findById(scenario.tournamentId()).orElseThrow();
-            var form = tournamentMapper.toDto(source);
+            var form = tournamentMapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(source));
             assertThat(validator.validate(form)).as(scenario.key() + " structured form").isEmpty();
             form.setOrganizerPhone(null);
             assertThat(validator.validate(form)).as(scenario.key() + " legacy form").isEmpty();

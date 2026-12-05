@@ -5,6 +5,7 @@ import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentAccessContext;
+import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
@@ -20,8 +21,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.padle.core.application.tournament.Nivel.*;
 
 @Entity
 @Table(name = "tournaments_db")
@@ -239,18 +238,6 @@ public class Tournament {
     // Название турнира вручную не вводится — собирается из обязательных полей
     // generoFormato + categoriaNivel (например, "Masculino · C6").
     public static String generateNombre(GenderFormat generoFormato, Nivel categoriaNivel) {
-        String genero = generoFormato != null ? generoFormato.getValue() : null;
-        String nivel = categoriaNivel != null ? categoriaNivel.getDisplay() : null;
-
-        if (genero == null && nivel == null) {
-            return "Torneo";
-        }
-        if (genero == null) {
-            return nivel;
-        }
-        if (nivel == null) {
-            return genero;
-        }
-        return genero + " · " + nivel;
+        return TournamentCard.generateName(generoFormato, categoriaNivel);
     }
 }

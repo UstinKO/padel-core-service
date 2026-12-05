@@ -13,6 +13,8 @@ public interface PlayerProfiles {
 
     Optional<Profile> findById(Long id);
 
+    Optional<Nivel> findLevel(Long id);
+
     Optional<Profile> findByEmail(String email);
 
     Optional<Login> findForLogin(String email);

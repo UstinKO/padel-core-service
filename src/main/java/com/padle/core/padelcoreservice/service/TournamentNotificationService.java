@@ -5,6 +5,7 @@ import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -141,7 +142,7 @@ public class TournamentNotificationService {
             log.warn("Статусы участников пары различаются, письма не отправлены: {}, {}", mainReg.getId(), partnerReg.getId());
             return;
         }
-        TournamentDto tournament = tournamentMapper.toDto(mainReg.getTournament());
+        TournamentDto tournament = tournamentMapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
         sendRegistrationStatusEmail(mainReg.getPlayer(), tournament, mainReg.getStatus(), mainReg.getWaitlistPosition());
         if (partnerReg.getPlayer().isGuestAccount()) {
             sendGuestRegistrationStatus(partnerReg, tournament.getNombre(), partnerReg.getStatus());
