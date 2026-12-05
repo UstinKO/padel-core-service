@@ -4,11 +4,9 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos.*;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
-import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
@@ -22,7 +20,6 @@ import java.time.OffsetDateTime;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -37,15 +34,12 @@ public class TournamentParticipationService {
     private final PairTermsService pairTerms;
     private final TournamentAccessService access;
     private final ParticipationRequests participationRequests;
+    private final PlayerParticipationReviews reviews;
 
     private record RequestContext(Request request, TournamentRegistration row) {
         boolean canActFor(long actorId) {
             var player = row.getPlayer();
             return request.canActFor(player.getId(), player.isGuestAccount(), actorId);
-        }
-
-        boolean sameCycle() {
-            return request.sameCycle(row.getCancellationVersion(), row.isCancelled());
         }
 
         RequestSummary summary(long actorId) {
@@ -56,18 +50,14 @@ public class TournamentParticipationService {
     }
 
     public List<RequestSummary> list(PlayerPadel actor) {
-        return currentForActor(actor)
+        return currentForActor(actor.getId())
                 .map(request -> request.summary(actor.getId()))
                 .toList();
     }
 
-    public List<Review> currentReviews(PlayerPadel actor) {
-        return currentForActor(actor).map(request -> review(request, actor.getId(), false)).toList();
-    }
-
-    private Stream<RequestContext> currentForActor(PlayerPadel actor) {
-        return requests.findCurrentForActor(actor.getId()).stream().map(this::context)
-                .filter(entry -> entry.canActFor(actor.getId()));
+    private Stream<RequestContext> currentForActor(long actorId) {
+        return requests.findCurrentForActor(actorId).stream().map(this::context)
+                .filter(entry -> entry.canActFor(actorId));
     }
 
     public List<OrganizerStatus> organizerStatus(long tournamentId, Owner owner) {
@@ -165,28 +155,7 @@ public class TournamentParticipationService {
     }
 
     private Review review(RequestContext entry, long actorId, boolean fromEmail) {
-        var requested = entry.request();
-        var row = entry.row();
-        var tournament = row.getTournament();
-        boolean outdated = !entry.sameCycle();
-        var current = outdated ? requests.findCurrent(row.getId())
-                .filter(request -> request.canActFor(row.getPlayer().getId(), row.getPlayer().isGuestAccount(), actorId))
-                : Optional.of(requested);
-        boolean expired = fromEmail && !requested.expiresAt().isAfter(OffsetDateTime.now());
-        var status = current.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED);
-        boolean open = !outdated && !expired && Boolean.TRUE.equals(row.getIsActive())
-                && row.isConfirmed();
-        boolean pairCancellation = pairTerms.isCancellable(tournament);
-        boolean canConfirm = pairCancellation || tournament.getModalidad() == Modalidad.INDIVIDUAL
-                && upcoming(tournament);
-        boolean canRespond = open && canConfirm && status == ParticipationStatus.PENDING;
-        boolean canDecline = open && pairCancellation
-                && (status == ParticipationStatus.PENDING || status == ParticipationStatus.CONFIRMED)
-                && (requested.trigger() == Trigger.RESERVE
-                    || PairTermsService.accepted(row) || tournament.canCancelRegistration());
-        return new Review(requested.id(), tournament.getId(), tournament.getNombre(),
-                row.getPlayer().getNombreCompleto(), status, row.getPlayer().getId() != actorId,
-                canRespond, canDecline, expired, outdated);
+        return reviews.review(entry.request(), actorId, fromEmail);
     }
 
     static Instant startsAt(Tournament tournament) {

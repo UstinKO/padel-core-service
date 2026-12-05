@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -573,8 +574,12 @@ public class PaymentService {
     }
 
     static boolean isOwnPayment(Payment payment, TournamentRegistration registration) {
-        return isPaymentForBooking(payment, registration) && (payment.getNotes() == null
-                || !payment.getNotes().startsWith(PARTNER_PAYMENT_MARKER));
+        return isOwnPayment(payment.getPairBookingId(), payment.getNotes(), registration.getPairBookingId());
+    }
+
+    static boolean isOwnPayment(UUID paymentBookingId, String notes, UUID registrationBookingId) {
+        return java.util.Objects.equals(paymentBookingId, registrationBookingId)
+                && (notes == null || !notes.startsWith(PARTNER_PAYMENT_MARKER));
     }
 
     private static boolean isPaymentForBooking(Payment payment, TournamentRegistration registration) {

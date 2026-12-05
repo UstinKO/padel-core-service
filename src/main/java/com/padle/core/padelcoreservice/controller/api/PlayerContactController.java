@@ -10,8 +10,8 @@ import com.padle.core.padelcoreservice.exception.ContactValidationException;
 import com.padle.core.padelcoreservice.service.PlayerContactService;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
-import com.padle.core.padelcoreservice.service.PlayerService;
-import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.padelcoreservice.service.PlayerDirectoryService;
+import com.padle.core.padelcoreservice.service.PlayerTournamentViews;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,7 +20,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 @RestController
@@ -29,8 +28,8 @@ import java.util.Objects;
 @Slf4j
 public class PlayerContactController {
 
-    private final PlayerService playerService;
-    private final TournamentService tournamentService;
+    private final PlayerDirectoryService playerDirectory;
+    private final PlayerTournamentViews tournamentViews;
     private final PlayerProfiles profiles;
     private final PlayerContactService contacts;
     private final MessageSource messages;
@@ -112,20 +111,18 @@ public class PlayerContactController {
     @GetMapping("/me/tournaments")
     public ResponseEntity<?> getMyTournaments(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", "No autenticado"));
+            return ResponseEntity.status(401).body(new TournamentsError(false, "No autenticado"));
         }
 
-        PlayerPrincipal player = SecurityUtils.playerPrincipal(authentication.getPrincipal()).orElse(null);
-        if (player == null) {
-            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Solo disponible para jugadores"));
+        var player = SecurityUtils.playerPrincipal(authentication.getPrincipal());
+        if (player.isEmpty()) {
+            return ResponseEntity.status(403).body(new TournamentsError(false, "Solo disponible para jugadores"));
         }
 
-        TournamentService.PlayerTournamentsOverview overview = tournamentService.getMyTournamentsOverview(player.getId());
-        return ResponseEntity.ok(Map.of(
-                "upcoming", overview.upcoming(),
-                "historical", overview.historical()
-        ));
+        return ResponseEntity.ok(tournamentViews.getMyTournamentsOverview(player.orElseThrow().getId()));
     }
+
+    private record TournamentsError(boolean success, String message) {}
 
     @GetMapping("/search")
     public ResponseEntity<List<PlayerResponseDto>> searchPartners(
@@ -141,7 +138,7 @@ public class PlayerContactController {
                 .map(PlayerPrincipal::getId).orElse(-1L);
 
         return ResponseEntity.ok(
-                playerService.searchPartnerCandidates(query.trim(), tournamentId, excludeId)
+                playerDirectory.searchPartnerCandidates(query.trim(), tournamentId, excludeId)
         );
     }
 

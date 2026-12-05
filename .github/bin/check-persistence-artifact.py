@@ -96,6 +96,10 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
                PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'results/JdbcAdminXlsxExportSource.class',
                PERSISTENCE + 'PersistenceConfiguration.class'})
+REQUIRED.update(PERSISTENCE + path + '.class' for path in (
+    'identity/JpaPlayerDirectory', 'identity/JpaPlayerSidePreferences',
+    'tournament/JpaPlayerTournamentReads', 'tournament/PlayerTournamentSnapshotMapperImpl',
+    'tournament/JpaPlayerEventRegistrations', 'tournament/PlayerEventRegistrationMapperImpl'))
 LEGACY = 'com/padle/core/padelcoreservice/'
 TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
 TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
@@ -166,6 +170,14 @@ IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
     'mapper/PlayerPrincipalMapperImpl', 'mapper/PlayerSummaryMapper', 'mapper/PlayerSummaryMapperImpl',
     'controller/AuthController', 'controller/api/AccountController', 'controller/api/GuestProfileClaimController',
     'controller/api/PlayerContactController')}
+PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'controller/PlayerPadelController', 'controller/player/PerfilController',
+    'controller/player/PlayerDashboardController', 'controller/api/PlayerEventsController',
+    'service/PlayerDirectoryService', 'service/PlayingSideService', 'service/ParticipantPreferences',
+    'service/PlayerEventsService', 'service/PlayerParticipationReviews', 'service/PlayerTournamentViews',
+    'dto/PlayerPage', 'mapper/PlayerEventsMapper', 'mapper/PlayerEventsMapperImpl',
+    'mapper/PlayingSideMapper', 'mapper/PlayingSideMapperImpl',
+    'mapper/PlayerTournamentViewMapper', 'mapper/PlayerTournamentViewMapperImpl')}
 IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
 ADMIN_XLSX_CONTROLLER = CLASSES + LEGACY + 'controller/test/DataExportController'
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
@@ -242,6 +254,9 @@ def check_archive(path, source):
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
+        missing_player_reads = {client + '.class' for client in PLAYER_READ_CLIENTS}.difference(names)
+        if missing_player_reads:
+            raise ValueError('В bootstrap отсутствуют клиенты кабинета: ' + ', '.join(sorted(missing_player_reads)))
         participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
@@ -254,6 +269,9 @@ def check_archive(path, source):
                 if name.removesuffix('.class').split('$', 1)[0] in IDENTITY_CLIENTS and any(
                         marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
                     raise ValueError('Клиент identity обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in PLAYER_READ_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
+                    raise ValueError('Клиент кабинета обращается к БД в обход порта: ' + name)
                 if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
                         marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
                                                       b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',

@@ -22,7 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -143,9 +145,7 @@ public class PairTermsService {
     }
 
     static boolean accepted(TournamentRegistration row) {
-        return row.getPairBookingId() != null && row.getPairBookedBy() != null
-                && row.getPairTermsAcceptedAt() != null && row.getPairTermsVersion() != null
-                && row.getPairTermsVersion() > 0 && Objects.equals(row.getPairBookedBy(), row.getPairTermsAcceptedBy());
+        return row.hasAcceptedPairTerms();
     }
 
     @Transactional(readOnly = true)
@@ -193,10 +193,14 @@ public class PairTermsService {
     }
 
     boolean isCancellable(Tournament tournament) {
-        return tournament.getModalidad() == Modalidad.DOBLES && startsAt(tournament).isAfter(now())
-                && Boolean.TRUE.equals(tournament.getIsActive())
-                && tournament.getEstado() != TournamentStatus.CANCELADO
-                && tournament.getEstado() != TournamentStatus.FINALIZADO;
+        return isCancellable(tournament.getModalidad(), tournament.getFechaInicio(), tournament.getHoraInicio(),
+                tournament.getIsActive(), tournament.getEstado());
+    }
+
+    static boolean isCancellable(Modalidad modality, LocalDate date, LocalTime time,
+                                 Boolean active, TournamentStatus status) {
+        return modality == Modalidad.DOBLES && date.atTime(time).isAfter(now()) && Boolean.TRUE.equals(active)
+                && status != TournamentStatus.CANCELADO && status != TournamentStatus.FINALIZADO;
     }
 
     void saveCancellation(TournamentRegistration row, Long playerId, Cancellation quote) {

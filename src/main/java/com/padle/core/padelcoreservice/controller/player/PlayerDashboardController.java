@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.player;
 
 import com.padle.core.application.community.AsadoService;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
@@ -12,11 +13,10 @@ import com.padle.core.padelcoreservice.exception.TournamentRegistrationException
 import com.padle.core.padelcoreservice.logging.AlertSeverity;
 import com.padle.core.padelcoreservice.logging.StructuredAlert;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
-import com.padle.core.padelcoreservice.service.PlayerService;
+import com.padle.core.padelcoreservice.service.PlayerTournamentViews;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import tools.jackson.databind.ObjectMapper;
@@ -46,7 +46,8 @@ public class PlayerDashboardController {
     private final TournamentService tournamentService;
     private final ObjectMapper objectMapper;
     private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
-    private final PlayerService players;
+    private final PlayerProfiles profiles;
+    private final PlayerTournamentViews tournamentViews;
     private final AsadoService asado;
 
     @Timed(
@@ -59,9 +60,9 @@ public class PlayerDashboardController {
         log.info("Accessing dashboard with principal type: {}",
                 principal != null ? principal.getClass().getName() : "null");
 
-        PlayerPrincipal player = SecurityUtils.playerPrincipal(principal).orElse(null);
+        var playerPrincipal = SecurityUtils.playerPrincipal(principal);
 
-        if (player == null) {
+        if (playerPrincipal.isEmpty()) {
             // Если principal — это Owner (SUPER_ADMIN или ORGANIZER),
             // редиректим на админ-панель, а не на /login
             if (principal instanceof Owner) {
@@ -72,19 +73,20 @@ public class PlayerDashboardController {
             return "redirect:/login";
         }
 
+        var player = playerPrincipal.orElseThrow();
         log.info("Dashboard accessed by player: {} (ID: {})", player.getEmail(), player.getId());
 
         try {
             // Турниры, в которых игрок уже участвовал, и id турниров с активной регистрацией —
             // из одного запроса регистраций
-            TournamentService.PlayerDashboardTournaments dashboardTournaments =
-                    tournamentService.getHistoricalAndActiveTournamentsByPlayer(player.getId());
+            var dashboardTournaments =
+                    tournamentViews.getHistoricalAndActiveTournamentsByPlayer(player.getId());
             List<TournamentDto> historicalTournaments = dashboardTournaments.historical();
             List<Long> myTournamentIds = dashboardTournaments.activeTournamentIds();
             List<TournamentDto> upcomingTournaments =
-                    tournamentService.getVisibleTournamentsForPlayer(Set.copyOf(myTournamentIds));
+                    tournamentViews.getVisibleTournamentsForPlayer(Set.copyOf(myTournamentIds));
 
-            model.addAttribute("player", players.getPlayerById(player.getId()).orElseThrow());
+            model.addAttribute("player", profiles.findById(player.getId()).orElseThrow());
             model.addAttribute("torneosInscritos", myTournamentIds.size());
             model.addAttribute("asadoHasSignup", asado.overview(player.getId()).signup().isPresent());
 
@@ -96,7 +98,7 @@ public class PlayerDashboardController {
                 model.addAttribute("tournamentsJson", tournamentsJson);
                 model.addAttribute("historicalJson", historicalJson);
                 model.addAttribute("myTournamentIdsJson", myTournamentIdsJson);
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 log.error("Error converting to JSON", e);
                 model.addAttribute("tournamentsJson", "[]");
                 model.addAttribute("historicalJson", "[]");
@@ -105,7 +107,7 @@ public class PlayerDashboardController {
 
             return "players/dashboard";
 
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("Error loading dashboard: {}", e.getMessage(), e);
             return "redirect:/?error";
         }
@@ -126,7 +128,7 @@ public class PlayerDashboardController {
         log.info("Player {} registering for tournament {}", player.getId(), tournamentId);
 
         // ПРОВЕРКА КОНТАКТОВ - возвращаем needContact, а не ошибку
-        if (players.getPlayerById(player.getId()).filter(PlayerPadel::hasValidContact).isEmpty()) {
+        if (profiles.findById(player.getId()).filter(PlayerProfiles.Profile::hasValidContact).isEmpty()) {
             log.warn("У игрока {} не указан телефон", player.getId());
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,

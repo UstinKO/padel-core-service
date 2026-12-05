@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.controller.api;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.persistence.identity.PasswordResetToken;
 import com.padle.core.application.tournament.Nivel;
@@ -240,6 +241,39 @@ class AccountIntegrationTest {
         assertThat(security.getAuthentication().getPrincipal()).isInstanceOf(PlayerPrincipal.class);
         assertThat(security.getAuthentication().getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("ROLE_PLAYER", "FACTOR_PASSWORD");
+    }
+
+    @Test
+    void directoryKeepsPaginationAndRepeatedSortInTheLegacyJson() throws Exception {
+        player();
+        var newest = player();
+        var owner = owners.saveAndFlush(Owner.builder().email(UUID.randomUUID() + "@example.com")
+                .password("unused-password").role(OwnerRole.SUPER_ADMIN)
+                .firstName("Test").lastName("Owner").isActive(true).build());
+        var count = players.count();
+
+        mvc.perform(get("/players/api").with(user(owner)).param("size", "1")
+                        .param("sort", "id,desc", "nombre,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(newest.getId()))
+                .andExpect(jsonPath("$.content[0].nombreCompleto").value(newest.getNombreCompleto()))
+                .andExpect(jsonPath("$.pageable.pageNumber").value(0))
+                .andExpect(jsonPath("$.pageable.pageSize").value(1))
+                .andExpect(jsonPath("$.pageable.sort.sorted").value(true))
+                .andExpect(jsonPath("$.totalElements").value(count))
+                .andExpect(jsonPath("$.totalPages").value(count))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mvc.perform(get("/players/api").with(user(owner)).param("size", "1")
+                        .param("page", Long.toString(count)).param("sort", "id,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0L))
+                .andExpect(jsonPath("$.pageable.offset").value(count))
+                .andExpect(jsonPath("$.totalElements").value(count))
+                .andExpect(jsonPath("$.numberOfElements").value(0))
+                .andExpect(jsonPath("$.last").value(true))
+                .andExpect(jsonPath("$.empty").value(true));
     }
 
     @Test

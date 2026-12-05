@@ -8,28 +8,25 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.*;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.PlayerEventsMapper;
-import com.padle.core.persistence.tournament.Payment;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.PlayerEventRegistrations;
+import com.padle.core.application.registration.PlayerEventRegistrations.ActivePayment;
+import com.padle.core.application.registration.PlayerEventRegistrations.Registration;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.tournament.PaymentRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -38,160 +35,167 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayerEventsService {
-    private final TournamentRegistrationRepository registrations;
-    private final TournamentRepository tournaments;
+    private static final Comparator<Entry> BY_START = Comparator.comparing((Entry entry) -> entry.event().startsAt())
+            .thenComparing(Entry::registrationId);
+
+    private final PlayerEventRegistrations registrations;
     private final InternalClubReadPort clubReads;
-    private final PaymentRepository payments;
-    private final RegistrationCancellationService cancellationHistory;
-    private final TournamentParticipationService participation;
+    private final RegistrationCancellationHistory cancellationHistory;
+    private final PlayerParticipationReviews participation;
     private final TournamentService registrationService;
-    private final PairTermsService pairTerms;
     private final PlayerEventsMapper mapper;
 
-    public Overview overview(PlayerPadel actor) {
-        var rows = registrations.findForPlayerEvents(actor.getId());
+    public Overview overview(long playerId) {
+        var rows = registrations.forPlayer(playerId);
         if (rows.isEmpty()) return new Overview(List.of(), List.of());
 
-        var clubsById = clubReads.findByIds(rows.stream().map(row -> row.getTournament().getClubId())
-                .distinct().toList());
-        var paymentsByRow = payments.findActiveForRegistrations(rows.stream().map(TournamentRegistration::getId).toList())
-                .stream().collect(Collectors.groupingBy(payment -> payment.getRegistration().getId()));
-        var historyByEvent = cancellationHistory.forPlayer(actor, rows.stream()
-                        .map(row -> row.getTournament().getId()).distinct().toList()).stream()
+        var clubsById = clubReads.findByIds(rows.stream().map(row -> row.tournament().clubId()).distinct().toList());
+        var paymentsByRow = registrations.activePayments(rows.stream().map(Registration::id).toList())
+                .stream().collect(Collectors.groupingBy(ActivePayment::registrationId));
+        var historyByEvent = cancellationHistory.forPlayer(playerId, rows.stream()
+                        .map(row -> row.tournament().id()).distinct().toList()).stream()
                 .collect(Collectors.groupingBy(CancellationHistory.Entry::tournamentId));
-        var reviewsByEvent = participation.currentReviews(actor).stream()
+        var reviewsByEvent = participation.current(playerId).stream()
                 .collect(Collectors.groupingBy(Review::tournamentId));
 
-        List<Entry> upcoming = new ArrayList<>();
-        List<Entry> history = new ArrayList<>();
-        for (var row : rows) {
-            ClubDetails club = clubsById.get(row.getTournament().getClubId());
-            var event = mapper.event(row.getTournament(), club == null ? null : club.name());
-            var pastCancellations = historyByEvent.getOrDefault(event.id(), List.of());
-            var reviews = reviewsByEvent.getOrDefault(event.id(), List.of());
-            var ownPayment = paymentsByRow.getOrDefault(row.getId(), List.of()).stream()
-                    .filter(payment -> PaymentService.isOwnPayment(payment, row))
-                    .findFirst().map(Payment::getStatus);
-            boolean open = upcoming(row, event.startsAt());
-            var ownParticipation = reviews.stream().filter(review -> !review.delegated())
-                    .findFirst().map(Review::status).orElse(ParticipationStatus.NOT_REQUIRED);
-            var mode = mode(row);
-            var entry = new Entry(event, row.getId(), row.getCancellationVersion(), row.getStatus(), mode,
-                    partnerName(row), mode != Mode.INDIVIDUAL && !row.isConfirmed() && !row.isCancelled()
-                            ? row.queueTime() : null, row.getWaitlistPosition(), ownParticipation,
-                    reviews.stream().map(this::participation).toList(),
-                    row.needsReplacementInMain(), row.isReplacementSearch(), Boolean.TRUE.equals(row.getShareContacts()),
-                    ownPayment.orElse(null), open ? availableActions(row) : List.of(),
-                    open ? List.of() : pastCancellations);
-            if (open) {
-                upcoming.add(entry);
-                if (!pastCancellations.isEmpty()) {
-                    history.add(new Entry(event, row.getId(), row.getCancellationVersion(),
-                            RegistrationStatus.CANCELLED, null, null, null, null, ParticipationStatus.NOT_REQUIRED,
-                            List.of(), false, false, false, null, List.of(), pastCancellations));
-                }
-            } else {
-                history.add(entry);
-            }
-        }
-        var byStart = Comparator.comparing((Entry entry) -> entry.event().startsAt()).thenComparing(Entry::registrationId);
-        upcoming.sort(byStart);
-        history.sort(byStart.reversed());
+        var timeline = rows.stream()
+                .map(row -> timelineEntry(row, clubsById, historyByEvent, reviewsByEvent, paymentsByRow)).toList();
+        var upcoming = timeline.stream().filter(TimelineEntry::upcoming)
+                .map(TimelineEntry::entry).sorted(BY_START).toList();
+        var history = timeline.stream().flatMap(this::historyEntries).sorted(BY_START.reversed()).toList();
         return new Overview(upcoming, history);
     }
 
+    private TimelineEntry timelineEntry(Registration row, Map<Long, ClubDetails> clubs,
+                                        Map<Long, List<CancellationHistory.Entry>> history,
+                                        Map<Long, List<Review>> reviews, Map<Long, List<ActivePayment>> payments) {
+        var tournament = row.tournament();
+        var event = mapper.event(tournament, clubs.get(tournament.clubId()));
+        var cancellations = history.getOrDefault(event.id(), List.of());
+        boolean open = upcoming(row, event.startsAt());
+        return new TimelineEntry(entry(row, event, open, payments.getOrDefault(row.id(), List.of()),
+                reviews.getOrDefault(event.id(), List.of()), cancellations), open, cancellations);
+    }
+
+    private Stream<Entry> historyEntries(TimelineEntry item) {
+        if (!item.upcoming()) return Stream.of(item.entry());
+        if (item.cancellations().isEmpty()) return Stream.empty();
+        return Stream.of(previousCancellation(item.entry(), item.cancellations()));
+    }
+
+    private record TimelineEntry(Entry entry, boolean upcoming, List<CancellationHistory.Entry> cancellations) {}
+
+    private Entry entry(Registration row, Event event, boolean open, List<ActivePayment> payments,
+                        List<Review> reviews, List<CancellationHistory.Entry> cancellations) {
+        var payment = payments.stream()
+                .filter(candidate -> PaymentService.isOwnPayment(
+                        candidate.pairBookingId(), candidate.notes(), row.pairBookingId()))
+                .findFirst();
+        var paymentStatus = payment.isPresent() ? payment.orElseThrow().status() : null;
+        var ownParticipation = reviews.stream().filter(review -> !review.delegated())
+                .findFirst().map(Review::status).orElse(ParticipationStatus.NOT_REQUIRED);
+        var mode = mode(row);
+        return new Entry(event, row.id(), row.cancellationVersion(), row.status(), mode, partnerName(row),
+                mode != Mode.INDIVIDUAL && row.status() != RegistrationStatus.CONFIRMED && !cancelled(row)
+                        ? row.queueTime() : null,
+                row.waitlistPosition(), ownParticipation, reviews.stream().map(this::participation).toList(),
+                row.replacementNeeded(), row.replacementSearch(), Boolean.TRUE.equals(row.shareContacts()),
+                paymentStatus, open ? availableActions(row) : List.of(), open ? List.of() : cancellations);
+    }
+
+    private Entry previousCancellation(Entry entry, List<CancellationHistory.Entry> cancellations) {
+        return new Entry(entry.event(), entry.registrationId(), entry.version(),
+                RegistrationStatus.CANCELLED, null, null, null, null, ParticipationStatus.NOT_REQUIRED,
+                List.of(), false, false, false, null, List.of(), cancellations);
+    }
+
     @Transactional
-    public void withdraw(PlayerPadel actor, long registrationId, long version) {
-        var row = lockOwned(actor, registrationId);
-        if (row.isCancelled() && row.getCancellationVersion() > 0 && row.getCancellationVersion() - 1 == version) {
+    public void withdraw(long playerId, long registrationId, long version) {
+        var row = lockOwned(playerId, registrationId);
+        if (cancelled(row) && row.cancellationVersion() > 0 && row.cancellationVersion() - 1 == version) {
             return;
         }
         requireAction(row, version, Action.WITHDRAW);
-        registrationService.cancelRegistration(row.getTournament().getId(), actor.getId(), null, version);
+        registrationService.cancelRegistration(row.tournament().id(), playerId, null, version);
     }
 
     @Transactional
-    public void withdrawTelegram(PlayerPadel actor, long registrationId, long version, long expectedStart) {
-        var row = lockOwned(actor, registrationId);
-        if (mapper.startsAt(row.getTournament()).toEpochSecond() != expectedStart) {
+    public void withdrawTelegram(long playerId, long registrationId, long version, long expectedStart) {
+        var row = lockOwned(playerId, registrationId);
+        if (mapper.startsAt(row.tournament()).toEpochSecond() != expectedStart) {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
         requireAction(row, version, Action.WITHDRAW);
-        if (Boolean.TRUE.equals(row.getIsDoubleRegistration())
-                && registrationService.findActivePairPartner(row.getTournament().getId(), row).isEmpty()) {
+        if (Boolean.TRUE.equals(row.isDoubleRegistration())
+                && !registrations.hasActivePairPartner(row.tournament().id(), row.id())) {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
-        registrationService.cancelRegistration(row.getTournament().getId(), actor.getId(), null, version);
+        registrationService.cancelRegistration(row.tournament().id(), playerId, null, version);
     }
 
     @Transactional
-    public void changeContactVisibility(PlayerPadel actor, long registrationId, ContactVisibility request) {
-        var row = lockOwned(actor, registrationId);
+    public void changeContactVisibility(long playerId, long registrationId, ContactVisibility request) {
+        var row = lockOwned(playerId, registrationId);
         requireAction(row, request.version(), Action.CHANGE_CONTACT_VISIBILITY);
-        row.setShareContacts(request.shareContacts());
+        registrations.updateContactVisibility(row.id(), request.shareContacts());
     }
 
-    private TournamentRegistration lockOwned(PlayerPadel actor, long registrationId) {
-        var eventId = registrations.findOwnedEventId(registrationId, actor.getId())
-                .orElseThrow(PlayerEventsService::notFound);
-        tournaments.lockById(eventId).orElseThrow(PlayerEventsService::notFound);
-        return registrations.findByTournamentIdAndPlayerId(eventId, actor.getId())
-                .filter(row -> row.getId().equals(registrationId)).orElseThrow(PlayerEventsService::notFound);
+    private Registration lockOwned(long playerId, long registrationId) {
+        return registrations.lockOwned(playerId, registrationId).orElseThrow(PlayerEventsService::notFound);
     }
 
-    private void requireAction(TournamentRegistration row, long version, Action action) {
-        if (!Objects.equals(row.getCancellationVersion(), version)
-                || !upcoming(row, mapper.startsAt(row.getTournament())) || !availableActions(row).contains(action)) {
+    private void requireAction(Registration row, long version, Action action) {
+        if (!Objects.equals(row.cancellationVersion(), version)
+                || !upcoming(row, mapper.startsAt(row.tournament())) || !availableActions(row).contains(action)) {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
     }
 
-    private List<Action> availableActions(TournamentRegistration row) {
-        var tournament = row.getTournament();
-        List<Action> actions = new ArrayList<>();
-        boolean acceptedTerms = PairTermsService.accepted(row);
-        boolean cancellablePair = mode(row) == Mode.PAIR && pairTerms.isCancellable(tournament);
-        if (cancellablePair) actions.add(Action.CANCEL_PAIR);
-        if (acceptedTerms
-                ? cancellablePair && registrationService.findActivePairPartner(tournament.getId(), row).isPresent()
-                : tournament.canCancelRegistration()) {
-            actions.add(Action.WITHDRAW);
-        }
-        if (row.getStatus() == RegistrationStatus.SOLO_SEARCH || row.needsReplacementInMain()) {
-            actions.add(Action.CHANGE_CONTACT_VISIBILITY);
-        }
-        if (row.needsReplacementInMain() && pairTerms.isCancellable(tournament)) {
-            actions.add(Action.SEARCH_REPLACEMENT);
-        }
-        return actions;
+    private List<Action> availableActions(Registration row) {
+        var tournament = row.tournament();
+        boolean withinPairCancellationWindow = PairTermsService.isCancellable(tournament.modalidad(),
+                tournament.fechaInicio(), tournament.horaInicio(), tournament.isActive(), tournament.estado());
+        boolean cancellablePair = mode(row) == Mode.PAIR && withinPairCancellationWindow;
+        boolean canWithdraw = row.acceptedTerms()
+                ? cancellablePair && registrations.hasActivePairPartner(tournament.id(), row.id())
+                : LocalDateTime.now().isBefore(tournament.effectiveDeadlineCancelacion());
+        return Stream.of(
+                        cancellablePair ? Action.CANCEL_PAIR : null,
+                        canWithdraw ? Action.WITHDRAW : null,
+                        row.status() == RegistrationStatus.SOLO_SEARCH || row.replacementNeeded()
+                                ? Action.CHANGE_CONTACT_VISIBILITY : null,
+                        row.replacementNeeded() && withinPairCancellationWindow ? Action.SEARCH_REPLACEMENT : null)
+                .filter(Objects::nonNull).toList();
     }
 
-    private boolean upcoming(TournamentRegistration row, OffsetDateTime start) {
-        Tournament event = row.getTournament();
-        return Boolean.TRUE.equals(row.getIsActive()) && !row.isCancelled() && Boolean.TRUE.equals(event.getIsActive())
-                && event.getEstado() != TournamentStatus.CANCELADO && event.getEstado() != TournamentStatus.FINALIZADO
+    private boolean upcoming(Registration row, OffsetDateTime start) {
+        var event = row.tournament();
+        return Boolean.TRUE.equals(row.isActive()) && !cancelled(row) && Boolean.TRUE.equals(event.isActive())
+                && event.estado() != TournamentStatus.CANCELADO && event.estado() != TournamentStatus.FINALIZADO
                 && start.isAfter(OffsetDateTime.now());
     }
 
-    private Mode mode(TournamentRegistration row) {
-        if (row.getTournament().getModalidad() != Modalidad.DOBLES) return Mode.INDIVIDUAL;
-        return Boolean.TRUE.equals(row.getIsDoubleRegistration()) ? Mode.PAIR : Mode.SOLO;
+    private boolean cancelled(Registration row) {
+        return row.status() == RegistrationStatus.CANCELLED;
     }
 
-    private String partnerName(TournamentRegistration row) {
-        return Optional.ofNullable(row.getPartner()).map(PlayerPadel::getNombreCompleto)
-                .orElseGet(() -> {
-                    var name = Stream.of(row.getPartnerFirstName(), row.getPartnerLastName())
-                            .filter(Objects::nonNull).map(String::strip).filter(part -> !part.isEmpty())
-                            .collect(Collectors.joining(" "));
-                    return name.isEmpty() ? null : name;
-                });
+    private Mode mode(Registration row) {
+        if (row.tournament().modalidad() != Modalidad.DOBLES) return Mode.INDIVIDUAL;
+        return Boolean.TRUE.equals(row.isDoubleRegistration()) ? Mode.PAIR : Mode.SOLO;
+    }
+
+    private String partnerName(Registration row) {
+        return Optional.ofNullable(row.partnerName()).orElseGet(() -> {
+            var name = Stream.of(row.partnerFirstName(), row.partnerLastName())
+                    .filter(Objects::nonNull).map(String::strip).filter(part -> !part.isEmpty())
+                    .collect(Collectors.joining(" "));
+            return name.isEmpty() ? null : name;
+        });
     }
 
     private Participation participation(Review review) {
-        List<Decision> actions = new ArrayList<>();
-        if (review.canRespond()) actions.add(Decision.CONFIRM);
-        if (review.canDecline()) actions.add(Decision.DECLINE);
+        var actions = Stream.of(review.canRespond() ? Decision.CONFIRM : null, review.canDecline() ? Decision.DECLINE : null)
+                .filter(Objects::nonNull).toList();
         return new Participation(review.requestId(), review.playerName(), review.status(), review.delegated(), actions);
     }
 

@@ -49,6 +49,8 @@ REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
     'ReceiptData$File', 'ReceiptData$RegistrationRef', 'ReceiptData$Player', 'ReceiptData$Registration'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
+    'PlayerDirectory', 'PlayerDirectory$Page', 'PlayerSidePreferences', 'PlayerSidePreferences$State',
+    'PlayerSidePreferences$Participant',
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
     'OwnerAccounts', 'OwnerAccounts$Login', 'OwnerAccounts$Profile', 'PlayerIdentity',
     'PlayerProfiles', 'PlayerProfiles$Profile', 'PlayerProfiles$Login', 'PlayerProfiles$ProfileUpdate',
@@ -61,7 +63,8 @@ REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'Nivel', 'GenderFormat', 'PublicCatalogFilter', 'DeclaredEventLevel', 'PublicTournamentCatalog',
     'PublicTournamentCatalog$Event', 'PublicTournamentCatalog$Page', 'PublicTournamentCatalog$Participation',
     'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details',
-    'TournamentAccessLookup', 'TournamentAccessContext'))
+    'TournamentAccessLookup', 'TournamentAccessContext', 'PlayerTournamentReads',
+    'PlayerTournamentReads$Registration', 'PlayerTournamentReads$TournamentSnapshot'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
@@ -74,6 +77,8 @@ REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
     'ClassicRankings', 'ClassicRankings$Standing', 'ClassicMatchScore', 'RankingService', 'RankingStatistics'))
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
+    'PlayerEventRegistrations', 'PlayerEventRegistrations$Event', 'PlayerEventRegistrations$Registration',
+    'PlayerEventRegistrations$ReviewRegistration', 'PlayerEventRegistrations$ActivePayment',
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
     'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
     'SoloRegistrationReminders', 'SoloRegistrationReminders$Candidate', 'SoloRegistrationReminders$PartnerData',

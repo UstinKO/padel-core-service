@@ -106,6 +106,13 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
 
     @Override
     @Transactional
+    public void updateWebProfile(Long id, ProfileUpdate update) {
+        var player = players.lockPlayers(List.of(id)).stream().findFirst().orElseThrow();
+        mapper.update(update, player);
+    }
+
+    @Override
+    @Transactional
     public boolean updateActiveLevel(Long id, Nivel nivel, LocalDateTime updatedAt) {
         return players.actualizarNivelActivo(id, nivel, updatedAt) == 1;
     }
