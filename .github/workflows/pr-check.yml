@@ -505,7 +505,7 @@ jobs:
           - group: registration
             classes: AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest,PlayerTelegramBrowserTest,ParticipationBrowserTest,TelegramConnectionsBrowserTest
           - group: playoff
-            classes: TeamPlayoffAcceptanceBrowserTest,PlayerTelegramJoinBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayoffOpponentBrowserTest
+            classes: TeamPlayoffAcceptanceBrowserTest,PlayerTelegramJoinBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayoffOpponentBrowserTest,TelevisionBrowserTest
           - group: help
             classes: AdminSectionHelpBrowserTest,ActionHelpBrowserTest,ConductHistoryHelpBrowserTest,RegistrationSourceBrowserTest
           - group: admin

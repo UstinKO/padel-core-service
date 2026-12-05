@@ -9,8 +9,8 @@
     let positions = new Map();
     const nodes = new Map();
     const mobile = window.matchMedia('(max-width:768px)');
-    const preference = 'playoff-graph-stage:' + copy.url;
-    const viewPreference = 'playoff-graph-view:' + copy.url;
+    const preference = 'playoff-graph-stage:' + copy.url + (copy.context || '');
+    const viewPreference = 'playoff-graph-view:' + copy.url + (copy.context || '');
     let selectedView;
     let views;
     let selectedStage;
@@ -21,7 +21,7 @@
     let watchingDetails = false;
     try { selectedStage = sessionStorage.getItem(preference); } catch { /* Выбор работает и без хранилища. */ }
     try { selectedView = sessionStorage.getItem(viewPreference); } catch { /* Выбор работает и без хранилища. */ }
-    function stageView() { return selectedView === 'stages' || selectedView !== 'scheme' && mobile.matches; }
+    function stageView() { return selectedView === 'stages' || selectedView !== 'scheme' && (copy.defaultView === 'stages' || mobile.matches); }
 
     function viewControls() {
         if (!views) {
@@ -253,7 +253,8 @@
             const incoming=data.transitions.find(link=>link.destinationMatchId===match.matchId && link.destinationSlot===slot);
             const source=data.matches.find(source=>source.matchId===incoming?.sourceMatchId);
             const title=member ? team(member) : direct ? team(direct.team) : source ? copy.source+source.number : copy.graphWaiting;
-            const name = element('div', title, 'graph-team-name');
+            const name = element('div', null, 'graph-team-name');
+            name.append(element('span', title, 'graph-team-label'));
             if (direct) name.append(element('small', copy.graphDirect + (direct.state === 'CONFIRMED' ? '' :
                 ' · ' + (direct.state === 'PRELIMINARY' ? copy.badgePreliminary : copy.badgeUnknown)), 'graph-direct'));
             const score = element('strong', match.completed ? games : '—', 'graph-score');

@@ -127,6 +127,8 @@
                     </span>
                 </div>
 
+                <p th:if="${isTeamPlayoffFormat == true}"><a class="btn btn-primary" style="display:inline-flex;align-items:center;min-height:48px;padding:12px 20px" data-tv-entry
+                    th:href="@{/tournaments/team-playoff/{id}/tv(id=${tournament.id},lang=${#locale.language})}"><span aria-hidden="true">📺 </span><span th:text="#{tv.open}"></span></a></p>
                 <p th:if="${isTeamAmericanoInitialized == true}"><a class="btn btn-primary" th:href="@{'/tournaments/team-americano/' + ${tournament.id}}" th:text="#{rr.results}">Результаты турнира</a></p>
                 <!-- Кнопка быстрого доступа к сетке — только когда турнир инициализирован -->
                 <div th:if="${kingOfCourtActive or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad.name() != 'DOBLES' and isInitialized) or (isTeamPlayoffFormat == true and isPlayoffQualStarted == true)}"
