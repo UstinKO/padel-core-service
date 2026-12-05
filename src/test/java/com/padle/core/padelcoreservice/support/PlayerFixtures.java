@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.support;
 
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
@@ -15,7 +16,14 @@ public final class PlayerFixtures {
     private PlayerFixtures() {}
 
     public static PlayerPrincipal principal(PlayerPadel player) {
-        return PlayerPrincipalMapper.INSTANCE.toPrincipal(player);
+        return PlayerPrincipalMapper.INSTANCE.toPrincipal(profile(player), player.getPasswordHash());
+    }
+
+    public static Profile profile(PlayerPadel player) {
+        return new Profile(player.getId(), player.getNombre(), player.getApellido(), player.getEmail(),
+                player.getTelefono(), player.getTelegramUsername(), player.getNivelJugador(), player.getPreferredLocale(),
+                player.isOauth2User(), player.getPlayingSide(), player.isActivo(), player.isEmailConfirmado(),
+                player.getFechaRegistro(), player.getFechaActualizacion(), player.getFechaConfirmacionEmail());
     }
 
     public static OAuth2PlayerPrincipal oauthPrincipal(OAuth2User provider, PlayerPadel player) {

@@ -1,7 +1,6 @@
 package com.padle.core.padelcoreservice.security.oauth2;
 
 import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -30,9 +29,9 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         String firstName = extractFirstName(attributes, registrationId, name);
         String lastName = extractLastName(attributes, registrationId);
 
-        PlayerPadel player = userManagementService.createOrUpdateUser(email, firstName, lastName, registrationId);
+        var login = userManagementService.createOrUpdateUser(email, firstName, lastName, registrationId);
 
-        return new OAuth2PlayerPrincipal(oAuth2User, PlayerPrincipalMapper.INSTANCE.toPrincipal(player));
+        return new OAuth2PlayerPrincipal(oAuth2User, PlayerPrincipalMapper.INSTANCE.toPrincipal(login));
     }
 
     private String extractEmail(Map<String, Object> attributes, String registrationId) {

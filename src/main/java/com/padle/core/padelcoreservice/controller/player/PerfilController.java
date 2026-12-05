@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.controller.player;
 
-import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.security.PlayerSessionAuthentication;
+import com.padle.core.padelcoreservice.security.PlayerUserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -30,6 +30,7 @@ public class PerfilController {
 
     private final PlayerService playerService;
     private final PlayerSessionAuthentication playerSessions;
+    private final PlayerUserService playerUsers;
 
     @GetMapping
     public String verPerfil(Model model, @AuthenticationPrincipal PlayerPrincipal principal) {
@@ -178,7 +179,7 @@ public class PerfilController {
                     return "redirect:/perfil";
                 }
 
-                if (!playerService.checkPassword(player, currentPassword)) {
+                if (!playerService.checkPassword(player.getId(), currentPassword)) {
                     redirectAttributes.addFlashAttribute("errorMessage",
                             "La contraseña actual es incorrecta");
                     return "redirect:/perfil";
@@ -197,7 +198,7 @@ public class PerfilController {
 
             if (actualizado) {
                 playerService.actualizarJugador(player);
-                playerSessions.replace(authentication, PlayerPrincipalMapper.INSTANCE.toPrincipal(player), request, response);
+                playerSessions.replace(authentication, playerUsers.loadUserByUsername(player.getEmail()), request, response);
                 redirectAttributes.addFlashAttribute("successMessage",
                         "Perfil actualizado correctamente");
             } else {

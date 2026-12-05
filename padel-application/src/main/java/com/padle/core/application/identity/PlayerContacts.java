@@ -11,7 +11,11 @@ public interface PlayerContacts {
 
     List<Long> findActiveIdsByClaimPhoneKey(String key);
 
+    List<PlayerProfiles.Profile> findActiveProfilesByClaimPhoneKey(String key);
+
     boolean existsByPhone(String phone);
+
+    void updateContacts(Long id, String phone, String telegram);
 
     static boolean hasValidContact(String phone, String telegram) {
         return phone != null && !phone.isBlank();

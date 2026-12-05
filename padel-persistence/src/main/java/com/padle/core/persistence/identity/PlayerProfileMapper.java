@@ -1,5 +1,6 @@
 package com.padle.core.persistence.identity;
 
+import com.padle.core.application.identity.PlayerProfiles.NewPlayer;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.identity.PlayerProfiles.ProfileUpdate;
 import org.mapstruct.BeanMapping;
@@ -12,6 +13,17 @@ import org.mapstruct.ReportingPolicy;
 interface PlayerProfileMapper {
 
     Profile toProfile(PlayerPadel player);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "fechaRegistro", ignore = true)
+    @Mapping(target = "fechaActualizacion", ignore = true)
+    @Mapping(target = "emailConfirmado", constant = "true")
+    @Mapping(target = "fechaConfirmacionEmail", source = "confirmedAt")
+    @Mapping(target = "codigoConfirmacion", ignore = true)
+    @Mapping(target = "activo", constant = "true")
+    @Mapping(target = "telegramChatId", ignore = true)
+    @Mapping(target = "playingSidePromptAfter", ignore = true)
+    PlayerPadel toEntity(NewPlayer player);
 
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "nombre", source = "nombre")

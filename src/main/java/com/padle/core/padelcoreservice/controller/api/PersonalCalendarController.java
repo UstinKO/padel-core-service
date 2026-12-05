@@ -24,6 +24,6 @@ public class PersonalCalendarController {
     public ResponseEntity<Personal> personal(Authentication authentication, @RequestParam(required = false) String month) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.VARY, "Cookie, Authorization")
-                .body(calendar.personal(accounts.player(authentication).getId(), month));
+                .body(calendar.personal(accounts.player(authentication).id(), month));
     }
 }

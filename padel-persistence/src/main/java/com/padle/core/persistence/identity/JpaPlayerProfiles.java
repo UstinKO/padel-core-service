@@ -31,9 +31,19 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public Optional<Profile> findByEmail(String email) {
+        return players.findByEmail(email).map(mapper::toProfile);
+    }
+
+    @Override
     public Optional<Login> findForLogin(String email) {
         return players.findByEmail(email).filter(player -> !players.existsMergedIdentity(player.getId()))
-                .map(player -> new Login(mapper.toProfile(player), player.getPasswordHash()));
+                .map(this::login);
+    }
+
+    @Override
+    public Optional<Login> findCredentialsById(Long id) {
+        return players.findById(id).map(this::login);
     }
 
     @Override
@@ -52,8 +62,38 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public boolean existsByEmailIgnoreCase(String email) {
+        return players.existsByEmailIgnoreCase(email);
+    }
+
+    @Override
     public boolean existsByTelegramUsername(String username) {
         return players.existsByTelegramUsernameIgnoreCase(username);
+    }
+
+    @Override
+    @Transactional
+    public Login create(NewPlayer player) {
+        return login(players.save(mapper.toEntity(player)));
+    }
+
+    @Override
+    @Transactional
+    public Login linkOAuth(Long id, String provider, LocalDateTime confirmedAt) {
+        var player = players.getReferenceById(id);
+        if (!player.isEmailConfirmado()) {
+            player.setEmailConfirmado(true);
+            player.setFechaConfirmacionEmail(confirmedAt);
+        }
+        if (player.getProvider() == null) {
+            player.setProvider(provider);
+        }
+        player.setOauth2User(true);
+        return login(player);
+    }
+
+    private Login login(PlayerPadel player) {
+        return new Login(mapper.toProfile(player), player.getPasswordHash());
     }
 
     @Override
@@ -68,6 +108,12 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     @Transactional
     public boolean updateActiveLevel(Long id, Nivel nivel, LocalDateTime updatedAt) {
         return players.actualizarNivelActivo(id, nivel, updatedAt) == 1;
+    }
+
+    @Override
+    @Transactional
+    public void updatePassword(Long id, String passwordHash) {
+        players.getReferenceById(id).setPasswordHash(passwordHash);
     }
 
     @Override
@@ -87,7 +133,20 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public List<Profile> findActiveProfilesByClaimPhoneKey(String key) {
+        return players.findClaimPhoneMatches(key).stream().map(mapper::toProfile).toList();
+    }
+
+    @Override
     public boolean existsByPhone(String phone) {
         return players.existsByTelefono(phone);
+    }
+
+    @Override
+    @Transactional
+    public void updateContacts(Long id, String phone, String telegram) {
+        var player = players.getReferenceById(id);
+        player.setTelefono(phone);
+        player.setTelegramUsername(telegram);
     }
 }

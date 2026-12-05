@@ -67,7 +67,7 @@ public class PlayerTelegramController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('PLAYER')")
     public void disconnect(Authentication auth) {
-        store.disconnect(accounts.player(auth).getId());
+        store.disconnect(accounts.player(auth).id());
     }
 
     @GetMapping("/admin/tournaments/{id}/telegram")

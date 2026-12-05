@@ -49,7 +49,7 @@ public class AsadoPageController {
         }
         var player = accounts.player(authentication);
         model.addAttribute("playerName", player.getNombreCompleto());
-        model.addAttribute("telegram", player.getTelegramUsername());
+        model.addAttribute("telegram", player.telegramUsername());
         return page(model, false);
     }
 

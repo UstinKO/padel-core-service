@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
@@ -72,6 +75,16 @@ class PlayerContactApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasContact").value(false))
                 .andExpect(jsonPath("$.hasTelegram").value(true));
+    }
+
+    @Test
+    void ownerContactStatusContainsOnlyTheUnavailableFlag() throws Exception {
+        var owner = Owner.builder().id(7L).email("contact-owner@example.test").password("x")
+                .firstName("Test").lastName("Owner").role(OwnerRole.SUPER_ADMIN).isActive(true).build();
+
+        mvc.perform(get("/api/players/me/contact-status").with(user(owner)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().json("{\"hasContact\":false}", JsonCompareMode.STRICT));
     }
 
     @Test

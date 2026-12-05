@@ -52,6 +52,8 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
     'OwnerAccounts', 'OwnerAccounts$Login', 'OwnerAccounts$Profile', 'PlayerIdentity',
     'PlayerProfiles', 'PlayerProfiles$Profile', 'PlayerProfiles$Login', 'PlayerProfiles$ProfileUpdate',
+    'PlayerProfiles$NewPlayer', 'PlayerDuplicateAuditSource', 'PlayerDuplicateAuditSource$Snapshot',
+    'ProfileMergePlayers', 'ProfileMergePreparation', 'ProfileMergePreparation$Plan',
     'PlayerContacts', 'PlayingSide', 'GuestProfileClaims', 'GuestProfileClaims$Claim',
     'GuestProfileHistory', 'GuestProfileHistory$Counts',
 ])
