@@ -69,6 +69,10 @@ server:
 app:
   base-url: ${APP_BASE_URL}
   community:
+    awards:
+      open: ${APP_COMMUNITY_AWARDS_OPEN:true}
+      closes-at: ${APP_COMMUNITY_AWARDS_CLOSES_AT:2026-12-27T02:59:00Z}
+      self-voting: FORBIDDEN
     asado:
       tournament-id: 226
       unit-price: 20000.00

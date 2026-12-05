@@ -1,0 +1,35 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.103-community-awards
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_award_vote (
+                award_year integer NOT NULL,
+                voter_id bigint NOT NULL REFERENCES player_padel_db(id),
+                category varchar(40) NOT NULL CHECK (category IN ('STABILITY','OPPONENTS_NIGHTMARE','DREAM_PARTNER','WOMEN_PLAYER_YEAR','FIRE_ON_COURT')),
+                candidate_id bigint NOT NULL REFERENCES player_padel_db(id),
+                version bigint NOT NULL CHECK (version > 0),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (award_year,voter_id,category)
+              );
+              CREATE TABLE community_award_eligibility (
+                award_year integer NOT NULL,
+                player_id bigint NOT NULL REFERENCES player_padel_db(id),
+                voter boolean NOT NULL,
+                candidate boolean NOT NULL,
+                actor_id bigint NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (award_year,player_id)
+              );
+              CREATE TABLE community_award_proposal (
+                id bigserial PRIMARY KEY,
+                award_year integer NOT NULL,
+                player_id bigint NOT NULL REFERENCES player_padel_db(id),
+                body varchar(1500) NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE community_award_proposal; DROP TABLE community_award_eligibility; DROP TABLE community_award_vote;
