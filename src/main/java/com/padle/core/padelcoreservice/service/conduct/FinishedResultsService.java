@@ -77,7 +77,7 @@ public class FinishedResultsService {
     private Tournament requireFinished(long id, Owner owner) {
         var tournament = tournaments.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-        access.assertCanManage(owner, tournament);
+        access.assertCanManage(owner, tournament.accessContext());
         if (tournament.getEstado() != TournamentStatus.FINALIZADO
                 || !List.of(TournamentType.KING_OF_COURT, TournamentType.AMERICANO, TournamentType.AMERICANO_TEAMS)
                 .contains(tournament.getTipo())) fail("finished.results.unavailable");

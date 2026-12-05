@@ -33,7 +33,8 @@ TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
     for name in ('TournamentRepository', 'TournamentRegistrationRepository', 'PaymentRepository',
                  'PublicCatalogSpecification', 'JpaPublicTournamentCatalog', 'JpaTournamentListDetails',
                  'CatalogEventMapper', 'CatalogEventMapperImpl', 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
-                 'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements')
+                 'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements',
+                 'JpaTournamentAccessLookup')
 }
 KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
                         'CourtTeam', 'KingOfCourtMatchResult', 'KingOfCourtPlayerStats')
@@ -96,6 +97,8 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
                PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'results/JdbcAdminXlsxExportSource.class',
                PERSISTENCE + 'PersistenceConfiguration.class'})
 LEGACY = 'com/padle/core/padelcoreservice/'
+TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
+TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
 LEGACY_STORAGE = {
     LEGACY + name
     for name in ('model/Club', 'repository/ClubRepository', 'mapper/ClubMapper',
@@ -140,6 +143,7 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
+    'service/TournamentAccessService',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
     'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
@@ -233,6 +237,8 @@ def check_archive(path, source):
             raise ValueError('В bootstrap осталась копия перенесённого класса хранения')
         if ADMIN_XLSX_CONTROLLER + '.class' not in names:
             raise ValueError('В bootstrap отсутствует контроллер административной выгрузки XLSX')
+        if TOURNAMENT_ACCESS_SERVICE not in names or TOURNAMENT_ACCESS_PORT not in app.read(TOURNAMENT_ACCESS_SERVICE):
+            raise ValueError('В bootstrap отсутствует проверка прав турнира через прикладной порт')
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))

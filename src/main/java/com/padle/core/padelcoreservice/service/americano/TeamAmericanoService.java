@@ -415,7 +415,7 @@ public class TeamAmericanoService {
     public AmericanoMatch correctFinishedScore(Long matchId, int first, int second, Owner owner) {
         var match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
-        tournamentAccessService.assertCanManage(owner, match.getTournament());
+        tournamentAccessService.assertCanManage(owner, match.getTournament().accessContext());
         if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
             throw new InvalidStateException("finished.results.unavailable");
         }

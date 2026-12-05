@@ -4,6 +4,7 @@ import com.padle.core.application.tournament.AmericanoFinalOrder;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentAccessContext;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
@@ -216,6 +217,10 @@ public class Tournament {
     }
 
     private static final DateTimeFormatter CANCELLATION_DEADLINE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    public TournamentAccessContext accessContext() {
+        return new TournamentAccessContext(getId(), getOwnerId(), getClubId());
+    }
 
     // Отформатированный эффективный дедлайн — для показа игроку в email/UI,
     // тот же формат, что использует страница турнира для поля "Fecha límite de cancelación".
