@@ -115,10 +115,12 @@ export async function realtimeAndRestore(admin, manager, scenario) {
   await expect.poll(() => publicFrames.received).toBeGreaterThan(0);
   await expect(react.page.locator(`#match-${first.id} .live-side strong`).first()).toHaveText('6');
   await expect(react.page.locator(`#match-${first.id} .live-side strong`).last()).toHaveText('3');
-  await expect(legacy.page.locator('#bracketContent .score-display')).toHaveCount(1);
+  const legacyScore = legacy.page.locator(`#playoff-match-${first.id} .graph-score`);
+  await expect(legacyScore).toHaveText(['6', '3']);
   await evidence(react, 'realtime-react');
   const beforeRestore = { legacy: legacyFrames.received, react: publicFrames.received };
   const reactMarker = await react.page.evaluate(() => window.restorePageMarker = crypto.randomUUID());
+  const legacyMarker = await legacy.page.evaluate(() => window.restorePageMarker = crypto.randomUUID());
   await manager.page.goto(input.origin + previous);
   const restore = manager.page.locator('form[action$="/restore"]');
   await expect(restore.locator('button[type=submit]')).toBeVisible();
@@ -137,11 +139,14 @@ export async function realtimeAndRestore(admin, manager, scenario) {
   assert.deepEqual(stableState(restored), stableState(before), 'Restore сохраняет ID, пары, корты и связи');
   await expect.poll(() => legacyFrames.received).toBeGreaterThan(beforeRestore.legacy);
   await expect.poll(() => publicFrames.received).toBeGreaterThan(beforeRestore.react);
-  await expect(legacy.page.locator('#bracketContent .score-display')).toHaveCount(0);
+  await expect(legacyScore).toHaveText([first.first.games, first.second.games]
+    .map(games => games == null ? '—' : String(games)));
   await expect(react.page.locator(`#match-${first.id} .live-side strong`).first()).toHaveText('—');
   await expect(react.page.locator(`#match-${first.id} .live-side strong`).last()).toHaveText('—');
   assert.equal(await react.page.evaluate(() => window.restorePageMarker), reactMarker,
     'React перечитал восстановленный результат без навигации страницы');
+  assert.equal(await legacy.page.evaluate(() => window.restorePageMarker), legacyMarker,
+    'Компактная сетка показала восстановленный счёт без навигации страницы');
   await evidence(legacy, 'restore-legacy');
   await evidence(react, 'restore-react');
   await legacy.context.close();
