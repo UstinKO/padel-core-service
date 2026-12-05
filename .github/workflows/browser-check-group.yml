@@ -158,6 +158,7 @@ jobs:
             target/telegram-browser-qa/*.log
             target/telegram-browser-qa/*.png
             target/telegram-connections-qa/*
+            target/community-awards-qa/*
             target/telegram-message-preview-qa/*.json
             target/telegram-message-preview-qa/*.log
             target/telegram-message-preview-qa/*.png
