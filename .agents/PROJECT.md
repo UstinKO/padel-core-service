@@ -802,3 +802,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 ## Награды сообщества
 
 AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в persistence. Bootstrap AwardController, AwardAdminController, AwardConfiguration. [Контракт](../docs/community-awards.md).
+
+Телевизионный снимок Team Playoff: `TelevisionService` объединяет `PublicLiveService` и `TeamPlayoffOpponentSources` в одной read-only транзакции. `TelevisionController` — GET `/api/public/events/{eventId}/television`; `TelevisionViewController` — GET `/tournaments/team-playoff/{eventId}/tv` с безопасным возвратом к результатам до установки UI. Маппинг категории/пола — `TelevisionMapper`, права — `PublicLiveAccess`. [Контракт](../docs/endpoints/americano.md).
