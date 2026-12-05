@@ -798,3 +798,7 @@ LFPT-1487: общий action-help используется на этапах Kin
 - `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
 - Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
 - Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
+
+## Награды сообщества
+
+AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в persistence. Bootstrap AwardController, AwardAdminController, AwardConfiguration. [Контракт](../docs/community-awards.md).

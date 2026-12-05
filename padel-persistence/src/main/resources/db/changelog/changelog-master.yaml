@@ -321,3 +321,9 @@ databaseChangeLog:
   - include:
       file: versions/v1.102-asado-signups.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.103-community-awards.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.104-award-guest-candidate.yaml
+      relativeToChangelogFile: true

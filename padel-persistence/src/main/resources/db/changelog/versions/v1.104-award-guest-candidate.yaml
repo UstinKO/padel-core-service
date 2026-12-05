@@ -1,0 +1,39 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.104-award-guest-candidate
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_award_guest_candidate (
+                award_year integer NOT NULL,
+                category varchar(40) NOT NULL,
+                guest_candidate_key varchar(100) NOT NULL,
+                display_name varchar(200) NOT NULL,
+                PRIMARY KEY (award_year,category,guest_candidate_key)
+              );
+              INSERT INTO community_award_guest_candidate (award_year,category,guest_candidate_key,display_name) VALUES (2026,'DREAM_PARTNER','nikita-khvostikov','Nikita Khvostikov');
+              ALTER TABLE community_award_vote ALTER COLUMN candidate_id DROP NOT NULL;
+              ALTER TABLE community_award_vote ADD COLUMN guest_candidate_key varchar(100);
+              ALTER TABLE community_award_vote ADD CONSTRAINT ck_award_vote_one_candidate CHECK
+                ((candidate_id IS NOT NULL AND guest_candidate_key IS NULL) OR
+                 (candidate_id IS NULL AND guest_candidate_key IS NOT NULL));
+              ALTER TABLE community_award_vote ADD CONSTRAINT fk_award_vote_guest_candidate
+                FOREIGN KEY (award_year,category,guest_candidate_key)
+                REFERENCES community_award_guest_candidate(award_year,category,guest_candidate_key);
+      rollback:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $rollback$
+              BEGIN
+                IF EXISTS (SELECT 1 FROM community_award_vote WHERE guest_candidate_key IS NOT NULL) THEN
+                  RAISE EXCEPTION 'Cannot rollback while guest candidate votes exist';
+                END IF;
+                ALTER TABLE community_award_vote DROP CONSTRAINT fk_award_vote_guest_candidate;
+                ALTER TABLE community_award_vote DROP CONSTRAINT ck_award_vote_one_candidate;
+                ALTER TABLE community_award_vote DROP COLUMN guest_candidate_key;
+                ALTER TABLE community_award_vote ALTER COLUMN candidate_id SET NOT NULL;
+                DROP TABLE community_award_guest_candidate;
+              END;
+              $rollback$;

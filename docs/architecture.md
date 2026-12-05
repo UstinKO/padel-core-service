@@ -268,7 +268,7 @@ hikari:
 - **Только Liquibase** управляет схемой (`ddl-auto = none`).
 - Файлы миграций находятся в `padel-persistence/src/main/resources/db/changelog/versions/`.
 - Мастер-файл расположен в `padel-persistence/src/main/resources/db/changelog/changelog-master.yaml`. Порядок include определяет порядок выполнения.
-- Текущая версия: **v1.102**
+- Текущая версия: **v1.104**
 
 **Добавление новой миграции:**
 ```
@@ -719,3 +719,11 @@ Maven Surefire задаёт общий бюджет тестового JVM: Hika
 `community_asado_signup`: составной ключ tournament_id/player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at.
 `community_asado_change`: снимки каждой версии, action, actor_id, organizer, changed_at; запись и история атомарны.
 Оплаты отменённых заявок сохраняются. Турнирные регистрации и платежи не изменяются. [Контракт](endpoints/asado.md).
+
+## Голосование сообщества (v1.103)
+
+Таблицы community_award_vote, community_award_eligibility, community_award_proposal. [Контракт](community-awards.md).
+
+## Кандидаты наград без профиля (v1.104)
+
+community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).
