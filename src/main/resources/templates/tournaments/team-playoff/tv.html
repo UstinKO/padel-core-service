@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title th:text="#{tv.title}">1-Padel TV</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/images/2.svg}">
+    <link rel="stylesheet" th:href="@{/css/playoff-bracket.css}">
+    <link rel="stylesheet" th:href="@{/css/television.css}">
+</head>
+<body class="television" data-television
+      th:attr="data-event=${television.live.metadata.eventId},data-url=@{/api/public/events/{id}/television(id=${television.live.metadata.eventId})},
+      data-name=${television.live.metadata.name},data-loading=#{tv.loading},data-offline=#{tv.offline},data-connected=#{tv.connected},data-last=#{tv.last},
+      data-unavailable=#{tv.unavailable},data-not-started=#{tv.notStarted},data-finished=#{tv.finished},data-cancelled=#{tv.cancelled},
+      data-court=#{tv.court},data-free=#{tv.free},data-playing=#{tv.playing},data-saved=#{tv.saved},data-unassigned=#{tv.unassigned},
+      data-queue=#{tv.queue},data-no-queue=#{tv.noQueue},data-waiting=#{tv.waiting},data-no-waiting=#{tv.noWaiting},
+      data-source-court=#{team_playoff.opponent.sourceCourt},data-destination-court=#{team_playoff.opponent.destinationCourt},
+      data-preliminary=#{team_playoff.opponent.PRELIMINARY},data-unknown=#{team_playoff.opponent.UNKNOWN},
+      data-match=#{tv.match},data-winner=#{tv.winner},data-empty=#{tv.empty},data-of=#{tv.of},
+      data-all-levels=#{calendar.level.TODOS},data-beginners=#{calendar.level.PRINCIPIANTES},data-male=#{tv.male},data-female=#{tv.female},data-mixed=#{tv.mixed},data-format=#{tv.format},data-bracket-hint=#{tv.bracketHint}">
+<header class="tv-header">
+    <a class="tv-brand" th:href="@{/}">1-PADEL <span>TV</span></a>
+    <div class="tv-heading"><h1 id="tvTitle" th:text="${@eventLevelText.eventName(television.live.metadata.name, #locale)}"></h1><p id="tvSubtitle" th:text="#{tv.format}"></p></div>
+    <span id="tvEventStatus" class="tv-event-status"></span>
+</header>
+<nav class="tv-navigation" th:attr="aria-label=#{tv.screens}">
+    <div class="tv-tabs" role="group" th:attr="aria-label=#{tv.screens}">
+        <button type="button" data-tv-view="overview" aria-pressed="true" th:text="#{tv.overview}"></button>
+        <button type="button" data-tv-view="table" aria-pressed="false" th:text="#{tv.table}"></button>
+        <button type="button" data-tv-view="bracket" aria-pressed="false" th:text="#{tv.bracket}"></button>
+    </div>
+    <div class="tv-utilities">
+        <button type="button" id="tvFullscreen" hidden th:text="#{tv.fullscreen}"></button>
+        <a class="tv-button" id="tvBack" th:href="@{/tournaments/team-playoff/{id}(id=${television.live.metadata.eventId},lang=${#locale.language})}" th:text="#{tv.back}"></a>
+    </div>
+</nav>
+<main class="tv-main">
+    <section id="tvOverview" class="tv-screen" data-tv-screen="overview" th:attr="aria-label=#{tv.overview}">
+        <h2 th:text="#{tv.current}"></h2><div id="tvCourts" class="tv-courts"></div>
+        <div class="tv-next-columns">
+            <section><h2 th:text="#{tv.queue}"></h2><div id="tvQueue" class="tv-queue"></div></section>
+            <section><h2 th:text="#{tv.waiting}"></h2><div id="tvWaiting" class="tv-waiting"></div></section>
+        </div>
+    </section>
+    <section id="tvTable" class="tv-screen" data-tv-screen="table" hidden th:attr="aria-label=#{tv.table}">
+        <table class="tv-table"><thead><tr><th th:text="#{tv.position}"></th><th th:text="#{tv.team}"></th><th th:text="#{tv.played}"></th><th th:text="#{tv.wins}"></th><th th:text="#{tv.games}"></th><th th:text="#{tv.difference}"></th></tr></thead><tbody id="tvRanking"></tbody></table>
+    </section>
+    <section id="tvBracket" class="tv-screen tv-bracket-screen" data-tv-screen="bracket" hidden th:attr="aria-label=#{tv.bracket}">
+        <section th:replace="~{fragments/playoff-opponents :: labels(false, ${television.live.metadata.eventId}, 'television')}"></section>
+        <p id="tvBracketHint" class="tv-hint" hidden th:text="#{tv.bracketHint}"></p>
+        <div id="bracketViewport" class="tv-bracket-viewport"><div id="bracketStage"><div id="bracketContent" class="playoff-graph"></div></div></div>
+        <p id="tvBracketEmpty" class="tv-empty" th:text="#{tv.noBracket}" hidden></p>
+    </section>
+    <div class="tv-paging" id="tvPaging" hidden>
+        <button type="button" id="tvPrevious" th:text="#{tv.previous}"></button>
+        <span id="tvPage" aria-live="polite"></span>
+        <button type="button" id="tvNext" th:text="#{tv.next}"></button>
+    </div>
+</main>
+<footer class="tv-footer">
+    <div class="tv-connection" role="status"><strong id="tvConnection" th:text="#{tv.loading}"></strong><span id="tvLast"></span></div>
+    <span class="tv-remote-help" th:text="#{tv.remote}"></span>
+</footer>
+<script defer th:src="@{/js/playoff-bracket.js}"></script>
+<script defer th:src="@{/js/television.js}"></script>
+</body>
+</html>
