@@ -13,6 +13,8 @@ public interface PairRegistrations {
 
     List<PairRegistration> roster(long tournamentId);
 
+    List<PairRegistration> orderedRoster(long tournamentId);
+
     List<View> lookingForPartner(long tournamentId);
 
     Optional<PairRegistration> byInvitation(String token);
@@ -26,6 +28,9 @@ public interface PairRegistrations {
     PairRegistration save(PairRegistration row);
 
     PairRegistration saveOrReactivate(PairRegistration row);
+
+    /** Сохраняет одиночную заявку, очищая отметки отмены, присутствия и отправленных напоминаний. */
+    PairRegistration saveSolo(PairRegistration row);
 
     void savePair(PairRegistration first, PairRegistration second);
 }

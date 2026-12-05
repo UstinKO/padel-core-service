@@ -102,7 +102,10 @@ REQUIRED.update(PERSISTENCE + path + '.class' for path in (
     'tournament/JpaPlayerTournamentReads', 'tournament/PlayerTournamentSnapshotMapperImpl',
     'tournament/JpaPlayerEventRegistrations', 'tournament/PlayerEventRegistrationMapperImpl',
     'tournament/JpaTournamentRegistrations', 'tournament/RegistrationSnapshotMapper', 'tournament/RegistrationSnapshotMapperImpl',
-    'tournament/JpaPairRegistrations', 'tournament/PairRegistrationMapper', 'tournament/PairRegistrationMapperImpl'))
+    'tournament/JpaPairRegistrations', 'tournament/PairRegistrationMapper', 'tournament/PairRegistrationMapperImpl',
+    'tournament/JpaSoloRosterPayments', 'tournament/SoloRosterPaymentMapper', 'tournament/SoloRosterPaymentMapperImpl',
+    'conduct/americano/JpaSoloRosterTeamStore', 'conduct/americano/SoloRosterTeamMapper',
+    'conduct/americano/SoloRosterTeamMapperImpl'))
 LEGACY = 'com/padle/core/padelcoreservice/'
 TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
 TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
@@ -115,12 +118,22 @@ TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
 REGISTRATION_PORT = b'com/padle/core/application/registration/TournamentRegistrations'
 PAIR_REGISTRATION_PORT = b'com/padle/core/application/registration/PairRegistrations'
 PAIR_REGISTRATION_SERVICE = CLASSES + LEGACY + 'service/DoubleTournamentRegistrationService.class'
+SOLO_ROSTER_PORTS = {
+    CLASSES + LEGACY + 'service/SoloRosterService': (
+        PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT, b'com/padle/core/application/registration/SoloRosterPayments'),
+    CLASSES + LEGACY + 'service/SoloRosterPlayers': (
+        b'com/padle/core/application/identity/PlayerProfiles', b'com/padle/core/application/identity/PlayerDirectory',
+        b'com/padle/core/application/identity/PlayerContacts'),
+    CLASSES + LEGACY + 'service/SoloRosterTeams': (
+        PAIR_REGISTRATION_PORT, b'com/padle/core/application/conduct/americano/SoloRosterTeamStore',
+        b'com/padle/core/application/registration/SoloRosterPayments'),
+}
 REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
     'service/IndividualRegistrationService', 'service/TournamentParticipationService',
     'service/DoubleTournamentRegistrationService', 'service/GuestPartnerNotice',
     'service/cancellation/RegistrationCancellationService',
     'service/ParticipationRequests', 'service/ParticipantPreferences',
-    'mapper/TournamentRegistrationMapper', 'mapper/TournamentRegistrationMapperImpl')}
+    'mapper/TournamentRegistrationMapper', 'mapper/TournamentRegistrationMapperImpl')} | SOLO_ROSTER_PORTS.keys()
 LEGACY_STORAGE = {
     LEGACY + name
     for name in ('model/Club', 'repository/ClubRepository', 'mapper/ClubMapper',
@@ -281,6 +294,9 @@ def check_archive(path, source):
             raise ValueError('TournamentService должен читать состав через прикладной порт')
         if PAIR_REGISTRATION_PORT not in app.read(PAIR_REGISTRATION_SERVICE):
             raise ValueError('Сервис регистрации пар должен использовать прикладной порт')
+        for service, ports in SOLO_ROSTER_PORTS.items():
+            if any(port not in app.read(service + '.class') for port in ports):
+                raise ValueError('Сервис одиночных заявок должен использовать прикладные порты: ' + service)
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))

@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
+import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.RegistrationPairPositions;
 import com.padle.core.padelcoreservice.dto.CurrencyPaymentBreakdownDto;
 import com.padle.core.padelcoreservice.dto.PaymentDto;
@@ -298,7 +299,8 @@ public class PaymentService {
                     dto.setDoubleRegistration(isDouble);
                     dto.setReserve(isReserve);
                     dto.setSolo(reg.getTournament().getModalidad() == Modalidad.DOBLES
-                            && SoloRosterService.single(reg));
+                            && PairRegistration.isRosterSingle(reg.isPairableSolo(), reg.needsReplacementInMain(),
+                            reg.getPartnerFirstName()));
                     dto.setRegistrationStatus(reg.getStatus().name());
                     paymentMapper.participantSide(reg.getPlayer(), dto);
                     dto.setPlayerLevel(reg.getPlayer().getNivelJugador() == null ? "SIN_ESPECIFICAR" : reg.getPlayer().getNivelJugador().name());
@@ -580,8 +582,11 @@ public class PaymentService {
     }
 
     static boolean isOwnPayment(UUID paymentBookingId, String notes, UUID registrationBookingId) {
-        return java.util.Objects.equals(paymentBookingId, registrationBookingId)
-                && (notes == null || !notes.startsWith(PARTNER_PAYMENT_MARKER));
+        return java.util.Objects.equals(paymentBookingId, registrationBookingId) && !isPartnerPayment(notes);
+    }
+
+    static boolean isPartnerPayment(String notes) {
+        return notes != null && notes.startsWith(PARTNER_PAYMENT_MARKER);
     }
 
     private static boolean isPaymentForBooking(Payment payment, TournamentRegistration registration) {

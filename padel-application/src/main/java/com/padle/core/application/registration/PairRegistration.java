@@ -9,6 +9,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Состав и состояние заявки в операции над парой. Запись выполняется явно через порт. */
@@ -27,6 +28,11 @@ public class PairRegistration {
     private Long pairBookedBy;
     private LocalDateTime registrationDate;
     private LocalDateTime queuedAt;
+    private final LocalDateTime updatedAt;
+    private final Boolean attended;
+    private final Boolean partnerAttended;
+    private final LocalDateTime attendedAt;
+    private final LocalDateTime partnerAttendedAt;
     private RegistrationStatus status;
     private Integer position;
     private Integer waitlistPosition;
@@ -78,6 +84,27 @@ public class PairRegistration {
 
     public boolean canFormPairThroughSearch() {
         return isPairableSolo() || (needsReplacementInMain() && replacementSearch);
+    }
+
+    public boolean isRosterSingle() {
+        return isRosterSingle(isPairableSolo(), needsReplacementInMain(), partnerFirstName);
+    }
+
+    public static boolean isRosterSingle(boolean pairable, boolean replacement, String partnerFirstName) {
+        return pairable || (replacement && (partnerFirstName == null || partnerFirstName.isBlank()));
+    }
+
+    public Optional<LocalDateTime> pairReadyAt(PairRegistration partnerRow) {
+        return readyAtWith(partnerRow.getAttendedAt());
+    }
+
+    public Optional<LocalDateTime> pairReadyAtWithGuest() {
+        return readyAtWith(partnerAttendedAt);
+    }
+
+    private Optional<LocalDateTime> readyAtWith(LocalDateTime partnerTime) {
+        return Optional.ofNullable(attendedAt).flatMap(first -> Optional.ofNullable(partnerTime)
+                .map(second -> first.isAfter(second) ? first : second));
     }
 
     public boolean hasAcceptedPairTerms() {
