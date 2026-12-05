@@ -91,6 +91,7 @@ try {
                 if (!await box.locator('details').evaluate(d=>d.open)) await box.locator('summary').click();
                 assert.equal(await box.locator('details').evaluate(d=>d.open),true);
                 await box.locator('.opponent-source-link').click();
+                await p.waitForTimeout(100);
                 assert.ok(await p.locator('.playoff-source-highlight').count());
                 await showWaitingStage(p);
                 const bounds=await box.boundingBox();
@@ -159,8 +160,12 @@ try {
     assert.equal(await page.locator(`#pg2-${f.draft}`).inputValue(),'5');
     for (const p of [page,publicPage]) {
         const prefix=p===page?'pmatch-':'playoff-match-';
-        await p.waitForFunction(({prefix,id})=>document.querySelector(`#${prefix}${id} .score-display`)
-            ?.textContent.replace(/\s/g,'').includes('6:3'),{prefix,id:f.source});
+        await p.waitForFunction(({prefix,id})=>{
+            const card=document.getElementById(prefix+id);
+            const scores=card?.querySelectorAll('.graph-score');
+            return scores?.length ? [...scores].map(n=>n.textContent).join(':')==='6:3'
+                : card?.querySelector('.score-display')?.textContent.replace(/\s/g,'').includes('6:3');
+        },{prefix,id:f.source});
     }
     report.checks.push('saved 6:2, allowed same-winner correction 6:3; actual opponent and other draft preserved');
     // Открытая правка завершённого результата тоже сохраняется при обновлении сетки.

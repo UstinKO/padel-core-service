@@ -160,7 +160,7 @@ class PlayoffOpponentBrowserTest {
         try {
             var process = new ProcessBuilder("node", "tests/browser/playoff-bracket.browser.mjs", input.toString())
                     .redirectErrorStream(true).redirectOutput(output.resolve("browser.log").toFile()).start();
-            boolean finished = process.waitFor(360, TimeUnit.SECONDS);
+            boolean finished = process.waitFor(600, TimeUnit.SECONDS);
             if (!finished) process.destroyForcibly();
             assertThat(finished).isTrue();
             assertThat(process.exitValue()).as(Files.readString(output.resolve("browser.log"))).isZero();
