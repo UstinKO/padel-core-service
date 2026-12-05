@@ -270,7 +270,7 @@ class PlayerTelegramMenuIntegrationTest {
         var request = requests.findCurrent(row.getId()).orElseThrow();
         long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
                 .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
-        assertThatThrownBy(() -> participation.declineTelegram(request.id(), row.getPlayer(), start + 1))
+        assertThatThrownBy(() -> participation.declineTelegram(request.id(), row.getPlayer().getId(), start + 1))
                 .isInstanceOf(AccountException.class);
         assertThat(row.getIsActive()).isTrue();
         assertThat(requests.findById(request.id())).map(ParticipationRequestStore.Request::status)
@@ -285,13 +285,13 @@ class PlayerTelegramMenuIntegrationTest {
                 OffsetDateTime.now()).orElseThrow();
         long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
                 .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
-        assertThatThrownBy(() -> participation.declineTelegram(delegated, row.getPlayer(), start))
+        assertThatThrownBy(() -> participation.declineTelegram(delegated, row.getPlayer().getId(), start))
                 .isInstanceOf(AccountException.class);
         assertThat(other.getIsActive()).isTrue();
         var own = requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE,
                 OffsetDateTime.now()).orElseThrow();
         row.setCancellationVersion(row.getCancellationVersion() + 1);
-        assertThatThrownBy(() -> participation.declineTelegram(own, row.getPlayer(), start))
+        assertThatThrownBy(() -> participation.declineTelegram(own, row.getPlayer().getId(), start))
                 .isInstanceOf(AccountException.class);
         assertThat(row.getIsActive()).isTrue();
         assertThat(requests.findById(own)).map(ParticipationRequestStore.Request::status)

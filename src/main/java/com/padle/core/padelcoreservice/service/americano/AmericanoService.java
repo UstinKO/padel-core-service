@@ -15,7 +15,7 @@ import com.padle.core.padelcoreservice.dto.americano.*;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import com.padle.core.padelcoreservice.mapper.americano.AmericanoMapper;
 import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.persistence.tournament.Tournament;
@@ -71,7 +71,7 @@ public class AmericanoService {
     private final AmericanoMatchRepository americanoMatchRepository;
     private final InternalClubReadPort clubReads;
     private final AmericanoMapper americanoMapper;
-    private final TournamentRegistrationMapper registrationMapper;
+    private final LegacyTournamentRegistrationMapper registrationMapper;
     private final PlayerService playerService;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;

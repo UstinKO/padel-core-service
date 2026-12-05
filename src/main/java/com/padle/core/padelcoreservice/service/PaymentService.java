@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
+import com.padle.core.application.registration.RegistrationPairPositions;
 import com.padle.core.padelcoreservice.dto.CurrencyPaymentBreakdownDto;
 import com.padle.core.padelcoreservice.dto.PaymentDto;
 import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
@@ -379,7 +381,7 @@ public class PaymentService {
         // Общая с TeamPlayoffService.resolveTeamNumberFromRegistration логика
         // (см. RegistrationPairPositions) — гарантирует, что teamNumber команды совпадает
         // с тем, что координатор реально видит здесь в колонке "Posición".
-        Map<Long, Integer> groupToPos = RegistrationPairPositions.computeDisplayedPositions(registrations);
+        Map<Long, Integer> groupToPos = RegistrationPairPositions.computeDisplayedPositions(registrations.stream().map(RegistrationSnapshotMapper::pairPosition).toList());
         for (PaymentManagementViewDto dto : result) {
             if (dto.getPairGroupId() != null) {
                 Integer displayPos = groupToPos.get(dto.getPairGroupId());

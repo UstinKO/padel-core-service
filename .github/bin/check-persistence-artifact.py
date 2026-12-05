@@ -100,7 +100,8 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
 REQUIRED.update(PERSISTENCE + path + '.class' for path in (
     'identity/JpaPlayerDirectory', 'identity/JpaPlayerSidePreferences',
     'tournament/JpaPlayerTournamentReads', 'tournament/PlayerTournamentSnapshotMapperImpl',
-    'tournament/JpaPlayerEventRegistrations', 'tournament/PlayerEventRegistrationMapperImpl'))
+    'tournament/JpaPlayerEventRegistrations', 'tournament/PlayerEventRegistrationMapperImpl',
+    'tournament/JpaTournamentRegistrations', 'tournament/RegistrationSnapshotMapper', 'tournament/RegistrationSnapshotMapperImpl'))
 LEGACY = 'com/padle/core/padelcoreservice/'
 TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
 TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
@@ -110,6 +111,11 @@ TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
     'controller/admin/AdminController', 'controller/view/TournamentViewController',
     'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl',
     'service/contact/OrganizerContacts')}
+REGISTRATION_PORT = b'com/padle/core/application/registration/TournamentRegistrations'
+REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
+    'service/IndividualRegistrationService', 'service/TournamentParticipationService',
+    'service/ParticipationRequests', 'service/ParticipantPreferences',
+    'mapper/TournamentRegistrationMapper', 'mapper/TournamentRegistrationMapperImpl')}
 LEGACY_STORAGE = {
     LEGACY + name
     for name in ('model/Club', 'repository/ClubRepository', 'mapper/ClubMapper',
@@ -263,6 +269,11 @@ def check_archive(path, source):
         missing_tournament_cards = {client + '.class' for client in TOURNAMENT_CARD_CLIENTS}.difference(names)
         if missing_tournament_cards:
             raise ValueError('В bootstrap отсутствуют клиенты карточки: ' + ', '.join(sorted(missing_tournament_cards)))
+        missing_registration = {client + '.class' for client in REGISTRATION_SCENARIOS}.difference(names)
+        if missing_registration:
+            raise ValueError('В bootstrap отсутствуют клиенты регистрации: ' + ', '.join(sorted(missing_registration)))
+        if REGISTRATION_PORT not in app.read(TOURNAMENT_SERVICE):
+            raise ValueError('TournamentService должен читать состав через прикладной порт')
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
@@ -287,6 +298,9 @@ def check_archive(path, source):
                 if name.removesuffix('.class').split('$', 1)[0] in TOURNAMENT_CARD_CLIENTS and any(
                         marker in code for marker in DATABASE_TYPES + (b'tournaments_db', b'SELECT ')):
                     raise ValueError('Клиент карточки турнира обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in REGISTRATION_SCENARIOS and any(
+                        marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (b'SELECT ',)):
+                    raise ValueError('Сценарий регистрации обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
                                                       b'/conduct/kingofcourt/TournamentKingOfCourtRepository',

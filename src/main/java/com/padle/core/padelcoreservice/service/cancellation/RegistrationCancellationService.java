@@ -10,6 +10,8 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationCancellationHistory;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.registration.RegistrationCancellationHistory.Event;
 import com.padle.core.application.registration.RegistrationCancellationHistory.Member;
 import com.padle.core.application.registration.RegistrationCancellationHistory.ReceiptKey;
@@ -39,6 +41,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class RegistrationCancellationService {
     private final RegistrationCancellationHistory history;
+    private final TournamentRegistrations registrations;
     private final CancellationHistoryMapper mapper;
     private final TournamentAccessService access;
     private final ObjectMapper json;
@@ -54,8 +57,7 @@ public class RegistrationCancellationService {
         }
         var id = UUID.randomUUID();
         var at = LocalDateTime.now();
-        history.insert(new Event(id, tournamentId, at, context.initiator(), context.actorId(),
-                context.scope(), context.reason(), context.channel(), context.organizerComment()));
+        insertEvent(id, tournamentId, at, context);
         rows.forEach(row -> {
             long version = row.getCancellationVersion() + 1;
             PlayerPadel partner = row.getPartner();
@@ -67,6 +69,27 @@ public class RegistrationCancellationService {
             row.setCancellationDate(at);
         });
         return new Result(true, id, at);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean cancelIndividual(View row, CancellationContext context, String reason) {
+        if (!Boolean.TRUE.equals(row.isActive())) {
+            return false;
+        }
+        var eventId = UUID.randomUUID();
+        var at = LocalDateTime.now();
+        long version = row.cancellationVersion() + 1;
+        Long partnerId = row.partner() == null ? null : row.partner().id();
+        insertEvent(eventId, row.tournamentId(), at, context);
+        history.member(eventId, new Member(row.id(), version, row.player().id(), row.status(),
+                row.registrationDate(), row.pairBookingId(), partnerId));
+        registrations.cancel(row.id(), version, at, reason);
+        return true;
+    }
+
+    private void insertEvent(UUID id, long tournamentId, LocalDateTime at, CancellationContext context) {
+        history.insert(new Event(id, tournamentId, at, context.initiator(), context.actorId(),
+                context.scope(), context.reason(), context.channel(), context.organizerComment()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -9,7 +9,7 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.rating.PilotEloRanking;
 import com.padle.core.padelcoreservice.service.PlayerDirectoryService;
 import com.padle.core.padelcoreservice.service.PlayerService;
@@ -51,7 +51,7 @@ public class AdminPlayerController {
     private final PlayerService playerService;
     private final PlayerDirectoryService playerDirectory;
     private final TournamentService tournamentService;
-    private final TournamentRegistrationRepository tournamentRegistrationRepository;
+    private final TournamentRegistrations registrations;
     private final MessageSource messageSource;
     private final Optional<PilotEloRanking> eloRanking;
 
@@ -93,7 +93,7 @@ public class AdminPlayerController {
     @GetMapping("/{id}")
     public String viewPlayer(@PathVariable Long id, Model model, @AuthenticationPrincipal Owner owner) {
         if (owner.isClubAdmin()
-                && !tournamentRegistrationRepository.existsByTournamentOwnerIdAndPlayerId(owner.getId(), id)) {
+                && !registrations.hasRegistrationForOwner(owner.getId(), id)) {
             throw new AccessDeniedException("No tienes permiso para ver este jugador");
         }
 

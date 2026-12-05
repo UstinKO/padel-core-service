@@ -4,7 +4,7 @@ import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -55,7 +55,7 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
     @Mock private PlayerRepository playerRepository;
     @Mock private TournamentRegistrationRepository registrationRepository;
-    @Mock private TournamentRegistrationMapper registrationMapper;
+    @Mock private LegacyTournamentRegistrationMapper registrationMapper;
     @Mock private TournamentNotificationService notificationService;
     @Mock private EmailService emailService;
     @Mock private TournamentRepository tournamentRepository;
@@ -69,7 +69,7 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
     @Mock private PairTermsService pairTerms;
     @Spy
     private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null);
+            mock(RegistrationCancellationHistory.class),null,null,null,null,null);
 
     @InjectMocks private DoubleTournamentRegistrationService service;
 

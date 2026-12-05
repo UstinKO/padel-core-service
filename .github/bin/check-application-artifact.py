@@ -80,6 +80,8 @@ REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'PlayerEventRegistrations', 'PlayerEventRegistrations$Event', 'PlayerEventRegistrations$Registration',
     'PlayerEventRegistrations$ReviewRegistration', 'PlayerEventRegistrations$ActivePayment',
+    'TournamentRegistrations', 'TournamentRegistrations$View', 'TournamentRegistrations$Placement',
+    'RegistrationPairPositions', 'RegistrationPairPositions$Entry',
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
     'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
     'SoloRegistrationReminders', 'SoloRegistrationReminders$Candidate', 'SoloRegistrationReminders$PartnerData',

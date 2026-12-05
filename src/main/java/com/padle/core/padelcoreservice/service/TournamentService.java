@@ -30,11 +30,12 @@ import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
@@ -76,7 +77,6 @@ public class TournamentService {
     private final TournamentMapper tournamentMapper;
     private final TournamentRegistrationMapper registrationMapper;
     private final InternalClubReadPort clubReads;
-    private final PlayerRepository playerRepository;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
     private final ClubAccountService clubAccounts;
@@ -87,6 +87,8 @@ public class TournamentService {
     private final ParticipationRequests participationRequests;
     private final TournamentListDetails listDetails;
     private final TournamentCardStore cards;
+    private final TournamentRegistrations registrations;
+    private final IndividualRegistrationService individual;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -181,175 +183,7 @@ public class TournamentService {
     )
     @Transactional
     public TournamentRegistrationDto registerPlayer(Long tournamentId, Long playerId) {
-        log.info("Registering player {} to tournament {}", playerId, tournamentId);
-
-        // Проверяем существование турнира
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            throw new TournamentRegistrationException(messageSource.getMessage(
-                    "registration.reserve.use_doubles", null, LocaleContextHolder.getLocale()));
-        }
-
-        PlayerPadel player = playerRepository.findById(playerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Player not found with id: " + playerId));
-
-        // ========== ДОБАВЛЯЕМ ПРОВЕРКУ КОНТАКТОВ ==========
-        if (!player.hasValidContact()) {
-            throw new TournamentRegistrationException(
-                    messageSource.getMessage("contact.validation.PHONE_REQUIRED", null, LocaleContextHolder.getLocale())
-            );
-        }
-        // ========== КОНЕЦ ПРОВЕРКИ ==========
-
-        // Правило "±1 ступень" для самостоятельной регистрации на категорийный турнир.
-        // Не применяется к ручной регистрации через TestTournamentController
-        // (там своя JDBC-логика, этот метод не вызывается).
-        TournamentLevelPolicy.assertEligible(tournament.getTipo(), tournament.getCategoriaNivel(),
-                player.getNivelJugador(), messageSource, LocaleContextHolder.getLocale());
-
-        // Проверяем, активен ли турнир
-        if (!tournament.getIsActive()) {
-            throw new TournamentRegistrationException("Tournament is not active");
-        }
-
-        // Разрешаем регистрацию для статусов PUBLICADO и REGISTRO_ABIERTO
-        if (tournament.getEstado() != TournamentStatus.PUBLICADO &&
-                tournament.getEstado() != TournamentStatus.REGISTRO_ABIERTO) {
-            throw new TournamentRegistrationException("Registration is not open for this tournament. Current status: " + tournament.getEstado());
-        }
-
-        // Проверяем, не начался ли уже турнир
-        if (tournament.getFechaInicio().isBefore(java.time.LocalDate.now())) {
-            throw new TournamentRegistrationException("Tournament has already started");
-        }
-
-        // Проверяем, есть ли уже регистрация у игрока (даже неактивная)
-        Optional<TournamentRegistration> existingRegistration =
-                registrationRepository.findByTournamentIdAndPlayerId(tournamentId, playerId);
-
-        if (existingRegistration.isPresent()) {
-            TournamentRegistration reg = existingRegistration.get();
-
-            // ИСПРАВЛЕНО: если регистрация активна - нельзя
-            if (reg.getIsActive()) {
-                throw new TournamentRegistrationException("Ya estás registrado en este torneo");
-            }
-
-            // ИСПРАВЛЕНО: если регистрация неактивна (отменена) - реактивируем
-            log.info("Reactivating cancelled registration with id: {}, old status: {}",
-                    reg.getId(), reg.getStatus());
-
-            // ВАЖНО: определяем статус ДО мутации сущности.
-            // reg.setIsActive(true) помечает entity dirty, и JPA (FlushMode.AUTO)
-            // сбрасывает её в БД перед следующим запросом — тогда countActiveRegistrations
-            // считает самого регистрирующегося игрока, получает cupoMax и ошибочно
-            // отправляет его в waitlist при наличии свободного места.
-            long confirmedCount = registrationRepository.countByTournamentIdAndStatus(
-                    tournamentId, RegistrationStatus.CONFIRMED);
-            RegistrationStatus newStatus;
-            Integer newPosition = null;
-            Integer newWaitlistPosition = null;
-
-            if (confirmedCount < tournament.getCupoMax()) {
-                newStatus = RegistrationStatus.CONFIRMED;
-                newPosition = (int) confirmedCount + 1;
-                log.info("Player {} will be re-confirmed for tournament {} at position {}",
-                        playerId, tournamentId, newPosition);
-            } else {
-                newWaitlistPosition = registrationRepository.findMaxWaitlistPosition(tournamentId)
-                        .orElse(0) + 1;
-                newStatus = RegistrationStatus.WAITLIST;
-                log.info("Player {} will be added to waitlist for tournament {} at position {}",
-                        playerId, tournamentId, newWaitlistPosition);
-            }
-
-            // Теперь мутируем сущность и сохраняем
-            // Bug #3 fix: сбрасываем счётчик попыток приглашений при реактивации,
-            // иначе игрок с 2 попытками сразу получит CANCELLED вместо нового приглашения
-            reg.setInvitationAttempts(0);
-            reg.setIsActive(true);
-            reg.setRegistrationDate(LocalDateTime.now());
-            reg.setCancellationDate(null);
-            reg.setCancellationReason(null);
-            reg.invalidateActionTokens();
-            reg.setStatus(newStatus);
-            reg.setPosition(newPosition);
-            reg.setWaitlistPosition(newWaitlistPosition);
-
-            TournamentRegistration updatedRegistration = registrationRepository.save(reg);
-
-            if (newStatus == RegistrationStatus.CONFIRMED) {
-                sendConfirmationEmail(player, tournament);
-            } else {
-                sendWaitlistNotification(player, tournament, newWaitlistPosition);
-            }
-
-            return registrationMapper.toDto(updatedRegistration);
-        }
-
-        // Создаем новую регистрацию (если нет существующей)
-        TournamentRegistration registration = TournamentRegistration.builder()
-                .tournament(tournament)
-                .player(player)
-                .registrationDate(LocalDateTime.now())
-                .isActive(true)
-                .build();
-
-        long occupiedSpots = registrationRepository.countActiveRegistrations(tournamentId);
-
-        long confirmedCount = registrationRepository.countByTournamentIdAndStatus(
-                tournamentId, RegistrationStatus.CONFIRMED);
-
-        log.debug("Tournament {} - Modalidad: {}, Occupied spots: {}, CupoMax: {}",
-                tournamentId, tournament.getModalidad(), occupiedSpots, tournament.getCupoMax());
-
-        if (occupiedSpots < tournament.getCupoMax()) {
-            registration.setStatus(RegistrationStatus.CONFIRMED);
-            registration.setPosition((int) confirmedCount + 1);
-            log.info("Player {} confirmed for tournament {}", playerId, tournamentId);
-
-            // Отправляем email о подтверждении
-            sendConfirmationEmail(player, tournament);
-
-        } else {
-            int waitlistPosition = registrationRepository.findMaxWaitlistPosition(tournamentId)
-                    .orElse(0) + 1;
-            registration.setStatus(RegistrationStatus.WAITLIST);
-            registration.setWaitlistPosition(waitlistPosition);
-            log.info("Player {} added to waitlist for tournament {} at position {}",
-                    playerId, tournamentId, waitlistPosition);
-
-            // Отправляем email о добавлении в лист ожидания
-            sendWaitlistNotification(player, tournament, waitlistPosition);
-        }
-
-        TournamentRegistration savedRegistration = registrationRepository.save(registration);
-        return registrationMapper.toDto(savedRegistration);
-    }
-
-    private void sendWaitlistNotification(PlayerPadel player, Tournament tournament, int waitlistPosition) {
-        try {
-            String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
-            String clubName = resolveClubName(tournament.getClubId());
-
-            // Отправляем письмо о добавлении в лист ожидания
-            emailService.sendWaitlistNotificationEmail(
-                    player.getEmail(),
-                    player.getNombre(),
-                    tournament.getNombre(),
-                    dateStr,
-                    timeStr,
-                    clubName,
-                    waitlistPosition,
-                    player.getLocale()
-            );
-            log.info("Waitlist notification email sent to {}", player.getEmail());
-        } catch (Exception e) {
-            log.error("Error sending waitlist notification email: {}", e.getMessage(), e);
-        }
+        return individual.register(tournamentId, playerId);
     }
 
     @Timed(
@@ -375,8 +209,13 @@ public class TournamentService {
     public void cancelRegistration(Long tournamentId, Long playerId, String reason, Long expectedVersion) {
         log.info("Cancelling registration for player {} from tournament {}", playerId, tournamentId);
 
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        var event = lockRegistrationTournament(tournamentId);
+        var row = registrationFor(tournamentId, playerId);
+        if (event.fields().modalidad() != Modalidad.DOBLES && !Boolean.TRUE.equals(row.isDoubleRegistration())) {
+            individual.cancelByPlayer(event, row, playerId, reason, expectedVersion);
+            return;
+        }
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         TournamentRegistration registration = registrationRepository
                 .findByTournamentIdAndPlayerId(tournamentId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
@@ -398,7 +237,12 @@ public class TournamentService {
         withdrawParticipant(tournament, registration, remainingPartner, playerId, reason);
     }
 
-    void declineParticipation(TournamentRegistration row, long actorId) {
+    void declineParticipation(View registration, TournamentCard event, long actorId) {
+        if (event.fields().modalidad() != Modalidad.DOBLES && !Boolean.TRUE.equals(registration.isDoubleRegistration())) {
+            individual.withdraw(event, registration, actorId, null);
+            return;
+        }
+        var row = registrationRepository.getReferenceById(registration.id());
         Tournament tournament = row.getTournament();
         var remaining = findActivePairPartner(tournament.getId(), row);
         if (remaining.isEmpty() && PairTermsService.accepted(row)) {
@@ -478,24 +322,12 @@ public class TournamentService {
     protected void processWaitlistForTournament(Long tournamentId) {
         log.info("Processing waitlist for tournament {}", tournamentId);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            Tournament locked = tournamentRepository.lockById(tournamentId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-            processDoublesWaitlist(locked, Set.of());
+        var event = lockRegistrationTournament(tournamentId);
+        if (event.fields().modalidad() == Modalidad.DOBLES) {
+            processDoublesWaitlist(tournamentRepository.getReferenceById(tournamentId), Set.of());
             return;
         }
-
-        long confirmed = registrationRepository.countByTournamentIdAndStatus(tournamentId, RegistrationStatus.CONFIRMED);
-        int available = tournament.getCupoMax() - (int) confirmed;
-        if (available > 0) {
-            var waitlist = registrationRepository.findByTournamentIdAndStatusOrderByWaitlistPositionAsc(
-                    tournamentId, RegistrationStatus.WAITLIST);
-            waitlist.stream().limit(available).forEach(row -> autoConfirmFromWaitlist(row, tournament));
-            if (!waitlist.isEmpty()) reorderPositions(tournamentId);
-        }
+        individual.promote(event);
     }
 
     RegistrationStatus previewPairStatus(Tournament tournament, List<TournamentRegistration> pair) {
@@ -555,26 +387,12 @@ public class TournamentService {
             row.setPosition(position);
             row.setPartnerActionToken(null);
             if (automatic) {
-                participationRequests.open(row, Trigger.RESERVE);
+                participationRequests.open(row.getId(), Trigger.RESERVE);
             }
             if (!automatic || !participationRequests.sendsResponseEmail()) {
                 sendWaitlistAutoConfirmEmail(row, tournament);
             }
         }
-    }
-
-    private void autoConfirmFromWaitlist(TournamentRegistration registration, Tournament tournament) {
-        long confirmedCount = registrationRepository.countByTournamentIdAndStatus(
-                tournament.getId(), RegistrationStatus.CONFIRMED);
-
-        registration.confirm();
-        registration.setPosition((int) confirmedCount + 1);
-        registrationRepository.save(registration);
-
-        log.info("Player {} auto-confirmed from waitlist for tournament {}",
-                registration.getPlayer().getId(), tournament.getId());
-
-        sendWaitlistAutoConfirmEmail(registration, tournament);
     }
 
     private void sendWaitlistAutoConfirmEmail(TournamentRegistration registration, Tournament tournament) {
@@ -596,29 +414,6 @@ public class TournamentService {
                     email, name, tournamentName, dateStr, timeStr, clubName, tournamentUrl, locale));
         } catch (Exception e) {
             log.error("Не удалось подготовить уведомление об изменении регистрации", e);
-        }
-    }
-
-    private void sendConfirmationEmail(PlayerPadel player, Tournament tournament) {
-        try {
-            String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
-            String clubName = resolveClubName(tournament.getClubId());
-
-            emailService.sendTournamentConfirmationEmail(
-                    player.getEmail(),
-                    player.getNombre(),
-                    tournament.getNombre(),
-                    dateStr,
-                    timeStr,
-                    clubName,
-                    tournament.getFormattedCancellationDeadline(),
-                    tournament.getTipo(),
-                    player.getLocale()
-            );
-            log.info("Tournament confirmation email sent to {}", player.getEmail());
-        } catch (Exception e) {
-            log.error("Error sending tournament confirmation email: {}", e.getMessage(), e);
         }
     }
 
@@ -682,78 +477,54 @@ public class TournamentService {
     // ==================== Остальные методы без изменений ====================
 
     public List<TournamentRegistrationDto> getRegistrationsByTournament(Long tournamentId) {
-        return mapRegistrationsForDisplay(registrationRepository
-                .findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId));
+        return mapRegistrationsForDisplay(registrations.orderedRoster(tournamentId));
     }
 
-    /** The public API uses the same ordering and pair grouping as the site, excluding inactive rows. */
     @Transactional(readOnly = true)
     public List<TournamentRegistrationDto> getActiveRegistrationsByTournament(Long tournamentId) {
-        return mapRegistrationsForDisplay(registrationRepository
-                .findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId).stream()
-                .filter(r -> Boolean.TRUE.equals(r.getIsActive()))
-                .toList());
+        return mapRegistrationsForDisplay(registrations.orderedRoster(tournamentId).stream()
+                .filter(row -> Boolean.TRUE.equals(row.isActive())).toList());
     }
 
-    private List<TournamentRegistrationDto> mapRegistrationsForDisplay(List<TournamentRegistration> registrations) {
-
-        // Строим карту mainPlayerId → список регистраций пары
-        Map<Long, List<TournamentRegistration>> pairMap = registrations.stream()
-                .filter(r -> Boolean.TRUE.equals(r.getIsDoubleRegistration()) && r.getMainPlayerId() != null)
-                .collect(Collectors.groupingBy(TournamentRegistration::getMainPlayerId));
-
-        // Дедупликация: для парных регистраций оставляем одну запись на пару.
-        Set<String> seenPairKeys = new HashSet<>();
-        List<TournamentRegistration> deduped = registrations.stream()
-                .filter(r -> {
-                    if (!Boolean.TRUE.equals(r.getIsDoubleRegistration())) return true;
-
-                    Long pid = r.getPlayer().getId();
-                    Long partnerId = r.getPartner() != null ? r.getPartner().getId() : null;
-
-                    // Пара с mainPlayerId: показываем только строку основного игрока
-                    if (r.getMainPlayerId() != null) {
-                        if (!pid.equals(r.getMainPlayerId())) return false;
-                        if (partnerId == null) return true;
-                        long lo = Math.min(pid, partnerId);
-                        long hi = Math.max(pid, partnerId);
-                        return seenPairKeys.add(lo + "-" + hi);
-                    }
-
-                    // Пара без mainPlayerId (solo-pair flow): показываем строку с меньшим player_id
-                    if (partnerId == null) return true;
-                    if (pid >= partnerId) return false;
-                    return seenPairKeys.add(pid + "-" + partnerId);
-                })
-                .collect(Collectors.toList());
-
-        return deduped.stream()
-                .map(reg -> {
-                    TournamentRegistrationDto dto = registrationMapper.toDto(reg);
-
-                    if (Boolean.TRUE.equals(reg.getIsDoubleRegistration())
-                            && reg.getMainPlayerId() != null
-                            && dto.getPartnerNombre() == null) {
-
-                        List<TournamentRegistration> pair = pairMap.get(reg.getMainPlayerId());
-                        if (pair != null) {
-                            pair.stream()
-                                    .filter(r -> !r.getPlayer().getId().equals(reg.getPlayer().getId()))
-                                    .findFirst()
-                                    .ifPresent(partnerReg -> {
-                                        PlayerPadel partner = partnerReg.getPlayer();
-                                        dto.setPartnerNombre(partner.getNombre());
-                                        dto.setPartnerApellido(partner.getApellido());
-                                        dto.setPartnerPhone(partner.getTelefono());
-                                        dto.setPartnerTelegram(partner.getTelegramUsername());
-                                        dto.setPartnerNivel(Nivel.orNullIfSinEspecificar(partner.getNivelJugador()));
-                                    });
-                        }
-                    }
-                    return dto;
-                })
-                .collect(Collectors.toList());
+    private List<TournamentRegistrationDto> mapRegistrationsForDisplay(List<View> rows) {
+        var pairs = rows.stream().filter(row -> Boolean.TRUE.equals(row.isDoubleRegistration()) && row.mainPlayerId() != null)
+                .collect(Collectors.groupingBy(View::mainPlayerId));
+        Set<PairKey> seen = new HashSet<>();
+        return rows.stream().filter(row -> displayRegistration(row, seen)).map(row -> {
+            var dto = registrationMapper.toDto(row);
+            if (Boolean.TRUE.equals(row.isDoubleRegistration()) && row.mainPlayerId() != null
+                    && dto.getPartnerNombre() == null) {
+                pairs.getOrDefault(row.mainPlayerId(), List.of()).stream()
+                        .filter(member -> !member.player().id().equals(row.player().id())).findFirst()
+                        .map(View::player).ifPresent(partner -> {
+                            dto.setPartnerNombre(partner.nombre());
+                            dto.setPartnerApellido(partner.apellido());
+                            dto.setPartnerPhone(partner.telefono());
+                            dto.setPartnerTelegram(partner.telegramUsername());
+                            dto.setPartnerNivel(Nivel.orNullIfSinEspecificar(partner.nivelJugador()));
+                        });
+            }
+            return dto;
+        }).toList();
     }
+
+    private boolean displayRegistration(View row, Set<PairKey> seen) {
+        if (!Boolean.TRUE.equals(row.isDoubleRegistration())) {
+            return true;
+        }
+        long playerId = row.player().id();
+        if (row.mainPlayerId() != null && row.mainPlayerId() != playerId) {
+            return false;
+        }
+        if (row.partner() == null) {
+            return true;
+        }
+        long partnerId = row.partner().id();
+        return (row.mainPlayerId() != null || playerId < partnerId)
+                && seen.add(new PairKey(Math.min(playerId, partnerId), Math.max(playerId, partnerId)));
+    }
+
+    private record PairKey(long first, long second) {}
 
     @Timed(
             name = "tournament.registrations.active.time",
@@ -761,14 +532,12 @@ public class TournamentService {
             tags = {"service=tournament", "operation=activeRegistrations"}
     )
     public List<TournamentRegistrationDto> getActiveRegistrationsByPlayer(Long playerId) {
-        return registrationRepository.findActiveRegistrationsByPlayerId(playerId).stream()
-                .map(registrationMapper::toDto)
-                .collect(Collectors.toList());
+        return registrations.activeForPlayer(playerId).stream().map(registrationMapper::toDto).toList();
     }
 
     public Optional<TournamentRegistrationDto> getRegistration(Long tournamentId, Long playerId) {
-        return registrationRepository.findByTournamentIdAndPlayerId(tournamentId, playerId)
-                .filter(TournamentRegistration::getIsActive)
+        return registrations.forPlayer(tournamentId, playerId)
+                .filter(row -> Boolean.TRUE.equals(row.isActive()))
                 .map(registrationMapper::toDto);
     }
 
@@ -999,22 +768,29 @@ public class TournamentService {
      */
     @Transactional
     public void cancelAllRegistrationsForPlayer(Long playerId) {
-        var tournamentIds = registrationRepository.findActiveRegistrationsByPlayerId(playerId).stream()
-                .map(reg->reg.getTournament().getId()).distinct().sorted().toList();
+        var tournamentIds = registrations.activeForPlayer(playerId).stream()
+                .map(View::tournamentId).distinct().sorted().toList();
         tournamentIds.forEach(tournamentId -> {
-            tournamentRepository.lockById(tournamentId).orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-            registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId,playerId).ifPresent(reg -> {
-                var remaining = findActivePairPartner(tournamentId,reg);
-                boolean heldPlace = Set.of(RegistrationStatus.CONFIRMED,RegistrationStatus.PAIR_REGISTERED).contains(reg.getStatus());
-                boolean wasWaiting = reg.getStatus() == RegistrationStatus.WAITLIST;
-                cancellations.cancel(List.of(reg),CancellationContext.deactivation(),null);
-                registrationRepository.save(reg);
-                remaining.ifPresent(this::retainIncompletePair);
-                if ((heldPlace && remaining.isEmpty()) || (reg.getTournament().getModalidad() == Modalidad.DOBLES && wasWaiting)) {
-                    processWaitlistForTournament(tournamentId);
-                }
-            });
+            var event = lockRegistrationTournament(tournamentId);
+            registrations.forPlayer(tournamentId, playerId).filter(row -> Boolean.TRUE.equals(row.isActive()))
+                    .ifPresent(row -> deactivateRegistration(event, row));
         });
+    }
+
+    private void deactivateRegistration(TournamentCard event, View row) {
+        if (event.fields().modalidad() != Modalidad.DOBLES && !Boolean.TRUE.equals(row.isDoubleRegistration())) {
+            individual.deactivate(event, row);
+            return;
+        }
+        var registration = registrationRepository.getReferenceById(row.id());
+        var remaining = findActivePairPartner(event.id(), registration);
+        boolean heldPlace = Set.of(RegistrationStatus.CONFIRMED, RegistrationStatus.PAIR_REGISTERED).contains(row.status());
+        cancellations.cancel(List.of(registration), CancellationContext.deactivation(), null);
+        registrationRepository.save(registration);
+        remaining.ifPresent(this::retainIncompletePair);
+        if (heldPlace && remaining.isEmpty() || (event.fields().modalidad() == Modalidad.DOBLES && row.status() == RegistrationStatus.WAITLIST)) {
+            processWaitlistForTournament(event.id());
+        }
     }
 
     @Transactional
@@ -1035,11 +811,16 @@ public class TournamentService {
     }
 
     private void removeByOrganizer(Long tournamentId,Long playerId,Owner owner,String comment) {
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        var event = lockRegistrationTournament(tournamentId);
         if (owner != null) {
-            tournamentAccessService.assertCanManage(owner, tournament.accessContext());
+            tournamentAccessService.assertCanManage(owner, event.accessContext());
         }
+        var row = registrationFor(tournamentId, playerId);
+        if (!Boolean.TRUE.equals(row.isDoubleRegistration()) && event.fields().modalidad() != Modalidad.DOBLES) {
+            individual.removeByOrganizer(event, row, owner, comment);
+            return;
+        }
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         TournamentRegistration playerReg = registrationRepository
                 .findByTournamentIdAndPlayerId(tournamentId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
@@ -1189,110 +970,64 @@ public class TournamentService {
     public void moveToWaitlist(Long tournamentId, Long playerId) {
         log.info("Moving player {} from main to waitlist in tournament {}", playerId, tournamentId);
 
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-
-        TournamentRegistration registration = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentId, playerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
-
-        if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
+        var event = lockRegistrationTournament(tournamentId);
+        var row = registrationFor(tournamentId, playerId);
+        if (row.status() != RegistrationStatus.CONFIRMED) {
             throw new InvalidStateException("El jugador no está en el torneo principal");
         }
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.CONFIRMED);
-            var now = LocalDateTime.now();
-            int position = registrationRepository.findMaxWaitlistPosition(tournamentId).orElse(0) + 1;
-            pair.forEach(row -> {
-                participationRequests.close(row);
-                row.setQueuedAt(now);
-                row.moveToWaitlist(position);
-            });
-            registrationRepository.flush();
-            reorderPairPositions(tournamentId);
-            processDoublesWaitlist(tournament, pair.stream().map(TournamentRegistration::getId).collect(Collectors.toSet()));
-            pair.forEach(row -> sendMovedToReserveEmail(row, tournament));
+        if (event.fields().modalidad() != Modalidad.DOBLES) {
+            individual.moveToWaitlist(event, row);
             return;
         }
 
-        // Если это последний игрок в основном составе, не даем переместить
-        long confirmedCount = registrationRepository.countByTournamentIdAndStatus(
-                tournamentId, RegistrationStatus.CONFIRMED);
-
-        if (confirmedCount <= 4) {
-            throw new InvalidStateException("No se puede mover al último jugador. El torneo necesita al menos 4 jugadores.");
-        }
-
-        // Получаем следующую позицию в листе ожидания
-        int nextWaitlistPosition = registrationRepository
-                .findMaxWaitlistPosition(tournamentId)
-                .orElse(0) + 1;
-
-        // Перемещаем в резерв
-        registration.setStatus(RegistrationStatus.WAITLIST);
-        registration.setWaitlistPosition(nextWaitlistPosition);
-        registration.setPosition(null);
-
-        registrationRepository.save(registration);
-
-        // Пересчитываем позиции для оставшихся игроков
-        reorderPositions(tournamentId);
-
-        // Уведомляем игрока о переносе в резерв — отдельное письмо от sendWaitlistNotification,
-        // которое используется при первичной постановке в очередь при самой регистрации
-        sendMovedToReserveEmail(registration, tournament);
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
+        TournamentRegistration registration = registrationRepository.getReferenceById(row.id());
+        var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.CONFIRMED);
+        var now = LocalDateTime.now();
+        int position = registrationRepository.findMaxWaitlistPosition(tournamentId).orElse(0) + 1;
+        pair.forEach(member -> {
+            participationRequests.close(member.getId());
+            member.setQueuedAt(now);
+            member.moveToWaitlist(position);
+        });
+        registrationRepository.flush();
+        reorderPairPositions(tournamentId);
+        processDoublesWaitlist(tournament, pair.stream().map(TournamentRegistration::getId).collect(Collectors.toSet()));
+        pair.forEach(member -> sendMovedToReserveEmail(member, tournament));
     }
 
     @Transactional
     public void moveToMain(Long tournamentId, Long playerId) {
         log.info("Moving player {} from waitlist to main in tournament {}", playerId, tournamentId);
 
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-
-        TournamentRegistration registration = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentId, playerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
-
-        if (registration.getStatus() != RegistrationStatus.WAITLIST) {
+        var event = lockRegistrationTournament(tournamentId);
+        var row = registrationFor(tournamentId, playerId);
+        if (row.status() != RegistrationStatus.WAITLIST) {
             throw new InvalidStateException("El jugador no está en la lista de espera");
         }
-
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.WAITLIST);
-            int occupied = Math.toIntExact(registrationRepository.countConfirmedPairs(tournamentId));
-            if (occupied >= tournament.getCupoMax()) throw reserveMoveError("registration.reserve.full");
-            confirmReservePair(pair, occupied + 1, tournament, false);
-            processDoublesWaitlist(tournament, Set.of());
+        if (event.fields().modalidad() != Modalidad.DOBLES) {
+            individual.moveToMain(event, row);
             return;
         }
 
-        long confirmedCount = registrationRepository.countByTournamentIdAndStatus(
-                tournamentId, RegistrationStatus.CONFIRMED);
-
-        // Если мест нет - увеличиваем cupoMax
-        if (confirmedCount >= tournament.getCupoMax()) {
-            log.info("Tournament full ({} of {}), increasing cupoMax to {}",
-                    confirmedCount, tournament.getCupoMax(), confirmedCount + 1);
-            tournament.setCupoMax((int) confirmedCount + 1);
-            tournamentRepository.save(tournament);
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
+        TournamentRegistration registration = registrationRepository.getReferenceById(row.id());
+        var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.WAITLIST);
+        int occupied = Math.toIntExact(registrationRepository.countConfirmedPairs(tournamentId));
+        if (occupied >= tournament.getCupoMax()) {
+            throw reserveMoveError("registration.reserve.full");
         }
+        confirmReservePair(pair, occupied + 1, tournament, false);
+        processDoublesWaitlist(tournament, Set.of());
+    }
 
-        // Перемещаем в основной состав
-        registration.setStatus(RegistrationStatus.CONFIRMED);
-        registration.setPosition((int) confirmedCount + 1);
-        registration.setWaitlistPosition(null);
+    private TournamentCard lockRegistrationTournament(long tournamentId) {
+        return cards.lock(tournamentId).orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+    }
 
-        registrationRepository.save(registration);
-
-        // Нормализуем позиции CONFIRMED-игроков и пересчитываем лист ожидания
-        reorderPositions(tournamentId);
-        reorderWaitlist(tournamentId);
-
-        // Уведомляем игрока о переводе в основной состав (переиспользуем письмо авто-перевода —
-        // по смыслу оно подходит и для ручного перевода администратором)
-        sendWaitlistAutoConfirmEmail(registration, tournament);
+    private View registrationFor(long tournamentId, long playerId) {
+        return registrations.forPlayer(tournamentId, playerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
     }
 
     private List<TournamentRegistration> requirePairForMove(Long tournamentId, TournamentRegistration row,
@@ -1321,17 +1056,6 @@ public class TournamentService {
             confirmed.get(i).setPosition(i + 1);
         }
         registrationRepository.saveAll(confirmed);
-    }
-
-    private void reorderWaitlist(Long tournamentId) {
-        List<TournamentRegistration> waitlist = registrationRepository
-                .findByTournamentIdAndStatusOrderByWaitlistPositionAsc(
-                        tournamentId, RegistrationStatus.WAITLIST);
-
-        for (int i = 0; i < waitlist.size(); i++) {
-            waitlist.get(i).setWaitlistPosition(i + 1);
-        }
-        registrationRepository.saveAll(waitlist);
     }
 
     private void reorderPairPositions(Long tournamentId) {
