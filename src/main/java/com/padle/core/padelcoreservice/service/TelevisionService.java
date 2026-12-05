@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import java.util.stream.Collectors;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Pending;
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Playoff;
@@ -26,14 +28,24 @@ public class TelevisionService {
     private final TeamPlayoffService playoffs;
     private final TeamPlayoffOpponentSources sources;
     private final TelevisionMapper mapper;
+    private final AmericanoMatchRepository matches;
 
     @Timed(name = "public.television.time", tags = {"operation=snapshot"})
     public TelevisionSnapshot snapshot(long eventId) {
         var event = access.readable(eventId);
         var snapshot = live.snapshot(eventId);
-        var data = playoff(snapshot);
+        var data = confirmedQueue(eventId, playoff(snapshot));
         int courts = snapshot instanceof Pending ? 0 : playoffs.getConfiguredCourts(eventId);
         return mapper.snapshot(event, data, courts, sources.read(eventId));
+    }
+
+    private Playoff confirmedQueue(long eventId, Playoff source) {
+        var confirmed = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(eventId).stream()
+                .filter(match -> Boolean.TRUE.equals(match.getPairingConfirmed())
+                        && match.getTeam1Id() != null && match.getTeam2Id() != null)
+                .map(match -> match.getId()).collect(Collectors.toSet());
+        return new Playoff(source.metadata(), source.format(), source.rounds(), source.ranking(),
+                source.queue().stream().filter(match -> confirmed.contains(match.id())).toList());
     }
 
     private Playoff playoff(PublicLiveSnapshot snapshot) {

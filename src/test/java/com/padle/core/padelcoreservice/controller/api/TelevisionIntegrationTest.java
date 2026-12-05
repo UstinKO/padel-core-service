@@ -90,11 +90,15 @@ class TelevisionIntegrationTest {
         var teams = service.getTeams(event.getId());
         var first = service.createQualificationMatch(event.getId(), teams.get(0).getId(), teams.get(1).getId(), 1);
         service.createQualificationMatch(event.getId(), teams.get(2).getId(), teams.get(3).getId(), 2);
-        service.queueQualificationMatch(event.getId(), teams.get(4).getId(), teams.get(5).getId());
+        var queued = service.queueQualificationMatch(event.getId(), teams.get(4).getId(), teams.get(5).getId());
         var before = television.snapshot(event.getId());
         assertThat(before.live().queue()).hasSize(1);
         assertThat(before.live().queue().get(0).court()).isNull();
         assertThat(before.courts()).isEqualTo(5);
+        queued.setPairingConfirmed(false); matches.saveAndFlush(queued);
+        assertThat(television.snapshot(event.getId()).live().queue()).isEmpty();
+        queued.setPairingConfirmed(true); matches.saveAndFlush(queued);
+        assertThat(television.snapshot(event.getId()).live().queue()).hasSize(1);
         service.changeMatchCourt(first.getId(), 4);
         assertThat(television.snapshot(event.getId()).live().rounds()).flatExtracting(PublicLiveDtos.Round::matches)
                 .filteredOn(match -> match.id().equals(first.getId())).allSatisfy(match -> assertThat(match.court()).isEqualTo(4));

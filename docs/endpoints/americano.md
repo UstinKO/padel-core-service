@@ -393,6 +393,6 @@ GET `/api/public/events/{eventId}/playoff-opponents` и GET `/api/admin/tourname
 
 ### Телевизионный просмотр Team Playoff
 
-- `GET /api/public/events/{eventId}/television` — согласованный публичный снимок `TelevisionSnapshot`: `live`, `category`, `gender`, `courts`, `bracket`, `pollSeconds=10`. `Cache-Control: no-store`; read-only REPEATABLE_READ. Контактов/оплат/служебных комментариев нет.
+- `GET /api/public/events/{eventId}/television` — согласованный публичный снимок `TelevisionSnapshot`: `live`, `category`, `gender`, `courts`, `bracket`, `pollSeconds=10`. `live.queue` содержит только встречи с двумя определёнными командами и `pairingConfirmed=true`; прежний live API не меняется. `Cache-Control: no-store`; read-only REPEATABLE_READ. Контактов/оплат/служебных комментариев нет.
 - `GET /tournaments/team-playoff/{eventId}/tv` — вход в TV выбранного события, без авторизации для публично читаемого мероприятия. До установки UI возвращает обычную страницу результатов.
 - Доступ — прежний `PublicLiveAccess`: SOLO_POR_ENLACE читается по прямому адресу; черновик/неактивное событие 404, неверный ID 422, неподдерживаемое проведение 409. POST не поддерживается. Существующие live API и подсчёт не меняются.
