@@ -47,7 +47,7 @@ public class PlayerService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final TournamentRegistrationRepository registrationRepository;
-    private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
+    private final TournamentNotificationService tournamentNotifications;
     private final MessageSource messageSource;
     private final PasswordResetTokens passwordResetTokens;
 
@@ -117,7 +117,7 @@ public class PlayerService {
                         registrationRepository.save(mainReg);
 
                         // Сообщаем обоим игрокам итоговый статус регистрации
-                        doubleTournamentRegistrationService.sendPairRegistrationEmails(mainReg, registration);
+                        tournamentNotifications.sendPairRegistrationEmails(mainReg, registration);
                     });
 
             log.info("Updated double registration status to {} for player {}",

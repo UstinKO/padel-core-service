@@ -33,6 +33,8 @@ public interface PlayerProfiles {
 
     Login create(NewPlayer player);
 
+    Profile createUnconfirmed(NewPlayer player);
+
     Login linkOAuth(Long id, String provider, LocalDateTime confirmedAt);
 
     Profile update(Long id, ProfileUpdate update);

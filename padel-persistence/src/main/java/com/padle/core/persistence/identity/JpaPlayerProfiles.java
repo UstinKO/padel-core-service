@@ -84,6 +84,14 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
 
     @Override
     @Transactional
+    public Profile createUnconfirmed(NewPlayer player) {
+        var row = mapper.toEntity(player);
+        row.setEmailConfirmado(false);
+        return mapper.toProfile(players.save(row));
+    }
+
+    @Override
+    @Transactional
     public Login linkOAuth(Long id, String provider, LocalDateTime confirmedAt) {
         var player = players.getReferenceById(id);
         if (!player.isEmailConfirmado()) {
@@ -152,6 +160,21 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     @Override
     public boolean existsByPhone(String phone) {
         return players.existsByTelefono(phone);
+    }
+
+    @Override
+    public Optional<Profile> findByTelefono(String phone) {
+        return players.findByTelefono(phone).map(mapper::toProfile);
+    }
+
+    @Override
+    public Optional<Profile> findByNormalizedTelefono(String digits) {
+        return players.findByNormalizedTelefono(digits).map(mapper::toProfile);
+    }
+
+    @Override
+    public Optional<Profile> findByNormalizedTelegramUsername(String handle) {
+        return players.findByNormalizedTelegramUsername(handle).map(mapper::toProfile);
     }
 
     @Override

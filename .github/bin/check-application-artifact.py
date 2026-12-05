@@ -81,6 +81,7 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'PlayerEventRegistrations', 'PlayerEventRegistrations$Event', 'PlayerEventRegistrations$Registration',
     'PlayerEventRegistrations$ReviewRegistration', 'PlayerEventRegistrations$ActivePayment',
     'TournamentRegistrations', 'TournamentRegistrations$View', 'TournamentRegistrations$Placement',
+    'PairRegistrations', 'PairRegistration', 'PairRegistration$Terms', 'CancellationHistory$Candidate',
     'RegistrationPairPositions', 'RegistrationPairPositions$Entry',
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
     'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',

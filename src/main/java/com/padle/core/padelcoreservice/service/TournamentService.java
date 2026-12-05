@@ -28,6 +28,7 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.TournamentRegistrations;
@@ -261,7 +262,8 @@ public class TournamentService {
         RegistrationStatus oldStatus = registration.getStatus();
 
         // Отменяем регистрацию
-        cancellations.cancel(List.of(registration),CancellationContext.participant(actorId,Scope.PARTICIPANT,Reason.PARTICIPANT_WITHDRAWAL),reason);
+        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)),
+                CancellationContext.participant(actorId, Scope.PARTICIPANT, Reason.PARTICIPANT_WITHDRAWAL), reason);
         registrationRepository.save(registration);
         remainingPartner.ifPresent(this::retainIncompletePair);
 
@@ -398,7 +400,7 @@ public class TournamentService {
     private void sendWaitlistAutoConfirmEmail(TournamentRegistration registration, Tournament tournament) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            GuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CONFIRMED);
+            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CONFIRMED);
             return;
         }
         try {
@@ -425,7 +427,7 @@ public class TournamentService {
                                                 PairTermsService.Cancellation quote) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            GuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CANCELLED);
+            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CANCELLED);
             return;
         }
         try {
@@ -451,7 +453,7 @@ public class TournamentService {
     private void sendMovedToReserveEmail(TournamentRegistration registration, Tournament tournament) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            GuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.WAITLIST);
+            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.WAITLIST);
             return;
         }
         try {
@@ -731,7 +733,7 @@ public class TournamentService {
         Tournament tournament = pairTerms.lock(tournamentId);
         var row = registrationRepository.findByTournamentIdAndPlayerId(tournamentId,playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
-        var replay = cancellations.replay(row,playerId,token);
+        var replay = cancellations.replay(RegistrationSnapshotMapper.cancellationCandidate(row), playerId, token);
         if(replay.isPresent()) return replay.orElseThrow();
         if(!Boolean.TRUE.equals(row.getIsActive())) throw new TournamentRegistrationException("PAIR_TERMS_CHANGED");
         var quote = pairTerms.cancellation(tournament, row);
@@ -739,7 +741,7 @@ public class TournamentService {
         if (!quote.legacy()) pairTerms.saveCancellation(row, playerId, quote);
         var result = cancelPairMembers(tournament, pairTerms.members(row), null, quote.legacy() ? null : quote,
                 CancellationContext.participant(playerId,Scope.PAIR,Reason.PAIR_WITHDRAWAL));
-        cancellations.saveReceipt(result.eventId(),row,playerId,token,quote);
+        cancellations.saveReceipt(result.eventId(), row.getId(), row.getCancellationVersion(), playerId, token, quote);
         return quote;
     }
 
@@ -749,7 +751,8 @@ public class TournamentService {
         if (registrations.isEmpty()) return new Result(false,null,null);
         boolean heldPlaceCancelled = registrations.stream()
                 .anyMatch(reg -> reg.getStatus() == RegistrationStatus.CONFIRMED || reg.getStatus() == RegistrationStatus.PAIR_REGISTERED);
-        var result = cancellations.cancel(registrations,context,reason);
+        var result = cancellations.cancel(
+                registrations.stream().map(RegistrationSnapshotMapper::cancellationCandidate).toList(), context, reason);
         registrations.forEach(reg -> {
             registrationRepository.save(reg);
             sendRegistrationCancelledEmail(reg, tournament, reason, quote);
@@ -785,7 +788,7 @@ public class TournamentService {
         var registration = registrationRepository.getReferenceById(row.id());
         var remaining = findActivePairPartner(event.id(), registration);
         boolean heldPlace = Set.of(RegistrationStatus.CONFIRMED, RegistrationStatus.PAIR_REGISTERED).contains(row.status());
-        cancellations.cancel(List.of(registration), CancellationContext.deactivation(), null);
+        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)), CancellationContext.deactivation(), null);
         registrationRepository.save(registration);
         remaining.ifPresent(this::retainIncompletePair);
         if (heldPlace && remaining.isEmpty() || (event.fields().modalidad() == Modalidad.DOBLES && row.status() == RegistrationStatus.WAITLIST)) {
@@ -833,7 +836,8 @@ public class TournamentService {
             return;
         }
         RegistrationStatus oldStatus = playerReg.getStatus();
-        cancellations.cancel(List.of(playerReg),cancellations.organizer(owner,Scope.PARTICIPANT,comment),"Eliminado por el organizador");
+        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(playerReg)),
+                cancellations.organizer(owner, Scope.PARTICIPANT, comment), "Eliminado por el organizador");
         registrationRepository.save(playerReg);
         sendRegistrationCancelledEmail(playerReg, tournament, playerReg.getCancellationReason());
         if (oldStatus == RegistrationStatus.CONFIRMED) {
