@@ -60,7 +60,8 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
 REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'Nivel', 'GenderFormat', 'PublicCatalogFilter', 'DeclaredEventLevel', 'PublicTournamentCatalog',
     'PublicTournamentCatalog$Event', 'PublicTournamentCatalog$Page', 'PublicTournamentCatalog$Participation',
-    'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details'))
+    'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details',
+    'TournamentAccessLookup', 'TournamentAccessContext'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (

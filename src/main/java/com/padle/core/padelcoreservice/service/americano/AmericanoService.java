@@ -88,7 +88,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
         validateTournamentForRegistration(tournament);
         return registerPlayerInternal(tournamentId, playerId);
@@ -204,13 +204,13 @@ public class AmericanoService {
         log.info("Cancelling registration player={} tournament={}", playerId, tournamentId);
         Tournament tournament = tournamentRepository.lockById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
         TournamentRegistration registration = registrationRepository
                 .findByTournamentIdAndPlayerId(tournamentId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro no encontrado"));
 
-        tournamentAccessService.assertCanManage(currentOwner, registration.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, registration.getTournament().accessContext());
 
         if (!Boolean.TRUE.equals(registration.getIsActive())) {
             return;
@@ -288,7 +288,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
         if (tournament.getTipo() != TournamentType.AMERICANO) {
             throw new InvalidStateException("Tournament is not Americano type");
@@ -581,7 +581,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
         List<AmericanoPlayer> players = americanoPlayerRepository
                 .findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
@@ -675,7 +675,7 @@ public class AmericanoService {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
 
         if (round.getStatus() != AmericanoRoundStatus.PENDING) {
             throw new InvalidStateException(
@@ -695,7 +695,7 @@ public class AmericanoService {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
 
         if (round.getStatus() != AmericanoRoundStatus.IN_PROGRESS) {
             throw new InvalidStateException(
@@ -731,7 +731,7 @@ public class AmericanoService {
     public AmericanoMatchDto correctFinishedScore(AmericanoMatchResultDto resultDto, Owner owner) {
         var match = americanoMatchRepository.findById(resultDto.getMatchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
-        tournamentAccessService.assertCanManage(owner, match.getTournament());
+        tournamentAccessService.assertCanManage(owner, match.getTournament().accessContext());
         if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
             throw new InvalidStateException("finished.results.unavailable");
         }
@@ -743,7 +743,7 @@ public class AmericanoService {
         AmericanoMatch match = americanoMatchRepository.findById(resultDto.getMatchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, match.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, match.getTournament().accessContext());
 
         if (match.getStatus() == AmericanoRoundStatus.PENDING) {
             throw new InvalidStateException(
@@ -919,7 +919,7 @@ public class AmericanoService {
                 .findByTournamentIdAndPlayerId(tournamentId, dropoutDto.getPlayerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found in tournament"));
 
-        tournamentAccessService.assertCanManage(currentOwner, ap.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, ap.getTournament().accessContext());
 
         if (ap.getStatus() != AmericanoPlayerStatus.ACTIVE) {
             throw new InvalidStateException("Player is already not active");
@@ -1132,7 +1132,7 @@ public class AmericanoService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
         int total = americanoRoundRepository.findMaxRoundNumber(tournamentId).orElse(0);
         int completed = americanoRoundRepository.countCompletedRounds(tournamentId);
@@ -1238,7 +1238,7 @@ public class AmericanoService {
         AmericanoRound round = americanoRoundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament());
+        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
 
         // Проверяем, есть ли уже завершенные матчи в этом раунде
         boolean hasCompleted = round.getMatches().stream().anyMatch(AmericanoMatch::isCompleted);

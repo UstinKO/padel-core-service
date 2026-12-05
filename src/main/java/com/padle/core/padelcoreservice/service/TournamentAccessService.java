@@ -1,30 +1,17 @@
 package com.padle.core.padelcoreservice.service;
 
-import java.util.Objects;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
+import com.padle.core.application.tournament.TournamentAccessContext;
+import com.padle.core.application.tournament.TournamentAccessLookup;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.application.conduct.bracket.BracketMatchLookup;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Единая точка принятия решения "может ли этот Owner управлять этим турниром".
- * SUPER_ADMIN/ADMIN — доступ ко всем турнирам.
- * CLUB_ADMIN — доступ только к собственным турнирам; площадки проверяются при создании/переносе.
- * Остальные (OWNER/ORGANIZER) — доступ только если Tournament.ownerId совпадает с Owner.id.
- * Резолверы по производным ID разворачивают их до турнира через существующие JPA-связи
- * и делегируют в основную проверку.
- */
+/** Проверка прав управляющего на турнир и смену его площадки. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -32,95 +19,74 @@ public class TournamentAccessService {
 
     private static final String ACCESS_DENIED_MESSAGE = "No tienes permiso para gestionar este torneo";
 
-    private final TournamentRepository tournamentRepository;
+    private final TournamentAccessLookup tournaments;
     private final ClubAccountService clubAccounts;
     private final BracketMatchLookup bracketMatches;
-    private final TournamentKingOfCourtRepository kingRepository;
-    private final KingOfCourtRoundRepository kingRoundRepository;
-    private final KingOfCourtMatchResultRepository kingResultRepository;
-    private final AmericanoRoundRepository americanoRoundRepository;
-    private final AmericanoMatchRepository americanoMatchRepository;
-    private final AmericanoTeamRepository americanoTeamRepository;
 
     public boolean canManage(Owner owner, Long tournamentOwnerId, Long tournamentClubId) {
-        if (owner.canViewAllTournaments()) {
-            return true;
-        }
-        return tournamentOwnerId != null && tournamentOwnerId.equals(owner.getId());
+        return owner.canViewAllTournaments()
+                || tournamentOwnerId != null && tournamentOwnerId.equals(owner.getId());
     }
 
-    public void assertCanManage(Owner owner, Tournament tournament) {
-        assertCanManageAtClub(owner, tournament, tournament.getClubId());
-    }
-
-    public void assertCanManageAtClub(Owner owner, Tournament tournament, Long clubId) {
-        if (!canManage(owner, tournament.getOwnerId(), clubId)) {
+    public void assertCanManage(Owner owner, TournamentAccessContext tournament) {
+        if (!canManage(owner, tournament.ownerId(), tournament.clubId())) {
             throw new AccessDeniedException(ACCESS_DENIED_MESSAGE);
         }
-        if (!Objects.equals(clubId, tournament.getClubId())) {
+    }
+
+    public void assertCanManageAtClub(Owner owner, TournamentAccessContext tournament, Long clubId) {
+        assertCanManage(owner, tournament);
+        if (!Objects.equals(clubId, tournament.clubId())) {
             clubAccounts.assertCanCreateAt(owner, clubId);
         }
     }
 
     public void assertCanManageTournament(Owner owner, Long tournamentId) {
-        Tournament tournament = tournamentRepository.findById(tournamentId)
+        TournamentAccessContext tournament = tournaments.findTournament(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
         assertCanManage(owner, tournament);
     }
 
-    /** Bracket-матч (Match) — хранит tournamentId напрямую. */
     public void assertCanManageMatch(Owner owner, Long matchId) {
         Long tournamentId = bracketMatches.findTournamentId(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
         assertCanManageTournament(owner, tournamentId);
     }
 
-    /** King of Court — сам инстанс (TournamentKingOfCourt.tournament). */
     public void assertCanManageKing(Owner owner, Long kingId) {
-        Tournament tournament = kingRepository.findById(kingId)
-                .orElseThrow(() -> new ResourceNotFoundException("King tournament not found with id: " + kingId))
-                .getTournament();
+        TournamentAccessContext tournament = tournaments.findKing(kingId)
+                .orElseThrow(() -> new ResourceNotFoundException("King tournament not found with id: " + kingId));
         assertCanManage(owner, tournament);
     }
 
-    /** King of Court — раунд (KingOfCourtRound.tournamentKing.tournament). */
     public void assertCanManageKingRound(Owner owner, Long roundId) {
-        Tournament tournament = kingRoundRepository.findById(roundId)
-                .orElseThrow(() -> new ResourceNotFoundException("King of Court round not found with id: " + roundId))
-                .getTournamentKing().getTournament();
+        TournamentAccessContext tournament = tournaments.findKingRound(roundId)
+                .orElseThrow(() -> new ResourceNotFoundException("King of Court round not found with id: " + roundId));
         assertCanManage(owner, tournament);
     }
 
-    /** King of Court — результат матча (KingOfCourtMatchResult.court.round.tournamentKing.tournament). */
     public void assertCanManageKingResult(Owner owner, Long resultId) {
-        Tournament tournament = kingResultRepository.findById(resultId)
-                .orElseThrow(() -> new ResourceNotFoundException("King of Court result not found with id: " + resultId))
-                .getCourt().getRound().getTournamentKing().getTournament();
+        TournamentAccessContext tournament = tournaments.findKingResult(resultId)
+                .orElseThrow(() -> new ResourceNotFoundException("King of Court result not found with id: " + resultId));
         assertCanManage(owner, tournament);
     }
 
-    /** Americano/Team Americano/Team Playoff — раунд (AmericanoRound.tournament). */
     public void assertCanManageAmericanoRound(Owner owner, Long roundId) {
-        Tournament tournament = americanoRoundRepository.findById(roundId)
-                .orElseThrow(() -> new ResourceNotFoundException("Round not found with id: " + roundId))
-                .getTournament();
+        TournamentAccessContext tournament = tournaments.findAmericanoRound(roundId)
+                .orElseThrow(() -> new ResourceNotFoundException("Round not found with id: " + roundId));
         assertCanManage(owner, tournament);
     }
 
-    /** Americano/Team Americano/Team Playoff — матч (AmericanoMatch.tournament). */
     public Long assertCanManageAmericanoMatch(Owner owner, Long matchId) {
-        Tournament tournament = americanoMatchRepository.findById(matchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId))
-                .getTournament();
+        TournamentAccessContext tournament = tournaments.findAmericanoMatch(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
         assertCanManage(owner, tournament);
-        return tournament.getId();
+        return tournament.tournamentId();
     }
 
-    /** Team Playoff — команда (AmericanoTeam.tournament). */
     public void assertCanManageAmericanoTeam(Owner owner, Long teamId) {
-        Tournament tournament = americanoTeamRepository.findById(teamId)
-                .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId))
-                .getTournament();
+        TournamentAccessContext tournament = tournaments.findAmericanoTeam(teamId)
+                .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
         assertCanManage(owner, tournament);
     }
 }

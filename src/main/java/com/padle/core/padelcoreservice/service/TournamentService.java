@@ -1004,8 +1004,7 @@ public class TournamentService {
     public Optional<TournamentDto> updateTournament(Long id, TournamentDto tournamentDto, Owner owner) {
         return tournamentRepository.lockById(id)
                 .map(existingTournament -> {
-                    // Проверка прав (владелец турнира либо клубный админ того же клуба, либо SUPER_ADMIN/ADMIN)
-                    tournamentAccessService.assertCanManage(owner, existingTournament);
+                    tournamentAccessService.assertCanManage(owner, existingTournament.accessContext());
 
                     if (existingTournament.getEstado() == TournamentStatus.FINALIZADO ||
                             existingTournament.getEstado() == TournamentStatus.CANCELADO) {
@@ -1069,8 +1068,7 @@ public class TournamentService {
     public Optional<TournamentDto> updateTournamentStatus(Long id, TournamentStatus newStatus, Long updatedBy, Owner owner) {
         return tournamentRepository.findById(id)
                 .map(tournament -> {
-                    // Проверка прав (владелец турнира либо клубный админ того же клуба, либо SUPER_ADMIN/ADMIN)
-                    tournamentAccessService.assertCanManage(owner, tournament);
+                    tournamentAccessService.assertCanManage(owner, tournament.accessContext());
                     validateStatusTransition(tournament.getEstado(), newStatus);
                     tournament.setEstado(newStatus);
                     Tournament updated = tournamentRepository.save(tournament);
@@ -1355,7 +1353,9 @@ public class TournamentService {
     private void removeByOrganizer(Long tournamentId,Long playerId,Owner owner,String comment) {
         Tournament tournament = tournamentRepository.lockById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-        if(owner!=null) tournamentAccessService.assertCanManage(owner,tournament);
+        if (owner != null) {
+            tournamentAccessService.assertCanManage(owner, tournament.accessContext());
+        }
         TournamentRegistration playerReg = registrationRepository
                 .findByTournamentIdAndPlayerId(tournamentId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
@@ -1430,7 +1430,7 @@ public class TournamentService {
             return;
         }
 
-        tournamentAccessService.assertCanManageAtClub(owner, tournament, clubId);
+        tournamentAccessService.assertCanManageAtClub(owner, tournament.accessContext(), clubId);
         var club = clubReads.findById(clubId)
                 .filter(ClubDetails::active)
                 .orElseThrow(() -> new InvalidStateException(messageSource.getMessage(

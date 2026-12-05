@@ -129,7 +129,7 @@ public class SoloRosterService {
         if (owner == null || !Boolean.TRUE.equals(owner.getIsActive())) throw new AccessDeniedException("Forbidden");
         var event = (lock ? events.lockById(id) : events.findById(id))
                 .orElseThrow(() -> new SoloRosterException("solo.error.event"));
-        access.assertCanManage(owner, event);
+        access.assertCanManage(owner, event.accessContext());
         if (event.getModalidad() != Modalidad.DOBLES) throw new SoloRosterException("solo.error.format");
         return event;
     }
