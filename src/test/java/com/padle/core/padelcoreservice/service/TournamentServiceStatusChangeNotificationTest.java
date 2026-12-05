@@ -55,9 +55,9 @@ class TournamentServiceStatusChangeNotificationTest {
         service = new TournamentService(
                 new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),null,null,null,null),
                 tournamentRepository, registrationRepository, null, null,
-                clubReads, null, null, emailService, null, null, null,
-                null, null, null, null, null, new PairTermsService(tournamentRepository, registrationRepository, null, null, null),
-                mock(ParticipationRequests.class), null);
+                clubReads, null, emailService, null, null, null, null,
+                new PairTermsService(tournamentRepository, registrationRepository, null, null, null),
+                mock(ParticipationRequests.class), null, null);
     }
 
     private void commonStubs() {

@@ -34,7 +34,8 @@ TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
                  'PublicCatalogSpecification', 'JpaPublicTournamentCatalog', 'JpaTournamentListDetails',
                  'CatalogEventMapper', 'CatalogEventMapperImpl', 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
                  'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements',
-                 'JpaTournamentAccessLookup')
+                 'JpaTournamentAccessLookup', 'JpaTournamentCardStore',
+                 'TournamentStorageMapper', 'TournamentStorageMapperImpl')
 }
 KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
                         'CourtTeam', 'KingOfCourtMatchResult', 'KingOfCourtPlayerStats')
@@ -103,6 +104,12 @@ REQUIRED.update(PERSISTENCE + path + '.class' for path in (
 LEGACY = 'com/padle/core/padelcoreservice/'
 TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
 TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
+TOURNAMENT_SERVICE = CLASSES + LEGACY + 'service/TournamentService.class'
+TOURNAMENT_CARD_PORT = b'com/padle/core/application/tournament/TournamentCardStore'
+TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'controller/admin/AdminController', 'controller/view/TournamentViewController',
+    'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl',
+    'service/contact/OrganizerContacts')}
 LEGACY_STORAGE = {
     LEGACY + name
     for name in ('model/Club', 'repository/ClubRepository', 'mapper/ClubMapper',
@@ -251,6 +258,11 @@ def check_archive(path, source):
             raise ValueError('В bootstrap отсутствует контроллер административной выгрузки XLSX')
         if TOURNAMENT_ACCESS_SERVICE not in names or TOURNAMENT_ACCESS_PORT not in app.read(TOURNAMENT_ACCESS_SERVICE):
             raise ValueError('В bootstrap отсутствует проверка прав турнира через прикладной порт')
+        if TOURNAMENT_SERVICE not in names or TOURNAMENT_CARD_PORT not in app.read(TOURNAMENT_SERVICE):
+            raise ValueError('В bootstrap отсутствует работа с карточкой через прикладной порт')
+        missing_tournament_cards = {client + '.class' for client in TOURNAMENT_CARD_CLIENTS}.difference(names)
+        if missing_tournament_cards:
+            raise ValueError('В bootstrap отсутствуют клиенты карточки: ' + ', '.join(sorted(missing_tournament_cards)))
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
@@ -272,7 +284,15 @@ def check_archive(path, source):
                 if name.removesuffix('.class').split('$', 1)[0] in PLAYER_READ_CLIENTS and any(
                         marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
                     raise ValueError('Клиент кабинета обращается к БД в обход порта: ' + name)
-                if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
+                if name.removesuffix('.class').split('$', 1)[0] in TOURNAMENT_CARD_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + (b'tournaments_db', b'SELECT ')):
+                    raise ValueError('Клиент карточки турнира обращается к БД в обход порта: ' + name)
+                if name == TOURNAMENT_SERVICE and any(
+                        marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
+                                                      b'/conduct/kingofcourt/TournamentKingOfCourtRepository',
+                                                      b'findTopByOrderByCreatedAtDesc', b'findTop5ByOwnerIdOrderByCreatedAtDesc')):
+                    raise ValueError('Запросы администрирования остались в TournamentService')
+                if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
                                                       b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',
                                                       b'countWaitlistPairsByTournamentIds')):

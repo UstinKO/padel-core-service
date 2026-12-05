@@ -1,19 +1,17 @@
 package com.padle.core.padelcoreservice.controller.view;
 
 import com.padle.core.padelcoreservice.util.SecurityUtils;
-import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.conduct.KingOfCourtInstances;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.TournamentLevelPolicy;
@@ -47,8 +45,8 @@ import java.util.stream.Collectors;
 public class TournamentViewController {
 
     private final TournamentService tournamentService;
-    private final PlayerRepository playerRepository;
-    private final TournamentKingOfCourtRepository tournamentKingOfCourtRepository;
+    private final KingOfCourtInstances kingRuns;
+    private final PlayerProfiles playerProfiles;
     private final KingOfCourtService kingOfCourtService;
     private final AmericanoService americanoService;
     private final TeamPlayoffService teamPlayoffService;
@@ -175,18 +173,10 @@ public class TournamentViewController {
             }
             // ========== КОНЕЦ БЛОКОВ AMERICANO ==========
 
-            // Проверяем наличие King of Court
-            List<TournamentKingOfCourt> activeKings = tournamentKingOfCourtRepository
-                    .findAllByTournamentIdAndIsActiveTrue(id);
-
-            if (!activeKings.isEmpty()) {
-                TournamentKingOfCourt king = activeKings.get(0);
-                model.addAttribute("kingOfCourtActive", true);
-                KingOfCourtStateDTO kingData = kingOfCourtService.getCurrentState(king.getId());
-                model.addAttribute("kingTournament", kingData);
-            } else {
-                model.addAttribute("kingOfCourtActive", false);
-            }
+            var kingRunId = kingRuns.activeRunId(id);
+            model.addAttribute("kingOfCourtActive", kingRunId.isPresent());
+            kingRunId.map(kingOfCourtService::getCurrentState)
+                    .ifPresent(state -> model.addAttribute("kingTournament", state));
 
             // Проверяем регистрацию текущего пользователя
             boolean isRegistered = false;
@@ -239,7 +229,7 @@ public class TournamentViewController {
             boolean registrationLevelMissing = player != null && !isRegistered && tournament.isRegistrationOpen()
                     && TournamentLevelPolicy.requiresLevelCheck(tournament.getTipo(),
                             Nivel.parseOrNull(tournament.getCategoriaNivel()))
-                    && Nivel.orNullIfSinEspecificar(playerRepository.findNivelById(player.getId()).orElse(null)) == null;
+                    && playerProfiles.findLevel(player.getId()).filter(level -> level != Nivel.SIN_ESPECIFICAR).isEmpty();
             model.addAttribute("registrationLevelMissing", registrationLevelMissing);
             model.addAttribute("currentUserIsSolo", currentUserIsSolo);
             model.addAttribute("needsPartnerReplacement", needsPartnerReplacement);

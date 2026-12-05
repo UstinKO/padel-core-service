@@ -1,7 +1,6 @@
 package com.padle.core.padelcoreservice.config;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,8 +54,7 @@ public class AnalyticsTrafficConfig implements WebMvcConfigurer, HandlerIntercep
     private static boolean testEvent(ModelAndView view) {
         Object tournament = view.getModel().get("tournament");
         return Boolean.TRUE.equals(view.getModel().get("analyticsTestTournament"))
-                || tournament instanceof TournamentDto dto && Boolean.TRUE.equals(dto.getTestTournament())
-                || tournament instanceof Tournament entity && Boolean.TRUE.equals(entity.getTestTournament());
+                || tournament instanceof TournamentDto dto && Boolean.TRUE.equals(dto.getTestTournament());
     }
 
     TrafficContext classify(Authentication authentication, String path, boolean testEvent) {

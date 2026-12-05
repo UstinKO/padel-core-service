@@ -10,6 +10,7 @@ import com.padle.core.padelcoreservice.exception.PublicLiveException;
 import com.padle.core.padelcoreservice.mapper.KingOfCourtMapper;
 import com.padle.core.padelcoreservice.mapper.PublicLiveMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
@@ -72,7 +73,7 @@ public class PublicLiveService {
     }
 
     private PublicLiveSnapshot snapshot(Tournament event) {
-        var state = states.state(tournamentMapper.toDto(event));
+        var state = states.state(tournamentMapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(event)));
         return switch(state.format()) {
             case KING_OF_COURT -> king(event,state);
             case AMERICANO -> americano(event,state);

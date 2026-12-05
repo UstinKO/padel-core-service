@@ -31,6 +31,11 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public Optional<Nivel> findLevel(Long id) {
+        return players.findNivelById(id);
+    }
+
+    @Override
     public Optional<Profile> findByEmail(String email) {
         return players.findByEmail(email).map(mapper::toProfile);
     }

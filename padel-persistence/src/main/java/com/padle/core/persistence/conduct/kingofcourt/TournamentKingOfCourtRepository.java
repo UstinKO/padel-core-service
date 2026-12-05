@@ -16,6 +16,16 @@ public interface TournamentKingOfCourtRepository extends JpaRepository<Tournamen
 
     Optional<TournamentKingOfCourt> findFirstByTournamentIdOrderByIsActiveDescIdDesc(Long tournamentId);
 
+    interface CardRun {
+        Long getId();
+        Boolean getIsActive();
+    }
+
+    Optional<CardRun> findFirstCardRunByTournamentIdOrderByIsActiveDescIdDesc(Long tournamentId);
+
+    @Query("SELECT k.id FROM TournamentKingOfCourt k WHERE k.tournament.id = :id AND k.isActive = true")
+    List<Long> findActiveIdsForTournament(@Param("id") Long tournamentId);
+
     @Query("SELECT CASE WHEN COUNT(k) > 0 THEN true ELSE false END FROM TournamentKingOfCourt k WHERE k.tournament.id = :tournamentId AND k.isActive = true")
     boolean existsActiveByTournamentId(@Param("tournamentId") Long tournamentId);
 

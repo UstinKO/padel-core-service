@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.persistence.tournament.Tournament;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class TournamentMapperTest {
                 .deadlineCancelacion(LocalDateTime.of(2026, 10, 23, 15, 0))
                 .build();
 
-        TournamentDto dto = mapper.toDto(tournament);
+        TournamentDto dto = mapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(tournament));
 
         assertThat(dto.getCancellationDeadlineFormatted()).isEqualTo("23/10/2026 15:00");
     }
@@ -39,7 +40,7 @@ class TournamentMapperTest {
                 .deadlineCancelacion(null)
                 .build();
 
-        TournamentDto dto = mapper.toDto(tournament);
+        TournamentDto dto = mapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(tournament));
 
         assertThat(dto.getCancellationDeadlineFormatted()).isEqualTo("24/10/2026 15:00");
     }
