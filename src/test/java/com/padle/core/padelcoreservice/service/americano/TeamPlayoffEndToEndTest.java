@@ -334,7 +334,8 @@ class TeamPlayoffEndToEndTest {
                 .satisfies(direct -> assertThat(direct.team().id()).isEqualTo(first));
         assertThat(playoffService.getQualRanking(tournament).getRanking()).filteredOn(team -> team.getId().equals(first))
                 .singleElement().satisfies(team -> assertThat(team.getTournamentStatus()).isEqualTo("ADVANCED"));
-        playoffService.regeneratePlayoff(tournament);
+        assertThatThrownBy(() -> playoffService.regeneratePlayoff(tournament))
+                .isInstanceOf(InvalidStateException.class).hasMessage("admin.playoff.swap.regen_blocked");
         assertThat(playoffService.getPlayoffMatches(tournament)).hasSize(6);
         assertThat(opponentSources.read(tournament).direct()).singleElement()
                 .satisfies(direct -> assertThat(direct.team().id()).isEqualTo(first));
