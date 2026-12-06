@@ -2,6 +2,8 @@
 
 Ручной запрос участия: TelegramConfirmationComposer готовит короткоживущий предпросмотр и проверяет утверждённые тексты/снимок перед прежней доставкой. [Контракт](../docs/endpoints/player-telegram.md).
 
+Проба Telegram: TelegramCampaignService.prepared разрешает canTest при пустой аудитории с прежней проверкой главного организатора. Без доступных адресатов переводчик не вызывается; TEST использует исходный текст и оставляет исходную кампанию DRAFT. [Контракт](../docs/endpoints/player-telegram.md).
+
 Локализованные кампании: TelegramCampaignTranslationService / TelegramCampaignTranslator готовят переводы OpenAI без отправки; CampaignModels.Texts и снимок языка/текста адресата, v1.96. [Контракт](../docs/endpoints/player-telegram.md).
 Редактор языковых кампаний: telegram-messages.js готовит переводы по одному исходнику, позволяет проверить версии; подтверждение/история используют снимок адресатов. Браузерная приёмка в TelegramMessagePreviewBrowserTest. [Интерфейс](../docs/player-telegram-interface.md).
 

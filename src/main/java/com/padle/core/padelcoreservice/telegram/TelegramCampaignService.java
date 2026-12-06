@@ -89,7 +89,7 @@ public class TelegramCampaignService {
         boolean ready = header.state().equals("DRAFT") && header.expiresAt().isAfter(OffsetDateTime.now())
                 && guard.ready(header.tournamentId());
         return new Prepared(header.id(),header.text(),available,unavailable,rows.size(),ready,
-                ready && !available.isEmpty() && guard.self(actor,header.tournamentId()).flatMap(link -> players.findById(link.playerId()))
+                ready && guard.self(actor,header.tournamentId()).flatMap(link -> players.findById(link.playerId()))
                         .filter(player -> !header.texts().localized()
                                 || !header.texts().forLanguage(player.getLocale().getLanguage()).isBlank()).isPresent(),header.expiresAt(),header.texts());
     }
