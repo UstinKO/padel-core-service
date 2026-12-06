@@ -6,13 +6,27 @@
   const candidateKey = candidate => candidate.guestCandidateKey ? 'guest:' + candidate.guestCandidateKey : String(candidate.id ?? candidate.candidateId);
   const status = document.querySelector('#voting-status');
   const login = document.querySelector('#voting-login');
+  function signedIn(value) {
+    login.hidden = value;
+    document.querySelectorAll('[data-ballot]').forEach(box => {
+      box.querySelector('[data-login]').hidden = value;
+      box.querySelector('[data-search-box]').hidden = !value;
+      if (!value) {
+        box.querySelectorAll('input,button').forEach(control => { control.disabled = true; });
+      }
+    });
+    if (!value) {
+      state.clear();
+      document.querySelector('#award-idea button').disabled = true;
+    }
+  }
   function csrf() {
     const value = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
     return value ? decodeURIComponent(value.substring(11)) : '';
   }
   async function request(path = '', options = {}) {
     const response = await fetch(base + path, {credentials:'same-origin',headers:{'Accept':'application/json','Content-Type':'application/json','X-XSRF-TOKEN':csrf()},...options});
-    if (response.status === 401 || response.status === 403) { login.hidden = false; throw new Error(text('login')); }
+    if (response.status === 401 || response.status === 403) { signedIn(false); throw new Error(text('login')); }
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
       throw new Error(problem.detail || text('error'));
@@ -21,6 +35,7 @@
   }
   function choices(box, candidates, ballot, emptyMessage = text('none')) {
     const target = box.querySelector('[data-options]');
+    target.setAttribute('role','radiogroup');
     target.replaceChildren();
     if (!candidates.length) { target.textContent = ballot.available ? emptyMessage : ''; return; }
     candidates.forEach(player => {
@@ -43,7 +58,7 @@
   }
   async function init() {
     try {
-      const data = await request(); login.hidden = true;
+      const data = await request(); signedIn(true);
       status.textContent = data.open ? '' : text('closed');
       document.querySelector('#award-idea button').disabled = false;
       data.ballots.forEach(ballot => {
@@ -86,14 +101,14 @@
         addSavedCandidate(box,ballot,vote);
         box.querySelector('[data-status]').textContent = text('savedOk');
       } catch(error) { box.querySelector('[data-status]').textContent = error.message; }
-      finally { button.disabled = !ballot.available; }
+      finally { button.disabled = !ballot.available || !state.has(category); }
     });
   });
   document.querySelector('#award-idea').addEventListener('submit', async event => {
     event.preventDefault(); const button = event.currentTarget.querySelector('button'); button.disabled = true;
     try { await request('/proposals',{method:'POST',body:JSON.stringify({text:document.querySelector('#award-idea-text').value})}); document.querySelector('[data-idea-status]').textContent = text('sent'); document.querySelector('#award-idea-text').value = ''; }
     catch(error) { document.querySelector('[data-idea-status]').textContent = error.message; }
-    finally { button.disabled = false; }
+    finally { button.disabled = !login.hidden; }
   });
   init();
 })();
