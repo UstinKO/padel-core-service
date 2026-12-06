@@ -35,6 +35,8 @@ try {
    await ballot.locator('input[type=radio][value="'+f.targetId+'"]').check();
    await ballot.locator('[data-save]').click();
    await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
+   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-search]').value==='',category);
+   assert.equal(await ballot.locator('input[type=radio][value="'+f.targetId+'"]:checked').count(),1);
    await page.reload();
    await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
    assert.equal(await ballot.locator('input[type=radio][value="'+f.targetId+'"]:checked').count(),1);
