@@ -39,6 +39,12 @@ public class JpaPairRegistrations implements PairRegistrations {
     }
 
     @Override
+    public List<PairRegistration> orderedRoster(long tournamentId) {
+        return rows.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId)
+                .stream().map(pairs::snapshot).toList();
+    }
+
+    @Override
     public List<View> lookingForPartner(long tournamentId) {
         return rows.findLookingForPartnerByTournamentId(tournamentId).stream().map(snapshots::toView).toList();
     }
@@ -78,6 +84,20 @@ public class JpaPairRegistrations implements PairRegistrations {
                     .ifPresent(previous -> restoreIdentity(row, previous));
         }
         return pairs.snapshot(rows.save(row));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PairRegistration saveSolo(PairRegistration source) {
+        var row = apply(source);
+        row.setCancellationDate(null);
+        row.setCancellationReason(null);
+        row.setAttended(false);
+        row.setPartnerAttended(false);
+        row.setParticipationConfirmed(false);
+        row.setSoloReminderSent(false);
+        row.setFinalReminderSent(false);
+        return pairs.snapshot(rows.saveAndFlush(row));
     }
 
     @Override

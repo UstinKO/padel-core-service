@@ -23,6 +23,7 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -332,14 +333,14 @@ public class TournamentService {
         individual.promote(event);
     }
 
-    RegistrationStatus previewPairStatus(Tournament tournament, List<TournamentRegistration> pair) {
-        if (pair.stream().anyMatch(TournamentRegistration::isConfirmed)) return RegistrationStatus.CONFIRMED;
-        int available = tournament.getCupoMax() - Math.toIntExact(registrationRepository.countConfirmedPairs(tournament.getId()));
-        var earliest = pair.stream().map(TournamentRegistration::queueTime).filter(Objects::nonNull)
+    RegistrationStatus previewPairStatus(TournamentCard tournament, List<PairRegistration> pair) {
+        if (pair.stream().anyMatch(PairRegistration::isConfirmed)) return RegistrationStatus.CONFIRMED;
+        int available = tournament.fields().cupoMax() - Math.toIntExact(cards.occupiedPairCount(tournament.id()));
+        var earliest = pair.stream().map(PairRegistration::queueTime).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
-        long smallestId = pair.stream().map(TournamentRegistration::getId).filter(Objects::nonNull)
+        long smallestId = pair.stream().map(PairRegistration::getId).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElse(Long.MAX_VALUE);
-        long ahead = readyReservePairs(tournament.getId()).stream().filter(waiting -> waiting.stream()
+        long ahead = readyReservePairs(tournament.id()).stream().filter(waiting -> waiting.stream()
                 .noneMatch(row -> pair.stream().anyMatch(member -> Objects.equals(member.getId(), row.getId()))))
                 .filter(waiting -> {
                     var time = waiting.stream().map(TournamentRegistration::queueTime).min(Comparator.naturalOrder()).orElseThrow();

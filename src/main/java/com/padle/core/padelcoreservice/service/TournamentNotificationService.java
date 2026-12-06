@@ -165,6 +165,11 @@ public class TournamentNotificationService {
                 TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
     }
 
+    @Timed(
+            name = "double.registration.emails.send",
+            description = "Send pair registration status emails",
+            tags = {"service=double", "operation=sendEmails"}
+    )
     public void sendPairRegistrationEmails(View main, View partner, TournamentCard event) {
         if (main.status() != partner.status()) {
             log.warn("Статусы участников пары различаются, письма не отправлены: {}, {}", main.id(), partner.id());

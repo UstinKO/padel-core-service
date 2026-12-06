@@ -58,6 +58,12 @@ public class JpaPlayerDirectory implements PlayerDirectory {
     }
 
     @Override
+    public List<Profile> rosterCandidates(String query, String phoneDigits, String telegramQuery) {
+        return players.searchRosterCandidates(query, phoneDigits, telegramQuery)
+                .stream().map(mapper::toProfile).toList();
+    }
+
+    @Override
     public List<Profile> activePlayers(String query, int limit) {
         return players.searchActivePlayers(query, PageRequest.of(0, limit))
                 .stream().map(mapper::toProfile).toList();

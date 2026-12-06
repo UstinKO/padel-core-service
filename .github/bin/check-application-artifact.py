@@ -89,9 +89,12 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'SoloRegistrationReminders$FinalReminder', 'PartnerActionTokens',
     'PairReplacementNotices', 'PairReplacementNotices$Notice', 'PairReplacementNotices$NewNotice',
     'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
-    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History'))
+    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History',
+    'SoloRosterPayments', 'SoloRosterPayments$Payment'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
-    'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
+    'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
+    'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',
+    'SoloRosterTeamStore$Pair', 'SoloRosterTeamStore$State'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinReadPort', 'RoundRobinRankingQuery', 'RoundRobinRankingComposer', 'RoundRobinNotFound',
     'RoundRobinReadSet', 'RoundRobinReadSet$Event', 'RoundRobinReadSet$Team', 'RoundRobinReadSet$Player',
