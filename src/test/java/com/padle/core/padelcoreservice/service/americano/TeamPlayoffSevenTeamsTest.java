@@ -201,6 +201,39 @@ class TeamPlayoffSevenTeamsTest {
         assertThat(savedMatches).hasSize(expectedMatches);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void restoredEarlierStageDoesNotOverrideLaterElimination(boolean reverse) {
+        ranking.get(0).setCurrentPosition(1);
+        ranking.get(4).setCurrentPosition(2);
+        var semifinalRound = AmericanoRound.builder().id(10L).tournament(event).phase(TournamentPhase.PLAYOFF)
+                .roundNumber(3).status(AmericanoRoundStatus.COMPLETED).build();
+        var quarterRound = AmericanoRound.builder().id(20L).tournament(event).phase(TournamentPhase.PLAYOFF)
+                .roundNumber(2).status(AmericanoRoundStatus.COMPLETED).build();
+        var semifinal = AmericanoMatch.builder().id(10L).tournament(event).round(semifinalRound).matchNumber(1)
+                .playoffStage(PlayoffStage.SEMI_FINAL).status(AmericanoRoundStatus.COMPLETED)
+                .team1Id(1L).team2Id(3L).team1Games(6).team2Games(2).build();
+        var quarter = AmericanoMatch.builder().id(20L).tournament(event).round(quarterRound).matchNumber(1)
+                .playoffStage(PlayoffStage.QUARTER_FINAL).status(AmericanoRoundStatus.COMPLETED)
+                .team1Id(3L).team2Id(4L).team1Games(6).team2Games(4).build();
+        savedMatches.addAll(reverse ? List.of(quarter, semifinal) : List.of(semifinal, quarter));
+
+        var result = service.getQualRanking(1L).getRanking();
+
+        assertThat(result).filteredOn(row -> row.getId().equals(3L)).singleElement().satisfies(row -> {
+            assertThat(row.getTournamentStatus()).isEqualTo("ELIMINATED");
+            assertThat(row.getEliminatedStage()).isEqualTo("SEMI_FINAL");
+        });
+        assertThat(result).filteredOn(row -> row.getId().equals(4L)).singleElement().satisfies(row -> {
+            assertThat(row.getTournamentStatus()).isEqualTo("ELIMINATED");
+            assertThat(row.getEliminatedStage()).isEqualTo("QUARTER_FINAL");
+        });
+        assertThat(result).filteredOn(row -> row.getId().equals(1L)).singleElement()
+                .satisfies(row -> assertThat(row.getTournamentStatus()).isEqualTo("CHAMPION"));
+        assertThat(result).filteredOn(row -> row.getId().equals(5L)).singleElement()
+                .satisfies(row -> assertThat(row.getTournamentStatus()).isEqualTo("RUNNER_UP"));
+    }
+
     private List<AmericanoMatch> stage(PlayoffStage stage) {
         return savedMatches.stream().filter(match -> match.getPlayoffStage() == stage).toList();
     }
