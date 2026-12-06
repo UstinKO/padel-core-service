@@ -42,7 +42,7 @@ class PlayerTelegramReceiptsTest {
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,players,files,api,delivery,
                 new PlayerTelegramMessages(source), menu, access);
         when(registrations.enabled()).thenReturn(true);
-        when(registrations.allows(eq(42L), anyLong())).thenReturn(true);
+        when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
         when(connections.connection(42)).thenReturn(Optional.of(new Connection(42,123,123,true)));
         when(players.findById(42L)).thenReturn(Optional.of(player));
@@ -134,7 +134,7 @@ class PlayerTelegramReceiptsTest {
     }
 
     @Test void receiptPilotHidesButtonsOutsideItsScopeEvenWhenTheFeatureIsEnabled() {
-        when(registrations.allows(42L, 110L)).thenReturn(false);
+        when(registrations.canUpload(any(), eq(42L))).thenReturn(false);
         assertThat(handler.buttons(row(100, "Вне пилота чеков"), 42, player.getLocale())).isEmpty();
     }
 }

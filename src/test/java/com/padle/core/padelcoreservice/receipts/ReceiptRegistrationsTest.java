@@ -12,19 +12,25 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.time.ZonedDateTime;
+import java.time.ZoneId;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ReceiptRegistrationsTest {
     private final TournamentRegistrationRepository repository = mock(TournamentRegistrationRepository.class);
+    private final TournamentRepository tournaments = mock(TournamentRepository.class);
     private final PlayerTelegramAccess access = new PlayerTelegramAccess(new PlayerTelegramProperties(
             true,"FixtureBot",false,24,3,null,null,false,"fixture-token",true,42L,10L));
     private final ReceiptRegistrations registrations = new ReceiptRegistrations(repository,
-            mock(TournamentRepository.class), access, new ReceiptProperties(true, true, 42L, 10L));
+            tournaments, access, new ReceiptProperties(true, true, 42L, 10L));
     private TournamentRegistration row() {
         return TournamentRegistration.builder().id(100L).cancellationVersion(2L)
-                .tournament(Tournament.builder().id(10L).isActive(true).estado(TournamentStatus.FINALIZADO).build())
+                .tournament(Tournament.builder().id(10L).isActive(true).estado(TournamentStatus.FINALIZADO)
+                        .fechaInicio(LocalDate.now().plusDays(1)).horaInicio(LocalTime.NOON).durationMinutes(120).build())
                 .player(PlayerPadel.builder().id(42L).email("fixture@example.test").activo(true).build())
                 .isActive(true).status(RegistrationStatus.CONFIRMED).build();
     }
@@ -49,6 +55,28 @@ class ReceiptRegistrationsTest {
         var draft = row(); draft.getTournament().setEstado(TournamentStatus.BORRADOR);
         when(repository.findReceiptChoices(42)).thenReturn(List.of(good,cancelled,draft));
         assertThat(registrations.choices(42)).containsExactly(good);
+    }
+
+    @Test void uploadWindowAppliesToChoicesAndBothUploadChecksButNotOrganizerReview() {
+        var row = row();
+        var start = ZonedDateTime.now(ZoneId.of("America/Argentina/Buenos_Aires")).minusHours(3);
+        row.getTournament().setFechaInicio(start.toLocalDate());
+        row.getTournament().setHoraInicio(start.toLocalTime());
+        when(repository.findReceiptChoices(42)).thenReturn(List.of(row));
+        when(repository.findById(100L)).thenReturn(Optional.of(row));
+        assertThat(registrations.choices(42)).containsExactly(row);
+        assertThat(registrations.requireUpload(100, 42, 2)).isSameAs(row);
+        when(tournaments.lockById(10L)).thenReturn(Optional.of(row.getTournament()));
+        when(repository.lockById(100L)).thenReturn(Optional.of(row));
+        assertThat(registrations.lockUpload(10, 100, 42, 2)).isSameAs(row);
+        row.getTournament().setFechaInicio(start.minusDays(1).toLocalDate());
+        assertThat(registrations.choices(42)).isEmpty();
+        assertThatThrownBy(() -> registrations.requireUpload(100, 42, 2))
+                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+        assertThatThrownBy(() -> registrations.lockUpload(10, 100, 42, 2))
+                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+        assertThat(registrations.require(100, 42, 2)).isSameAs(row);
+        assertThat(registrations.lock(10, 100, 42, 2)).isSameAs(row);
     }
 
     private ReceiptRegistrations general(ReceiptProperties properties, TournamentRepository tournaments) {
