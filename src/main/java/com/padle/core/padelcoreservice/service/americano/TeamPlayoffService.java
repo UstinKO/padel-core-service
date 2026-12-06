@@ -2523,6 +2523,7 @@ public class TeamPlayoffService {
                 tournament.getId(), nextStage);
         boolean hasEarlySemifinal = nextStage == PlayoffStage.SEMI_FINAL
                 && nextMatches.stream().anyMatch(slot -> slot.getTeam1Id() != null && slot.getTeam2Id() != null);
+        boolean hasDirectSemifinal = nextMatches.stream().anyMatch(this::hasDirectSemifinalTeam);
         if (nextStage == PlayoffStage.SEMI_FINAL) {
             nextMatches = nextMatches.stream()
                     .filter(slot -> slot.getTeam1Id() == null || slot.getTeam2Id() == null)
@@ -2547,7 +2548,7 @@ public class TeamPlayoffService {
             nextMatch.setTeam2Id(t2.getId());
             nextMatch.setTeam2Player1(t2.getPlayer1());
             nextMatch.setTeam2Player2(t2.getPlayer2());
-            if (hasEarlySemifinal) queuePlayoffMatch(nextMatch);
+            if (hasEarlySemifinal || hasDirectSemifinal) queuePlayoffMatch(nextMatch);
             else makePlayoffMatchReady(nextMatch);
             nextMatch.setNote(t1.getDisplayName() + " vs " + t2.getDisplayName());
 

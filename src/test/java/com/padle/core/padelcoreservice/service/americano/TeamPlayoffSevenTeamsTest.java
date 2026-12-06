@@ -58,7 +58,8 @@ class TeamPlayoffSevenTeamsTest {
     void setup() {
         ranking = IntStream.rangeClosed(1, 7).mapToObj(number -> AmericanoTeam.builder().id((long) number)
                 .tournament(event).teamNumber(10 + number).status(AmericanoPlayerStatus.ACTIVE)
-                .attended(true).matchesPlayed(2).matchesWon(number <= 2 ? 2 : number <= 5 ? 1 : 0).build()).toList();
+                .attended(true).player2Name("Guest " + number)
+                .matchesPlayed(2).matchesWon(number <= 2 ? 2 : number <= 5 ? 1 : 0).build()).toList();
         savedRounds.add(AmericanoRound.builder().id(1L).tournament(event).phase(TournamentPhase.QUALIFICATION)
                 .roundNumber(1).status(AmericanoRoundStatus.COMPLETED).courts(3).build());
         when(tournaments.findById(1L)).thenReturn(Optional.of(event));
@@ -132,7 +133,16 @@ class TeamPlayoffSevenTeamsTest {
                 .flatMap(match -> Stream.of(match.getTeam1Id(), match.getTeam2Id())))
                 .containsExactlyInAnyOrderElementsOf(expected);
         assertThat(sources.read(1).direct()).singleElement().satisfies(direct -> assertThat(direct.team().id()).isEqualTo(1L));
-        for (var match : stage(PlayoffStage.SEMI_FINAL)) service.submitPlayoffResult(match.getId(), 6, 2);
+        assertThat(stage(PlayoffStage.SEMI_FINAL)).allSatisfy(match -> {
+            assertThat(match.isQueued()).isTrue();
+            assertThat(match.getCourtNumber()).isNull();
+            assertThat(match.getStartedAt()).isNull();
+        });
+        for (var match : stage(PlayoffStage.SEMI_FINAL)) {
+            service.assignCourtToQueuedMatch(match.getId(), 1);
+            assertThat(match.getStartedAt()).isNotNull();
+            service.submitPlayoffResult(match.getId(), 6, 2);
+        }
         service.submitPlayoffResult(stage(PlayoffStage.FINAL).get(0).getId(), 2, 6);
         assertThat(event.getEstado()).isEqualTo(TournamentStatus.FINALIZADO);
         assertThat(savedMatches).hasSize(6).allMatch(AmericanoMatch::isCompleted);
