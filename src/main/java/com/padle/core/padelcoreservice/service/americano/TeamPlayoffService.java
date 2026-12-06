@@ -2196,6 +2196,7 @@ public class TeamPlayoffService {
 
         List<AmericanoMatch> playoffMatches = teamMatches.stream()
                 .filter(m -> m.getPlayoffStage() != null)
+                .sorted(Comparator.comparing(AmericanoMatch::getPlayoffStage))
                 .toList();
         if (playoffMatches.stream().anyMatch(this::hasDirectSemifinalTeam)) {
             dto.setTournamentStatus("ADVANCED");
