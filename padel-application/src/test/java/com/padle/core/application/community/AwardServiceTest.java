@@ -23,12 +23,11 @@ class AwardServiceTest {
         assertThatThrownBy(()->service(true,now,SelfVoting.ALLOWED).vote(10,DREAM_PARTNER,208,0)).hasMessage("CLOSED");
         assertThat(store.saved).isEmpty();
     }
-    @Test void oneCategoryHasFixedCandidatesAndNightmareExclusionDoesNotSpread() {
+    @Test void initialListsDoNotRestrictTheChoiceInAnyCategory() {
         candidate(165); candidate(208);
-        assertThatThrownBy(()->service.vote(10,STABILITY,208,0)).hasMessage("INVALID_CANDIDATE");
-        assertThatThrownBy(()->service.vote(10,OPPONENTS_NIGHTMARE,165,0)).hasMessage("INVALID_CANDIDATE");
-        service.vote(10,STABILITY,165,0);service.vote(10,DREAM_PARTNER,165,0);
-        assertThat(store.saved).extracting(Vote::category).containsExactly(STABILITY,DREAM_PARTNER);
+        service.vote(10,STABILITY,208,0);
+        service.vote(10,OPPONENTS_NIGHTMARE,165,0);
+        assertThat(store.saved).extracting(Vote::category).containsExactly(STABILITY,OPPONENTS_NIGHTMARE);
     }
     @Test void retryDoesNotIncrementAndStaleDifferentVoteCannotOverwrite() {
         candidate(208);candidate(38);
@@ -38,13 +37,10 @@ class AwardServiceTest {
         assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,38,1)).hasMessage("VERSION_CONFLICT");
         service.vote(10,DREAM_PARTNER,38,2);assertThat(store.saved).containsExactly(new Vote(DREAM_PARTNER,38,"Player 38",3));
     }
-    @Test void womenNeedExplicitVerifiedVoterAndCandidateRegardlessOfLevel() {
+    @Test void everyPlayerCanVoteInTheWomenCategoryWithoutAnEligibilityRegistry() {
         candidate(174);
-        assertThatThrownBy(()->service.vote(10,WOMEN_PLAYER_YEAR,174,0)).hasMessage("INELIGIBLE");
-        store.voters.add(10L);
-        assertThatThrownBy(()->service.vote(10,WOMEN_PLAYER_YEAR,174,0)).hasMessage("INVALID_CANDIDATE");
-        store.candidates.add(174L);
         service.vote(10,WOMEN_PLAYER_YEAR,383,0);assertThat(store.saved).extracting(Vote::candidateId).containsExactly(174L);
+        assertThat(service.overview(10).ballots()).allMatch(Ballot::available);
     }
     @Test void ownVotePolicyAndNonexistentProfilesAreEnforced() {
         candidate(10);
@@ -53,11 +49,27 @@ class AwardServiceTest {
         assertThat(store.saved).extracting(Vote::candidateId).containsExactly(10L);
         assertThatThrownBy(()->service.vote(10,DREAM_PARTNER,9999999,0)).hasMessage("INVALID_CANDIDATE");
     }
-    @Test void searchOnlyReturnsPermittedExistingProfilesAndNeverCanonicalDuplicates() {
-        store.results=List.of(new Candidate(165,"Nikita"),new Candidate(383,"Samanta duplicate"),new Candidate(208,"Max"));
-        assertThat(service.search(10,OPPONENTS_NIGHTMARE," ni ")).extracting(Candidate::id).containsExactly(208L);
+    @Test void everyCategorySearchesAllProfilesWithoutCanonicalDuplicates() {
+        store.results=List.of(new Candidate(165,"Nikita"),new Candidate(383,"Samanta duplicate"),new Candidate(208,"Max"),new Candidate(208,"Max renamed"));
+        for (var category:Category.values()) {
+            assertThat(service.search(10,category,"max")).extracting(Candidate::id).containsExactly(165L,208L);
+        }
         assertThat(service.search(10,DREAM_PARTNER,"x")).isEmpty();
-        assertThatThrownBy(()->service.search(10,WOMEN_PLAYER_YEAR,"ni")).hasMessage("INELIGIBLE");
+        assertThat(store.suggested).isEmpty();
+    }
+    @Test void savedCandidateBecomesSharedAndSurvivesChangingTheVoteWithoutDuplicates() {
+        candidate(902);candidate(903);
+        var first=service.vote(10,STABILITY,902,0);
+        store.existing=List.of(first);
+        service.vote(10,STABILITY,903,1);
+        assertThat(service.overview(11).ballots().stream().filter(b->b.category()==STABILITY).findFirst().orElseThrow().suggestions())
+                .extracting(Candidate::id).containsExactly(902L,903L);
+        store.existing=List.of();
+        service.vote(12,STABILITY,902,0);
+        assertThat(store.suggestions(2026,STABILITY)).hasSize(2);
+        assertThat(store.suggestions(2026,DREAM_PARTNER)).isEmpty();
+        assertThatThrownBy(()->service.vote(10,STABILITY,9999999,0)).hasMessage("INVALID_CANDIDATE");
+        assertThat(store.suggestions(2026,STABILITY)).hasSize(2);
     }
     @Test void approvedPublicAliasesResolveOnlyToAnExistingProfile() {
         candidate(219);
@@ -110,6 +122,7 @@ class AwardServiceTest {
         final Map<Long,Candidate> people=new HashMap<>();
         final Set<Long> voters=new HashSet<>(),candidates=new HashSet<>();
         final List<Vote> saved=new ArrayList<>();
+        final Map<Category,Map<Long,Candidate>> suggested=new HashMap<>();
         List<Vote> existing=List.of();List<Candidate> results=List.of(),guests=List.of();String proposal;
         public List<Candidate> guestCandidates(int year,Category c) { return c==DREAM_PARTNER?guests:List.of(); }
         public Vote saveGuest(int year,long id,Category c,String key,long version) {
@@ -119,8 +132,10 @@ class AwardServiceTest {
         public void lockPlayer(long id) {}
         public Optional<Candidate> candidate(long id) {return Optional.ofNullable(people.get(id));}
         public List<Candidate> search(String q) {return results;}
+        public List<Candidate> suggestions(int year,Category c) {return List.copyOf(suggested.getOrDefault(c,Map.of()).values());}
         public List<Vote> votes(int year,long id) {return existing;}
         public Vote save(int year,long id,Category c,long target,long version) {
+            suggested.computeIfAbsent(c,key->new LinkedHashMap<>()).putIfAbsent(target,people.get(target));
             var v=new Vote(c,target,people.get(target).name(),version);saved.add(v);return v;
         }
         public boolean eligible(int year,long id,boolean c) {return (c?candidates:voters).contains(id);}

@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Propagation;
@@ -74,14 +75,56 @@ class AwardIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().string(not(containsString("example.test"))))
                 .andExpect(content().string(not(containsString("telefono"))));
         mvc.perform(put("/api/players/me/awards/WOMEN_PLAYER_YEAR").with(playerUser(voter)).with(csrf()).contentType("application/json")
-                .content(choice(target.getId(),0))).andExpect(status().isUnprocessableEntity());
-        awards.eligibility(voter.getId(),true,false,1);awards.eligibility(target.getId(),false,true,1);
-        mvc.perform(put("/api/players/me/awards/WOMEN_PLAYER_YEAR").with(playerUser(voter)).with(csrf()).contentType("application/json")
                 .content(choice(target.getId(),0))).andExpect(status().isOk());
         mvc.perform(get("/api/admin/community/awards/proposals").with(playerUser(voter))).andExpect(status().isForbidden());
         mvc.perform(post("/api/players/me/awards/proposals").with(playerUser(voter)).with(csrf()).contentType("application/json")
                 .content("{\"text\":\"Private idea\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/players/me/awards").with(playerUser(voter))).andExpect(content().string(not(containsString("Private idea"))));
+    }
+    @Test void arbitraryCandidateIsSearchableAndSharedAfterSaveInEveryCategory() throws Exception {
+        var voter=player();var otherVoter=player();var target=player();var replacement=player();
+        target.setNombre("Max");target.setApellido("AwardsSearch"+UUID.randomUUID());players.saveAndFlush(target);
+        for (var category:Category.values()) {
+            var path="/api/players/me/awards/"+category;
+            mvc.perform(get(path+"/candidates").param("q","Max "+target.getApellido()).with(playerUser(voter)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(target.getId()));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_suggestion WHERE candidate_id=? AND category=?",
+                    Long.class,target.getId(),category.name())).isZero();
+            mvc.perform(put(path).with(playerUser(voter)).with(csrf()).contentType("application/json")
+                    .content(choice(target.getId(),0))).andExpect(status().isOk());
+            mvc.perform(put(path).with(playerUser(voter)).with(csrf()).contentType("application/json")
+                    .content(choice(target.getId(),0))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+            mvc.perform(put(path).with(playerUser(voter)).with(csrf()).contentType("application/json")
+                    .content(choice(replacement.getId(),1))).andExpect(status().isOk());
+            assertThat(awards.overview(otherVoter.getId()).ballots().stream().filter(b->b.category()==category).findFirst().orElseThrow().suggestions())
+                    .extracting(Candidate::id).contains(target.getId(),replacement.getId());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_suggestion WHERE candidate_id=? AND category=?",
+                    Long.class,target.getId(),category.name())).isEqualTo(1);
+        }
+        assertThat(awards.overview(otherVoter.getId()).votes()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_eligibility WHERE player_id IN (?,?)",
+                Long.class,voter.getId(),target.getId())).isZero();
+    }
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void failedSuggestionRollsBackTheVoteAndRetainsThePreviousSelection() {
+        var voter=player();var target=player();var replacement=player();
+        var constraint="award_suggestion_qa_"+voter.getId();
+        try {
+            awards.vote(voter.getId(),Category.STABILITY,target.getId(),0);
+            jdbc.execute("ALTER TABLE community_award_suggestion ADD CONSTRAINT "+constraint+
+                    " CHECK(candidate_id <> "+replacement.getId()+")");
+            assertThatThrownBy(()->awards.vote(voter.getId(),Category.STABILITY,replacement.getId(),1))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            assertThat(awards.overview(voter.getId()).votes()).singleElement().satisfies(v->{
+                assertThat(v.candidateId()).isEqualTo(target.getId());assertThat(v.version()).isEqualTo(1);
+            });
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_suggestion WHERE candidate_id=?",
+                    Long.class,replacement.getId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE community_award_suggestion DROP CONSTRAINT IF EXISTS "+constraint);
+            jdbc.update("DELETE FROM community_award_vote WHERE voter_id=?",voter.getId());
+            players.deleteById(voter.getId());players.deleteById(target.getId());players.deleteById(replacement.getId());
+        }
     }
     @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
     void concurrentFirstVotesSerializeAndPersistOneVote() throws Exception {
@@ -136,6 +179,21 @@ class AwardIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote WHERE voter_id=?",Long.class,voter.getId())).isEqualTo(1);
         } finally {
             pool.shutdownNow();jdbc.update("DELETE FROM community_award_vote WHERE voter_id=?",voter.getId());players.deleteById(voter.getId());
+        }
+    }
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void concurrentDifferentVotersNominateTheSameCandidateOnlyOnce() throws Exception {
+        var voter=player();var secondVoter=player();var target=player();
+        var gate=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var one=pool.submit(()->{gate.await();return awards.vote(voter.getId(),Category.STABILITY,target.getId(),0);});
+            var two=pool.submit(()->{gate.await();return awards.vote(secondVoter.getId(),Category.STABILITY,target.getId(),0);});
+            gate.countDown();one.get(10,TimeUnit.SECONDS);two.get(10,TimeUnit.SECONDS);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_suggestion WHERE candidate_id=? AND category='STABILITY'",
+                    Long.class,target.getId())).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();jdbc.update("DELETE FROM community_award_vote WHERE voter_id IN (?,?)",voter.getId(),secondVoter.getId());
+            players.deleteById(voter.getId());players.deleteById(secondVoter.getId());players.deleteById(target.getId());
         }
     }
     private String choice(long id,long version) {return "{\"candidateId\":%d,\"version\":%d}".formatted(id,version);}
