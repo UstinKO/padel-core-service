@@ -10,6 +10,8 @@ import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Wait
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Связи определяются сохранёнными слотами и однозначным продвижением победителя по ID команды. */
@@ -51,20 +53,32 @@ final class PlayoffBracketProjection {
     }
 
     static List<Direct> direct(List<Source> matches, List<Waiting> waiting, List<Team> ranking, boolean qualified) {
-        if (!qualified || ranking.size() < 9 || ranking.size() > 15) {
+        if (!qualified) {
             return List.of();
         }
+        if (ranking.size() == 7 && matches.stream().filter(match -> match.stage().equals("QUARTER_FINAL")).count() == 3) {
+            var quarterTeams = matches.stream().filter(match -> match.stage().equals("QUARTER_FINAL"))
+                    .flatMap(match -> Stream.of(match.first(), match.second())).filter(Objects::nonNull)
+                    .map(Team::id).collect(Collectors.toSet());
+            var byes = ranking.stream().map(Team::id).filter(id -> !quarterTeams.contains(id)).collect(Collectors.toSet());
+            return directInStage(matches, byes, "SEMI_FINAL");
+        }
+        if (ranking.size() < 9 || ranking.size() > 15) return List.of();
         var byes = ranking.stream().limit(PlayoffFormat.directToQuarterFinal(ranking.size())).toList();
-        var actual = matches.stream().filter(match -> match.stage().equals("QUARTER_FINAL"))
-                .flatMap(match -> Stream.of(1, 2).filter(slot -> {
-                    var team = slot == 1 ? match.first() : match.second();
-                    return team != null && byes.stream().anyMatch(bye -> bye.id().equals(team.id()));
-                }).map(slot -> new Direct(match.matchId(), slot, slot == 1 ? match.first() : match.second(), State.CONFIRMED)))
-                .toList();
+        var actual = directInStage(matches, byes.stream().map(Team::id).collect(Collectors.toSet()), "QUARTER_FINAL");
         var provisional = waiting.stream().filter(wait -> wait.destinationMatchId() != null)
                 .filter(wait -> actual.stream().noneMatch(bye -> bye.team().id().equals(wait.team().id())))
                 .map(wait -> new Direct(wait.destinationMatchId(), wait.destinationSlot() == 1 ? 2 : 1, wait.team(), wait.state()));
         return Stream.concat(actual.stream(), provisional).toList();
+    }
+
+    private static List<Direct> directInStage(List<Source> matches, Set<Long> byes, String stage) {
+        return matches.stream().filter(match -> match.stage().equals(stage))
+                .flatMap(match -> Stream.of(1, 2).filter(slot -> {
+                    var team = slot == 1 ? match.first() : match.second();
+                    return team != null && byes.contains(team.id());
+                }).map(slot -> new Direct(match.matchId(), slot, slot == 1 ? match.first() : match.second(), State.CONFIRMED)))
+                .toList();
     }
 
     private static boolean contains(Source match, Long teamId) {
