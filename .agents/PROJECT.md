@@ -805,3 +805,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 - `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
 - Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
 - Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
+
+Чеки после старта: ReceiptWindow использует EventSchedule (минуты/текст, fallback 4 часа) и добавляет 2 часа. ReceiptRegistrations разделяет проверку срока новой загрузки и прежние проверки ручного принятия. PlayerTelegramMenu дополняет будущие записи недавними из истории, разрешёнными для чека; действия участия после старта закрыты. [Объём](../specs/features/LFPT-1825-receipt-after-event.md).

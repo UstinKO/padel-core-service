@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.time.Instant;
 import java.util.Objects;
 
 @Service
@@ -29,7 +30,29 @@ public class ReceiptRegistrations {
         if (!allowsPlayer(playerId)) {
             return List.of();
         }
-        return registrations.findReceiptChoices(playerId).stream().filter(this::eligible).toList();
+        return registrations.findReceiptChoices(playerId).stream().filter(row -> canUpload(row, playerId)).toList();
+    }
+
+    public boolean canUpload(TournamentRegistration row, long playerId) {
+        return row.getPlayer().getId() == playerId && eligible(row)
+                && ReceiptWindow.isOpen(row.getTournament(), Instant.now());
+    }
+
+    public TournamentRegistration requireUpload(long id, long playerId, long version) {
+        return requireOpen(require(id, playerId, version));
+    }
+
+    @Transactional
+    public TournamentRegistration lockUpload(long tournamentId, long id, long playerId, long version) {
+        return requireOpen(lock(tournamentId, id, playerId, version));
+    }
+
+    private TournamentRegistration requireOpen(TournamentRegistration row) {
+        var deadline = ReceiptWindow.deadline(row.getTournament()).orElseThrow(ReceiptRegistrations::unavailable);
+        if (Instant.now().isAfter(deadline)) {
+            throw new AccountException(HttpStatus.CONFLICT, "RECEIPT_WINDOW_CLOSED");
+        }
+        return row;
     }
 
     public TournamentRegistration require(long id, long playerId, long version) {
