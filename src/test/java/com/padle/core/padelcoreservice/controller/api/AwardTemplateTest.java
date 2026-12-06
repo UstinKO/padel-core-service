@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.application.community.AwardModels.Candidate;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,6 +9,8 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.convert.support.DefaultConversionService;
@@ -42,9 +45,17 @@ class AwardTemplateTest {
             context.setVariable(ThymeleafEvaluationContext.THYMELEAF_EVALUATION_CONTEXT_CONTEXT_VARIABLE_NAME,new ThymeleafEvaluationContext(application,new DefaultConversionService()));
             context.setVariable("returnPath","/community/awards/2026?lang="+language);
             context.setVariable("votingDeadline","26.12.2026 23:59");
+            context.setVariable("awardCandidates",Map.of(
+                    "STABILITY",List.of(new Candidate(208,"Awards <Target>")),
+                    "OPPONENTS_NIGHTMARE",List.of(),
+                    "DREAM_PARTNER",List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov")),
+                    "WOMEN_PLAYER_YEAR",List.of(),"FIRE_ON_COURT",List.of()));
             var html=engine.process("community/awards",context);
             assertThat(html).contains(label,"/community/asado?lang="+language,"/torneo/226?lang="+language,"community-awards.js","20 000","26.12.2026 23:59");
             assertThat(html).doesNotContain("??yearend","th:text=","localStorage","const AWARDS","archive:A186","Предпросмотр","В макете");
+            assertThat(html).contains("Awards &lt;Target&gt;","Nikita Khvostikov",messages.getProperty("yearend.loginToVote"),messages.getProperty("yearend.publicNoSuggestions"));
+            assertThat(html.split("data-login",-1)).hasSize(6);
+            assertThat(html).doesNotContain("Awards <Target>","type=\"radio\"");
             var output=Path.of("target/community-awards-qa");Files.createDirectories(output);Files.writeString(output.resolve(language+".html"),html);
             var admin=engine.process("community/awards-admin",context);
             assertThat(admin).contains("award-admission","community-awards-admin.js").doesNotContain("??yearend");
