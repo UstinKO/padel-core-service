@@ -76,10 +76,10 @@ class TeamPlayoffAcceptanceBrowserTest {
         var scenarios = new TransactionTemplate(transactions).execute(status -> {
             var owners = List.of(OwnerRole.SUPER_ADMIN, OwnerRole.ADMIN, OwnerRole.ORGANIZER, OwnerRole.CLUB_ADMIN)
                     .stream().map(role -> accounts.owner(role, password)).toList();
-            return IntStream.rangeClosed(8, 16).boxed().flatMap(count -> List.of(4, 5).stream()
-                    .map(courtCount -> seed(owners.get(((count - 8) * 2 + courtCount - 4) % owners.size()), count, courtCount))).toList();
+            return IntStream.rangeClosed(7, 16).boxed().flatMap(count -> List.of(4, 5).stream()
+                    .map(courtCount -> seed(owners.get(((count - 7) * 2 + courtCount - 4) % owners.size()), count, courtCount))).toList();
         });
-        assertThat(scenarios).hasSize(18);
+        assertThat(scenarios).hasSize(20);
         var input = Files.createTempFile("playoff-acceptance-", ".json");
         var output = Path.of("target/team-playoff-acceptance-qa");
         Files.createDirectories(output);
