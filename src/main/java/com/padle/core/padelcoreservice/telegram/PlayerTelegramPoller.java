@@ -88,7 +88,7 @@ public class PlayerTelegramPoller {
                 connection.ifPresent(c -> store.disconnect(c.playerId()));
             }
         } else if ((text.equals("/contact") || text.equals("/help"))
-                && menu.contact("menu-contact:" + updateId, message.from().id())) {
+                && menu.contact("menu-contact:" + updateId, message.from().id(), message.from().languageCode())) {
             return;
         } else if ((text.equals("/start") || text.equals("/start connect"))
                 && menu.home("menu-home:" + updateId, message.from().id())) {

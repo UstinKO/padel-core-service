@@ -100,7 +100,7 @@ class PlayerTelegramMenuTest {
     void contactUsesProfileLanguageAndOnlyOpensPersonalChat(String language, String label) {
         player.setPreferredLocale(language);
         when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_organizer"));
-        assertThat(menu.contact("contact", 123L)).isTrue();
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
         verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L), anyString(),
                 argThat(rows -> rows.get(0).get(0).text().equals(label)
                         && rows.get(0).get(0).url().equals("https://t.me/fixture_organizer")
@@ -108,8 +108,18 @@ class PlayerTelegramMenuTest {
         verifyNoInteractions(events, participation);
     }
 
+    @Test void unconnectedPlayerCanContactOrganizerWithoutLinkingProfile() {
+        when(store.byUser(123L)).thenReturn(Optional.empty());
+        when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_organizer"));
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
+        verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L), contains("личный Telegram"),
+                argThat(rows -> rows.size() == 1 && rows.get(0).get(0).text().equals("Связаться с организатором")
+                        && rows.get(0).get(0).url().equals("https://t.me/fixture_organizer")));
+        verifyNoInteractions(events, participation);
+    }
+
     @Test void unavailableContactExplainsWhereToFindOrganizerWithoutInventingLink() {
-        assertThat(menu.contact("contact", 123L)).isTrue();
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
         verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L),
                 contains("Контакты организатора указаны на странице мероприятия"),
                 argThat(rows -> rows.stream().flatMap(List::stream).noneMatch(button -> button.url() != null)));

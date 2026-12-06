@@ -62,13 +62,17 @@ public class PlayerTelegramMenu {
         }).orElse(false);
     }
 
-    public boolean contact(String key, long userId) {
-        return player(userId).map(player -> {
-            String message = organizerContact.url().isPresent() ? "menu.contactIntro" : "menu.contactUnavailable";
-            var buttons = Stream.concat(contactButtons(player.getLocale()), back(player.getLocale()).stream()).toList();
-            send(key, userId, messages.text(message, player.getLocale()), buttons);
-            return true;
-        }).orElse(false);
+    public boolean contact(String key, long userId, String languageCode) {
+        if (!properties.enabled() || userId <= 0) return false;
+        var actor = player(userId);
+        var locale = actor.map(PlayerPadel::getLocale)
+                .orElseGet(() -> PlayerTelegramOnboarding.language(languageCode));
+        var url = organizerContact.url();
+        String message = url.isPresent() ? "menu.contactIntro" : "menu.contactUnavailable";
+        var navigation = actor.stream().flatMap(player -> back(locale).stream());
+        var buttons = Stream.concat(contactButtons(locale, url), navigation).toList();
+        send(key, userId, messages.text(message, locale), buttons);
+        return true;
     }
 
     public boolean list(String key, long userId) {
@@ -318,8 +322,11 @@ public class PlayerTelegramMenu {
     }
 
     private Stream<List<Button>> contactButtons(Locale locale) {
-        return organizerContact.url().stream()
-                .map(url -> List.of(Button.link(messages.text("menu.contact", locale), url)));
+        return contactButtons(locale, organizerContact.url());
+    }
+
+    private Stream<List<Button>> contactButtons(Locale locale, Optional<String> url) {
+        return url.stream().map(value -> List.of(Button.link(messages.text("menu.contact", locale), value)));
     }
 
     private List<List<Button>> back(Locale locale) {
