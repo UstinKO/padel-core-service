@@ -1055,7 +1055,7 @@ public class TeamPlayoffService {
 
     /**
      * Инициализирует плей-офф на основе квалификационного рейтинга.
-     * Берёт топ N команд (N = наибольшая степень 2, не превышающая число команд).
+     * Для семи команд первое место проходит в полуфинал, остальные играют четвертьфинал.
      */
     @Transactional
     @ConductChange(ConductAction.PLAYOFF)
@@ -1075,6 +1075,11 @@ public class TeamPlayoffService {
         int total = ranked.size();
         int qualRounds = roundRepository.findMaxRoundNumber(tournamentId).orElse(0);
         int roundNumber = qualRounds + 1;
+
+        if (total == 7) {
+            initSevenTeamPlayoff(tournament, ranked, roundNumber);
+            return;
+        }
 
         // Для 9–15 команд часть проходит в 1/4 напрямую, остальные — через play-in
         // (1/8 финала). 8 и 16 команд — точные степени двойки, укладываются в схему ниже.
@@ -1096,6 +1101,18 @@ public class TeamPlayoffService {
 
         // Создаём все матчи плей-офф (BYE-матчи тоже, с TBD)
         createPlayoffRound(tournament, seeded, firstStage, roundNumber);
+    }
+
+    private void initSevenTeamPlayoff(Tournament tournament, List<AmericanoTeam> ranked, int roundNumber) {
+        createPlayoffRound(tournament, ranked.subList(1, ranked.size()), PlayoffStage.QUARTER_FINAL, roundNumber);
+        var semifinal = matchRepository.findByTournamentIdAndPlayoffStage(tournament.getId(), PlayoffStage.SEMI_FINAL)
+                .stream().min(Comparator.comparing(AmericanoMatch::getMatchNumber)).orElseThrow();
+        var direct = ranked.get(0);
+        semifinal.setTeam1Id(direct.getId());
+        semifinal.setTeam1Player1(direct.getPlayer1());
+        semifinal.setTeam1Player2(direct.getPlayer2());
+        semifinal.setCourtNumber(null);
+        matchRepository.save(semifinal);
     }
 
     /**
@@ -1368,7 +1385,8 @@ public class TeamPlayoffService {
         PlayoffStage stage = match.getPlayoffStage();
         PlayoffStage next = stage == null ? null : nextStage(stage);
         return next != null && matchRepository.findByTournamentIdAndPlayoffStage(match.getTournament().getId(), next)
-                .stream().anyMatch(nextMatch -> nextMatch.getTeam1Id() != null || nextMatch.getTeam2Id() != null);
+                .stream().anyMatch(nextMatch -> (nextMatch.getTeam1Id() != null || nextMatch.getTeam2Id() != null)
+                        && !hasDirectSemifinalTeam(nextMatch));
     }
 
     /**
@@ -2179,6 +2197,10 @@ public class TeamPlayoffService {
         List<AmericanoMatch> playoffMatches = teamMatches.stream()
                 .filter(m -> m.getPlayoffStage() != null)
                 .toList();
+        if (playoffMatches.stream().anyMatch(this::hasDirectSemifinalTeam)) {
+            dto.setTournamentStatus("ADVANCED");
+            return;
+        }
         if (!playoffMatches.isEmpty()) {
             AmericanoMatch lastPlayoffMatch = playoffMatches.get(playoffMatches.size() - 1);
             if (lastPlayoffMatch.isCompleted()) {
@@ -2305,7 +2327,7 @@ public class TeamPlayoffService {
         // посеве цепочка следующих стадий получилась бы короче, чем нужно.
         PlayoffStage nextStage = nextStage(stage);
         if (nextStage != null && totalSlots > 1) {
-            createTbdPlayoffRounds(tournament, nextStage, startRoundNumber + 1, totalSlots / 2);
+            createTbdPlayoffRounds(tournament, nextStage, startRoundNumber + 1, (totalSlots + 1) / 2);
         }
     }
 
@@ -2411,14 +2433,26 @@ public class TeamPlayoffService {
                 .filter(Objects::nonNull)
                 .toList();
         if (nextStage == PlayoffStage.SEMI_FINAL) {
-            var assigned = matchRepository.findByTournamentIdAndPlayoffStage(match.getTournament().getId(), nextStage)
-                    .stream().flatMap(slot -> Stream.of(slot.getTeam1Id(), slot.getTeam2Id()))
+            var semifinals = matchRepository.findByTournamentIdAndPlayoffStage(match.getTournament().getId(), nextStage);
+            if (stageMatches.size() == 3) {
+                var direct = semifinals.stream().filter(this::hasDirectSemifinalTeam)
+                        .flatMap(slot -> Stream.of(slot.getTeam1Id(), slot.getTeam2Id()))
+                        .filter(Objects::nonNull).map(this::getActiveTeam).toList();
+                winners = Stream.concat(direct.stream(), winners.stream()).toList();
+            }
+            var assigned = semifinals.stream().filter(slot -> slot.getTeam1Id() != null && slot.getTeam2Id() != null)
+                    .flatMap(slot -> Stream.of(slot.getTeam1Id(), slot.getTeam2Id()))
                     .filter(Objects::nonNull).collect(Collectors.toSet());
             winners = winners.stream().filter(team -> !assigned.contains(team.getId())).toList();
         }
         if (winners.size() < 2) return;
 
         seedNextPlayoffStage(match.getTournament(), winners, nextStage);
+    }
+
+    private boolean hasDirectSemifinalTeam(AmericanoMatch match) {
+        return match.getPlayoffStage() == PlayoffStage.SEMI_FINAL
+                && (match.getTeam1Id() != null ^ match.getTeam2Id() != null);
     }
 
     /**
@@ -2488,12 +2522,18 @@ public class TeamPlayoffService {
         List<AmericanoMatch> nextMatches = matchRepository.findByTournamentIdAndPlayoffStage(
                 tournament.getId(), nextStage);
         boolean hasEarlySemifinal = nextStage == PlayoffStage.SEMI_FINAL
-                && nextMatches.stream().anyMatch(slot -> slot.getTeam1Id() != null);
+                && nextMatches.stream().anyMatch(slot -> slot.getTeam1Id() != null && slot.getTeam2Id() != null);
         if (nextStage == PlayoffStage.SEMI_FINAL) {
             nextMatches = nextMatches.stream()
-                    .filter(slot -> slot.getTeam1Id() == null && slot.getTeam2Id() == null).toList();
+                    .filter(slot -> slot.getTeam1Id() == null || slot.getTeam2Id() == null)
+                    .sorted(Comparator.comparing((AmericanoMatch slot) -> !hasDirectSemifinalTeam(slot))
+                            .thenComparing(AmericanoMatch::getMatchNumber)).toList();
         }
-        List<PlayoffMatchingEngine.Pairing> pairings = result.pairings();
+        List<PlayoffMatchingEngine.Pairing> pairings = new ArrayList<>(result.pairings());
+        nextMatches.stream().filter(this::hasDirectSemifinalTeam).findFirst().ifPresent(slot -> {
+            Long direct = slot.getTeam1Id() != null ? slot.getTeam1Id() : slot.getTeam2Id();
+            pairings.sort(Comparator.comparing(pair -> !direct.equals(pair.team1Id()) && !direct.equals(pair.team2Id())));
+        });
 
         for (int i = 0; i < pairings.size() && i < nextMatches.size(); i++) {
             PlayoffMatchingEngine.Pairing pairing = pairings.get(i);

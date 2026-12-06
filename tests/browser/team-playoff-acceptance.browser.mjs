@@ -47,6 +47,16 @@ try {
         await navigate(page,()=>page.locator('form.auth-form button[type=submit]').click());
         const url = new URL(`/tournaments/team-playoff/admin/${scenario.event}?lang=ru`,base).href;
         assert.equal((await page.goto(url)).status(),200);
+        if (scenario.pairs === 7) {
+            await page.locator('#adminPlayoffGraph .graph-direct').waitFor();
+            assert.equal(await page.locator('#adminPlayoffGraph .graph-direct').count(), 1);
+            const snapshot = await page.locator('#playoffOpponentSources').getAttribute('data-url');
+            const data = await (await context.request.get(new URL(snapshot, base).href)).json();
+            assert.equal(data.matches.filter(match => match.stage === 'QUARTER_FINAL').length, 3);
+            assert.equal(data.matches.filter(match => match.stage === 'SEMI_FINAL').length, 2);
+            assert.equal(data.direct.length, 1);
+            assert.equal(data.direct[0].state, 'CONFIRMED');
+        }
         if (scenario.lastQualification) {
             const id=scenario.lastQualification;
             if (!await page.locator('#qualificationMatches').evaluate(element=>element.open)) {

@@ -42,13 +42,12 @@ public class TeamPlayoffOpponentSources {
         var playoff = fixtures.stream().filter(match -> match.getPlayoffStage() != null).toList();
         var nodes = playoff.stream().map(match -> mapper.source(match,
                 mapper.team(byId.get(match.getTeam1Id())), mapper.team(byId.get(match.getTeam2Id())))).toList();
-        var opponents = waiting(fixtures, ranked.stream()
-                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList());
+        var active = ranked.stream().filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
+        var opponents = waiting(fixtures, active);
         var stored = confirmedLinks(playoff, playoff);
         var links = PlayoffBracketProjection.transitions(nodes, stored, opponents.transitions());
-        var direct = PlayoffBracketProjection.direct(nodes, opponents.waiting(), ranked.stream()
-                .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).map(mapper::team).toList(),
-                ranked.stream().allMatch(team -> team.getMatchesPlayed() >= 2));
+        var direct = PlayoffBracketProjection.direct(nodes, opponents.waiting(), active.stream().map(mapper::team).toList(),
+                active.stream().allMatch(team -> team.getMatchesPlayed() >= 2));
         return new PlayoffOpponentSources(opponents.waiting(), links, opponents.reason(),
                 opponents.pendingMatchIds(), nodes, direct);
     }
