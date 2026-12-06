@@ -904,14 +904,18 @@ class TeamPlayoffEndToEndTest {
             }
             anyEliminated = true;
 
-            List<AmericanoMatch> teamPlayoffMatches = playoffMatches.stream()
+            List<AmericanoMatch> lostPlayoffMatches = playoffMatches.stream()
                     .filter(m -> team.getId().equals(m.getTeam1Id()) || team.getId().equals(m.getTeam2Id()))
+                    .filter(AmericanoMatch::isCompleted)
+                    .filter(m -> team.getId().equals(m.getTeam1Id())
+                            ? m.getTeam1Games() < m.getTeam2Games() : m.getTeam2Games() < m.getTeam1Games())
                     .toList();
-            AmericanoMatch lastMatch = teamPlayoffMatches.get(teamPlayoffMatches.size() - 1);
 
-            assertThat(dto.getEliminatedStage())
-                    .as("eliminatedStage for team %d matches its last playoff match stage", team.getId())
-                    .isEqualTo(lastMatch.getPlayoffStage().name());
+            assertThat(lostPlayoffMatches)
+                    .as("team %d has exactly one playoff loss", team.getId())
+                    .singleElement().satisfies(lost -> assertThat(dto.getEliminatedStage())
+                            .as("eliminatedStage for team %d matches its losing playoff match", team.getId())
+                            .isEqualTo(lost.getPlayoffStage().name()));
             assertThat(dto.getEliminatedStage())
                     .as("eliminatedStage for team %d is a real pre-final playoff stage", team.getId())
                     .isIn("ROUND_OF_16", "QUARTER_FINAL", "SEMI_FINAL");
