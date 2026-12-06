@@ -101,3 +101,5 @@
 .award-contenders{margin:0;color:#766776;font-size:.75rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
 .award-card ul{margin:8px 0 0}
 @media(max-width:760px){.award-card{padding:22px}.award-criteria{font-size:.9375rem}.awards-intro{font-size:.9375rem}}
+
+.suggestion-hint{margin:0 0 16px;color:var(--muted);font-size:.9375rem;line-height:1.6}

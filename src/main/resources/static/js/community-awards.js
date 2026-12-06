@@ -19,10 +19,10 @@
     }
     return response.json();
   }
-  function choices(box, candidates, ballot) {
+  function choices(box, candidates, ballot, emptyMessage = text('none')) {
     const target = box.querySelector('[data-options]');
     target.replaceChildren();
-    if (!candidates.length) { target.textContent = ballot.available ? text('none') : ''; return; }
+    if (!candidates.length) { target.textContent = ballot.available ? emptyMessage : ''; return; }
     candidates.forEach(player => {
       const label = document.createElement('label');
       const radio = document.createElement('input');
@@ -33,6 +33,14 @@
     });
   }
   function saved(box, vote) { box.querySelector('[data-saved]').textContent = vote ? text('saved') + ' ' + vote.candidateName : ''; }
+  function addSavedCandidate(box, ballot, vote) {
+    const candidate = {id:vote.candidateId,name:vote.candidateName,guestCandidateKey:vote.guestCandidateKey};
+    if (!ballot.suggestions.some(player => candidateKey(player) === candidateKey(candidate))) {
+      ballot.suggestions.push(candidate);
+    }
+    box.querySelector('[data-search]').value = '';
+    choices(box,ballot.suggestions,ballot,text('noSuggestions'));
+  }
   async function init() {
     try {
       const data = await request(); login.hidden = true;
@@ -45,7 +53,7 @@
         state.set(ballot.category, ballot); saved(box, vote);
         box.querySelector('[data-search]').disabled = !ballot.available;
         box.querySelector('[data-status]').textContent = ballot.available ? '' : text(data.open ? 'restricted' : 'closed');
-        choices(box, ballot.suggestions, ballot);
+        choices(box, ballot.suggestions, ballot, text('noSuggestions'));
         box.querySelector('[data-save]').disabled = !ballot.available || !ballot.selected;
       });
     } catch (error) { status.textContent = error.message; }
@@ -56,7 +64,7 @@
     box.querySelector('[data-search]').addEventListener('input', event => {
       clearTimeout(timer); const current = ++serial, q = event.target.value.trim();
       const ballot = state.get(category); if (!ballot) return;
-      if (q.length < 2) { choices(box, ballot.suggestions, ballot); return; }
+      if (q.length < 2) { choices(box, ballot.suggestions, ballot, text('noSuggestions')); return; }
       timer = setTimeout(async () => {
         try { const players = await request(`/${category}/candidates?q=${encodeURIComponent(q)}`); if (current === serial) choices(box,players,ballot); }
         catch (error) { if(current === serial) box.querySelector('[data-status]').textContent = error.message; }
@@ -64,7 +72,8 @@
     });
     box.querySelector('[data-save]').addEventListener('click', async event => {
       const ballot = state.get(category); if (!ballot?.selected) return;
-      event.target.disabled = true;
+      const button = event.currentTarget;
+      button.disabled = true;
       try {
         const guest = ballot.selected.startsWith('guest:');
         const vote = await request('/'+category,{method:'PUT',body:JSON.stringify({
@@ -72,9 +81,12 @@
           guestCandidateKey:guest ? ballot.selected.substring(6) : null,
           version:ballot.version
         })});
-        ballot.version = vote.version; saved(box,vote); box.querySelector('[data-status]').textContent = text('savedOk');
+        ballot.version = vote.version; saved(box,vote);
+        clearTimeout(timer); ++serial;
+        addSavedCandidate(box,ballot,vote);
+        box.querySelector('[data-status]').textContent = text('savedOk');
       } catch(error) { box.querySelector('[data-status]').textContent = error.message; }
-      finally { event.target.disabled = !ballot.available; }
+      finally { button.disabled = !ballot.available; }
     });
   });
   document.querySelector('#award-idea').addEventListener('submit', async event => {
