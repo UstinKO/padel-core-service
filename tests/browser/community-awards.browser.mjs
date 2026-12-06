@@ -28,7 +28,17 @@ try {
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Khvostikov'));
   assert.equal(await box.locator('input[type=radio][value="guest:nikita-khvostikov"]:checked').count(),1);
-  assert.equal(await page.locator('[data-ballot=WOMEN_PLAYER_YEAR] [data-search]').isDisabled(),true);
+  for(const category of ['STABILITY','WOMEN_PLAYER_YEAR']) {
+   const ballot=page.locator('[data-ballot='+category+']');
+   assert.equal(await ballot.locator('[data-search]').isDisabled(),false);
+   await ballot.locator('[data-search]').fill('Awards Target');
+   await ballot.locator('input[type=radio][value="'+f.targetId+'"]').check();
+   await ballot.locator('[data-save]').click();
+   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
+   await page.reload();
+   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
+   assert.equal(await ballot.locator('input[type=radio][value="'+f.targetId+'"]:checked').count(),1);
+  }
   const response=await page.request.get(f.baseUrl+'/api/players/me/awards');const data=await response.json();
   assert.equal(data.votes.filter(v=>v.category==='DREAM_PARTNER').length,1);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').candidateId,null);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').guestCandidateKey,'nikita-khvostikov');
   assert.equal(Object.hasOwn(data,'totals'),false);assert.equal(Object.hasOwn(data,'winners'),false);
