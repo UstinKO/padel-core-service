@@ -55,6 +55,7 @@ import static org.mockito.Mockito.*;
 @Transactional
 class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramApi api;
+    @MockitoBean PlayerTelegramOrganizerContact contact;
     @MockitoBean PlayerTelegramFiles files;
     @MockitoBean ReceiptProperties receiptProperties;
     @MockitoBean EmailService email;
@@ -99,6 +100,29 @@ class PlayerTelegramMenuIntegrationTest {
         cleanup.executeWithoutResult(status -> jdbc.update(
                 "DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
                 initialDeliveryId, IDS.get()));
+    }
+
+    @Test void expiredCancellationExplainsNextStepAndContactCommandsDoNotChangeRegistration() {
+        var row = row("ru");
+        row.getTournament().setDeadlineCancelacion(LocalDateTime.now().minusMinutes(1));
+        tournaments.saveAndFlush(row.getTournament());
+        when(contact.url()).thenReturn(java.util.Optional.of("https://t.me/fixture_organizer"));
+        connect(row.getPlayer());
+        assertThat(buttons()).anyMatch(button -> "Связаться с организатором".equals(button.text()));
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(last().text()).contains("Срок самостоятельной отмены истёк", "свяжись с организатором");
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && button.callbackData().startsWith("m:w:"));
+        assertThat(buttons()).anyMatch(button -> "https://t.me/fixture_organizer".equals(button.url()));
+        command("/contact");
+        assertThat(last().text()).contains("личный Telegram");
+        command("/help");
+        assertThat(last().text()).contains("личный Telegram");
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(row.getCancellationVersion()).isZero();
+        assertThat(requests.findCurrent(row.getId())).isEmpty();
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
     }
 
     @Test void playerCanOpenOwnEventsConfirmKeepThenWithdrawWithoutAutomaticRequests() {

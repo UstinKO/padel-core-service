@@ -740,6 +740,8 @@ production не подключается. `lab.py render --volume-map` выво�
 
 Календарь админки: `GET /api/admin/events/calendar` — `AdminCalendarController` / `AdminCalendarService`, права на события и фильтры, локальные дата/время с зоной, все события месяца. [Контракт](../docs/endpoints/admin-event-calendar.md).
 
+Меню Telegram: PlayerEvents.Entry.cancellationDeadlinePassed объясняет закрытую отмену, не меняя доступные действия. PlayerTelegramOrganizerContact строит личную ссылку из профиля настроенного организатора; /contact и совместимый /help показывают кнопку без отправки сообщений организатору. [Уточнение](../specs/features/LFPT-1819-telegram-cancellation-contact.md).
+
 Telegram для игроков: PlayerTelegramController, TelegramParticipationCoordinator и пакет telegram/. PlayerTelegramMenu использует PlayerEventsService для своих мероприятий и подтверждаемого личного выхода; /events показывает список, /summary сохраняет организаторский сценарий. Контракт и включение: [player-telegram](../docs/endpoints/player-telegram.md). Флаг telegram.players.enabled до согласованного выпуска выключен.
 
 Предпочтение связи игрока: `player_contact_preferences`, схема v1.87. `PUT /api/players/me/telegram/preference` меняет только текущий профиль; WhatsApp отключает Telegram и старые ссылки, автоматической WA-отправки нет. Сводка содержит предпочтение и ручные контакты. Язык текущего сайта сохраняется для сообщений при создании ссылки подключения.

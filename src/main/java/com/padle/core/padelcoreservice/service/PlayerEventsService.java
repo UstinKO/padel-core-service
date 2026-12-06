@@ -82,13 +82,14 @@ public class PlayerEventsService {
                     reviews.stream().map(this::participation).toList(),
                     row.needsReplacementInMain(), row.isReplacementSearch(), Boolean.TRUE.equals(row.getShareContacts()),
                     ownPayment.orElse(null), open ? availableActions(row) : List.of(),
-                    open ? List.of() : pastCancellations);
+                    open ? List.of() : pastCancellations,
+                    open && !PairTermsService.accepted(row) && !row.getTournament().canCancelRegistration());
             if (open) {
                 upcoming.add(entry);
                 if (!pastCancellations.isEmpty()) {
                     history.add(new Entry(event, row.getId(), row.getCancellationVersion(),
                             RegistrationStatus.CANCELLED, null, null, null, null, ParticipationStatus.NOT_REQUIRED,
-                            List.of(), false, false, false, null, List.of(), pastCancellations));
+                            List.of(), false, false, false, null, List.of(), pastCancellations, false));
                 }
             } else {
                 history.add(entry);
