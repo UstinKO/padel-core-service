@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { actor, adminPath, assert, clickAction, evidence, expect, formPost, input,
-  jsonPost, matches, normalized, playoff, ready, snapshot, successful } from './support.mjs';
+  finish, jsonPost, matches, normalized, playoff, ready, snapshot, successful } from './support.mjs';
 
 export async function security(admin, manager, scenario) {
   const id = scenario.tournamentId;
@@ -271,8 +271,25 @@ export async function noShow(admin, manager, scenario) {
   await clickAction(manager, id, 'init-playoff');
   const live = await snapshot(admin, id);
   const seeded = new Set(playoff(live).flatMap(match => [match.first.number, match.second.number]).filter(Boolean));
-  assert.equal(seeded.size, 4, 'При семи активных парах действующее правило берёт четыре лучшие');
+  assert.equal(seeded.size, 7, 'Все семь активных пар продолжают в плей-офф');
   assert.ok(!seeded.has(8));
+  const quarters = playoff(live).filter(match => match.stage === 'QUARTER_FINAL');
+  const semifinals = playoff(live).filter(match => match.stage === 'SEMI_FINAL');
+  assert.equal(quarters.length, 3);
+  assert.equal(semifinals.length, 2);
+  const direct = live.ranking[0].teamNumber;
+  assert.ok(quarters.every(match => match.first.number !== direct && match.second.number !== direct));
+  const directMatch = semifinals.find(match => match.first.number === direct);
+  assert.ok(directMatch, 'Первое место сохранено в полуфинале');
+  assert.equal(directMatch.second.number, null);
+  assert.equal(directMatch.court, null);
+  assert.equal(directMatch.first.games, null);
+  await finish(manager, scenario);
+  const final = await snapshot(admin, id);
+  assert.equal(final.metadata.phase, 'FINISHED');
+  assert.equal(playoff(final).length, 6);
+  assert.ok(playoff(final).every(match => match.completed));
+  assert.equal(final.ranking.filter(item => item.tournamentStatus === 'CHAMPION').length, 1);
   return { activeTeams: 7, absentNumber: 8, excludedFromAvailableAndSeeding: true,
-    publicRankingContainsAbsent: live.ranking.some(item => item.id === team), initial: normalized(live) };
+    publicRankingContainsAbsent: live.ranking.some(item => item.id === team), finished: true, initial: normalized(live) };
 }
