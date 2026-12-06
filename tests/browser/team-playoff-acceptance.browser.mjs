@@ -154,7 +154,7 @@ try {
         await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));
         await context.close();
     }
-    assert.equal(report.length,18);
+    assert.equal(report.length,20);
 } catch (error) {
     console.error(error);
     if (currentPage && !currentPage.isClosed()) {
