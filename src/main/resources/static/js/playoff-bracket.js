@@ -202,7 +202,7 @@
         const height = Math.max(television ? 0 : 140, ...cards.map(card => card.offsetHeight));
         positions = layout(matches, links, height);
         cards.forEach(card => { card.style.top = positions.get(Number(card.dataset.graphMatch)).y + 'px'; });
-        host.style.height = Math.max(...[...positions.values()].map(position => position.y)) + height + 28 + 'px';
+        host.style.height = Math.max(...[...positions.values()].map(position => position.y + (position.height ?? height))) + (television ? 18 : 28) + 'px';
         host.querySelector('.graph-connectors')?.remove();
         host.prepend(connections(host, links, parseFloat(host.style.width), parseFloat(host.style.height)));
         window.dispatchEvent(new Event('playoff-graph-layout'));
@@ -210,7 +210,8 @@
     function layout(matches, links, cardHeight) {
         const key = JSON.stringify([matches.map(m => [m.matchId, m.stage]).sort((a,b) => a[0]-b[0]),
             links.map(l => [l.sourceMatchId,l.destinationMatchId,l.destinationSlot,l.state]).sort((a,b)=>a[0]-b[0])]);
-        const geometryKey = key + ':' + cardHeight + (television ? ':' + televisionGeometry(matches).width : '');
+        const measuredHeights = television ? [...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight) : [];
+        const geometryKey = key + ':' + cardHeight + (television ? ':' + televisionGeometry(matches).width + ':' + measuredHeights.join(',') : '');
         if (geometryKey === signature) return positions;
         signature = geometryKey;
         const incoming = new Map(matches.map(m => [m.matchId, links.filter(l => l.destinationMatchId === m.matchId)
@@ -245,44 +246,28 @@
     function televisionGeometry(matches) {
         const first = Math.min(...matches.map(match => stages.indexOf(match.stage)));
         const last = Math.max(...matches.map(match => stages.indexOf(match.stage)));
-        const firstColumns = matches.filter(match => stages.indexOf(match.stage) === first).length > 4 ? 2 : 1;
-        const columns = last - first + firstColumns;
+        const columns = last - first + 1;
         const width = Math.max(1, document.getElementById('bracketViewport').clientWidth - 16);
-        const gap = 24;
-        return {first,last,firstColumns,columns,width,gap,cardWidth:(width - gap * (columns - 1)) / columns};
+        const gap = 32;
+        return {first,last,columns,width,gap,cardWidth:(width - gap * (columns - 1)) / columns};
     }
     function televisionLayout(ordered, incoming, result, height, matches) {
         const geometry = televisionGeometry(matches);
-        const first = ordered.get(stages[geometry.first]);
-        const next = ordered.get(stages[geometry.first + 1]) || [];
-        const rows = Math.max(1, Math.ceil(first.length / geometry.firstColumns), next.length);
-        const pitch = height + 24;
-        if (geometry.firstColumns === 1) {
-            first.forEach((id,index) => result.set(id,{x:0,y:40 + index * pitch,lane:0,paired:false,rowHeight:height}));
-        } else {
-            const groups = Array.from({length:rows}, () => []);
-            const assigned = new Set();
-            next.forEach((id,index) => incoming.get(id).forEach(link => {
-                if (first.includes(link.sourceMatchId)) {groups[index].push(link.sourceMatchId);assigned.add(link.sourceMatchId);}
-            }));
-            first.filter(id => !assigned.has(id)).forEach(id => {
-                const group = groups.find(group => !group.length) || groups.find(group => group.length < 2);
-                group.push(id);
-            });
-            groups.forEach((group,row) => group.forEach((id,index) => {
-                const lane = group.length === 1 ? 1 : index;
-                result.set(id,{x:lane * (geometry.cardWidth + geometry.gap),y:40 + row * pitch,lane,paired:group.length === 2,rowHeight:height});
-            }));
-        }
-        for (let rank = geometry.first + 1; rank <= geometry.last; rank++) {
+        const heights = new Map(stages.map(stage => [stage, Math.max(0, ...[...host.querySelectorAll('.graph-positioned')]
+            .filter(card => card.dataset.graphStage === stage).map(card => card.offsetHeight)) || height]));
+        const rows = Math.max(1, ...[...ordered.values()].map(ids => ids.length));
+        const pitch = heights.get(stages[geometry.first]) + 10;
+        for (let rank = geometry.first; rank <= geometry.last; rank++) {
             const column = ordered.get(stages[rank]);
+            const stageHeight = heights.get(stages[rank]);
             let previous = -Infinity;
             column.forEach((id,index) => {
                 const children = incoming.get(id).map(link => result.get(link.sourceMatchId)).filter(Boolean);
-                const fallback = 40 + ((index + .5) * rows / column.length - .5) * pitch;
-                const center = children.length ? (Math.min(...children.map(p => p.y)) + Math.max(...children.map(p => p.y))) / 2 : fallback;
-                const y = Math.max(center,previous + pitch);
-                result.set(id,{x:(rank - geometry.first + geometry.firstColumns - 1) * (geometry.cardWidth + geometry.gap),y});
+                const fallback = 34 + (index + .5) * rows / column.length * pitch - stageHeight / 2;
+                const centers = children.map(child => child.y + child.height / 2);
+                const center = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 - stageHeight / 2 : fallback;
+                const y = Math.max(34,center,previous + stageHeight + 10);
+                result.set(id,{x:(rank - geometry.first) * (geometry.cardWidth + geometry.gap),y,height:stageHeight});
                 previous = y;
             });
         }
@@ -312,9 +297,10 @@
             const title=member ? team(member) : direct ? team(direct.team) : source ? copy.source+source.number : copy.graphWaiting;
             const name = element('div', null, 'graph-team-name');
             const teamLabel = element('span', null, 'graph-team-label');
-            if (television && member) {
-                if (member.number != null) teamLabel.append(element('b', '№' + member.number, 'tv-team-number'));
-                const players = member.players?.length ? member.players.map(player => player.name) : member.name.split(' / ');
+            const displayedTeam = member || direct?.team;
+            if (television && displayedTeam) {
+                if (displayedTeam.number != null) row.append(element('b', '№' + displayedTeam.number, 'tv-team-number'));
+                const players = displayedTeam.players?.length ? displayedTeam.players.map(player => player.name) : displayedTeam.name.split(' / ');
                 players.forEach(player => teamLabel.append(element('span', player, 'tv-player')));
             } else teamLabel.textContent = title;
             name.append(teamLabel);
@@ -406,14 +392,13 @@
             host.append(card);
         });
         const width=television ? televisionGeometry(matches).width : (Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
-        const height=Math.max(...[...positions.values()].map(p=>p.y))+cardHeight+(television ? 18 : 28);
+        const height=Math.max(...[...positions.values()].map(p=>p.y+(p.height ?? cardHeight)))+(television ? 18 : 28);
         if (television) {
             const geometry = televisionGeometry(matches);
             host.querySelectorAll('.graph-stage-title').forEach(title => {
                 const rank = stages.indexOf(title.dataset.graphStage) - geometry.first;
-                const column = rank === 0 ? 0 : rank + geometry.firstColumns - 1;
-                title.style.left = column * (geometry.cardWidth + geometry.gap) + 'px';
-                title.style.width = (rank === 0 ? geometry.cardWidth * geometry.firstColumns + geometry.gap * (geometry.firstColumns - 1) : geometry.cardWidth) + 'px';
+                title.style.left = rank * (geometry.cardWidth + geometry.gap) + 'px';
+                title.style.width = geometry.cardWidth + 'px';
             });
         }
         host.style.width=width+'px'; host.style.height=height+'px';
@@ -461,17 +446,9 @@
             const path=document.createElementNS(svg.namespaceURI,'path');
             if (television) {
                 const end = b.x;
-                if (a.paired) {
-                    const sourceX = a.x + sourceCard.offsetWidth / 2;
-                    const sourceY = a.lane === 0 ? a.y : a.y + sourceHeight;
-                    const corridorY = a.lane === 0 ? a.y - 10 : a.y + a.rowHeight + 10;
-                    const gutterX = end - 8;
-                    path.setAttribute('d',`M ${sourceX} ${sourceY} V ${corridorY} H ${gutterX} V ${dy} H ${end}`);
-                } else {
-                    const start = a.x + sourceCard.offsetWidth;
-                    const middle = (start + end) / 2;
-                    path.setAttribute('d',`M ${start} ${sy} H ${middle} V ${dy} H ${end}`);
-                }
+                const start = a.x + sourceCard.offsetWidth;
+                const middle = (start + end) / 2;
+                path.setAttribute('d',`M ${start} ${sy} H ${middle} V ${dy} H ${end}`);
                 path.setAttribute('marker-end',link.state === 'PRELIMINARY' ? 'url(#tv-advance-preliminary)' : 'url(#tv-advance)');
             } else path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
             path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');

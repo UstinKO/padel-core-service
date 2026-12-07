@@ -374,8 +374,9 @@ button[aria-pressed="true"] {
 .television .graph-meta {
   background: #e6edf6;
   color: #52627a;
-  font-size: 0.65em;
-  padding: 0.25em 0.4em;
+  font-size: 0.74em;
+  font-weight: 600;
+  padding: 0.15em 0.45em;
   min-height: 0;
   line-height: 1.15;
   border-radius: 5px 5px 0 0;
@@ -383,7 +384,7 @@ button[aria-pressed="true"] {
 .television .graph-team {
   display: flex;
   align-items: center;
-  padding: 0.3em 0.4em;
+  padding: 0.15em 0.4em;
   border-color: #d5deea;
   gap: 0;
 }
@@ -391,32 +392,44 @@ button[aria-pressed="true"] {
   flex: 1;
   min-width: 0;
   font-size: 1em;
-  line-height: 1.1;
+  line-height: 1.12;
   overflow-wrap: break-word;
   word-wrap: break-word;
 }
 .television .graph-team-label {
   display: block;
 }
-.television .graph-team-label .tv-team-number {
-  float: left;
-  margin-right: 0.4em;
+.television .graph-team > .tv-team-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.45em;
+  min-height: 1.8em;
+  margin: 0 0.55em 0 0;
+  border-radius: 4px;
+  background: #edf1f7;
+  color: #40516a;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.television .graph-team-label .tv-player {
-  clear: both;
-}
-.television .graph-team-label .tv-team-number + .tv-player {
-  clear: none;
+.television .graph-team-label .tv-player + .tv-player {
+  margin-top: 0.05em;
 }
 .television .graph-score {
   background: #f0f4f9;
   color: #17243a;
   font-size: 1.15em;
-  min-width: 1.25em;
-  min-height: 1.35em;
+  width: 1.6em;
+  min-width: 1.6em;
+  min-height: 1.6em;
   margin-left: 0.25em;
   flex: none;
   border-radius: 4px;
+}
+.television .graph-winner .graph-team-label {
+  font-weight: 600;
 }
 .television .graph-winner .graph-score {
   background: #e6f5eb;

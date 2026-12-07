@@ -16,7 +16,18 @@ export function televisionGraphIssues() {
         previousRight = Math.max(...current.map(box => box.left + box.width));
     }
     const first = boxes.filter(box => box.stage === stages[0]);
-    if (first.length > 4 && new Set(first.map(box => box.left)).size !== 2) issues.push('round16-needs-two-columns');
+    if (first.length && new Set(first.map(box => box.left)).size !== 1) issues.push('round16-needs-one-column');
+    for (const row of host.querySelectorAll('.graph-team')) {
+        const number = row.querySelector(':scope > .tv-team-number');
+        const players = [...row.querySelectorAll('.tv-player')];
+        const score = row.querySelector('.graph-score');
+        if (!players.length) continue;
+        if (!number && row.querySelector('.tv-team-number')) issues.push('number-inside-name');
+        const boxes = players.map(player => player.getBoundingClientRect());
+        if (boxes.some(box => Math.abs(box.left - boxes[0].left) > 1)) issues.push('unaligned-player-names');
+        if (number && number.getBoundingClientRect().right >= boxes[0].left) issues.push('number-name-overlap');
+        if (score && boxes.some(box => box.right > score.getBoundingClientRect().left + 1)) issues.push('player-score-overlap');
+    }
     for (const path of host.querySelectorAll('.graph-connectors path[data-graph-source]')) {
         const source = boxes.find(box => box.id === path.dataset.graphSource);
         const target = boxes.find(box => box.id === path.dataset.graphDestination);
