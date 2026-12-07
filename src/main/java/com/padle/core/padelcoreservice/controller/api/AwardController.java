@@ -23,14 +23,14 @@ public class AwardController {
     public record Suggestion(@NotBlank @Size(max=1500) String text) {}
     public record Receipt(long id) {}
     @ModelAttribute public void noStore(HttpServletResponse response) { response.setHeader("Cache-Control","no-store"); }
-    @GetMapping public Overview overview(Authentication auth) { return awards.overview(accounts.player(auth).getId()); }
+    @GetMapping public Overview overview(Authentication auth) { return awards.overview(accounts.player(auth).id()); }
     @GetMapping("/{category}/candidates") public List<Candidate> search(Authentication auth,@PathVariable Category category,@RequestParam String q) {
-        return awards.search(accounts.player(auth).getId(),category,q);
+        return awards.search(accounts.player(auth).id(),category,q);
     }
     @PutMapping("/{category}") public Vote vote(Authentication auth,@PathVariable Category category,@Valid @RequestBody Choice input) {
-        return awards.vote(accounts.player(auth).getId(),category,input.candidateId(),input.guestCandidateKey(),input.version());
+        return awards.vote(accounts.player(auth).id(),category,input.candidateId(),input.guestCandidateKey(),input.version());
     }
     @PostMapping("/proposals") public Receipt propose(Authentication auth,@Valid @RequestBody Suggestion input) {
-        return new Receipt(awards.propose(accounts.player(auth).getId(),input.text()));
+        return new Receipt(awards.propose(accounts.player(auth).id(),input.text()));
     }
 }

@@ -1,6 +1,5 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * «Мои мероприятия» для клиента 1Padel.App — read-only обзор собственных
  * регистраций игрока (то же разбиение турниров по {@link TournamentStatus}, что и в
- * дашборде игрока, см. {@link TournamentService#getHistoricalAndActiveTournamentsByPlayer}).
+ * дашборде игрока, см. {@link PlayerTournamentViews#getHistoricalAndActiveTournamentsByPlayer}).
  */
 @SpringBootTest
 @TestPropertySource(properties = {
@@ -46,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TournamentServiceMyTournamentsTest {
 
     @Autowired
-    private TournamentService tournamentService;
+    private PlayerTournamentViews tournamentViews;
     @Autowired
     private TournamentRepository tournamentRepository;
     @Autowired
@@ -60,8 +58,8 @@ class TournamentServiceMyTournamentsTest {
     void jugadorSinRegistros_recibeListasVacias() {
         PlayerPadel player = createPlayer();
 
-        TournamentService.PlayerTournamentsOverview overview =
-                tournamentService.getMyTournamentsOverview(player.getId());
+        PlayerTournamentViews.PlayerTournamentsOverview overview =
+                tournamentViews.getMyTournamentsOverview(player.getId());
 
         assertThat(overview.upcoming()).isEmpty();
         assertThat(overview.historical()).isEmpty();
@@ -73,12 +71,12 @@ class TournamentServiceMyTournamentsTest {
         Tournament tournament = createTournament(TournamentStatus.REGISTRO_ABIERTO);
         createRegistration(tournament, player, RegistrationStatus.WAITLIST, 3);
 
-        TournamentService.PlayerTournamentsOverview overview =
-                tournamentService.getMyTournamentsOverview(player.getId());
+        PlayerTournamentViews.PlayerTournamentsOverview overview =
+                tournamentViews.getMyTournamentsOverview(player.getId());
 
         assertThat(overview.historical()).isEmpty();
         assertThat(overview.upcoming()).hasSize(1);
-        TournamentService.MyTournamentEntry entry = overview.upcoming().get(0);
+        PlayerTournamentViews.MyTournamentEntry entry = overview.upcoming().get(0);
         assertThat(entry.tournament().getId()).isEqualTo(tournament.getId());
         assertThat(entry.registrationStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(entry.waitlistPosition()).isEqualTo(3);
@@ -90,8 +88,8 @@ class TournamentServiceMyTournamentsTest {
         Tournament tournament = createTournament(TournamentStatus.FINALIZADO);
         createRegistration(tournament, player, RegistrationStatus.CONFIRMED, null);
 
-        TournamentService.PlayerTournamentsOverview overview =
-                tournamentService.getMyTournamentsOverview(player.getId());
+        PlayerTournamentViews.PlayerTournamentsOverview overview =
+                tournamentViews.getMyTournamentsOverview(player.getId());
 
         assertThat(overview.upcoming()).isEmpty();
         assertThat(overview.historical()).hasSize(1);
@@ -106,8 +104,8 @@ class TournamentServiceMyTournamentsTest {
         registration.cancel("prueba");
         registrationRepository.save(registration);
 
-        TournamentService.PlayerTournamentsOverview overview =
-                tournamentService.getMyTournamentsOverview(player.getId());
+        PlayerTournamentViews.PlayerTournamentsOverview overview =
+                tournamentViews.getMyTournamentsOverview(player.getId());
 
         assertThat(overview.upcoming()).isEmpty();
         assertThat(overview.historical()).isEmpty();

@@ -93,3 +93,13 @@
   @media(max-width:760px){.separate-signups{padding:18px;margin-top:23px}.separate-signups h3{font-size:1.0625rem}.night-panel .separate-signups p{font-size:.9375rem}}
 
 .vote-box input[type=search],#award-idea-text{width:100%;padding:14px;border:1px solid #c8c9ce;border-radius:12px;font:inherit;margin:12px 0}.vote-box [data-options]{display:grid;gap:8px;max-height:360px;overflow:auto;margin:16px 0}.vote-box [data-options] label{display:flex;gap:10px;align-items:center;padding:12px;border-radius:10px;background:#f4f3f8;cursor:pointer}.vote-box [data-options] label:has(input:checked){outline:2px solid #7357bb}.vote-box button:disabled{opacity:.5;cursor:default}.award-card{padding:28px;border:1px solid #e2e0e7;border-radius:20px;background:white}.award-card ul{padding-left:20px;line-height:1.8}.awards-grid{align-items:start}.account-button{text-decoration:none}#award-idea{max-width:650px}#award-idea-text{min-height:140px}[hidden]{display:none!important}.topbar .wrap{flex-wrap:wrap}.hero-title{overflow-wrap:anywhere}input:focus-visible,button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #a58de0;outline-offset:3px}@media(max-width:600px){.awards-grid{grid-template-columns:1fr}.vote-box{padding:20px}.desktop-nav{display:none}.hero-inner{overflow:hidden}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.statistics-heading{color:var(--purple,#7b2cbf);margin:0 0 12px}
+.awards-intro{max-width:780px;color:var(--muted);line-height:1.7;margin:0 0 28px}
+.award-card h3{margin:0 0 12px;font-size:1.2rem;line-height:1.4}
+.award-selection{display:inline-block;max-width:100%;margin:0 0 16px;padding:6px 10px;border-radius:10px;background:#f7f0fc;color:#7327ac;font-size:.75rem;font-weight:700;line-height:1.5}
+.award-criteria{margin:0 0 22px;color:#625861;font-size:.9375rem;line-height:1.7}
+.award-contenders{margin:0;color:#766776;font-size:.75rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.award-card ul{margin:8px 0 0}
+@media(max-width:760px){.award-card{padding:22px}.award-criteria{font-size:.9375rem}.awards-intro{font-size:.9375rem}}
+
+.suggestion-hint{margin:0 0 16px;color:var(--muted);font-size:.9375rem;line-height:1.6}

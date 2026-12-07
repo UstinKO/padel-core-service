@@ -59,38 +59,74 @@
 </template>
 <section th:fragment="admin" th:if="${@playerTelegramAccess.allowsEvent(tournament.id)}"
          class="telegram-panel" data-tg-admin
-         th:attr="data-tournament-id=${tournament.id},data-loading=#{telegram.ui.loading},data-error=#{telegram.ui.error},data-sent=#{telegram.ui.requestSent},data-summary-sent=#{telegram.ui.summarySent},data-confirmed=#{telegram.ui.confirmed},data-pending=#{telegram.ui.pending},data-not-required=#{telegram.ui.notRequired},data-declined=#{telegram.ui.declined},data-no-telegram=#{telegram.ui.noTelegram},data-delivery-error=#{telegram.ui.deliveryError},data-whatsapp-manual=#{telegram.ui.whatsappManual},data-manual-contact=#{telegram.ui.manualContact}">
-    <details class="telegram-disclosure" data-tg-disclosure
-             th:attr="data-preference-user-id=${#authentication.principal.id}">
+         th:attr="data-tournament-id=${tournament.id},data-loading=#{telegram.ui.loading},data-error=#{telegram.ui.error},data-sent=#{telegram.ui.requestSent},data-summary-sent=#{telegram.ui.summarySent},data-confirmed=#{telegram.ui.confirmed},data-pending=#{telegram.ui.pending},data-not-required=#{telegram.ui.notRequired},data-declined=#{telegram.ui.declined},data-no-telegram=#{telegram.ui.noTelegram},data-delivery-error=#{telegram.ui.deliveryError},data-whatsapp-manual=#{telegram.ui.whatsappManual},data-manual-contact=#{telegram.ui.manualContact},data-delivery-sent=#{telegram.contact.deliverySent},data-delivery-unsent=#{telegram.contact.deliveryUnsent}">
+    <div class="telegram-contact-heading">
+        <h2 th:text="#{telegram.contact.title}"></h2>
+        <th:block th:if="${pairedHelp == true or individualHelp == true}"><button th:replace="~{fragments/action-help :: help('telegram')}"></button></th:block>
+    </div>
+    <p class="telegram-note" th:text="#{telegram.contact.hint}"></p>
+    <div class="telegram-counters">
+        <span><strong data-tg-total>0</strong> <span th:text="#{telegram.ui.total}"></span></span>
+        <span><strong data-tg-connected>0</strong> <span th:text="#{telegram.contact.connected}"></span></span>
+        <span><strong data-tg-missing>0</strong> <span th:text="#{telegram.ui.noTelegram}"></span></span>
+        <span><strong data-tg-confirmed>0</strong> <span th:text="#{telegram.ui.confirmed}"></span></span>
+        <span><strong data-tg-pending>0</strong> <span th:text="#{telegram.ui.pending}"></span></span>
+    </div>
+    <div class="telegram-actions telegram-contact-actions">
+        <a class="btn btn-primary" th:href="@{/admin/tournaments/{id}/telegram/messages(id=${tournament.id})}" th:text="#{telegram.contact.write}"></a>
+        <button type="button" class="btn btn-outline" data-tg-request th:text="#{telegram.ui.request}"></button>
+        <a class="btn btn-outline" th:href="@{/admin/tournaments/{id}/telegram/messages(id=${tournament.id})} + '#message-history'" th:text="#{telegram.contact.history}"></a>
+    </div>
+    <details class="telegram-disclosure" data-tg-disclosure th:attr="data-preference-user-id=${#authentication.principal.id}">
         <summary class="telegram-disclosure-heading">
-            <h2 th:text="#{telegram.ui.adminTitle}"></h2><th:block th:if="${pairedHelp == true or individualHelp == true}"><button th:replace="~{fragments/action-help :: help('telegram')}"></button></th:block>
-            <span class="telegram-disclosure-action">
-                <span class="telegram-disclosure-arrow" aria-hidden="true"></span>
+            <h3 th:text="#{telegram.contact.responses}"></h3>
+            <span class="telegram-disclosure-action"><span class="telegram-disclosure-arrow" aria-hidden="true"></span>
                 <span class="telegram-disclosure-expand" th:text="#{telegram.ui.expand}"></span>
                 <span class="telegram-disclosure-collapse" th:text="#{telegram.ui.collapse}"></span>
-            </span>
-            <span class="telegram-counters">
-                <span><strong data-tg-total>0</strong> <span th:text="#{telegram.ui.total}"></span></span>
-                <span><strong data-tg-confirmed>0</strong> <span th:text="#{telegram.ui.confirmed}"></span></span>
-                <span><strong data-tg-pending>0</strong> <span th:text="#{telegram.ui.pending}"></span></span>
-                <span><strong data-tg-missing>0</strong> <span th:text="#{telegram.ui.noTelegram}"></span></span>
             </span>
         </summary>
         <div class="telegram-disclosure-content">
             <p th:text="#{telegram.ui.adminDescription}"></p>
             <div class="telegram-actions">
-                <button type="button" class="btn btn-primary" data-tg-request th:text="#{telegram.ui.request}"></button>
                 <button type="button" class="btn btn-outline" data-tg-refresh th:text="#{telegram.ui.refresh}"></button>
                 <button sec:authorize="hasRole('SUPER_ADMIN')" type="button" class="btn btn-outline" data-tg-summary th:text="#{telegram.ui.summary}"></button>
             </div>
             <ul class="telegram-participants" data-tg-participants></ul>
         </div>
     </details>
+    <dialog class="telegram-confirmation-dialog" data-tg-compose-dialog aria-labelledby="tg-confirmation-title">
+        <h3 id="tg-confirmation-title" th:text="#{telegram.contact.previewTitle}"></h3>
+        <div hidden>
+            <span th:each="key : ${#strings.arraySplit('loading,error,session,stale,uncertain,sending,sent,recipients,language_ru,language_es,language_en', ',')}"
+                  th:attr="data-key=${key}" th:text="${#messages.msg('telegram.contact.' + key)}"></span>
+        </div>
+        <p data-confirmation-counts></p>
+        <p data-confirmation-status role="status" aria-live="polite"></p>
+        <section data-confirmation-edit>
+            <p th:text="#{telegram.contact.editHint}"></p>
+            <p data-confirmation-empty hidden th:text="#{telegram.contact.empty}"></p>
+            <div data-confirmation-messages></div>
+            <div class="telegram-actions">
+                <button type="button" class="btn btn-primary" data-confirmation-review disabled th:text="#{telegram.contact.review}"></button>
+                <button type="button" class="btn btn-outline" data-confirmation-refresh th:text="#{telegram.contact.refresh}"></button>
+            </div>
+        </section>
+        <section data-confirmation-final hidden>
+            <p th:text="#{telegram.contact.finalHint}"></p>
+            <div data-confirmation-final-messages></div>
+            <div class="telegram-actions">
+                <button type="button" class="btn btn-primary" data-confirmation-send disabled th:text="#{telegram.contact.send}"></button>
+                <button type="button" class="btn btn-outline" data-confirmation-back th:text="#{telegram.contact.edit}"></button>
+            </div>
+        </section>
+        <button type="button" class="btn btn-outline telegram-confirmation-close" data-confirmation-close th:text="#{telegram.contact.close}"></button>
+    </dialog>
     <p data-tg-status role="status" aria-live="polite" th:text="#{telegram.ui.loading}"></p>
 </section>
 <th:block th:fragment="assets" th:if="${@environment.getProperty('telegram.players.enabled') == 'true'}">
     <link rel="stylesheet" th:href="@{/css/player-telegram.css}">
     <script th:src="@{/js/player-telegram.js}" defer></script>
+    <script th:src="@{/js/player-telegram-confirmations.js}" defer></script>
 </th:block>
 </body>
 </html>

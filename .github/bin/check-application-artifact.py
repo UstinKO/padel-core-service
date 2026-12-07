@@ -19,6 +19,9 @@ REQUIRED.update(PREFIX + 'elo/' + name + '.class' for name in (
     'EloMatchHistory', 'EloMatchHistory$Match', 'PreviewEloCorrections', 'PreviewEloCorrections$Score',
     'EloPilotFeedback', 'EloPilotFeedback$Entry', 'EloPilotFeedback$Source', 'EloPilotFeedback$Topic',
     'EloPilotFeedback$MailStatus'))
+REQUIRED.update(PREFIX + 'testtournament/' + name + '.class' for name in (
+    'ManualTournamentRegistration', 'TestTournamentPlayers', 'TestTournamentRoster',
+    'TestTournamentRoster$Stats', 'TestTournamentRosterReader'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
@@ -26,6 +29,10 @@ REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore$NewRecipient', 'TelegramCampaignStore$Dispatch', 'TelegramCampaignStore$StoredRecipient',
     'TelegramAudienceData', 'TelegramAudienceData$Event', 'TelegramAudienceData$Player'))
 REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in (
+    'AdminXlsxExportSource', 'AdminXlsxExportSource$Dataset', 'AdminXlsxExportSource$SheetRows',
+    'AdminXlsxExportSource$CellValue', 'AdminXlsxExportSource$EmptyValue', 'AdminXlsxExportSource$NumberValue',
+    'AdminXlsxExportSource$BooleanValue', 'AdminXlsxExportSource$TextValue', 'AdminXlsxExportSource$DateValue',
+    'AdminXlsxExportSource$ReadFailure',
     'ResultExportAudit', 'ResultExportAudit$Entry', 'ResultExportFormat', 'ResultExportSource',
     'ResultExportSource$Inputs', 'ResultExportSource$Event', 'ResultExportSource$KingRun',
     'ResultExportSource$Team', 'ResultExportSource$Profile', 'ResultExportSource$Match', 'TournamentAuditExport'))
@@ -42,16 +49,23 @@ REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
     'ReceiptData$File', 'ReceiptData$RegistrationRef', 'ReceiptData$Player', 'ReceiptData$Registration'))
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
+    'PlayerDirectory', 'PlayerDirectory$Page', 'PlayerSidePreferences', 'PlayerSidePreferences$State',
+    'PlayerSidePreferences$Participant',
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
     'OwnerAccounts', 'OwnerAccounts$Login', 'OwnerAccounts$Profile', 'PlayerIdentity',
     'PlayerProfiles', 'PlayerProfiles$Profile', 'PlayerProfiles$Login', 'PlayerProfiles$ProfileUpdate',
+    'PlayerProfiles$NewPlayer', 'PlayerDuplicateAuditSource', 'PlayerDuplicateAuditSource$Snapshot',
+    'ProfileMergePlayers', 'ProfileMergePreparation', 'ProfileMergePreparation$Plan',
     'PlayerContacts', 'PlayingSide', 'GuestProfileClaims', 'GuestProfileClaims$Claim',
     'GuestProfileHistory', 'GuestProfileHistory$Counts',
 ])
 REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'Nivel', 'GenderFormat', 'PublicCatalogFilter', 'DeclaredEventLevel', 'PublicTournamentCatalog',
     'PublicTournamentCatalog$Event', 'PublicTournamentCatalog$Page', 'PublicTournamentCatalog$Participation',
-    'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details'))
+    'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details',
+    'TournamentAccessLookup', 'TournamentAccessContext', 'TournamentCard', 'TournamentCard$Fields',
+    'TournamentCard$Contact', 'TournamentCardStore', 'PlayerTournamentReads',
+    'PlayerTournamentReads$Registration', 'PlayerTournamentReads$TournamentSnapshot'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
@@ -64,6 +78,11 @@ REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'ranking/' + name + '.class' for name in (
     'ClassicRankings', 'ClassicRankings$Standing', 'ClassicMatchScore', 'RankingService', 'RankingStatistics'))
 REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
+    'PlayerEventRegistrations', 'PlayerEventRegistrations$Event', 'PlayerEventRegistrations$Registration',
+    'PlayerEventRegistrations$ReviewRegistration', 'PlayerEventRegistrations$ActivePayment',
+    'TournamentRegistrations', 'TournamentRegistrations$View', 'TournamentRegistrations$Placement',
+    'PairRegistrations', 'PairRegistration', 'PairRegistration$Terms', 'CancellationHistory$Candidate',
+    'RegistrationPairPositions', 'RegistrationPairPositions$Entry',
     'RegistrationSource', 'ParticipationRequestStore', 'ParticipationRequestStore$Request',
     'ParticipationRequestStore$Trigger', 'ParticipationStatus', 'PairProposalResponses', 'PairProposalResponses$Response',
     'SoloRegistrationReminders', 'SoloRegistrationReminders$Candidate', 'SoloRegistrationReminders$PartnerData',
@@ -96,7 +115,7 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
 FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
-             b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/']
+             b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
 
 
 def type_references(code):

@@ -6,6 +6,8 @@ import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapperImpl;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TournamentRegistrationMapperNivelTest {
 
-    private final TournamentRegistrationMapper mapper = new TournamentRegistrationMapperImpl();
+    private final LegacyTournamentRegistrationMapper mapper = new LegacyTournamentRegistrationMapper(
+            new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), new TournamentRegistrationMapperImpl());
 
     @Test
     void toDto_jugadorConNivel_mapeaPlayerNivel() {

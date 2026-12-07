@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
@@ -42,7 +43,8 @@ import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.SoloRosterTeams;
-import com.padle.core.padelcoreservice.service.RegistrationPairPositions;
+import com.padle.core.application.registration.RegistrationPairPositions;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -77,6 +79,7 @@ public class TeamPlayoffService {
     private final PlayerRepository playerRepository;
     private final PlayerService playerService;
     private final TournamentRegistrationRepository registrationRepository;
+    private final TournamentRegistrations registrationViews;
     private final WebSocketService webSocketService;
     private final PlayoffMatchingEngine matchingEngine;
     private final SoloRosterTeams soloRosterTeams;
@@ -2808,10 +2811,8 @@ public class TeamPlayoffService {
      * свободный номер по счётчику.
      */
     private int resolveTeamNumberFromRegistration(Long tournamentId, TournamentRegistration mainReg) {
-        List<TournamentRegistration> ordered = registrationRepository
-                .findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId);
-        Integer position = RegistrationPairPositions.computeDisplayedPositions(ordered)
-                .get(RegistrationPairPositions.pairGroupId(mainReg));
+        Integer position = RegistrationPairPositions.computeDisplayedPositions(registrationViews.orderedPairPositions(tournamentId))
+                .get(RegistrationSnapshotMapper.pairPosition(mainReg).groupId());
         if (position != null && !teamRepository.existsByTournamentIdAndTeamNumber(tournamentId, position)) {
             return position;
         }

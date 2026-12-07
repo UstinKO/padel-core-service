@@ -121,7 +121,10 @@ public class PlayerTelegramPoller {
             } finally {
                 connection.ifPresent(c -> store.disconnect(c.playerId()));
             }
-        } else if ((text.equals("/start") || text.equals("/help") || text.equals("/start connect"))
+        } else if ((text.equals("/contact") || text.equals("/help"))
+                && menu.contact("menu-contact:" + updateId, message.from().id(), message.from().languageCode())) {
+            return;
+        } else if ((text.equals("/start") || text.equals("/start connect"))
                 && menu.home("menu-home:" + updateId, message.from().id())) {
             return;
         } else if (text.equals("/events") && menu.list("menu-events:" + updateId, message.from().id())) {
@@ -137,7 +140,7 @@ public class PlayerTelegramPoller {
             }
         } else if (text.equals("/summary")) {
             summary.forBot(message.from().id());
-        } else if (text.equals("/start") || text.equals("/help") || text.equals("/events")) {
+        } else if (text.equals("/start") || text.equals("/help") || text.equals("/contact") || text.equals("/events")) {
             var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
                     .map(p -> p.locale()).orElse(Locale.forLanguageTag("es"));
             reply(updateId, message, "help", locale);

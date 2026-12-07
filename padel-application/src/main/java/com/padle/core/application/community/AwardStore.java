@@ -8,6 +8,7 @@ public interface AwardStore {
     void lockPlayer(long playerId);
     Optional<Candidate> candidate(long playerId);
     List<Candidate> search(String query);
+    List<Candidate> suggestions(int year, Category category);
     List<Candidate> guestCandidates(int year, Category category);
     Vote saveGuest(int year, long voterId, Category category, String guestKey, long version);
     List<Vote> votes(int year, long voterId);

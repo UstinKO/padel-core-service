@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.receipts;
 
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptData.Registration;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
@@ -10,8 +11,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -27,7 +30,40 @@ public class ReceiptRegistrations {
         if (!allowsPlayer(playerId)) {
             return List.of();
         }
-        return storage.choices(playerId).stream().filter(this::eligible).toList();
+        var now = Instant.now();
+        return storage.choices(playerId).stream().filter(this::eligible)
+                .filter(row -> deadline(row).filter(end -> !now.isAfter(end)).isPresent()).toList();
+    }
+
+    public boolean canUpload(RegistrationRef registration, long playerId) {
+        if (registration.playerId() != playerId || !allows(playerId, registration.tournamentId())) {
+            return false;
+        }
+        var now = Instant.now();
+        return storage.registration(registration.id()).filter(this::eligible)
+                .filter(row -> row.playerId() == playerId && row.version() == registration.version()
+                        && row.tournamentId() == registration.tournamentId())
+                .flatMap(ReceiptRegistrations::deadline).filter(end -> !now.isAfter(end)).isPresent();
+    }
+
+    public Registration requireUpload(long id, long playerId, long version) {
+        return requireOpen(require(id, playerId, version));
+    }
+
+    @Transactional
+    public Registration lockUpload(long tournamentId, long id, long playerId, long version) {
+        return requireOpen(lock(tournamentId, id, playerId, version));
+    }
+
+    private Registration requireOpen(Registration row) {
+        if (Instant.now().isAfter(deadline(row).orElseThrow(ReceiptRegistrations::unavailable))) {
+            throw new AccountException(HttpStatus.CONFLICT, "RECEIPT_WINDOW_CLOSED");
+        }
+        return row;
+    }
+
+    private static Optional<Instant> deadline(Registration row) {
+        return ReceiptWindow.deadline(row.start(), row.timeZone(), row.durationMinutes(), row.duration());
     }
 
     public Registration require(long id, long playerId, long version) {

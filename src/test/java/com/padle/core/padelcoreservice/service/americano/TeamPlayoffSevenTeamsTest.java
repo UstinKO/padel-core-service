@@ -4,6 +4,7 @@ import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
@@ -44,7 +45,7 @@ class TeamPlayoffSevenTeamsTest {
     private final PlayoffMatchingEngine engine = new PlayoffMatchingEngine();
     private final TeamPlayoffService service = new TeamPlayoffService(Mappers.getMapper(TeamPlayingSideMapper.class),
             tournaments, teams, rounds, matches, mock(PlayerRepository.class), mock(PlayerService.class),
-            mock(TournamentRegistrationRepository.class), mock(WebSocketService.class), engine,
+            mock(TournamentRegistrationRepository.class), mock(TournamentRegistrations.class), mock(WebSocketService.class), engine,
             mock(SoloRosterTeams.class), mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class));
     private final TeamPlayoffOpponentSources sources = new TeamPlayoffOpponentSources(matches, teams,
             Mappers.getMapper(PlayoffOpponentMapper.class), engine);

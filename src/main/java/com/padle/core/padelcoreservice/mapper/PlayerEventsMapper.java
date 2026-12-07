@@ -1,7 +1,8 @@
 package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.PlayerEvents.Event;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.registration.PlayerEventRegistrations;
+import com.padle.core.application.clubs.ClubDetails;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -10,6 +11,8 @@ import java.time.ZoneId;
 
 @Mapper(componentModel = "spring")
 public interface PlayerEventsMapper {
+    @Mapping(target = "id", source = "tournament.id")
+    @Mapping(target = "clubName", source = "club.name")
     @Mapping(target = "name", source = "tournament.nombre")
     @Mapping(target = "type", source = "tournament.tipo")
     @Mapping(target = "status", source = "tournament.estado")
@@ -17,10 +20,10 @@ public interface PlayerEventsMapper {
     @Mapping(target = "gender", source = "tournament.generoFormato")
     @Mapping(target = "level", source = "tournament.categoriaNivel")
     @Mapping(target = "startsAt", source = "tournament")
-    Event event(Tournament tournament, String clubName);
+    Event event(PlayerEventRegistrations.Event tournament, ClubDetails club);
 
-    default OffsetDateTime startsAt(Tournament tournament) {
-        return tournament.getFechaInicio().atTime(tournament.getHoraInicio())
-                .atZone(ZoneId.of(tournament.getTimeZone())).toOffsetDateTime();
+    default OffsetDateTime startsAt(PlayerEventRegistrations.Event tournament) {
+        return tournament.fechaInicio().atTime(tournament.horaInicio())
+                .atZone(ZoneId.of(tournament.timeZone())).toOffsetDateTime();
     }
 }
