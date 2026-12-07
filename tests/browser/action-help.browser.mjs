@@ -216,9 +216,10 @@ try {
     record('Клуб создал парное мероприятие через настоящую форму');
 
     await go(page,payments(account.event));
-    for (const id of account.pairs.slice(0,2).flat()) await paidPresent(page,id);
-    await include(page,account.pairs[0][0]);
-    await include(page,account.pairs[1][0]);
+    for (const pair of account.pairs.slice(0,2)) {
+        for (const id of pair) await paidPresent(page,id);
+        await include(page,pair[0]);
+    }
     await go(page,conduct(account.event));
     await page.locator('#qualCourtsInput').fill('2');
     await explanation(s,'start');
@@ -292,7 +293,8 @@ try {
 
     await go(page,payments(account.event));
     for (const id of account.pairs.slice(2).flat()) await paidPresent(page,id);
-    for (const pair of account.pairs.slice(2)) await include(page,pair[0]);
+    await navClick(page,page.locator('#paymentForm button[type="submit"]:not([name])'));
+    record('Сохранение включило все полные присутствующие пары без повторного добавления');
     await go(page,conduct(account.event));
     await page.waitForFunction(()=>document.querySelector('#newMatchTeam1')?.options.length===6);
     const options=await page.locator('#newMatchTeam1 option').evaluateAll(options=>options.map(o=>({id:o.value,name:o.textContent})));
