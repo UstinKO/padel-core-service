@@ -103,3 +103,6 @@
 @media(max-width:760px){.award-card{padding:22px}.award-criteria{font-size:.9375rem}.awards-intro{font-size:.9375rem}}
 
 .suggestion-hint{margin:0 0 16px;color:var(--muted);font-size:.9375rem;line-height:1.6}
+
+.vote-login{display:flex;align-items:center;gap:12px;width:100%;padding:16px;margin:12px 0;border:1px solid #bda3d3;border-radius:12px;background:#f6f0fc;color:#642595;font-weight:600;line-height:1.5;text-decoration:none;overflow-wrap:anywhere}
+.vote-login:hover{background:#eee3f7;border-color:#8752ad}.vote-login svg{width:22px;height:22px;flex-shrink:0}.candidate-preview{list-style:none;padding:0;margin:0;display:grid;gap:8px}.candidate-preview li{padding:12px;border-radius:10px;background:#f4f3f8;overflow-wrap:anywhere}.candidate-preview small{display:block;color:var(--muted);margin-top:4px}
