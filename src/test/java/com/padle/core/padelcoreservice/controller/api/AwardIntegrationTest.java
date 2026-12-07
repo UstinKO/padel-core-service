@@ -42,7 +42,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties={
-        "app.community.awards.tournament-id=100001843",
         "app.community.awards.open=true","app.community.awards.closes-at=2099-01-01T00:00:00Z",
         "app.community.awards.self-voting=FORBIDDEN","app.analytics.meta.enabled=false","app.analytics.meta.access-token=",
         "spring.mail.username=","spring.mail.password=","disposable-email-domains.checkers.daily-updated-domains=false",
@@ -52,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class AwardIntegrationTest {
-    private static final long EVENT = 100001843;
+    private static final long EVENT = 226;
     private static final long ORGANIZER = 184350;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;

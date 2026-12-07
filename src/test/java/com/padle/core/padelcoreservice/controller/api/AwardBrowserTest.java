@@ -52,7 +52,6 @@ import static org.mockito.Mockito.*;
 // Сценарии имеют отдельные счётчики API: история рассылки не расходует лимит проверки языков.
 @DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "app.community.awards.tournament-id=100001844",
         "app.community.awards.open=true", "app.community.awards.closes-at=2099-01-01T00:00:00Z", "app.community.awards.self-voting=FORBIDDEN", "server.address=127.0.0.1", "app.scheduling.enabled=false", "telegram.enabled=false",
         "app.security.persistent-web-sessions=true", "app.security.whitelisted-ips=127.0.0.1",
         "spring.datasource.url=jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:${BROWSER_QA_DB_PORT:5432}/${BROWSER_QA_DB_NAME:padel_browser_qa}",
@@ -89,7 +88,7 @@ class AwardBrowserTest {
                 .tipo(TournamentType.CANCHA_ABIERTA).modalidad(Modalidad.INDIVIDUAL).generoFormato(GenderFormat.MIXTO)
                 .categoriaNivel(Nivel.TODOS).cupoMax(28).precio(new BigDecimal("40000"))
                 .moneda("ARS").estado(TournamentStatus.REGISTRO_ABIERTO).contactoOrganizador("test@example.test").build());
-        jdbc.update("UPDATE tournaments_db SET id=100001844 WHERE id=?", event.getId());
+        jdbc.update("UPDATE tournaments_db SET id=226 WHERE id=?", event.getId());
         var second = player("Second voter");
         awards.vote(second.getId(), Category.STABILITY, other.getId(), 0);
         awards.vote(second.getId(), Category.DREAM_PARTNER, target.getId(), 0);
