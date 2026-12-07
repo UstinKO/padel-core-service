@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
+import com.padle.core.application.conduct.americano.PlayoffStage;
+import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
@@ -193,6 +196,31 @@ class PublicLiveIntegrationTest {
         assertThat(actual.rounds()).flatExtracting(Round::matches).hasSize(1);
         var body = mvc.perform(get(url(event))).andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("email", "phone", "password", "note", "secret@example.com");
+    }
+
+    @Test
+    void playoffUsesSavedNextSlotAndGamesToDetermineTheWinner() throws Exception {
+        var event = event(TournamentType.AMERICANO_TEAMS);
+        seedPlayoff(event, 8);
+        var round = rounds.save(AmericanoRound.builder().tournament(event).roundNumber(2)
+                .pointsPerMatch(6).isDoubles(true).courts(2).phase(TournamentPhase.PLAYOFF).build());
+        var nextRound = rounds.save(AmericanoRound.builder().tournament(event).roundNumber(3)
+                .pointsPerMatch(6).isDoubles(true).courts(2).phase(TournamentPhase.PLAYOFF).build());
+        var next = matches.save(AmericanoMatch.builder().tournament(event).round(nextRound)
+                .matchNumber(1).isDoubles(true).playoffStage(PlayoffStage.QUARTER_FINAL).build());
+        var match = matches.save(AmericanoMatch.builder().tournament(event).round(round).matchNumber(1).courtNumber(1)
+                .isDoubles(true).playoffStage(PlayoffStage.ROUND_OF_16).status(AmericanoRoundStatus.COMPLETED)
+                .team1Games(3).team2Games(6).team1Score(12).team2Score(9)
+                .nextMatchId(next.getId()).nextMatchSlot(2).build());
+        em.flush();
+        em.clear();
+
+        mvc.perform(get(url(event))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.metadata.phase").value("PLAYOFF"))
+                .andExpect(jsonPath("$.rounds[0].matches[0].id").value(match.getId()))
+                .andExpect(jsonPath("$.rounds[0].matches[0].firstWinner").value(false))
+                .andExpect(jsonPath("$.rounds[0].matches[0].nextMatchId").value(next.getId()))
+                .andExpect(jsonPath("$.rounds[0].matches[0].nextSlot").value(2));
     }
 
     @Test

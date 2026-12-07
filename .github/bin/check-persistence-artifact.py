@@ -73,6 +73,8 @@ RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+PUBLIC_LIVE_CLASSES = {PERSISTENCE + 'conduct/live/' + name + '.class'
+                       for name in ('JpaPublicLiveData', 'PublicLiveDataMapper', 'PublicLiveDataMapperImpl')}
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
 SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 TELEGRAM_CAMPAIGN_ADAPTER = PERSISTENCE + 'telegram/JdbcTelegramCampaignStore'
@@ -85,7 +87,7 @@ TEST_TOOL_ADAPTERS = {PERSISTENCE + 'testtournament/' + name + '.class' for name
     'JdbcTestTournamentRosterReader', 'TestRegistrationWrites')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
-            | TEST_TOOL_ADAPTERS
+            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -146,6 +148,18 @@ EMAIL_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'service/PairTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
     CLASSES + LEGACY + 'service/TournamentNotificationService': (REGISTRATION_PORT + b'$View',),
     CLASSES + LEGACY + 'service/EmailService': (b'com/padle/core/application/identity/PlayerIdentity',),
+}
+PUBLIC_LIVE_PORT = b'com/padle/core/application/conduct/live/PublicLiveData'
+HISTORY_PORT = b'com/padle/core/application/conduct/history/'
+PUBLIC_LIVE_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicLiveService': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'mapper/PublicLiveMapper': (PUBLIC_LIVE_PORT + b'$MatchLinks', PUBLIC_LIVE_PORT + b'$KingCourt'),
+    CLASSES + LEGACY + 'mapper/PublicLiveMapperImpl': (PUBLIC_LIVE_PORT + b'$KingPlayer',),
+    CLASSES + LEGACY + 'service/conduct/TournamentConductHistory': (
+        HISTORY_PORT + b'ConductResultTarget', HISTORY_PORT + b'ConductSnapshots', HISTORY_PORT + b'ConductVersions'),
 }
 REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
     'service/IndividualRegistrationService', 'service/TournamentParticipationService',
@@ -324,6 +338,10 @@ def check_archive(path, source):
             path = client + '.class'
             if path not in names or any(contract not in app.read(path) for contract in contracts):
                 raise ValueError('Клиент почтовых уведомлений должен использовать прикладные контракты: ' + client)
+        for client, contracts in PUBLIC_LIVE_CLIENT_CONTRACTS.items():
+            path = client + '.class'
+            if path not in names or any(contract not in app.read(path) for contract in contracts):
+                raise ValueError('Клиент публичного табло или истории должен использовать прикладные контракты: ' + client)
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
@@ -334,6 +352,7 @@ def check_archive(path, source):
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
                 code = app.read(name)
+                enclosing_class = name.removesuffix('.class').split('$', 1)[0]
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
                 if name.removesuffix('.class').split('$', 1)[0] == ADMIN_XLSX_CONTROLLER and any(
@@ -360,6 +379,10 @@ def check_archive(path, source):
                         marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (
                             b'org/hibernate/', b'SELECT ', b'/service/LegacyGuestPartnerNotice')):
                     raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
+                if enclosing_class in PUBLIC_LIVE_CLIENT_CONTRACTS and (
+                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/',))
+                        or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
+                    raise ValueError('Клиент публичного табло или истории обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
                                                       b'/conduct/kingofcourt/TournamentKingOfCourtRepository',
