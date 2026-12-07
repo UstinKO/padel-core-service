@@ -1,3 +1,9 @@
+Блок связи турнира: видимые счётчики/действия в player-telegram :: admin, правка и финальная проверка запросов в player-telegram-confirmations.js. Редактор мероприятия начинает с MAIN. [Интерфейс](../docs/player-telegram-interface.md).
+
+Ручной запрос участия: TelegramConfirmationComposer готовит короткоживущий предпросмотр и проверяет утверждённые тексты/снимок перед прежней доставкой. [Контракт](../docs/endpoints/player-telegram.md).
+
+Проба Telegram: TelegramCampaignService.prepared разрешает canTest при пустой аудитории с прежней проверкой главного организатора. Без доступных адресатов переводчик не вызывается; TEST использует исходный текст и оставляет исходную кампанию DRAFT. [Контракт](../docs/endpoints/player-telegram.md).
+
 Локализованные кампании: TelegramCampaignTranslationService / TelegramCampaignTranslator готовят переводы OpenAI без отправки; CampaignModels.Texts и снимок языка/текста адресата, v1.96. [Контракт](../docs/endpoints/player-telegram.md).
 Редактор языковых кампаний: telegram-messages.js готовит переводы по одному исходнику, позволяет проверить версии; подтверждение/история используют снимок адресатов. Браузерная приёмка в TelegramMessagePreviewBrowserTest. [Интерфейс](../docs/player-telegram-interface.md).
 
@@ -735,6 +741,8 @@ production не подключается. `lab.py render --volume-map` выво�
 
 Календарь админки: `GET /api/admin/events/calendar` — `AdminCalendarController` / `AdminCalendarService`, права на события и фильтры, локальные дата/время с зоной, все события месяца. [Контракт](../docs/endpoints/admin-event-calendar.md).
 
+Меню Telegram: PlayerEvents.Entry.cancellationDeadlinePassed объясняет закрытую отмену, не меняя доступные действия. PlayerTelegramOrganizerContact строит личную ссылку из профиля настроенного организатора; /contact и совместимый /help показывают кнопку без отправки сообщений организатору. [Уточнение](../specs/features/LFPT-1819-telegram-cancellation-contact.md).
+
 Telegram для игроков: PlayerTelegramController, TelegramParticipationCoordinator и пакет telegram/. PlayerTelegramMenu использует PlayerEventsService для своих мероприятий и подтверждаемого личного выхода; /events показывает список, /summary сохраняет организаторский сценарий. Контракт и включение: [player-telegram](../docs/endpoints/player-telegram.md). Флаг telegram.players.enabled до согласованного выпуска выключен.
 
 Предпочтение связи игрока: `player_contact_preferences`, схема v1.87. `PUT /api/players/me/telegram/preference` меняет только текущий профиль; WhatsApp отключает Telegram и старые ссылки, автоматической WA-отправки нет. Сводка содержит предпочтение и ручные контакты. Язык текущего сайта сохраняется для сообщений при создании ссылки подключения.
@@ -798,3 +806,5 @@ LFPT-1487: общий action-help используется на этапах Kin
 - `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
 - Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
 - Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
+
+Чеки после старта: ReceiptWindow использует EventSchedule (минуты/текст, fallback 4 часа) и добавляет 2 часа. ReceiptRegistrations разделяет проверку срока новой загрузки и прежние проверки ручного принятия. PlayerTelegramMenu дополняет будущие записи недавними из истории, разрешёнными для чека; действия участия после старта закрыты. [Объём](../specs/features/LFPT-1825-receipt-after-event.md).

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.receipts.ReceiptData.State;
+
 import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.receipts.ReceiptData;
@@ -36,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -57,6 +61,7 @@ import static org.mockito.Mockito.*;
 @Transactional
 class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramApi api;
+    @MockitoBean PlayerTelegramOrganizerContact contact;
     @MockitoBean PlayerTelegramFiles files;
     @MockitoBean ReceiptProperties receiptProperties;
     @MockitoBean EmailService email;
@@ -101,6 +106,29 @@ class PlayerTelegramMenuIntegrationTest {
         cleanup.executeWithoutResult(status -> jdbc.update(
                 "DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
                 initialDeliveryId, IDS.get()));
+    }
+
+    @Test void expiredCancellationExplainsNextStepAndContactCommandsDoNotChangeRegistration() {
+        var row = row("ru");
+        row.getTournament().setDeadlineCancelacion(LocalDateTime.now().minusMinutes(1));
+        tournaments.saveAndFlush(row.getTournament());
+        when(contact.url()).thenReturn(java.util.Optional.of("https://t.me/fixture_organizer"));
+        connect(row.getPlayer());
+        assertThat(buttons()).anyMatch(button -> "Связаться с организатором".equals(button.text()));
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(last().text()).contains("Срок самостоятельной отмены истёк", "свяжись с организатором");
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && button.callbackData().startsWith("m:w:"));
+        assertThat(buttons()).anyMatch(button -> "https://t.me/fixture_organizer".equals(button.url()));
+        command("/contact");
+        assertThat(last().text()).contains("личный Telegram");
+        command("/help");
+        assertThat(last().text()).contains("личный Telegram");
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(row.getCancellationVersion()).isZero();
+        assertThat(requests.findCurrent(row.getId())).isEmpty();
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
     }
 
     @Test void playerCanOpenOwnEventsConfirmKeepThenWithdrawWithoutAutomaticRequests() {
@@ -316,6 +344,61 @@ class PlayerTelegramMenuIntegrationTest {
                 .pairBookingId(row.getPairBookingId()).pairBookedBy(row.getPlayer().getId())
                 .queuedAt(row.queueTime()).isDoubleRegistration(true).status(status).isActive(true).build());
         return registrations.saveAndFlush(row);
+    }
+
+    @Test void startedEventRemainsInMenuForReceiptWithoutReopeningParticipationActions() {
+        var row = row("ru");
+        var start = ZonedDateTime.now(ZoneId.of("America/Argentina/Buenos_Aires")).minusHours(1);
+        row.getTournament().setFechaInicio(start.toLocalDate());
+        row.getTournament().setHoraInicio(start.toLocalTime());
+        row.getTournament().setDurationMinutes(120);
+        tournaments.saveAndFlush(row.getTournament());
+        when(receiptProperties.pilotEnabled()).thenReturn(false);
+        connect(row.getPlayer());
+        click("m:events:0");
+        var view = buttonStarting("m:v:").callbackData();
+        click(view);
+        assertThat(last().text()).contains("двух часов после");
+        assertThat(buttons()).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("r:"));
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && (button.callbackData().startsWith("m:c:") || button.callbackData().startsWith("m:w:")
+                || button.callbackData().startsWith("m:d:")));
+        assertThat(requests.findCurrent(row.getId())).isEmpty();
+        poller.handle(new Update(IDS.incrementAndGet(), new Message(IDS.incrementAndGet(), new User(userId),
+                new Chat(userId, "private"), null, List.of(), new Document("fixture-file", "application/pdf", 50L)), null));
+        click(buttonStarting("q:").callbackData());
+        assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
+                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(State.PENDING));
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+        row.getTournament().setFechaInicio(start.minusDays(1).toLocalDate());
+        tournaments.saveAndFlush(row.getTournament());
+        click(view);
+        assertThat(last().text()).contains("больше недоступна");
+        assertThat(row.getIsActive()).isTrue();
+    }
+
+    @Test void startedPairDoesNotOfferPartnerReplacementOrCancellation() {
+        var row = pair("en", RegistrationStatus.CONFIRMED);
+        var start = ZonedDateTime.now(ZoneId.of("America/Argentina/Buenos_Aires")).minusMinutes(30);
+        row.getTournament().setFechaInicio(start.toLocalDate());
+        row.getTournament().setHoraInicio(start.toLocalTime());
+        row.getTournament().setDurationMinutes(90);
+        tournaments.saveAndFlush(row.getTournament());
+        when(receiptProperties.pilotEnabled()).thenReturn(false);
+        connect(row.getPlayer());
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(buttons()).noneMatch(button -> button.text().contains("partner on")
+                || button.text().contains("Cancel") || button.text().contains("replacement"));
+        assertThat(buttons()).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("r:"));
+        row.getTournament().setFechaInicio(start.plusDays(1).toLocalDate());
+        row.getTournament().setEstado(TournamentStatus.FINALIZADO);
+        tournaments.saveAndFlush(row.getTournament());
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(buttons()).noneMatch(button -> button.text().contains("partner on")
+                || button.text().contains("Cancel") || button.text().contains("replacement"));
+        assertThat(buttons()).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("r:"));
     }
 
     @Test void aReceiptRequiresExplicitEventSelectionAndNeverCreatesAPayment() {

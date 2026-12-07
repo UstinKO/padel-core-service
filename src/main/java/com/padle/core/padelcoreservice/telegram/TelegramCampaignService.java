@@ -119,7 +119,7 @@ public class TelegramCampaignService {
         boolean ready = header.state().equals("DRAFT") && header.expiresAt().isAfter(OffsetDateTime.now())
                 && guard.ready(header.tournamentId());
         var texts = Texts.fromStored(header.texts());
-        boolean canTest = ready && !available.isEmpty() && guard.self(actor, header.tournamentId())
+        boolean canTest = ready && guard.self(actor, header.tournamentId())
                 .flatMap(link -> audience.player(link.playerId()))
                 .filter(player -> !texts.localized() || !texts.forLanguage(player.locale().getLanguage()).isBlank())
                 .isPresent();

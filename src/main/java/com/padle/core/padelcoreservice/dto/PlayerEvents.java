@@ -32,7 +32,7 @@ public final class PlayerEvents {
                         ParticipationStatus participationStatus, List<Participation> participation,
                         boolean replacementNeeded, boolean replacementSearch, boolean shareContacts,
                         PaymentStatus paymentStatus, List<Action> availableActions,
-                        List<CancellationHistory.Entry> cancellations) {}
+                        List<CancellationHistory.Entry> cancellations, boolean cancellationDeadlinePassed) {}
     public record Participation(UUID requestId, String playerName, ParticipationStatus status,
                                 boolean delegated, List<ParticipationDtos.Decision> availableActions) {}
     public record Withdrawal(@NotNull @PositiveOrZero Long version) {}
