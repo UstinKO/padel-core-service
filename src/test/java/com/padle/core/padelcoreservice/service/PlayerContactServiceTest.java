@@ -1,8 +1,10 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.padelcoreservice.support.PlayerFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -37,18 +39,16 @@ class PlayerContactServiceTest {
 
     @Test
     void noMutationOnInvalidOrDuplicateTelegram() {
-        var players = mock(PlayerRepository.class);
-        var service = mock(PlayerService.class);
-        var contacts = new PlayerContactService(players, service, mock(PlayerPhoneGuard.class));
+        var players = mock(PlayerProfiles.class);
+        var storage = mock(PlayerContacts.class);
+        var contacts = new PlayerContactService(players, storage, mock(PlayerPhoneGuard.class));
         var player = PlayerPadel.builder().id(42L).telefono("original").telegramUsername("@old_user").build();
-        when(players.findById(42L)).thenReturn(Optional.of(player));
-        when(service.existsByTelegramUsername("@taken_user")).thenReturn(true);
+        when(players.findById(42L)).thenReturn(Optional.of(PlayerFixtures.profile(player)));
+        when(players.existsByTelegramUsername("@taken_user")).thenReturn(true);
         assertThatThrownBy(() -> contacts.update(42L, "+79123456789", "RU", "bad!"))
                 .isInstanceOf(ContactValidationException.class);
         assertThatThrownBy(() -> contacts.update(42L, "+79123456789", "RU", "taken_user"))
                 .isInstanceOf(ContactValidationException.class);
-        assertThat(player.getTelefono()).isEqualTo("original");
-        assertThat(player.getTelegramUsername()).isEqualTo("@old_user");
-        verify(service, never()).save(any());
+        verifyNoInteractions(storage);
     }
 }

@@ -1,0 +1,23 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.105-award-suggestions
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_award_suggestion (
+                award_year integer NOT NULL,
+                category varchar(50) NOT NULL,
+                candidate_id bigint NOT NULL REFERENCES player_padel_db(id) ON DELETE CASCADE,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (award_year,category,candidate_id)
+              );
+              INSERT INTO community_award_suggestion(award_year,category,candidate_id)
+              SELECT DISTINCT v.award_year,v.category,p.id
+              FROM community_award_vote v JOIN player_padel_db p
+                ON p.id=CASE WHEN v.candidate_id=383 THEN 174 ELSE v.candidate_id END
+              WHERE v.candidate_id IS NOT NULL
+              ON CONFLICT(award_year,category,candidate_id) DO NOTHING;
+      rollback:
+        - sql:
+            sql: DROP TABLE community_award_suggestion;

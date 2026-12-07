@@ -20,5 +20,6 @@ public final class ReceiptData {
     public record Player(long id, Locale locale, boolean active, boolean guest) {}
     public record Registration(long id, long version, long playerId, long tournamentId, String eventName,
                                LocalDateTime start, boolean playerActive, boolean guest, boolean active,
-                               RegistrationStatus status, boolean tournamentActive, TournamentStatus tournamentStatus) {}
+                               RegistrationStatus status, boolean tournamentActive, TournamentStatus tournamentStatus,
+                               String timeZone, Integer durationMinutes, String duration) {}
 }

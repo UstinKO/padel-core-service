@@ -5,7 +5,13 @@ import static com.padle.core.application.community.AwardException.Code.*;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
@@ -18,26 +24,34 @@ public class AwardService {
         this.store = store; this.settings = settings; this.clock = clock;
     }
     public Settings settings() { return settings; }
+    public List<PublicBallot> publicBallots() {
+        return Arrays.stream(Category.values())
+                .map(category -> new PublicBallot(category, suggestions(OptionalLong.empty(),category))).toList();
+    }
     public Overview overview(long playerId) {
         return new Overview(settings.year(), isOpen(), settings.closesAt(), settings.selfVoting(),
-                Arrays.stream(Category.values()).map(c -> new Ballot(c, isOpen() && canVote(playerId,c),
-                        java.util.stream.Stream.concat(
-                                suggested(c).stream().map(store::candidate).flatMap(java.util.Optional::stream)
-                                        .filter(p -> permitted(c,p.id()))
-                                        .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId)),
-                                store.guestCandidates(settings.year(),c).stream()).toList())).toList(), store.votes(settings.year(),playerId));
+                Arrays.stream(Category.values()).map(c -> new Ballot(c, isOpen(), suggestions(OptionalLong.of(playerId),c))).toList(),
+                store.votes(settings.year(),playerId));
+    }
+    private List<Candidate> suggestions(OptionalLong playerId, Category category) {
+        var initial = suggested(category).stream().map(store::candidate).flatMap(Optional::stream);
+        var profiles = uniqueProfiles(Stream.concat(initial,store.suggestions(settings.year(),category).stream()),playerId);
+        return Stream.concat(profiles,store.guestCandidates(settings.year(),category).stream()).toList();
     }
     public List<Candidate> search(long playerId, Category category, String query) {
-        if (!canVote(playerId,category)) throw new AwardException(INELIGIBLE);
         var value = query == null ? "" : query.strip();
         if (value.length() < 2 || value.length() > 100) return List.of();
-        var profiles = java.util.stream.Stream.concat(store.search(value).stream(),
-                AwardAliases.matching(value).stream().map(store::candidate).flatMap(java.util.Optional::stream))
-                .distinct().filter(p -> permitted(category,p.id()))
-                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId));
+        var profiles = uniqueProfiles(Stream.concat(store.search(value).stream(),
+                AwardAliases.matching(value).stream().map(store::candidate).flatMap(Optional::stream)),OptionalLong.of(playerId));
         var guests = store.guestCandidates(settings.year(),category).stream()
                 .filter(p -> AwardAliases.matchesGuest(p,value));
-        return java.util.stream.Stream.concat(profiles,guests).limit(50).toList();
+        return Stream.concat(profiles,guests).limit(50).toList();
+    }
+    private Stream<Candidate> uniqueProfiles(Stream<Candidate> candidates,OptionalLong playerId) {
+        return candidates.filter(p -> canonical(p.id()) == p.id())
+                .filter(p -> playerId.isEmpty() || settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId.orElseThrow()))
+                .collect(Collectors.toMap(Candidate::id,Function.identity(),(first,latest)->latest,LinkedHashMap::new))
+                .values().stream();
     }
     @Transactional
     public Vote vote(long playerId, Category category, long candidateId, long version) {
@@ -47,7 +61,6 @@ public class AwardService {
     public Vote vote(long playerId, Category category, Long candidateId, String guestKey, long version) {
         store.lockPlayer(playerId);
         if (!isOpen()) throw new AwardException(CLOSED);
-        if (!canVote(playerId,category)) throw new AwardException(INELIGIBLE);
         if (version < 0 || (candidateId == null) == (guestKey == null)) throw new AwardException(INVALID_CANDIDATE);
         var previous = store.votes(settings.year(),playerId).stream().filter(v -> v.category() == category).findFirst();
         if (guestKey != null) {
@@ -58,7 +71,7 @@ public class AwardService {
             return store.saveGuest(settings.year(),playerId,category,guestKey,version + 1);
         }
         long target = canonical(candidateId);
-        if (!permitted(category,target) || store.candidate(target).isEmpty()) throw new AwardException(INVALID_CANDIDATE);
+        if (store.candidate(target).isEmpty()) throw new AwardException(INVALID_CANDIDATE);
         if (settings.selfVoting() == SelfVoting.FORBIDDEN && target == canonical(playerId)) throw new AwardException(SELF_VOTE);
         if (previous.filter(v -> v.candidateId() != null && v.candidateId() == target).isPresent()) return previous.orElseThrow();
         requireVersion(previous,version);
@@ -82,18 +95,6 @@ public class AwardService {
     }
     public List<Proposal> proposals() { return store.proposals(settings.year()); }
     private boolean isOpen() { return settings.open() && clock.instant().isBefore(settings.closesAt()); }
-    private boolean canVote(long id, Category c) {
-        return c != Category.WOMEN_PLAYER_YEAR || store.eligible(settings.year(),canonical(id),false);
-    }
-    private boolean permitted(Category c, long id) {
-        if (canonical(id) != id) return false;
-        return switch(c) {
-            case STABILITY -> STABLE.contains(id);
-            case OPPONENTS_NIGHTMARE -> id != 165;
-            case WOMEN_PLAYER_YEAR -> store.eligible(settings.year(),id,true);
-            case DREAM_PARTNER, FIRE_ON_COURT -> true;
-        };
-    }
     private static long canonical(long id) { return id == 383 ? 174 : id; }
     private static List<Long> suggested(Category c) {
         return switch(c) {

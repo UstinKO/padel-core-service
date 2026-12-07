@@ -146,6 +146,7 @@ public class JdbcReceiptStorage implements ReceiptStorage {
         var tournament = row.getTournament();
         return new Registration(row.getId(), row.getCancellationVersion(), player.getId(), tournament.getId(),
                 tournament.getNombre(), tournament.getFechaHoraInicioCompleta(), player.isActivo(), player.isGuestAccount(),
-                Boolean.TRUE.equals(row.getIsActive()), row.getStatus(), Boolean.TRUE.equals(tournament.getIsActive()), tournament.getEstado());
+                Boolean.TRUE.equals(row.getIsActive()), row.getStatus(), Boolean.TRUE.equals(tournament.getIsActive()), tournament.getEstado(),
+                tournament.getTimeZone(), tournament.getDurationMinutes(), tournament.getDuracion());
     }
 }

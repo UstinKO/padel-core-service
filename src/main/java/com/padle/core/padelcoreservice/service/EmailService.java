@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.registration.PairReplacementNotices;
 import com.padle.core.padelcoreservice.util.TournamentLevelText;
 
-import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.padelcoreservice.annotation.MetricTag;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.annotation.TrackErrors;
@@ -960,7 +960,7 @@ public class EmailService {
     /**
      * Email-напоминание за 5ч до начала индивидуального турнира (AMERICANO, KING_OF_COURT).
      * Текст письма (приветствие, адрес, время, штраф за опоздание) по требованию заказчика
-     * фиксирован на испанском — по предпочитаемому языку игрока (`PlayerPadel.getLocale()`)
+     * фиксирован на испанском — по предпочитаемому языку игрока
      * локализуется только кнопка-ссылка на турнир.
      */
     @Timed(name = "email.send.time", tags = {"service=email", "type=individual_tournament_reminder"})
@@ -1059,7 +1059,7 @@ public class EmailService {
      * Универсальный метод для отправки HTML писем (БЕЗ ИЗМЕНЕНИЙ)
      */
     private void sendHtmlEmail(String to, String subject, String htmlContent) throws MessagingException {
-        if (to == null || to.isBlank() || PlayerPadel.isGuestEmail(to)) {
+        if (to == null || to.isBlank() || PlayerIdentity.isGuestEmail(to)) {
             return;
         }
         MimeMessage message = mailSender.createMimeMessage();

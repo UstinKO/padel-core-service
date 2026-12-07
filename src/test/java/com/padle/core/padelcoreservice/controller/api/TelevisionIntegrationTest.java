@@ -77,7 +77,8 @@ class TelevisionIntegrationTest {
         stats.clear();
         var response = mvc.perform(get(url(event.getId()))).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.category").value("C6")).andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$.category").value("C6"))
+                .andExpect(jsonPath("$.gender").value("MASCULINO")).andReturn().getResponse().getContentAsString();
         assertThat(response).doesNotContain("private-tv@example.test", "telefono", "email", "password", "hasPaid", "note");
         assertThat(stats.getEntityInsertCount() + stats.getEntityUpdateCount() + stats.getEntityDeleteCount()).isZero();
         assertThat(history.revision(event.getId())).isEqualTo(version);

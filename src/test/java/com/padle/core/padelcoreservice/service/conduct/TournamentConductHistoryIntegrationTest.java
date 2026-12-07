@@ -357,6 +357,13 @@ class TournamentConductHistoryIntegrationTest {
         var second = addTeam(event);
         var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         long queued = version(event, ConductAction.QUEUE_MATCH);
+        assertThat(history.list(event, owner)).filteredOn(item -> item.id() == queued)
+                .singleElement().satisfies(item -> {
+                    assertThat(item.subjectId()).isEqualTo(match.getId());
+                    assertThat(item.roundNumber()).isEqualTo(match.getRound().getRoundNumber());
+                    assertThat(item.courtNumber()).isNull();
+                    assertThat(item.stage()).isEqualTo("QUALIFICATION");
+                });
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
         var paidTeam = teams.findById(first.getId()).orElseThrow();

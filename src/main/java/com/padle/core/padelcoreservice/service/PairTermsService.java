@@ -1,18 +1,20 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.application.registration.PairSettlements;
 import com.fasterxml.jackson.annotation.JsonFormat;
-
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistration.Terms;
+import com.padle.core.application.registration.PairRegistrations;
+import com.padle.core.application.registration.PairSettlements;
 import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.registration.Payments;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.PaymentRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -22,7 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -35,9 +39,9 @@ import java.util.UUID;
 public class PairTermsService {
     private static final ZoneId EVENT_ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
 
-    private final TournamentRepository tournaments;
-    private final TournamentRegistrationRepository registrations;
-    private final PaymentRepository payments;
+    private final TournamentCardStore tournaments;
+    private final PairRegistrations registrations;
+    private final Payments payments;
     private final PairSettlements ledger;
     private final TournamentNotificationService notifications;
 
@@ -58,47 +62,52 @@ public class PairTermsService {
 
     @Transactional(readOnly = true)
     public Optional<Offer> offer(Long tournamentId) {
-        return tournaments.findById(tournamentId).filter(this::canOffer).map(this::offerFor);
+        return tournaments.find(tournamentId).filter(this::canOffer).map(this::offerFor);
     }
 
     @Transactional(readOnly = true)
     public Optional<Offer> offer(Long tournamentId, Long playerId) {
         return offer(tournamentId).filter(ignored -> registrations
-                .findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, playerId)
-                .map(row -> canFormFromSolo(row)).orElse(true));
+                .activeForPlayer(tournamentId, playerId)
+                .map(row -> canFormFromSolo(row.getId(), row.getMainPlayerId(),
+                        row.getPartner() != null, row.getStatus())).orElse(true));
     }
 
-    boolean canFormFromSolo(TournamentRegistration row) {
-        return row.getMainPlayerId() == null && row.getPartner() == null
-                && (row.getStatus() == RegistrationStatus.SOLO_SEARCH || row.getStatus() == RegistrationStatus.SOLO_ADD_LATER
-                    || row.getStatus() == RegistrationStatus.WAITLIST)
-                && !hasUnassignedPayments(List.of(row));
+    boolean canFormFromSolo(View row) {
+        return canFormFromSolo(row.id(), row.mainPlayerId(), row.partner() != null, row.status());
     }
 
-    boolean canOffer(Tournament tournament) {
-        return enabled && tournament.getTipo() == TournamentType.AMERICANO_TEAMS
+    private boolean canFormFromSolo(Long id, Long mainPlayerId, boolean hasPartner, RegistrationStatus status) {
+        return mainPlayerId == null && !hasPartner
+                && (status == RegistrationStatus.SOLO_SEARCH || status == RegistrationStatus.SOLO_ADD_LATER
+                    || status == RegistrationStatus.WAITLIST)
+                && !hasUnassignedPayment(id);
+    }
+
+    boolean canOffer(TournamentCard tournament) {
+        return enabled && tournament.fields().tipo() == TournamentType.AMERICANO_TEAMS
                 && isCancellable(tournament)
-                && tournament.getEstado() == TournamentStatus.REGISTRO_ABIERTO;
+                && tournament.fields().estado() == TournamentStatus.REGISTRO_ABIERTO;
     }
 
-    Offer validateNewBooking(Long tournamentId, String token) {
-        if (!enabled && token == null) return null;
-        Tournament tournament = lock(tournamentId);
+    Optional<Offer> validateNewBooking(Long tournamentId, String token) {
+        if (!enabled && token == null) return Optional.empty();
+        var tournament = lock(tournamentId);
         if (!canOffer(tournament)) {
             if (token != null) throw conflict("PAIR_TERMS_CHANGED");
-            return null;
+            return Optional.empty();
         }
-        Offer offer = offerFor(tournament);
+        var offer = offerFor(tournament);
         requireToken(offer.token(), token);
-        return offer;
+        return Optional.of(offer);
     }
 
     @Transactional(readOnly = true)
     public BookingTerms bookingTerms(Long tournamentId, Long playerId) {
-        TournamentRegistration registration = activeRegistration(tournamentId, playerId);
-        Tournament tournament = registration.getTournament();
-        if (accepted(registration)) {
-            return new BookingTerms(acceptedOffer(tournament, registration), false, true);
+        var registration = activeRegistration(tournamentId, playerId);
+        var tournament = registration.getTournament();
+        if (registration.hasAcceptedPairTerms()) {
+            return new BookingTerms(acceptedOffer(tournament, registration.getTerms()), false, true);
         }
         boolean eligible = canAccept(tournament, registration, playerId);
         return new BookingTerms(eligible ? offerFor(tournament) : null, eligible, false);
@@ -106,46 +115,25 @@ public class PairTermsService {
 
     @Transactional
     public BookingTerms accept(Long tournamentId, Long playerId, String token) {
-        Tournament tournament = lock(tournamentId);
-        TournamentRegistration registration = activeRegistration(tournamentId, playerId);
-        if (accepted(registration) && Objects.equals(registration.getPairBookedBy(), playerId)) {
-            return new BookingTerms(acceptedOffer(tournament, registration), false, true);
+        var tournament = lock(tournamentId);
+        var registration = activeRegistration(tournamentId, playerId);
+        if (registration.hasAcceptedPairTerms() && Objects.equals(registration.getPairBookedBy(), playerId)) {
+            return new BookingTerms(acceptedOffer(tournament, registration.getTerms()), false, true);
         }
         if (!canAccept(tournament, registration, playerId)) throw conflict("PAIR_TERMS_UNAVAILABLE");
-        Offer offer = offerFor(tournament);
+        var offer = offerFor(tournament);
         requireToken(offer.token(), token);
-        LocalDateTime acceptedAt = now();
         var rows = members(registration);
-        rows.forEach(row -> recordAcceptance(row, offer, playerId, acceptedAt));
-        rows.stream().filter(row -> !row.getPlayer().getId().equals(playerId)).forEach(row ->
-                notifications.sendPairTermsNotice(row.getPlayer(), offer, tournament.getClubId(), row.getStatus()));
+        registrations.setTerms(rows.stream().map(PairRegistration::getId).toList(),
+                acceptedSnapshot(offer, playerId, now()));
+        rows.stream().filter(row -> !row.getPlayer().id().equals(playerId)).forEach(row ->
+                notifications.sendPairTermsNotice(row.getPlayer(), offer, tournament.fields().clubId(), row.getStatus()));
         return new BookingTerms(offer, false, true);
     }
 
-    static void recordAcceptance(TournamentRegistration row, Offer offer, Long booker, LocalDateTime acceptedAt) {
-        row.setPairTermsVersion(offer.version());
-        row.setPairTermsAcceptedAt(acceptedAt);
-        row.setPairTermsAcceptedBy(booker);
-        row.setPairTermsPricePerPlayer(offer.pricePerPlayer());
-        row.setPairTermsCurrency(offer.currency());
-        row.setPairTermsFreeUntil(offer.freeUntil().toLocalDateTime());
-        row.setPairTermsLateFraction(PairCancellationPolicy.LATE_FRACTION);
-    }
-
-    static void copyAcceptance(TournamentRegistration source, TournamentRegistration target) {
-        target.setPairTermsVersion(source.getPairTermsVersion());
-        target.setPairTermsAcceptedAt(source.getPairTermsAcceptedAt());
-        target.setPairTermsAcceptedBy(source.getPairTermsAcceptedBy());
-        target.setPairTermsPricePerPlayer(source.getPairTermsPricePerPlayer());
-        target.setPairTermsCurrency(source.getPairTermsCurrency());
-        target.setPairTermsFreeUntil(source.getPairTermsFreeUntil());
-        target.setPairTermsLateFraction(source.getPairTermsLateFraction());
-    }
-
-    static boolean accepted(TournamentRegistration row) {
-        return row.getPairBookingId() != null && row.getPairBookedBy() != null
-                && row.getPairTermsAcceptedAt() != null && row.getPairTermsVersion() != null
-                && row.getPairTermsVersion() > 0 && Objects.equals(row.getPairBookedBy(), row.getPairTermsAcceptedBy());
+    static Terms acceptedSnapshot(Offer offer, long booker, LocalDateTime acceptedAt) {
+        return new Terms(offer.version(), acceptedAt, booker, offer.pricePerPlayer(), offer.currency(),
+                offer.freeUntil().toLocalDateTime(), PairCancellationPolicy.LATE_FRACTION);
     }
 
     @Transactional(readOnly = true)
@@ -155,62 +143,88 @@ public class PairTermsService {
 
     @Transactional(readOnly = true)
     public Cancellation cancellation(Long tournamentId, Long playerId) {
-        TournamentRegistration row = activeRegistration(tournamentId, playerId);
-        return cancellation(row.getTournament(), row);
+        return cancellation(activeRegistration(tournamentId, playerId));
     }
 
-    Cancellation cancellation(Tournament tournament, TournamentRegistration row) {
+    Cancellation cancellationFor(long registrationId) {
+        return cancellation(registration(registrationId));
+    }
+
+    private Cancellation cancellation(PairRegistration row) {
+        var tournament = row.getTournament();
         if (!isCancellable(tournament)) throw conflict("PAIR_CANCELLATION_UNAVAILABLE");
-        var participants = members(row).stream().map(r -> r.getPlayer().getId()).sorted().toList();
+        var participants = members(row).stream().map(member -> member.getPlayer().id()).sorted().toList();
         boolean hasPartner = participants.size() > 1;
-        boolean agreed = accepted(row);
-        boolean canLeave = hasPartner && (agreed || tournament.canCancelRegistration());
-        if (!agreed) {
+        if (!row.hasAcceptedPairTerms()) {
             String token = token(row.getId(), row.getRegistrationDate(), row.getPairBookingId(), participants, "legacy");
-            return new Cancellation(token, true, false, canLeave, hasPartner, null, null,
-                    null, null, null, null, null, null);
+            return new Cancellation(token, true, false, hasPartner && canCancelRegistration(tournament), hasPartner,
+                    null, null, null, null, null, null, null, null);
         }
 
-        String currency = row.getPairTermsCurrency();
+        var terms = row.getTerms();
+        String currency = terms.currency();
         BigDecimal total = amountPaid(row.getPairBookingId(), currency);
-        var quote = PairCancellationPolicy.quoteFromTerms(row.getPairTermsFreeUntil(), now(),
-                row.getPairTermsPricePerPlayer(), row.getPairTermsLateFraction(), total, false);
-        String token = token(row.getPairBookingId(), row.getPairTermsVersion(), quote, currency, participants,
-                tournament.getPaymentInstructions(), tournament.getContactoOrganizador());
-        return new Cancellation(token, false, quote.late(), canLeave, hasPartner, offset(quote.freeUntil()), currency,
+        var quote = PairCancellationPolicy.quoteFromTerms(terms.freeUntil(), now(),
+                terms.pricePerPlayer(), terms.lateFraction(), total, false);
+        var fields = tournament.fields();
+        String organizerContact = fields.contact().contactoOrganizador();
+        String token = token(row.getPairBookingId(), terms.version(), quote, currency, participants,
+                fields.paymentInstructions(), organizerContact);
+        return new Cancellation(token, false, quote.late(), hasPartner, hasPartner, offset(quote.freeUntil()), currency,
                 quote.obligation(), quote.alreadyPaid(), quote.remainingDue(), quote.refundable(),
-                tournament.getPaymentInstructions(), tournament.getContactoOrganizador());
+                fields.paymentInstructions(), organizerContact);
+    }
+
+    private boolean canCancelRegistration(TournamentCard tournament) {
+        var fields = tournament.fields();
+        return LocalDateTime.now().isBefore(TournamentCard.effectiveCancellationDeadline(
+                fields.fechaInicio(), fields.horaInicio(), fields.deadlineCancelacion()));
     }
 
     BigDecimal amountPaid(UUID bookingId, String currency) {
-        var paid = payments.findByPairBookingId(bookingId).stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()) && p.getStatus() == PaymentStatus.PAID)
+        var paid = payments.forBooking(bookingId).stream()
+                .filter(p -> Boolean.TRUE.equals(p.active()) && p.details().status() == PaymentStatus.PAID)
+                .map(Payments.Entry::details)
                 .toList();
-        if (paid.stream().anyMatch(p -> !currency.equalsIgnoreCase(p.getCurrency()))) {
+        if (paid.stream().anyMatch(p -> !currency.equalsIgnoreCase(p.currency()))) {
             throw conflict("PAIR_PAYMENT_REVIEW_REQUIRED");
         }
-        return paid.stream().map(p -> p.getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return paid.stream().map(Payments.Details::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    boolean isCancellable(Tournament tournament) {
-        return tournament.getModalidad() == Modalidad.DOBLES && startsAt(tournament).isAfter(now())
-                && Boolean.TRUE.equals(tournament.getIsActive())
-                && tournament.getEstado() != TournamentStatus.CANCELADO
-                && tournament.getEstado() != TournamentStatus.FINALIZADO;
+    boolean isCancellable(TournamentCard tournament) {
+        var fields = tournament.fields();
+        return isCancellable(fields.modalidad(), fields.fechaInicio(), fields.horaInicio(),
+                tournament.isActive(), fields.estado());
     }
 
-    void saveCancellation(TournamentRegistration row, Long playerId, Cancellation quote) {
+    static boolean isCancellable(Modalidad modality, LocalDate date, LocalTime time,
+                                 Boolean active, TournamentStatus status) {
+        return modality == Modalidad.DOBLES && date.atTime(time).isAfter(now()) && Boolean.TRUE.equals(active)
+                && status != TournamentStatus.CANCELADO && status != TournamentStatus.FINALIZADO;
+    }
+
+    void saveCancellation(long registrationId, Long playerId, Cancellation quote) {
+        var row = registration(registrationId);
         ledger.recordCancellation(new PairSettlements.Cancellation(row.getPairBookingId(),
-                row.getTournament().getId(), playerId, now(), row.getPairTermsVersion(), quote.currency(),
+                row.getTournament().id(), playerId, now(), row.getTerms().version(), quote.currency(),
                 quote.obligation(), quote.alreadyPaid(), quote.remainingDue(), quote.refundable(),
                 PairSettlementService.names(members(row)), false));
     }
 
-    List<TournamentRegistration> members(TournamentRegistration row) {
+    int memberCount(long registrationId) {
+        return members(registration(registrationId)).size();
+    }
+
+    List<Long> memberIds(long registrationId) {
+        return members(registration(registrationId)).stream().map(PairRegistration::getId).toList();
+    }
+
+    List<PairRegistration> members(PairRegistration row) {
         if (!Boolean.TRUE.equals(row.getIsActive())) return List.of();
         if (!Boolean.TRUE.equals(row.getIsDoubleRegistration())) return List.of(row);
 
-        var matches = registrations.findByTournamentId(row.getTournament().getId()).stream()
+        var matches = registrations.roster(row.getTournament().id()).stream()
                 .filter(other -> !Objects.equals(other.getId(), row.getId()))
                 .filter(other -> Boolean.TRUE.equals(other.getIsActive()))
                 .filter(other -> Boolean.TRUE.equals(other.getIsDoubleRegistration()))
@@ -220,18 +234,18 @@ public class PairTermsService {
         return matches.isEmpty() ? List.of(row) : List.of(row, matches.get(0));
     }
 
-    private boolean belongsToPair(TournamentRegistration row, TournamentRegistration other) {
+    private boolean belongsToPair(PairRegistration row, PairRegistration other) {
         UUID booking = row.getPairBookingId();
         if (booking != null || other.getPairBookingId() != null) {
             return booking != null && booking.equals(other.getPairBookingId());
         }
 
-        Long playerId = row.getPlayer().getId();
-        Long otherPlayerId = other.getPlayer().getId();
+        Long playerId = row.getPlayer().id();
+        Long otherPlayerId = other.getPlayer().id();
         var partner = row.getPartner();
         var otherPartner = other.getPartner();
-        if (partner != null && !otherPlayerId.equals(partner.getId())
-                || otherPartner != null && !playerId.equals(otherPartner.getId())) {
+        if (partner != null && !otherPlayerId.equals(partner.id())
+                || otherPartner != null && !playerId.equals(otherPartner.id())) {
             return false;
         }
         if (partner != null || otherPartner != null) return true;
@@ -241,64 +255,75 @@ public class PairTermsService {
                 && (main.equals(playerId) || main.equals(otherPlayerId));
     }
 
-    Tournament lock(Long tournamentId) {
-        return tournaments.lockById(tournamentId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    TournamentCard lock(Long tournamentId) {
+        return tournaments.lock(tournamentId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    TournamentRegistration activeRegistration(Long tournamentId, Long playerId) {
-        return registrations.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, playerId)
+    PairRegistration activeRegistration(Long tournamentId, Long playerId) {
+        return registrations.activeForPlayer(tournamentId, playerId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private PairRegistration registration(long id) {
+        return registrations.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     static void requireToken(String expected, String actual) {
         if (!expected.equals(actual)) throw conflict("PAIR_TERMS_CHANGED");
     }
 
-    private boolean canAccept(Tournament tournament, TournamentRegistration row, Long playerId) {
+    private boolean canAccept(TournamentCard tournament, PairRegistration row, Long playerId) {
         if (!canOffer(tournament) || row.getPairBookingId() == null || !Objects.equals(row.getPairBookedBy(), playerId)
                 || row.getStatus() != RegistrationStatus.CONFIRMED && row.getStatus() != RegistrationStatus.WAITLIST) {
             return false;
         }
         var rows = members(row);
-        return rows.size() == 2 && rows.stream().noneMatch(PairTermsService::accepted)
+        return rows.size() == 2 && rows.stream().noneMatch(PairRegistration::hasAcceptedPairTerms)
                 && !hasUnassignedPayments(rows);
     }
 
-    boolean hasUnassignedPayments(List<TournamentRegistration> rows) {
-        return rows.stream().flatMap(member -> payments.findByRegistrationId(member.getId()).stream())
-                .anyMatch(payment -> Boolean.TRUE.equals(payment.getIsActive()) && payment.getPairBookingId() == null
-                        && (payment.getStatus() == PaymentStatus.PAID || payment.getStatus() == PaymentStatus.PROCESSING
-                            || payment.getStatus() == PaymentStatus.PENDING));
+    boolean hasUnassignedPayments(List<PairRegistration> rows) {
+        return rows.stream().map(PairRegistration::getId).anyMatch(this::hasUnassignedPayment);
     }
 
-    private Offer offerFor(Tournament tournament) {
-        LocalDateTime start = startsAt(tournament);
-        LocalDateTime deadline = start.minusHours(3);
-        BigDecimal price = tournament.getPrecio();
-        return offer(tournament, start, deadline, tournament.getPairTermsVersion(), price, tournament.getMoneda(),
+    private boolean hasUnassignedPayment(Long registrationId) {
+        return payments.forRegistration(registrationId).stream()
+                .filter(payment -> Boolean.TRUE.equals(payment.active()) && payment.pairBookingId() == null)
+                .map(payment -> payment.details().status())
+                .anyMatch(status -> status == PaymentStatus.PAID || status == PaymentStatus.PROCESSING
+                        || status == PaymentStatus.PENDING);
+    }
+
+    private Offer offerFor(TournamentCard tournament) {
+        var fields = tournament.fields();
+        var start = startsAt(tournament);
+        return offer(tournament.id(), fields.nombre(), fields.categoriaNivel(), fields.faqUrl(), start,
+                start.minusHours(3), tournament.pairTermsVersion(), fields.precio(), fields.moneda(),
                 PairCancellationPolicy.LATE_FRACTION);
     }
 
-    Offer acceptedOffer(Tournament tournament, TournamentRegistration row) {
-        return offer(tournament, startsAt(tournament), row.getPairTermsFreeUntil(), row.getPairTermsVersion(),
-                row.getPairTermsPricePerPlayer(), row.getPairTermsCurrency(), row.getPairTermsLateFraction());
+    Offer acceptedOffer(TournamentCard tournament, Terms terms) {
+        var fields = tournament.fields();
+        return offer(tournament.id(), fields.nombre(), fields.categoriaNivel(), fields.faqUrl(),
+                startsAt(tournament), terms.freeUntil(), terms.version(),
+                terms.pricePerPlayer(), terms.currency(), terms.lateFraction());
     }
 
-    private Offer offer(Tournament tournament, LocalDateTime start, LocalDateTime deadline, int version,
-                        BigDecimal price, String currency, BigDecimal fraction) {
-        String category = Optional.ofNullable(tournament.getCategoriaNivel()).map(Enum::name).orElse(null);
+    private Offer offer(Long eventId, String name, Nivel level, String faq, LocalDateTime start,
+                        LocalDateTime deadline, int version, BigDecimal price, String currency, BigDecimal fraction) {
+        String category = level == null ? null : level.name();
         var quote = PairCancellationPolicy.quoteFromTerms(deadline, deadline.plusSeconds(1), price,
                 fraction, BigDecimal.ZERO, false);
-        String token = token(tournament.getId(), version, tournament.getNombre(), start, deadline, price, currency,
-                category, tournament.getFaqUrl(), fraction);
-        return new Offer(token, version, tournament.getNombre(), offset(start), offset(deadline), price,
-                quote.pairPrice(), quote.obligation(), currency, category, tournament.getFaqUrl());
+        String token = token(eventId, version, name, start, deadline, price, currency, category, faq, fraction);
+        return new Offer(token, version, name, offset(start), offset(deadline), price,
+                quote.pairPrice(), quote.obligation(), currency, category, faq);
     }
 
     static LocalDateTime now() { return LocalDateTime.now(EVENT_ZONE); }
 
-    static LocalDateTime startsAt(Tournament tournament) {
-        return tournament.getFechaInicio().atTime(tournament.getHoraInicio());
+    static LocalDateTime startsAt(TournamentCard tournament) {
+        var fields = tournament.fields();
+        return fields.fechaInicio().atTime(fields.horaInicio());
     }
 
     private static OffsetDateTime offset(LocalDateTime time) {

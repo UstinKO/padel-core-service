@@ -1,30 +1,33 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairProposalResponses;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.identity.PlayerProfileMapper;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import org.mapstruct.factory.Mappers;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
-import org.mockito.Spy;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.application.registration.RegistrationCancellationHistory;
-import static org.mockito.Mockito.mock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
@@ -53,12 +56,14 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
     private static final long TOURNAMENT_ID = 1L;
     private static final long MAIN_PLAYER_ID = 2L;
 
-    @Mock private PlayerRepository playerRepository;
-    @Mock private TournamentRegistrationRepository registrationRepository;
+    @Mock private PlayerProfiles players;
+    @Mock private PlayerContacts contacts;
+    @Mock private PairRegistrations pairs;
+    @Mock private TournamentRegistrations registrations;
     @Mock private TournamentRegistrationMapper registrationMapper;
     @Mock private TournamentNotificationService notificationService;
     @Mock private EmailService emailService;
-    @Mock private TournamentRepository tournamentRepository;
+    @Mock private TournamentCardStore tournaments;
     @Mock private MessageSource messageSource;
     @Mock private TournamentService tournamentService;
     @Mock private InternalClubReadPort clubReads;
@@ -67,9 +72,9 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
     @Mock private ParticipationRequests participationRequests;
     @Mock private PairProposalResponses proposalResponses;
     @Mock private PairTermsService pairTerms;
-    @Spy
-    private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null);
+    @Mock private RegistrationCancellationService cancellations;
+
+    private static final PlayerProfileMapper PROFILES = Mappers.getMapper(PlayerProfileMapper.class);
 
     @InjectMocks private DoubleTournamentRegistrationService service;
 
@@ -87,9 +92,11 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
                 .cupoMax(16)
                 .build();
 
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenAnswer(invocation -> Optional.of(
-                Tournament.builder().id(TOURNAMENT_ID).modalidad(tournamentDto.getModalidad())
-                        .estado(tournamentDto.getEstado()).cupoMax(tournamentDto.getCupoMax()).build()));
+        when(tournaments.lock(TOURNAMENT_ID)).thenAnswer(invocation -> Optional.of(
+                TournamentStorageMapper.INSTANCE.snapshot(Tournament.builder().id(TOURNAMENT_ID)
+                        .modalidad(tournamentDto.getModalidad()).estado(tournamentDto.getEstado())
+                        .cupoMax(tournamentDto.getCupoMax()).fechaInicio(java.time.LocalDate.now())
+                        .horaInicio(java.time.LocalTime.NOON).build())));
 
         mainPlayer = PlayerPadel.builder()
                 .id(MAIN_PLAYER_ID)
@@ -98,26 +105,30 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
                 .nivelJugador(Nivel.C6)
                 .build();
 
-        when(playerRepository.findById(MAIN_PLAYER_ID)).thenReturn(Optional.of(mainPlayer));
-        org.mockito.Mockito.lenient().when(playerRepository.findByEmail(any())).thenReturn(Optional.empty());
+        when(players.findById(MAIN_PLAYER_ID)).thenReturn(Optional.of(PROFILES.toProfile(mainPlayer)));
+        org.mockito.Mockito.lenient().when(players.findByEmail(any())).thenReturn(Optional.empty());
         // findPartnerByContact решает, переиспользовать существующего игрока или создать нового,
         // по нормализованным поискам (не findByTelefono).
-        org.mockito.Mockito.lenient().when(playerRepository.findByNormalizedTelefono(any()))
+        org.mockito.Mockito.lenient().when(contacts.findByNormalizedTelefono(any()))
                 .thenReturn(Optional.empty());
-        org.mockito.Mockito.lenient().when(playerRepository.findByNormalizedTelegramUsername(any()))
+        org.mockito.Mockito.lenient().when(contacts.findByNormalizedTelegramUsername(any()))
                 .thenReturn(Optional.empty());
-        when(registrationRepository.findByTournamentIdAndPlayerId(eq(TOURNAMENT_ID), anyLong()))
-                .thenReturn(Optional.empty());
-        org.mockito.Mockito.lenient().when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(anyLong(), anyLong()))
+        when(pairs.forPlayer(eq(TOURNAMENT_ID), anyLong()))
                 .thenReturn(Optional.empty());
         org.mockito.Mockito.lenient().when(registrationMapper.toDto(any())).thenReturn(null);
     }
 
     @Test
     void parejaConCompaneroSinCuenta_haySlot_quedaConfirmadaDeInmediatoConTelegram() {
-        when(registrationRepository.countConfirmedPairs(TOURNAMENT_ID)).thenReturn(0L);
-        when(playerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tournaments.occupiedPairCount(TOURNAMENT_ID)).thenReturn(0L);
+        when(players.createUnconfirmed(any())).thenAnswer(invocation -> {
+            PlayerProfiles.NewPlayer candidate = invocation.getArgument(0);
+            var row = PROFILES.toEntity(candidate);
+            row.setId(4L);
+            row.setEmailConfirmado(false);
+            return PROFILES.toProfile(row);
+        });
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
         partnerDto.setNombre("Pareja");
@@ -127,19 +138,17 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
         service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID, partnerDto);
 
-        ArgumentCaptor<PlayerPadel> playerCaptor = ArgumentCaptor.forClass(PlayerPadel.class);
-        verify(playerRepository).save(playerCaptor.capture());
-        PlayerPadel createdPartner = playerCaptor.getValue();
+        ArgumentCaptor<PlayerProfiles.NewPlayer> playerCaptor = ArgumentCaptor.forClass(PlayerProfiles.NewPlayer.class);
+        verify(players).createUnconfirmed(playerCaptor.capture());
+        var createdPartner = playerCaptor.getValue();
         // Всегда сохраняется с лидирующим '@' (тот же формат, что
         // PlayerContactController.updateContact), даже если пользователь ввёл без него.
-        assertThat(createdPartner.getTelegramUsername()).isEqualTo("@pareja_tg");
-        assertThat(createdPartner.getNivelJugador()).isEqualTo(Nivel.SIN_ESPECIFICAR);
+        assertThat(createdPartner.telegramUsername()).isEqualTo("@pareja_tg");
+        assertThat(createdPartner.nivelJugador()).isEqualTo(Nivel.SIN_ESPECIFICAR);
 
-        // registerForDoubleTournament сохраняет возвращённую главную регистрацию повторно
-        // (та же логика, что и для уже существующего партнёра) — 2 уникальные записи, 3 save().
-        ArgumentCaptor<TournamentRegistration> regCaptor = ArgumentCaptor.forClass(TournamentRegistration.class);
-        verify(registrationRepository, times(3)).save(regCaptor.capture());
-        List<TournamentRegistration> saved = regCaptor.getAllValues();
+        ArgumentCaptor<PairRegistration> regCaptor = ArgumentCaptor.forClass(PairRegistration.class);
+        verify(pairs, times(2)).saveOrReactivate(regCaptor.capture());
+        List<PairRegistration> saved = regCaptor.getAllValues();
 
         // Обе регистрации (основного игрока и партнёра) сразу CONFIRMED — без ожидания
         assertThat(saved).allSatisfy(reg -> {
@@ -148,20 +157,26 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
             assertThat(reg.getPairBookingId()).isNotNull();
             assertThat(reg.getPairBookedBy()).isEqualTo(MAIN_PLAYER_ID);
         });
-        assertThat(saved.stream().map(TournamentRegistration::getPairBookingId).distinct()).hasSize(1);
+        assertThat(saved.stream().map(PairRegistration::getPairBookingId).distinct()).hasSize(1);
 
-        TournamentRegistration mainRegistration = saved.stream()
-                .filter(reg -> Long.valueOf(MAIN_PLAYER_ID).equals(reg.getPlayer().getId()))
+        PairRegistration mainRegistration = saved.stream()
+                .filter(reg -> Long.valueOf(MAIN_PLAYER_ID).equals(reg.getPlayer().id()))
                 .findFirst().orElseThrow();
         assertThat(mainRegistration.getPartnerTelegram()).isEqualTo("@pareja_tg");
     }
 
     @Test
     void parejaConCompaneroSinCuenta_sinSlots_quedaEnListaDeEsperaDeInmediato() {
-        when(registrationRepository.countConfirmedPairs(TOURNAMENT_ID)).thenReturn(16L); // cupoMax=16, lleno
-        when(registrationRepository.findMaxWaitlistPosition(TOURNAMENT_ID)).thenReturn(Optional.of(0));
-        when(playerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tournaments.occupiedPairCount(TOURNAMENT_ID)).thenReturn(16L); // cupoMax=16, lleno
+        when(registrations.nextWaitlistPosition(TOURNAMENT_ID)).thenReturn(1);
+        when(players.createUnconfirmed(any())).thenAnswer(invocation -> {
+            PlayerProfiles.NewPlayer candidate = invocation.getArgument(0);
+            var row = PROFILES.toEntity(candidate);
+            row.setId(4L);
+            row.setEmailConfirmado(false);
+            return PROFILES.toProfile(row);
+        });
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
         partnerDto.setNombre("Pareja");
@@ -170,8 +185,8 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
         service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID, partnerDto);
 
-        ArgumentCaptor<TournamentRegistration> regCaptor = ArgumentCaptor.forClass(TournamentRegistration.class);
-        verify(registrationRepository, times(3)).save(regCaptor.capture());
+        ArgumentCaptor<PairRegistration> regCaptor = ArgumentCaptor.forClass(PairRegistration.class);
+        verify(pairs, times(2)).saveOrReactivate(regCaptor.capture());
 
         assertThat(regCaptor.getAllValues())
                 .allSatisfy(reg -> assertThat(reg.getStatus()).isEqualTo(RegistrationStatus.WAITLIST));
@@ -189,9 +204,9 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
                 .telefono("+5492222222222")
                 .nivelJugador(Nivel.C6)
                 .build();
-        when(playerRepository.findByNormalizedTelefono(any())).thenReturn(Optional.of(existingPartner));
-        when(registrationRepository.countConfirmedPairs(TOURNAMENT_ID)).thenReturn(0L);
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contacts.findByNormalizedTelefono(any())).thenReturn(Optional.of(PROFILES.toProfile(existingPartner)));
+        when(tournaments.occupiedPairCount(TOURNAMENT_ID)).thenReturn(0L);
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
         partnerDto.setNombre("Pareja");
@@ -200,7 +215,7 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
         service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID, partnerDto);
 
-        verify(playerRepository, org.mockito.Mockito.never()).save(any());
+        verify(players, org.mockito.Mockito.never()).createUnconfirmed(any());
     }
 
     @Test
@@ -215,9 +230,9 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
                 .telegramUsername("@Ivan_Petrov")
                 .nivelJugador(Nivel.C6)
                 .build();
-        when(playerRepository.findByNormalizedTelegramUsername(any())).thenReturn(Optional.of(existingPartner));
-        when(registrationRepository.countConfirmedPairs(TOURNAMENT_ID)).thenReturn(0L);
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contacts.findByNormalizedTelegramUsername(any())).thenReturn(Optional.of(PROFILES.toProfile(existingPartner)));
+        when(tournaments.occupiedPairCount(TOURNAMENT_ID)).thenReturn(0L);
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
         partnerDto.setNombre("Pareja");
@@ -226,6 +241,6 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
         service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID, partnerDto);
 
-        verify(playerRepository, org.mockito.Mockito.never()).save(any());
+        verify(players, org.mockito.Mockito.never()).createUnconfirmed(any());
     }
 }

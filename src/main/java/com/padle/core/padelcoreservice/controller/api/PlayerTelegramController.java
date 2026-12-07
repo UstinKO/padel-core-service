@@ -27,6 +27,7 @@ public class PlayerTelegramController {
     private final TelegramParticipationCoordinator participation;
     private final PlayerTelegramNotifications notifications;
     private final PlayerTelegramSummary summary;
+    private final TelegramConfirmationComposer confirmationComposer;
 
     @ModelAttribute
     public void noStore(HttpServletResponse response) {
@@ -67,7 +68,7 @@ public class PlayerTelegramController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('PLAYER')")
     public void disconnect(Authentication auth) {
-        store.disconnect(accounts.player(auth).getId());
+        store.disconnect(accounts.player(auth).id());
     }
 
     @GetMapping("/admin/tournaments/{id}/telegram")
@@ -84,6 +85,19 @@ public class PlayerTelegramController {
         }
         participation.request(id, owner).forEach(registration -> notifications.send(registration, false));
         return participation.summary(id, owner);
+    }
+
+    @PostMapping("/admin/tournaments/{id}/telegram/confirmations/preview")
+    @PreAuthorize("hasAnyRole('OWNER','SUPER_ADMIN','ORGANIZER','ADMIN','CLUB_ADMIN')")
+    public TelegramConfirmationModels.Preview previewConfirmations(@PathVariable long id, @AuthenticationPrincipal Owner owner) {
+        return confirmationComposer.preview(id, owner);
+    }
+
+    @PostMapping("/admin/tournaments/{id}/telegram/confirmations/send")
+    @PreAuthorize("hasAnyRole('OWNER','SUPER_ADMIN','ORGANIZER','ADMIN','CLUB_ADMIN')")
+    public Summary sendConfirmations(@PathVariable long id, @AuthenticationPrincipal Owner owner,
+                                     @Valid @RequestBody TelegramConfirmationModels.Send command) {
+        return confirmationComposer.send(id, owner, command);
     }
 
     @PostMapping("/admin/telegram/summary")

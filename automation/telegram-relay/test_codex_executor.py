@@ -120,6 +120,7 @@ class CodexExecutorTest(unittest.TestCase):
                 'ok', {'execution_id': key, 'session_url': ''}, None
             ))
             self.assertEqual(executor.launch('task', key)[0], 'error')
+        self.assertEqual(spawn.call_args.kwargs['env']['PADEL_PHASE_SIX'], '1')
         spawn.assert_called_once()
 
     def test_legacy_timeout_exposes_only_activity_number_and_valid_checkout(self):

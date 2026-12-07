@@ -69,7 +69,7 @@ public class KingOfCourtService {
         Tournament tournament = tournamentRepository.findById(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with ID: " + tournamentId));
 
-        tournamentAccessService.assertCanManage(currentOwner, tournament);
+        tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
         if (tournament.getTipo() != TournamentType.KING_OF_COURT) {
             throw new InvalidStateException("Tournament is not King of Court");
         }
@@ -859,7 +859,7 @@ public class KingOfCourtService {
         var result = matchResultRepository.findById(resultId)
                 .orElseThrow(() -> new ResourceNotFoundException("Result not found"));
         var tournament = result.getCourt().getRound().getTournamentKing().getTournament();
-        tournamentAccessService.assertCanManage(owner, tournament);
+        tournamentAccessService.assertCanManage(owner, tournament.accessContext());
         if (tournament.getEstado() != TournamentStatus.FINALIZADO) {
             throw new InvalidStateException("finished.results.unavailable");
         }

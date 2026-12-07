@@ -1,6 +1,15 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerIdentity;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.registration.PartnerActionTokens;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
@@ -18,9 +27,6 @@ import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -29,12 +35,9 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.PairProposalResponses.Response;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
-import com.padle.core.application.registration.CancellationHistory.*;
+import com.padle.core.application.registration.CancellationHistory.Candidate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,7 +57,6 @@ import java.util.Optional;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.Locale;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -63,12 +65,14 @@ import java.util.stream.Stream;
 public class DoubleTournamentRegistrationService {
 
     private final RegistrationCancellationService cancellations;
-    private final PlayerRepository playerRepository;
-    private final TournamentRegistrationRepository registrationRepository;
+    private final PlayerProfiles players;
+    private final PlayerContacts contacts;
+    private final PairRegistrations pairs;
+    private final TournamentRegistrations registrations;
     private final TournamentRegistrationMapper registrationMapper;
     private final TournamentNotificationService notificationService;
     private final EmailService emailService;
-    private final TournamentRepository tournamentRepository;
+    private final TournamentCardStore tournaments;
     private final PairTermsService pairTerms;
     private final ParticipationRequests participationRequests;
     private final PairProposalResponses proposalResponses;
@@ -110,10 +114,10 @@ public class DoubleTournamentRegistrationService {
 
         Long tournamentId = tournamentDto.getId();
         log.info("Регистрация пары: tournamentId={}, mainPlayerId={}", tournamentId, mainPlayerId);
-        Tournament locked = tournamentRepository.lockById(tournamentId)
+        TournamentCard locked = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.TOURNAMENT_NOT_FOUND, "Torneo no encontrado"));
-        tournamentDto.setCupoMax(locked.getCupoMax());
-        tournamentDto.setEstado(locked.getEstado());
+        tournamentDto.setCupoMax(locked.fields().cupoMax());
+        tournamentDto.setEstado(locked.fields().estado());
 
         if (tournamentDto.getModalidad() != Modalidad.DOBLES) {
             throw new PairRegistrationException(PairRegistrationException.Reason.NOT_DOUBLES, "Este no es un torneo de dobles");
@@ -123,15 +127,15 @@ public class DoubleTournamentRegistrationService {
             throw new PairRegistrationException(PairRegistrationException.Reason.REGISTRATION_CLOSED, "El registro para este torneo no está abierto");
         }
 
-        PairTermsService.Offer offer = pairTerms.validateNewBooking(tournamentDto.getId(), partnerDto.getPairTermsToken());
-        PlayerPadel mainPlayer = playerRepository.findById(mainPlayerId)
+        var offer = pairTerms.validateNewBooking(tournamentDto.getId(), partnerDto.getPairTermsToken());
+        Profile mainPlayer = players.findById(mainPlayerId)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.PLAYER_NOT_FOUND, "Jugador principal no encontrado"));
 
         // Правило "±1 ступень" для самостоятельной регистрации
         TournamentType tipo = tournamentDto.getTipo();
         Nivel categoriaNivel = Nivel.parseOrNull(tournamentDto.getCategoriaNivel());
         try {
-            TournamentLevelPolicy.assertEligible(tipo, categoriaNivel, mainPlayer.getNivelJugador(),
+            TournamentLevelPolicy.assertEligible(tipo, categoriaNivel, mainPlayer.nivelJugador(),
                     messageSource, LocaleContextHolder.getLocale());
         } catch (PlayerLevelRequiredException e) {
             throw e;
@@ -144,7 +148,7 @@ public class DoubleTournamentRegistrationService {
         // Проверяем, не зарегистрирован ли уже главный игрок на ЭТОТ турнир
         checkPlayerNotRegisteredInThisTournament(tournamentDto.getId(), mainPlayerId);
 
-        Optional<PlayerPadel> existingPartner = findRegistrationPartner(partnerDto);
+        Optional<Profile> existingPartner = findRegistrationPartner(partnerDto);
 
         // Партнёр с уже существующим аккаунтом подтверждается сразу (см.
         // registerWithExistingPartner — оба CONFIRMED/WAITLIST без отдельного шага
@@ -152,43 +156,21 @@ public class DoubleTournamentRegistrationService {
         // Партнёр без аккаунта (registerWithNewPartner) создаётся позже с SIN_ESPECIFICAR —
         // его уровень на этом шаге проверить невозможно.
         existingPartner.ifPresent(partner -> {
-            if (Objects.equals(mainPlayerId, partner.getId())) {
+            if (Objects.equals(mainPlayerId, partner.id())) {
                 throw new PairRegistrationException(PairRegistrationException.Reason.SELF_PARTNER);
             }
-            checkPlayerNotRegisteredInThisTournament(tournamentId, partner.getId(), true);
+            checkPlayerNotRegisteredInThisTournament(tournamentId, partner.id(), true);
             checkPartnerLevel(tipo, categoriaNivel, partner);
         });
 
         // Освободившееся место сначала предлагаем уже ожидающим готовым парам.
         tournamentService.processWaitlistForTournament(tournamentId);
 
-        TournamentRegistration registration;
+        var registration = existingPartner.map(partner ->
+                        registerWithExistingPartner(locked, tournamentDto, mainPlayer, partner, offer))
+                .orElseGet(() -> registerWithNewPartner(locked, tournamentDto, mainPlayer, partnerDto, offer));
 
-        if (existingPartner.isPresent()) {
-            registration = registerWithExistingPartner(
-                    tournamentDto, mainPlayer, existingPartner.get(), offer);
-        } else {
-            registration = registerWithNewPartner(
-                    tournamentDto, mainPlayer, partnerDto, offer);
-        }
-
-        TournamentRegistration savedRegistration = saveNewOrCancelledRegistration(registration);
-        return registrationMapper.toDto(savedRegistration);
-    }
-
-    private TournamentRegistration saveNewOrCancelledRegistration(TournamentRegistration candidate) {
-        if (candidate.getId() == null) {
-            registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(
-                    candidate.getTournament().getId(), candidate.getPlayer().getId()).ifPresent(previous -> {
-                candidate.setId(previous.getId());
-                candidate.setPayments(previous.getPayments());
-                candidate.setCancellationVersion(previous.getCancellationVersion());
-                if (candidate.getRegistrationDate() == null) {
-                    candidate.setRegistrationDate(LocalDateTime.now());
-                }
-            });
-        }
-        return registrationRepository.save(candidate);
+        return registrationMapper.toDto(registration.view());
     }
 
     /**
@@ -201,7 +183,7 @@ public class DoubleTournamentRegistrationService {
     )
     private RegistrationStatus determineRegistrationStatusForPair(TournamentDto tournamentDto) {
         // ИСПРАВЛЕНО: используем countConfirmedPairs вместо countUniquePairs
-        long confirmedPairs = registrationRepository.countConfirmedPairs(tournamentDto.getId());
+        long confirmedPairs = tournaments.occupiedPairCount(tournamentDto.getId());
 
         int availableSpots = tournamentDto.getCupoMax() - (int) confirmedPairs;
 
@@ -222,38 +204,38 @@ public class DoubleTournamentRegistrationService {
     private int calculatePosition(TournamentDto tournamentDto, RegistrationStatus status) {
         if (status == RegistrationStatus.CONFIRMED) {
             // Для CONFIRMED позиция - это количество подтвержденных пар + 1
-            long confirmedPairs = registrationRepository.countConfirmedPairs(tournamentDto.getId());
+            long confirmedPairs = tournaments.occupiedPairCount(tournamentDto.getId());
             return (int) confirmedPairs + 1;
         } else {
             // Для WAITLIST позиция - максимальная позиция в листе ожидания + 1
-            return registrationRepository.findMaxWaitlistPosition(tournamentDto.getId()).orElse(0) + 1;
+            return registrations.nextWaitlistPosition(tournamentDto.getId());
         }
     }
 
-    private Optional<PlayerPadel> findRegistrationPartner(PartnerRegistrationDto partnerDto) {
-        Optional<PlayerPadel> partner = findPartner(partnerDto);
+    private Optional<Profile> findRegistrationPartner(PartnerRegistrationDto partnerDto) {
+        Optional<Profile> partner = findPartner(partnerDto);
         if (partnerDto.getExistingUserId() == null) {
             return partner;
         }
-        return Optional.of(partner.filter(PlayerPadel::isActivo)
+        return Optional.of(partner.filter(Profile::activo)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.PARTNER_NOT_FOUND)));
     }
 
-    private void checkManualPartnerIsNotSelf(PartnerRegistrationDto partner, PlayerPadel player) {
+    private void checkManualPartnerIsNotSelf(PartnerRegistrationDto partner, Profile player) {
         if (partner.getExistingUserId() != null) {
             return;
         }
         boolean sameEmail = partner.getEmail() != null && !partner.getEmail().isBlank()
-                && partner.getEmail().trim().equalsIgnoreCase(player.getEmail());
+                && partner.getEmail().trim().equalsIgnoreCase(player.email());
         boolean samePhone = partner.getTelefono() != null && !partner.getTelefono().isBlank()
-                && player.getTelefono() != null && partner.getTelefono().trim().equals(player.getTelefono().trim());
+                && player.telefono() != null && partner.getTelefono().trim().equals(player.telefono().trim());
         if (sameEmail || samePhone) {
             throw new PairRegistrationException(PairRegistrationException.Reason.SELF_PARTNER);
         }
     }
 
-    private void checkPartnerLevel(TournamentType type, Nivel category, PlayerPadel partner) {
-        switch (TournamentLevelPolicy.evaluate(type, category, partner.getNivelJugador()).verdict()) {
+    private void checkPartnerLevel(TournamentType type, Nivel category, Profile partner) {
+        switch (TournamentLevelPolicy.evaluate(type, category, partner.nivelJugador()).verdict()) {
             case INVALID_CATEGORY -> throw new TournamentRegistrationException(
                     messageSource.getMessage("tournament.register.category_required", null, LocaleContextHolder.getLocale()));
             case LEVEL_REQUIRED -> throw new PairRegistrationException(PairRegistrationException.Reason.PARTNER_LEVEL_REQUIRED);
@@ -262,9 +244,9 @@ public class DoubleTournamentRegistrationService {
         }
     }
 
-    private Optional<PlayerPadel> findPartner(PartnerRegistrationDto partnerDto) {
+    private Optional<Profile> findPartner(PartnerRegistrationDto partnerDto) {
         if (partnerDto.getExistingUserId() != null) {
-            return playerRepository.findById(partnerDto.getExistingUserId());
+            return players.findById(partnerDto.getExistingUserId());
         }
         return findPartnerByContact(partnerDto);
     }
@@ -275,11 +257,11 @@ public class DoubleTournamentRegistrationService {
      * {@link #acquireDuplicateGuardLocks} до проверки, чтобы последующее создание партнёра
      * (в вызывающем методе, в той же транзакции) было атомарно с этой проверкой.
      */
-    private Optional<PlayerPadel> findPartnerByContact(PartnerRegistrationDto partnerDto) {
+    private Optional<Profile> findPartnerByContact(PartnerRegistrationDto partnerDto) {
         acquireDuplicateGuardLocks(partnerDto.getTelefono(), partnerDto.getTelegramUsername());
 
         if (partnerDto.getEmail() != null && !partnerDto.getEmail().isEmpty()) {
-            Optional<PlayerPadel> byEmail = playerRepository.findByEmail(partnerDto.getEmail());
+            Optional<Profile> byEmail = players.findByEmail(partnerDto.getEmail());
             if (byEmail.isPresent()) {
                 return byEmail;
             }
@@ -293,15 +275,15 @@ public class DoubleTournamentRegistrationService {
      * и из {@link #findPartnerByContact} (после проверки email), и из легаси-пути
      * {@link #confirmPartnerRegistration}, у которого нет email-приоритета.
      */
-    private Optional<PlayerPadel> findByNormalizedContact(String telefono, String telegramUsername) {
-        Optional<PlayerPadel> byPhone = normalizePhoneDigits(telefono)
-                .flatMap(playerRepository::findByNormalizedTelefono);
+    private Optional<Profile> findByNormalizedContact(String telefono, String telegramUsername) {
+        Optional<Profile> byPhone = normalizePhoneDigits(telefono)
+                .flatMap(contacts::findByNormalizedTelefono);
         if (byPhone.isPresent()) {
             return byPhone;
         }
 
         return normalizeTelegramHandle(telegramUsername)
-                .flatMap(playerRepository::findByNormalizedTelegramUsername);
+                .flatMap(contacts::findByNormalizedTelegramUsername);
     }
 
     /**
@@ -316,7 +298,7 @@ public class DoubleTournamentRegistrationService {
                         normalizeTelegramHandle(telegramUsername).map(handle -> "partner-telegram:" + handle))
                 .flatMap(Optional::stream)
                 .sorted()
-                .forEach(playerRepository::acquireContactLock);
+                .forEach(contacts::acquireContactLock);
     }
 
     /**
@@ -371,81 +353,81 @@ public class DoubleTournamentRegistrationService {
             description = "Register with existing partner",
             tags = {"service=double", "operation=registerExisting"}
     )
-    private TournamentRegistration registerWithExistingPartner(
-            TournamentDto tournamentDto,
-            PlayerPadel mainPlayer,
-            PlayerPadel partner,
-            PairTermsService.Offer offer) {
+    private PairRegistration registerWithExistingPartner(
+            TournamentCard event, TournamentDto tournamentDto,
+            Profile mainPlayer,
+            Profile partner,
+            Optional<PairTermsService.Offer> offer) {
 
-        log.info("Registering with existing partner: partnerId={}", partner.getId());
+        log.info("Registering with existing partner: partnerId={}", partner.id());
         RegistrationStatus status = determineRegistrationStatusForPair(tournamentDto);
         int position = calculatePosition(tournamentDto, status);
         UUID pairBookingId = UUID.randomUUID();
         LocalDateTime bookedAt = LocalDateTime.now();
 
         // Создаем регистрацию для основного игрока
-        TournamentRegistration mainRegistration = TournamentRegistration.builder()
-                .tournament(Tournament.builder().id(tournamentDto.getId()).build())
+        PairRegistration mainRegistration = PairRegistration.builder()
+                .tournament(event)
                 .player(mainPlayer)
                 .partner(partner)
                 .registrationDate(bookedAt)
                 .queuedAt(bookedAt)
                 .isActive(true)
                 .isDoubleRegistration(true)
-                .mainPlayerId(mainPlayer.getId())
+                .mainPlayerId(mainPlayer.id())
                 .pairBookingId(pairBookingId)
-                .pairBookedBy(mainPlayer.getId())
-                .partnerFirstName(partner.getNombre())
-                .partnerLastName(partner.getApellido())
-                .partnerPhone(partner.getTelefono())
-                .partnerEmail(partner.getEmail())
-                .partnerTelegram(partner.getTelegramUsername())
+                .pairBookedBy(mainPlayer.id())
+                .partnerFirstName(partner.nombre())
+                .partnerLastName(partner.apellido())
+                .partnerPhone(partner.telefono())
+                .partnerEmail(partner.email())
+                .partnerTelegram(partner.telegramUsername())
                 .status(status)
                 .position(status == RegistrationStatus.CONFIRMED ? position : null)
                 .waitlistPosition(status == RegistrationStatus.WAITLIST ? position : null)
                 .build();
 
         // Создаем регистрацию для партнера
-        TournamentRegistration partnerRegistration = TournamentRegistration.builder()
-                .tournament(Tournament.builder().id(tournamentDto.getId()).build())
+        PairRegistration partnerRegistration = PairRegistration.builder()
+                .tournament(event)
                 .player(partner)
                 .partner(mainPlayer)
                 .registrationDate(bookedAt)
                 .queuedAt(bookedAt)
                 .isActive(true)
                 .isDoubleRegistration(true)
-                .mainPlayerId(mainPlayer.getId())
+                .mainPlayerId(mainPlayer.id())
                 .pairBookingId(pairBookingId)
-                .pairBookedBy(mainPlayer.getId())
-                .partnerFirstName(mainPlayer.getNombre())
-                .partnerLastName(mainPlayer.getApellido())
-                .partnerPhone(mainPlayer.getTelefono())
-                .partnerEmail(mainPlayer.getEmail())
-                .partnerTelegram(mainPlayer.getTelegramUsername())
+                .pairBookedBy(mainPlayer.id())
+                .partnerFirstName(mainPlayer.nombre())
+                .partnerLastName(mainPlayer.apellido())
+                .partnerPhone(mainPlayer.telefono())
+                .partnerEmail(mainPlayer.email())
+                .partnerTelegram(mainPlayer.telegramUsername())
                 .status(status)
                 .position(status == RegistrationStatus.CONFIRMED ? position : null)
                 .waitlistPosition(status == RegistrationStatus.WAITLIST ? position : null)
                 .build();
 
-        if (offer != null) {
-            LocalDateTime acceptedAt = PairTermsService.now();
-            PairTermsService.recordAcceptance(mainRegistration, offer, mainPlayer.getId(), acceptedAt);
-            PairTermsService.recordAcceptance(partnerRegistration, offer, mainPlayer.getId(), acceptedAt);
-        }
+        offer.ifPresent(accepted -> {
+            var snapshot = PairTermsService.acceptedSnapshot(accepted, mainPlayer.id(), PairTermsService.now());
+            mainRegistration.setTerms(snapshot);
+            partnerRegistration.setTerms(snapshot);
+        });
         // Сохраняем обе регистрации
-        saveNewOrCancelledRegistration(partnerRegistration);
-        TournamentRegistration savedMainRegistration = saveNewOrCancelledRegistration(mainRegistration);
+        pairs.saveOrReactivate(partnerRegistration);
+        PairRegistration savedMainRegistration = pairs.saveOrReactivate(mainRegistration);
 
         if (partner.isGuestAccount()) {
-            notificationService.sendGuestRegistrationStatus(partnerRegistration, tournamentDto.getNombre(), status);
+            notificationService.sendGuestRegistrationStatus(partnerRegistration.view(), tournamentDto.getNombre(), status);
         }
-        if (offer != null) {
-            notificationService.sendPairTermsNotice(partner, offer, tournamentDto.getClubId(), status);
-            notificationService.sendPairTermsNotice(mainPlayer, offer, tournamentDto.getClubId(), status);
-        } else {
+        offer.ifPresentOrElse(accepted -> {
+            notificationService.sendPairTermsNotice(partner, accepted, tournamentDto.getClubId(), status);
+            notificationService.sendPairTermsNotice(mainPlayer, accepted, tournamentDto.getClubId(), status);
+        }, () -> {
             notificationService.sendRegistrationStatusEmail(partner, tournamentDto, status, position);
             notificationService.sendRegistrationStatusEmail(mainPlayer, tournamentDto, status, position);
-        }
+        });
         return savedMainRegistration;
     }
 
@@ -454,11 +436,11 @@ public class DoubleTournamentRegistrationService {
             description = "Register with new partner",
             tags = {"service=double", "operation=registerNew"}
     )
-    private TournamentRegistration registerWithNewPartner(
-            TournamentDto tournamentDto,
-            PlayerPadel mainPlayer,
+    private PairRegistration registerWithNewPartner(
+            TournamentCard event, TournamentDto tournamentDto,
+            Profile mainPlayer,
             PartnerRegistrationDto partnerDto,
-            PairTermsService.Offer offer) {
+            Optional<PairTermsService.Offer> offer) {
 
         // Пара, с которой игрок уже договорился сам, регистрируется сразу — без ожидания
         // email-подтверждения от партнёра или действия координатора. Создаём аккаунт партнёра
@@ -468,9 +450,9 @@ public class DoubleTournamentRegistrationService {
         // запросов) уже выполнена в findPartnerByContact — этот метод вызывается только когда
         // там не нашли совпадение, под тем же локом (снимается в конце транзакции вызывающего
         // registerForDoubleTournament). Повторная проверка здесь была бы мёртвым кодом.
-        PlayerPadel savedPartner = playerRepository.save(createPlayerFromPartnerData(partnerDto));
+        Profile savedPartner = players.createUnconfirmed(createPlayerFromPartnerData(partnerDto));
 
-        return registerWithExistingPartner(tournamentDto, mainPlayer, savedPartner, offer);
+        return registerWithExistingPartner(event, tournamentDto, mainPlayer, savedPartner, offer);
     }
 
     /**
@@ -478,7 +460,7 @@ public class DoubleTournamentRegistrationService {
      * используется и для немедленной регистрации, и (легаси-путь) при подтверждении по токену
      * в {@link #confirmPartnerRegistration}.
      */
-    private PlayerPadel createPlayerFromPartnerData(PartnerRegistrationDto partnerDto) {
+    private PlayerProfiles.NewPlayer createPlayerFromPartnerData(PartnerRegistrationDto partnerDto) {
         return buildGuestPartnerAccount(partnerDto.getNombre(), partnerDto.getApellido(),
                 partnerDto.getTelefono(), partnerDto.getEmail(), partnerDto.getTelegramUsername());
     }
@@ -486,33 +468,19 @@ public class DoubleTournamentRegistrationService {
     /**
      * Email у партнёра не обязателен (контакт — телефон и/или Telegram), но
      * {@code player_padel_db.email}/{@code password_hash} — NOT NULL в БД, поэтому для партнёра
-     * без email генерируется гостевой email (тот же паттерн, что в
-     * {@code PlayerService.crearJugadorInvitado}/{@code TestTournamentController.resolveOrCreateGuestPlayer}
-     * — {@link PlayerPadel#isGuestEmail}) и случайный пароль, который партнёр не узнаёт
+     * без email генерируется адрес в гостевом формате ({@link PlayerIdentity#isGuestEmail})
+     * и случайный пароль, который партнёр не узнаёт
      * (как и остальные гостевые аккаунты — учётка не предназначена для входа).
      */
-    private PlayerPadel buildGuestPartnerAccount(
+    private PlayerProfiles.NewPlayer buildGuestPartnerAccount(
             String nombre, String apellido, String telefono, String email, String telegramUsername) {
         String resolvedEmail = (email != null && !email.isBlank())
                 ? email
                 : "guest." + UUID.randomUUID() + "@1padel.guest";
 
-        return PlayerPadel.builder()
-                .nombre(nombre)
-                .apellido(apellido)
-                .telefono(telefono)
-                .email(resolvedEmail)
-                .telegramUsername(formatTelegramForStorage(telegramUsername))
-                .passwordHash(passwordEncoder.encode(generateGuestPassword()))
-                .activo(true)
-                .emailConfirmado(false)
-                // nivel_jugador — NOT NULL: партнёр создаётся из контактных данных, реального
-                // уровня, который можно ему присвоить, пока нет.
-                .nivelJugador(Nivel.SIN_ESPECIFICAR)
-                // preferred_locale es NOT NULL; el builder de Lombok no aplica el inicializador
-                // de campo (solo @Builder.Default lo haría) — sin esto, la inserción falla.
-                .preferredLocale("es")
-                .build();
+        return new PlayerProfiles.NewPlayer(nombre, apellido, resolvedEmail, telefono,
+                formatTelegramForStorage(telegramUsername), Nivel.SIN_ESPECIFICAR, "es", null,
+                passwordEncoder.encode(generateGuestPassword()), null, false, null, null);
     }
 
     private String generateGuestPassword() {
@@ -538,17 +506,17 @@ public class DoubleTournamentRegistrationService {
     @Transactional
     public TournamentRegistrationDto confirmPartnerRegistration(String token) {
         lockTournamentForPairToken(token);
-        log.info("Confirming partner registration with token: {}", token);
+        log.info("Подтверждение регистрации партнёра");
 
-        TournamentRegistration registration = registrationRepository
-                .findByPartnerRegistrationToken(token)
+        PairRegistration registration = pairs
+                .byInvitation(token)
                 .orElseThrow(() -> new TournamentRegistrationException("Token inválido o expirado"));
 
         if (registration.getPartnerTokenExpiry().isBefore(LocalDateTime.now())) {
             registration.setStatus(RegistrationStatus.WAITLIST);
             registration.setPartnerRegistrationToken(null);
             registration.setPartnerTokenExpiry(null);
-            registrationRepository.save(registration);
+            pairs.save(registration);
             throw new TournamentRegistrationException("El enlace ha expirado");
         }
 
@@ -561,18 +529,18 @@ public class DoubleTournamentRegistrationService {
             throw new TournamentRegistrationException("Este número de teléfono o Telegram ya está registrado");
         }
 
-        PlayerPadel newPartner = buildGuestPartnerAccount(
+        var newPartner = buildGuestPartnerAccount(
                 registration.getPartnerFirstName(), registration.getPartnerLastName(),
                 registration.getPartnerPhone(), registration.getPartnerEmail(), registration.getPartnerTelegram());
 
-        PlayerPadel savedPartner = playerRepository.save(newPartner);
+        Profile savedPartner = players.createUnconfirmed(newPartner);
 
-        Tournament tournament = registration.getTournament();
+        TournamentCard tournament = registration.getTournament();
 
         // Для исторического приглашения очередь начинается с момента, когда пара стала готовой.
         LocalDateTime queuedAt = LocalDateTime.now();
         registration.setQueuedAt(queuedAt);
-        int waitlistPosition = registrationRepository.findMaxWaitlistPosition(tournament.getId()).orElse(0) + 1;
+        int waitlistPosition = registrations.nextWaitlistPosition(tournament.id());
 
         registration.setStatus(RegistrationStatus.WAITLIST);
         registration.setWaitlistPosition(waitlistPosition);
@@ -582,7 +550,7 @@ public class DoubleTournamentRegistrationService {
         registration.setPartnerTokenExpiry(null);
 
         // Создаем регистрацию для партнера
-        TournamentRegistration partnerRegistration = TournamentRegistration.builder()
+        PairRegistration partnerRegistration = PairRegistration.builder()
                 .tournament(tournament)
                 .player(savedPartner)
                 .partner(registration.getPlayer())
@@ -595,37 +563,28 @@ public class DoubleTournamentRegistrationService {
                 .pairBookedBy(registration.getPairBookedBy())
                 .status(RegistrationStatus.WAITLIST)
                 .waitlistPosition(waitlistPosition)
-                .partnerFirstName(registration.getPlayer().getNombre())
-                .partnerLastName(registration.getPlayer().getApellido())
-                .partnerPhone(registration.getPlayer().getTelefono())
-                .partnerEmail(registration.getPlayer().getEmail())
-                .partnerTelegram(registration.getPlayer().getTelegramUsername())
+                .partnerFirstName(registration.getPlayer().nombre())
+                .partnerLastName(registration.getPlayer().apellido())
+                .partnerPhone(registration.getPlayer().telefono())
+                .partnerEmail(registration.getPlayer().email())
+                .partnerTelegram(registration.getPlayer().telegramUsername())
                 .build();
 
-        TournamentRegistration savedPartnerRegistration = registrationRepository.save(partnerRegistration);
-        TournamentRegistration savedRegistration = registrationRepository.save(registration);
+        PairRegistration savedPartnerRegistration = pairs.save(partnerRegistration);
+        PairRegistration savedRegistration = pairs.save(registration);
 
-        tournamentService.processWaitlistForTournament(tournament.getId());
+        tournamentService.processWaitlistForTournament(tournament.id());
 
-        TournamentRegistration refreshedRegistration = registrationRepository.findById(savedRegistration.getId())
+        PairRegistration refreshedRegistration = pairs.find(savedRegistration.getId())
                 .orElse(savedRegistration);
-        TournamentRegistration refreshedPartnerRegistration = registrationRepository
-                .findById(savedPartnerRegistration.getId()).orElse(savedPartnerRegistration);
+        PairRegistration refreshedPartnerRegistration = pairs
+                .find(savedPartnerRegistration.getId()).orElse(savedPartnerRegistration);
 
         if (refreshedRegistration.getStatus() == RegistrationStatus.WAITLIST) {
-            notificationService.sendPairRegistrationEmails(refreshedRegistration, refreshedPartnerRegistration);
+            notifyPair(refreshedRegistration, refreshedPartnerRegistration);
         }
 
-        return registrationMapper.toDto(refreshedRegistration);
-    }
-
-    @Timed(
-            name = "double.registration.emails.send",
-            description = "Send pair registration status emails",
-            tags = {"service=double", "operation=sendEmails"}
-    )
-    public void sendPairRegistrationEmails(TournamentRegistration mainReg, TournamentRegistration partnerReg) {
-        notificationService.sendPairRegistrationEmails(mainReg, partnerReg);
+        return registrationMapper.toDto(refreshedRegistration.view());
     }
 
     @Timed(
@@ -652,14 +611,14 @@ public class DoubleTournamentRegistrationService {
 
         log.info("Replacing player {} in tournament {} with new player", oldPlayerId, tournamentDto.getId());
 
-        var locked = tournamentRepository.lockById(tournamentDto.getId())
+        var locked = tournaments.lock(tournamentDto.getId())
                 .orElseThrow(() -> new TournamentRegistrationException("Torneo no encontrado"));
         if (!pairTerms.isCancellable(locked)) {
             throw new TournamentRegistrationException("No se puede reemplazar al jugador después del inicio");
         }
         // Находим регистрацию старого игрока
-        TournamentRegistration oldPlayerReg = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentDto.getId(), oldPlayerId)
+        PairRegistration oldPlayerReg = pairs
+                .forPlayer(tournamentDto.getId(), oldPlayerId)
                 .orElseThrow(() -> new TournamentRegistrationException("Registro no encontrado"));
 
         // Проверяем, что это парный турнир
@@ -667,76 +626,48 @@ public class DoubleTournamentRegistrationService {
             throw new TournamentRegistrationException("Esta no es una registración de pareja");
         }
 
-        // Находим партнера (того, кто остается)
-        PlayerPadel remainingPartner = null;
+        var remainingPartner = Optional.ofNullable(oldPlayerReg.getPartner())
+                .or(() -> findLegacyPartnerInRoster(oldPlayerReg, tournamentDto.getId(), oldPlayerId))
+                .or(() -> findLegacyPartnerByContact(oldPlayerReg))
+                .orElseThrow(() -> new TournamentRegistrationException("No se pudo encontrar al compañero"));
 
-        // 1. Сначала пробуем найти по прямой ссылке partner
-        if (oldPlayerReg.getPartner() != null) {
-            remainingPartner = oldPlayerReg.getPartner();
-            log.info("Partner found via direct reference: {}", remainingPartner.getId());
-        }
-
-        // 2. Если не нашли, ищем по mainPlayerId (другая запись с тем же mainPlayerId)
-        if (remainingPartner == null && oldPlayerReg.getMainPlayerId() != null) {
-            List<TournamentRegistration> pairRegs = registrationRepository.findByTournamentId(tournamentDto.getId())
-                    .stream()
-                    .filter(r -> r.getIsActive() &&
-                            !r.getId().equals(oldPlayerReg.getId()) && // Не та же запись
-                            (
-                                    // Одинаковый mainPlayerId
-                                    (r.getMainPlayerId() != null && r.getMainPlayerId().equals(oldPlayerReg.getMainPlayerId())) ||
-                                            // Или партнер ссылается на старого игрока
-                                            (r.getPartner() != null && r.getPartner().getId().equals(oldPlayerId)) ||
-                                            // Или старый игрок ссылается на этого партнера через partnerFirstName
-                                            (oldPlayerReg.getPartnerFirstName() != null &&
-                                                    oldPlayerReg.getPartnerFirstName().equals(r.getPlayer().getNombre()) &&
-                                                    oldPlayerReg.getPartnerPhone() != null &&
-                                                    oldPlayerReg.getPartnerPhone().equals(r.getPlayer().getTelefono()))
-                            ))
-                    .collect(Collectors.toList());
-
-            if (!pairRegs.isEmpty()) {
-                remainingPartner = pairRegs.get(0).getPlayer();
-                log.info("Partner found via mainPlayerId/other criteria: {}", remainingPartner.getId());
-            }
-        }
-
-        // 3. Если все еще не нашли, пробуем найти по данным партнера в полях
-        if (remainingPartner == null && oldPlayerReg.getPartnerFirstName() != null) {
-            // Ищем игрока по телефону или email из полей партнера
-            if (oldPlayerReg.getPartnerPhone() != null) {
-                Optional<PlayerPadel> partnerByPhone = playerRepository.findByTelefono(oldPlayerReg.getPartnerPhone());
-                if (partnerByPhone.isPresent()) {
-                    remainingPartner = partnerByPhone.get();
-                    log.info("Partner found via partner phone: {}", remainingPartner.getId());
-                }
-            }
-
-            if (remainingPartner == null && oldPlayerReg.getPartnerEmail() != null) {
-                Optional<PlayerPadel> partnerByEmail = playerRepository.findByEmail(oldPlayerReg.getPartnerEmail());
-                if (partnerByEmail.isPresent()) {
-                    remainingPartner = partnerByEmail.get();
-                    log.info("Partner found via partner email: {}", remainingPartner.getId());
-                }
-            }
-        }
-
-        if (remainingPartner == null) {
-            log.error("Could not find partner for registration id: {}, player id: {}",
-                    oldPlayerReg.getId(), oldPlayerId);
-            throw new TournamentRegistrationException("No se pudo encontrar al compañero");
-        }
-
-        var partnerReg = registrationRepository.findByTournamentIdAndPlayerId(tournamentDto.getId(), remainingPartner.getId())
+        var partnerReg = pairs.forPlayer(tournamentDto.getId(), remainingPartner.id())
                 .filter(row -> Boolean.TRUE.equals(row.getIsActive())
                         && java.util.Objects.equals(row.getPairBookingId(), oldPlayerReg.getPairBookingId()))
                 .orElseThrow(() -> new TournamentRegistrationException("Registro del compañero no encontrado"));
-        return registrationMapper.toDto(applyPairReplacement(tournamentDto, oldPlayerReg, partnerReg, newPlayerDto, reason, oldPlayerId));
+        return registrationMapper.toDto(applyPairReplacement(tournamentDto, oldPlayerReg, partnerReg, newPlayerDto, reason, oldPlayerId).view());
+    }
+
+    private Optional<Profile> findLegacyPartnerInRoster(PairRegistration row, Long tournamentId, Long playerId) {
+        if (row.getMainPlayerId() == null) {
+            return Optional.empty();
+        }
+        return pairs.roster(tournamentId).stream()
+                .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()) && !candidate.getId().equals(row.getId()))
+                .filter(candidate -> Objects.equals(row.getMainPlayerId(), candidate.getMainPlayerId())
+                        || Optional.ofNullable(candidate.getPartner()).map(Profile::id).filter(playerId::equals).isPresent()
+                        || matchesLegacyPartnerContact(row, candidate.getPlayer()))
+                .map(PairRegistration::getPlayer)
+                .findFirst();
+    }
+
+    private boolean matchesLegacyPartnerContact(PairRegistration row, Profile player) {
+        return row.getPartnerFirstName() != null && row.getPartnerFirstName().equals(player.nombre())
+                && row.getPartnerPhone() != null && row.getPartnerPhone().equals(player.telefono());
+    }
+
+    private Optional<Profile> findLegacyPartnerByContact(PairRegistration row) {
+        if (row.getPartnerFirstName() == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(row.getPartnerPhone()).flatMap(contacts::findByTelefono)
+                .or(() -> Optional.ofNullable(row.getPartnerEmail()).flatMap(players::findByEmail));
     }
 
     @Transactional(readOnly = true)
     public boolean canReplaceCurrentPartner(Long tournamentId, Long bookerId) {
-        return registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, bookerId)
+        return pairs.forPlayer(tournamentId, bookerId)
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .filter(row -> canReplaceCurrentPartner(row, bookerId)).isPresent();
     }
 
@@ -744,107 +675,108 @@ public class DoubleTournamentRegistrationService {
     public void replaceCurrentPartner(TournamentDto tournamentDto, Long bookerId, Long expectedPartnerId,
                                       PartnerRegistrationDto candidate) {
         Long tournamentId = tournamentDto.getId();
-        tournamentRepository.lockById(tournamentId)
+        tournaments.lock(tournamentId)
                 .orElseThrow(() -> new TournamentRegistrationException("Torneo no encontrado"));
-        var booker = registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, bookerId)
+        var booker = pairs.forPlayer(tournamentId, bookerId)
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .filter(row -> canReplaceCurrentPartner(row, bookerId))
-                .filter(row -> row.getPartner().getId().equals(expectedPartnerId))
+                .filter(row -> row.getPartner().id().equals(expectedPartnerId))
                 .orElseThrow(() -> new TournamentRegistrationException("La pareja cambió o no se puede reemplazar"));
-        var oldPartner = registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, expectedPartnerId)
+        var oldPartner = pairs.forPlayer(tournamentId, expectedPartnerId)
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .filter(row -> Boolean.TRUE.equals(row.getIsDoubleRegistration()) && row.getStatus() == booker.getStatus())
-                .filter(row -> row.getPartner() != null && row.getPartner().getId().equals(bookerId))
+                .filter(row -> row.getPartner() != null && row.getPartner().id().equals(bookerId))
                 .filter(row -> java.util.Objects.equals(row.getPairBookingId(), booker.getPairBookingId()))
                 .orElseThrow(() -> new TournamentRegistrationException("La pareja cambió o no se puede reemplazar"));
 
         var replacement = applyPairReplacement(tournamentDto, oldPartner, booker, candidate, "PARTNER_REPLACED_BY_BOOKER", bookerId);
         var notice = replacementNotices.record(new PairReplacementNotices.NewNotice(
-                oldPartner.getPlayer().getId(), tournamentId, tournamentDto.getNombre(),
+                oldPartner.getPlayer().id(), tournamentId, tournamentDto.getNombre(),
                 booker.getPlayer().getNombreCompleto(), replacement.getPlayer().getNombreCompleto()));
         notificationService.sendPartnerReplacedNotice(oldPartner.getPlayer(), notice);
     }
 
-    private boolean canReplaceCurrentPartner(TournamentRegistration row, Long bookerId) {
+    private boolean canReplaceCurrentPartner(PairRegistration row, Long bookerId) {
         return bookerId.equals(row.getPairBookedBy())
                 && row.getPartner() != null
                 && Boolean.TRUE.equals(row.getIsDoubleRegistration())
-                && row.getTournament().getTipo() == TournamentType.AMERICANO_TEAMS
+                && row.getTournament().fields().tipo() == TournamentType.AMERICANO_TEAMS
                 && pairTerms.isCancellable(row.getTournament())
                 && (row.getStatus() == RegistrationStatus.CONFIRMED || row.getStatus() == RegistrationStatus.WAITLIST);
     }
 
-    private TournamentRegistration applyPairReplacement(TournamentDto tournamentDto, TournamentRegistration oldPlayerReg,
-                                                        TournamentRegistration partnerReg, PartnerRegistrationDto newPlayerDto,
+    private PairRegistration applyPairReplacement(TournamentDto tournamentDto, PairRegistration oldPlayerReg,
+                                                        PairRegistration partnerReg, PartnerRegistrationDto newPlayerDto,
                                                         String reason, Long actorId) {
-        PlayerPadel remainingPartner = partnerReg.getPlayer();
-        Long oldPlayerId = oldPlayerReg.getPlayer().getId();
+        Profile remainingPartner = partnerReg.getPlayer();
+        Long oldPlayerId = oldPlayerReg.getPlayer().id();
         RegistrationStatus previousStatus = oldPlayerReg.getStatus();
         // Проверяем, существует ли новый игрок в системе
-        Optional<PlayerPadel> existingNewPlayer = findPartner(newPlayerDto);
+        Optional<Profile> existingNewPlayer = findPartner(newPlayerDto);
         if (newPlayerDto.getExistingUserId() != null
-                && existingNewPlayer.filter(PlayerPadel::isActivo).isEmpty()) {
+                && existingNewPlayer.filter(Profile::activo).isEmpty()) {
             throw new TournamentRegistrationException("No se encontró al jugador elegido");
         }
 
         // Игрок без аккаунта регистрируется сразу же, как и уже существующий —
         // без ожидания email-подтверждения (см. registerWithNewPartner).
-        PlayerPadel newPlayer;
+        Profile newPlayer;
         if (existingNewPlayer.isPresent()) {
-            newPlayer = existingNewPlayer.get();
-            if (newPlayer.getId().equals(oldPlayerId)) {
+            newPlayer = existingNewPlayer.orElseThrow();
+            if (newPlayer.id().equals(oldPlayerId)) {
                 throw new TournamentRegistrationException("El reemplazo debe ser otro jugador");
             }
-            log.info("New player already exists: {}", newPlayer.getId());
-            checkPlayerNotRegisteredInThisTournament(tournamentDto.getId(), newPlayer.getId(), true);
+            log.info("New player already exists: {}", newPlayer.id());
+            checkPlayerNotRegisteredInThisTournament(tournamentDto.getId(), newPlayer.id(), true);
         } else {
             log.info("Creating new partner account directly (instant, no invitation wait): {} {}",
                     newPlayerDto.getNombre(), newPlayerDto.getApellido());
             // Проверка дубля (нормализованная, под локом) уже выполнена выше, в
             // findPartnerByContact — см. комментарий в registerWithNewPartner.
-            newPlayer = playerRepository.save(createPlayerFromPartnerData(newPlayerDto));
+            newPlayer = players.createUnconfirmed(createPlayerFromPartnerData(newPlayerDto));
         }
 
         // Сохраняем историю отмены и платежей прежнего участника.
-        cancellations.cancel(List.of(oldPlayerReg),CancellationContext.replacement(actorId),reason);
-        registrationRepository.save(oldPlayerReg);
+        cancellations.cancel(List.of(Candidate.from(oldPlayerReg.view())), CancellationContext.replacement(actorId), reason);
 
         // Создаем регистрацию для нового игрока
-        TournamentRegistration newRegistration = TournamentRegistration.builder()
-                .tournament(Tournament.builder().id(tournamentDto.getId()).build())
+        PairRegistration newRegistration = PairRegistration.builder()
+                .tournament(oldPlayerReg.getTournament())
                 .player(newPlayer)
                 .partner(remainingPartner)
                 .registrationDate(LocalDateTime.now())
                 .queuedAt(partnerReg.queueTime())
                 .isActive(true)
                 .isDoubleRegistration(true)
-                .mainPlayerId(remainingPartner.getId())
+                .mainPlayerId(remainingPartner.id())
                 .pairBookingId(oldPlayerReg.getPairBookingId())
                 .pairBookedBy(oldPlayerReg.getPairBookedBy())
-                .partnerFirstName(remainingPartner.getNombre())
-                .partnerLastName(remainingPartner.getApellido())
-                .partnerPhone(remainingPartner.getTelefono())
-                .partnerEmail(remainingPartner.getEmail())
-                .partnerTelegram(remainingPartner.getTelegramUsername())
+                .partnerFirstName(remainingPartner.nombre())
+                .partnerLastName(remainingPartner.apellido())
+                .partnerPhone(remainingPartner.telefono())
+                .partnerEmail(remainingPartner.email())
+                .partnerTelegram(remainingPartner.telegramUsername())
                 .status(previousStatus)
                 .position(oldPlayerReg.getPosition())
                 .waitlistPosition(oldPlayerReg.getWaitlistPosition())
                 .build();
 
-        PairTermsService.copyAcceptance(oldPlayerReg, newRegistration);
+        newRegistration.setTerms(oldPlayerReg.getTerms());
         partnerReg.setPartner(newPlayer);
-        partnerReg.setMainPlayerId(remainingPartner.getId());
-        partnerReg.setPartnerFirstName(newPlayer.getNombre());
-        partnerReg.setPartnerLastName(newPlayer.getApellido());
-        partnerReg.setPartnerPhone(newPlayer.getTelefono());
-        partnerReg.setPartnerEmail(newPlayer.getEmail());
-        partnerReg.setPartnerTelegram(newPlayer.getTelegramUsername());
-        registrationRepository.save(partnerReg);
+        partnerReg.setMainPlayerId(remainingPartner.id());
+        partnerReg.setPartnerFirstName(newPlayer.nombre());
+        partnerReg.setPartnerLastName(newPlayer.apellido());
+        partnerReg.setPartnerPhone(newPlayer.telefono());
+        partnerReg.setPartnerEmail(newPlayer.email());
+        partnerReg.setPartnerTelegram(newPlayer.telegramUsername());
+        pairs.save(partnerReg);
 
-        TournamentRegistration savedRegistration = saveNewOrCancelledRegistration(newRegistration);
+        PairRegistration savedRegistration = pairs.saveOrReactivate(newRegistration);
         if (savedRegistration.isConfirmed()) {
-            participationRequests.open(savedRegistration, Trigger.REPLACEMENT);
+            participationRequests.open(savedRegistration.getId(), Trigger.REPLACEMENT);
         }
-        if (PairTermsService.accepted(savedRegistration)) {
-            var offer = pairTerms.acceptedOffer(oldPlayerReg.getTournament(), savedRegistration);
+        if (savedRegistration.hasAcceptedPairTerms()) {
+            var offer = pairTerms.acceptedOffer(oldPlayerReg.getTournament(), savedRegistration.getTerms());
             notificationService.sendPairTermsNotice(newPlayer, offer, tournamentDto.getClubId(), previousStatus);
         } else {
             notificationService.sendRegistrationStatusEmail(newPlayer, tournamentDto, previousStatus,
@@ -865,28 +797,28 @@ public class DoubleTournamentRegistrationService {
     }
 
     private void checkPlayerNotRegisteredInThisTournament(Long tournamentId, Long playerId, boolean isPartner) {
-        Optional<TournamentRegistration> existingReg =
-                registrationRepository.findByTournamentIdAndPlayerId(tournamentId, playerId);
+        Optional<PairRegistration> existingReg =
+                pairs.forPlayer(tournamentId, playerId);
 
-        if (existingReg.isPresent() && existingReg.get().getIsActive()) {
+        if (existingReg.filter(row -> Boolean.TRUE.equals(row.getIsActive())).isPresent()) {
             throw new PairRegistrationException(isPartner ? PairRegistrationException.Reason.PARTNER_ALREADY_REGISTERED
                     : PairRegistrationException.Reason.ALREADY_REGISTERED, isPartner
                     ? "Tu compañero ya está registrado en este torneo" : "Ya estás registrado en este torneo");
         }
     }
 
-    private void sendPartnerReserveEmail(TournamentRegistration reg, Tournament tournament) {
-        String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        String timeStr = tournament.getHoraInicio() != null
-                ? tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
+    private void sendPartnerReserveEmail(PairRegistration reg, TournamentCard tournament) {
+        String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String timeStr = tournament.fields().horaInicio() != null
+                ? tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
                 : "";
-        String clubName = resolveClubName(tournament.getClubId());
-        String tournamentUrl = baseUrl + "/torneo/" + tournament.getId();
+        String clubName = resolveClubName(tournament.fields().clubId());
+        String tournamentUrl = baseUrl + "/torneo/" + tournament.id();
 
-        PlayerPadel player = reg.getPlayer();
+        Profile player = reg.getPlayer();
         if (player.isGuestAccount()) return;
-        AfterCommit.run(() -> emailService.sendPartnerReserveEmail(player.getEmail(), player.getNombre(),
-                tournament.getNombre(), dateStr, timeStr, clubName, tournamentUrl, player.getLocale()));
+        AfterCommit.run(() -> emailService.sendPartnerReserveEmail(player.email(), player.nombre(),
+                tournament.fields().nombre(), dateStr, timeStr, clubName, tournamentUrl, player.locale()));
     }
 
     private String resolveClubName(Long clubId) {
@@ -902,22 +834,22 @@ public class DoubleTournamentRegistrationService {
     public TournamentRegistrationDto registerSoloForDoubleTournament(
             Long tournamentId, Long playerId, SoloDoubleRegistrationDto dto) {
 
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
+        TournamentCard tournament = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new TournamentRegistrationException("Torneo no encontrado"));
 
-        if (tournament.getModalidad() != Modalidad.DOBLES) {
+        if (tournament.fields().modalidad() != Modalidad.DOBLES) {
             throw new TournamentRegistrationException("Este no es un torneo de dobles");
         }
-        if (tournament.getEstado() != TournamentStatus.REGISTRO_ABIERTO) {
+        if (tournament.fields().estado() != TournamentStatus.REGISTRO_ABIERTO) {
             throw new TournamentRegistrationException("El registro para este torneo no está abierto");
         }
 
-        PlayerPadel player = playerRepository.findById(playerId)
+        Profile player = players.findById(playerId)
                 .orElseThrow(() -> new TournamentRegistrationException("Jugador no encontrado"));
 
         // Правило "±1 ступень" для самостоятельной регистрации
-        TournamentLevelPolicy.assertEligible(tournament.getTipo(), tournament.getCategoriaNivel(),
-                player.getNivelJugador(), messageSource, LocaleContextHolder.getLocale());
+        TournamentLevelPolicy.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
+                player.nivelJugador(), messageSource, LocaleContextHolder.getLocale());
 
         checkPlayerNotRegisteredInThisTournament(tournamentId, playerId);
 
@@ -925,7 +857,7 @@ public class DoubleTournamentRegistrationService {
                 ? RegistrationStatus.SOLO_SEARCH
                 : RegistrationStatus.SOLO_ADD_LATER;
 
-        TournamentRegistration candidate = TournamentRegistration.builder()
+        PairRegistration candidate = PairRegistration.builder()
                 .tournament(tournament)
                 .player(player)
                 .status(status)
@@ -936,62 +868,45 @@ public class DoubleTournamentRegistrationService {
                 .partnerActionToken(PartnerActionTokens.generate())
                 .build();
 
-        TournamentRegistration reg = saveNewOrCancelledRegistration(candidate);
+        PairRegistration reg = pairs.saveOrReactivate(candidate);
         sendPartnerReserveEmail(reg, tournament);
 
-        // Уведомляем администратора
-        String dateStr = tournament.getFechaInicio()
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String adminUrl = baseUrl + "/admin/tournaments/" + tournamentId;
-        emailService.sendAdminSoloRegistrationNotification(
-                adminEmail,
-                player.getNombreCompleto(),
-                player.getEmail(),
-                player.getTelefono(),
-                player.getTelegramUsername(),
-                tournament.getNombre(),
-                dateStr,
-                null, // Для этого уведомления имя клуба не используется
-                dto.getSoloType(),
-                adminUrl
-        );
+        String soloType = dto.getSoloType();
+        AfterCommit.run(() -> emailService.sendAdminSoloRegistrationNotification(adminEmail,
+                player.getNombreCompleto(), player.email(), player.telefono(), player.telegramUsername(),
+                tournament.fields().nombre(), dateStr, null, soloType, adminUrl));
 
-        // Если игрок ищет партнёра — уведомляем остальных «ищущих» на этот турнир
         if (status == RegistrationStatus.SOLO_SEARCH) {
             String tournamentUrl = baseUrl + "/torneo/" + tournamentId;
-            List<TournamentRegistration> existingSearchers =
-                    registrationRepository.findLookingForPartnerByTournamentId(tournamentId)
-                            .stream()
-                            .filter(r -> !r.getPlayer().getId().equals(playerId))
-                            .collect(Collectors.toList());
-
-            for (TournamentRegistration searcher : existingSearchers) {
-                emailService.sendLookingForPartnerNotification(
-                        searcher.getPlayer().getEmail(),
-                        searcher.getPlayer().getNombreCompleto(),
-                        tournament.getNombre(),
-                        dateStr,
-                        tournamentUrl,
-                        searcher.getPlayer().getLocale()
-                );
-            }
+            pairs.lookingForPartner(tournamentId).stream()
+                    .map(TournamentRegistrations.View::player)
+                    .filter(searcher -> !searcher.id().equals(playerId))
+                    .forEach(searcher -> AfterCommit.run(() -> emailService.sendLookingForPartnerNotification(
+                            searcher.email(), searcher.getNombreCompleto(), tournament.fields().nombre(),
+                            dateStr, tournamentUrl, searcher.locale())));
         }
 
         log.info("Solo double registration created: tournamentId={}, playerId={}, type={}",
                 tournamentId, playerId, dto.getSoloType());
 
-        return registrationMapper.toDto(reg);
+        return registrationMapper.toDto(reg.view());
     }
 
-    private void notifyPairWithTerms(TournamentRegistration row, PlayerPadel main, PlayerPadel partner) {
-        var offer = pairTerms.acceptedOffer(row.getTournament(), row);
-        notificationService.sendPairTermsNotice(partner, offer, row.getTournament().getClubId(), row.getStatus());
-        notificationService.sendPairTermsNotice(main, offer, row.getTournament().getClubId(), row.getStatus());
+    private void notifyPair(PairRegistration main, PairRegistration partner) {
+        notificationService.sendPairRegistrationEmails(main.view(), partner.view(), main.getTournament());
     }
 
-    private TournamentRegistration partnerWithTerms(TournamentRegistration source, TournamentRegistration partner) {
-        if (PairTermsService.accepted(source)) {
-            PairTermsService.copyAcceptance(source, partner);
+    private void notifyPairWithTerms(PairRegistration row, Profile main, Profile partner) {
+        var offer = pairTerms.acceptedOffer(row.getTournament(), row.getTerms());
+        notificationService.sendPairTermsNotice(partner, offer, row.getTournament().fields().clubId(), row.getStatus());
+        notificationService.sendPairTermsNotice(main, offer, row.getTournament().fields().clubId(), row.getStatus());
+    }
+
+    private PairRegistration partnerWithTerms(PairRegistration source, PairRegistration partner) {
+        if (source.hasAcceptedPairTerms()) {
+            partner.setTerms(source.getTerms());
         }
         return partner;
     }
@@ -1002,10 +917,10 @@ public class DoubleTournamentRegistrationService {
     public TournamentRegistrationDto addPartnerToSoloRegistration(
             Long tournamentId, Long playerId, PartnerRegistrationDto partnerDto) {
 
-        tournamentRepository.lockById(tournamentId)
+        tournaments.lock(tournamentId)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.TOURNAMENT_NOT_FOUND, "Torneo no encontrado"));
-        TournamentRegistration soloReg = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentId, playerId)
+        PairRegistration soloReg = pairs
+                .forPlayer(tournamentId, playerId)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.NO_PENDING_PARTNER, "No tienes una inscripción en este torneo"));
 
         // Заявка без партнёра принимается при поиске пары, до дедлайна добавления
@@ -1026,30 +941,30 @@ public class DoubleTournamentRegistrationService {
             throw new PairRegistrationException(PairRegistrationException.Reason.NO_PENDING_PARTNER, "No tienes una inscripción pendiente de compañero en este torneo");
         }
 
-        PlayerPadel mainPlayer = soloReg.getPlayer();
-        Tournament tournament = soloReg.getTournament();
-        PairTermsService.Offer offer = !retainedPair && pairTerms.canFormFromSolo(soloReg)
-                ? pairTerms.validateNewBooking(tournamentId, partnerDto.getPairTermsToken()) : null;
-        if (offer == null && partnerDto.getPairTermsToken() != null) {
+        Profile mainPlayer = soloReg.getPlayer();
+        TournamentCard tournament = soloReg.getTournament();
+        Optional<PairTermsService.Offer> offer = !retainedPair && pairTerms.canFormFromSolo(soloReg.view())
+                ? pairTerms.validateNewBooking(tournamentId, partnerDto.getPairTermsToken()) : Optional.empty();
+        if (offer.isEmpty() && partnerDto.getPairTermsToken() != null) {
             PairTermsService.requireToken("", partnerDto.getPairTermsToken());
         }
 
         checkManualPartnerIsNotSelf(partnerDto, mainPlayer);
-        PlayerPadel partner = findRegistrationPartner(partnerDto).map(existing -> {
-            if (existing.getId().equals(playerId)) {
+        Profile partner = findRegistrationPartner(partnerDto).map(existing -> {
+            if (existing.id().equals(playerId)) {
                 throw new PairRegistrationException(PairRegistrationException.Reason.SELF_PARTNER);
             }
-            checkPartnerLevel(tournament.getTipo(), tournament.getCategoriaNivel(), existing);
+            checkPartnerLevel(tournament.fields().tipo(), tournament.fields().categoriaNivel(), existing);
             return existing;
-        }).orElseGet(() -> playerRepository.save(createPlayerFromPartnerData(partnerDto)));
+        }).orElseGet(() -> players.createUnconfirmed(createPlayerFromPartnerData(partnerDto)));
 
-        var existingSolo = registrationRepository.findByTournamentIdAndPlayerId(tournamentId, partner.getId())
+        var existingSolo = pairs.forPlayer(tournamentId, partner.id())
                 .filter(row -> Boolean.TRUE.equals(row.getIsActive()));
         if (existingSolo.isPresent() && !existingSolo.orElseThrow().isPairableSolo()) {
             throw new PairRegistrationException(PairRegistrationException.Reason.PARTNER_ALREADY_REGISTERED, "Tu compañero ya está registrado en este torneo");
         }
 
-        var partnerReg = existingSolo.orElseGet(() -> TournamentRegistration.builder()
+        var partnerReg = existingSolo.orElseGet(() -> PairRegistration.builder()
                 .tournament(tournament).player(partner).isActive(true).build());
         UUID bookingId = soloReg.getPairBookingId() == null ? UUID.randomUUID() : soloReg.getPairBookingId();
         Long bookedBy = soloReg.getPairBookedBy() == null ? playerId : soloReg.getPairBookedBy();
@@ -1061,64 +976,70 @@ public class DoubleTournamentRegistrationService {
         partnerReg.setPairBookedBy(bookedBy);
         soloReg.setQueuedAt(queuedAt);
         partnerReg.setQueuedAt(queuedAt);
-        if (offer != null) PairTermsService.recordAcceptance(soloReg, offer, playerId, PairTermsService.now());
+        offer.ifPresent(accepted ->
+                soloReg.setTerms(PairTermsService.acceptedSnapshot(accepted, playerId, PairTermsService.now())));
 
         if (isReplacementNeeded) {
             partnerReg.confirm();
             partnerReg.setPosition(soloReg.getPosition());
         } else {
-            int position = registrationRepository.findMaxWaitlistPosition(tournamentId).orElse(0) + 1;
+            int position = registrations.nextWaitlistPosition(tournamentId);
             soloReg.moveToWaitlist(position);
             partnerReg.moveToWaitlist(position);
         }
 
-        registrationRepository.save(soloReg);
-        TournamentRegistration savedPartner = saveNewOrCancelledRegistration(partnerWithTerms(soloReg, partnerReg));
+        PairRegistration savedMain = pairs.save(soloReg);
+        PairRegistration savedPartner = pairs.saveOrReactivate(partnerWithTerms(soloReg, partnerReg));
         if (isReplacementNeeded) {
-            participationRequests.open(savedPartner, Trigger.REPLACEMENT, playerId);
+            participationRequests.open(savedPartner.getId(), Trigger.REPLACEMENT, playerId);
         } else {
             tournamentService.processWaitlistForTournament(tournamentId);
+            savedMain = pairs.find(savedMain.getId()).orElseThrow();
+            savedPartner = pairs.find(savedPartner.getId()).orElseThrow();
         }
 
-        if (PairTermsService.accepted(soloReg)) {
-            notifyPairWithTerms(soloReg, mainPlayer, partner);
-        } else if (isReplacementNeeded || soloReg.isInWaitlist()) {
-            notificationService.sendPairRegistrationEmails(soloReg, savedPartner);
+        if (savedMain.hasAcceptedPairTerms()) {
+            notifyPairWithTerms(savedMain, mainPlayer, partner);
+        } else if (isReplacementNeeded || savedMain.isInWaitlist()) {
+            notifyPair(savedMain, savedPartner);
         }
 
         log.info("Solo→pair converted: tournamentId={}, mainPlayerId={}, partnerId={}",
-                tournamentId, playerId, partner.getId());
+                tournamentId, playerId, partner.id());
 
-        return registrationMapper.toDto(soloReg);
+        return registrationMapper.toDto(savedMain.view());
     }
 
     @Transactional(readOnly = true)
     public List<LookingForPartnerDto> getLookingForPartnerPlayers(Long tournamentId) {
-        return registrationRepository.findLookingForPartnerByTournamentId(tournamentId)
+        return pairs.lookingForPartner(tournamentId)
                 .stream()
                 .map(registrationMapper::toLookingDto).toList();
     }
 
     // ── Предложить пару (Variant A) ────────────────────────────────────────────
 
-    private String[] proposePairSaveToken(Long tournamentId, Long proposerPlayerId, Long targetRegistrationId) {
-        tournamentRepository.lockById(tournamentId)
+    private record PairProposalEmail(Profile recipient, String proposerName, String tournamentName,
+                                     String date, String token, long proposerRegistrationId) {}
+
+    private PairProposalEmail preparePairProposal(Long tournamentId, Long proposerPlayerId, Long targetRegistrationId) {
+        tournaments.lock(tournamentId)
                 .orElseThrow(() -> new TournamentRegistrationException("Torneo no encontrado"));
-        TournamentRegistration target = registrationRepository.findById(targetRegistrationId)
+        PairRegistration target = pairs.find(targetRegistrationId)
                 .orElseThrow(() -> new TournamentRegistrationException("Inscripción no encontrada"));
 
-        if (!target.getTournament().getId().equals(tournamentId)) {
+        if (!target.getTournament().id().equals(tournamentId)) {
             throw new TournamentRegistrationException("La inscripción no pertenece a este torneo");
         }
         if (!target.canFormPairThroughSearch()) {
             throw new TournamentRegistrationException("Este jugador ya tiene pareja");
         }
-        if (target.getPlayer().getId().equals(proposerPlayerId)) {
+        if (target.getPlayer().id().equals(proposerPlayerId)) {
             throw new TournamentRegistrationException("No puedes proponerte pareja a ti mismo");
         }
 
-        TournamentRegistration proposerReg = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentId, proposerPlayerId)
+        PairRegistration proposerReg = pairs
+                .forPlayer(tournamentId, proposerPlayerId)
                 .orElseThrow(() -> new TournamentRegistrationException(
                         "Debes estar inscripto en el torneo para proponer pareja"));
 
@@ -1133,54 +1054,31 @@ public class DoubleTournamentRegistrationService {
         target.setPartnerRegistrationToken(token);
         target.setPartnerTokenExpiry(LocalDateTime.now().plusHours(TOKEN_EXPIRY_HOURS));
         target.setPairProposerRegId(proposerReg.getId());
-        registrationRepository.save(target);
+        pairs.save(target);
 
-        Tournament tournament = target.getTournament();
-        String dateStr = tournament.getFechaHoraInicioCompleta() != null
-                ? tournament.getFechaHoraInicioCompleta().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
-                : tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-
-        // Возвращаем данные для email — транзакция коммитится при выходе из этого метода
-        return new String[]{
-                target.getPlayer().getEmail(),
-                target.getPlayer().getNombreCompleto(),
-                proposerReg.getPlayer().getNombreCompleto(),
-                tournament.getNombre(),
-                dateStr,
-                token,
-                String.valueOf(proposerReg.getId()),
-                target.getPlayer().getPreferredLocale()
-        };
+        var event = target.getTournament().fields();
+        String date = event.fechaInicio().atTime(event.horaInicio()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        return new PairProposalEmail(target.getPlayer(), proposerReg.getPlayer().getNombreCompleto(),
+                event.nombre(), date, token, proposerReg.getId());
     }
 
     @Transactional
     public void proposePair(Long tournamentId, Long proposerPlayerId, Long targetRegistrationId) {
-        // Шаг 1: сохранить токен (отдельная транзакция, коммит до email)
-        String[] emailData = proposePairSaveToken(tournamentId, proposerPlayerId, targetRegistrationId);
+        var proposal = preparePairProposal(tournamentId, proposerPlayerId, targetRegistrationId);
+        String acceptUrl = baseUrl + "/double-registration/accept-pair?token=" + proposal.token();
+        AfterCommit.run(() -> emailService.sendPairProposalEmail(proposal.recipient().email(),
+                proposal.recipient().getNombreCompleto(), proposal.proposerName(), proposal.tournamentName(),
+                proposal.date(), acceptUrl, proposal.recipient().locale()));
 
-        String targetEmail      = emailData[0];
-        String targetName       = emailData[1];
-        String proposerName     = emailData[2];
-        String tournamentName   = emailData[3];
-        String dateStr          = emailData[4];
-        String token            = emailData[5];
-        String proposerRegId    = emailData[6];
-
-        String targetLocale     = emailData.length > 7 ? emailData[7] : "es";
-
-        String acceptUrl = baseUrl + "/double-registration/accept-pair?token=" + token;
-        AfterCommit.run(() -> emailService.sendPairProposalEmail(targetEmail, targetName, proposerName,
-                tournamentName, dateStr, acceptUrl, java.util.Locale.forLanguageTag(targetLocale)));
-
-        log.info("Pair proposal complete: tournamentId={}, proposerRegId={}, targetRegId={}",
-                tournamentId, proposerRegId, targetRegistrationId);
+        log.info("Предложение пары сохранено: tournamentId={}, proposerRegId={}, targetRegId={}",
+                tournamentId, proposal.proposerRegistrationId(), targetRegistrationId);
     }
 
     @Transactional
     public TournamentRegistrationDto acceptPairProposal(String token) {
         lockTournamentForPairToken(token);
-        TournamentRegistration target = registrationRepository
-                .findByPartnerRegistrationToken(token)
+        PairRegistration target = pairs
+                .byInvitation(token)
                 .orElseThrow(() -> new TournamentRegistrationException("Token inválido o expirado"));
 
         if (target.getPartnerTokenExpiry() == null
@@ -1194,11 +1092,11 @@ public class DoubleTournamentRegistrationService {
             throw new TournamentRegistrationException("Ya tenés pareja confirmada en este torneo");
         }
 
-        TournamentRegistration proposer = registrationRepository
-                .findById(target.getPairProposerRegId())
+        PairRegistration proposer = pairs
+                .find(target.getPairProposerRegId())
                 .orElseThrow(() -> new TournamentRegistrationException("Inscripción del compañero no encontrada"));
 
-        if (!proposer.canFormPairThroughSearch() || !proposer.getTournament().getId().equals(target.getTournament().getId())
+        if (!proposer.canFormPairThroughSearch() || !proposer.getTournament().id().equals(target.getTournament().id())
                 || (proposer.needsReplacementInMain() && target.needsReplacementInMain())) {
             throw new TournamentRegistrationException(
                     "El compañero ya no está disponible (tiene pareja o canceló su inscripción)");
@@ -1210,53 +1108,53 @@ public class DoubleTournamentRegistrationService {
         } else if (target.needsReplacementInMain()) {
             formReplacementFromSearch(target, proposer);
         } else {
-            formPairFromSolo(proposer, target, proposer.getPlayer().getId());
+            formPairFromSolo(proposer, target, proposer.getPlayer().id());
         }
 
         log.info("Pair accepted: targetRegId={}, proposerRegId={}, tournamentId={}",
-                target.getId(), proposer.getId(), target.getTournament().getId());
+                target.getId(), proposer.getId(), target.getTournament().id());
 
-        return registrationMapper.toDto(target);
+        return registrationMapper.toDto(pairs.find(target.getId()).orElseThrow().view());
     }
 
     @Transactional
     public Response declinePairProposal(String token) {
         if (token == null || !token.startsWith("PP_") || token.length() > 64) return Response.EXPIRED;
-        var tournament = registrationRepository.findTournamentIdByPartnerRegistrationToken(token);
-        if (tournament.isPresent()) tournamentRepository.lockById(tournament.orElseThrow());
+        var tournament = pairs.tournamentForInvitation(token);
+        tournament.ifPresent(tournaments::lock);
 
         var saved = proposalResponses.find(token);
         if (saved.isPresent()) return saved.orElseThrow();
 
-        var target = registrationRepository.findByPartnerRegistrationToken(token).orElse(null);
-        if (target == null || target.getPairProposerRegId() == null || target.getPartnerTokenExpiry() == null
-                || !target.getPartnerTokenExpiry().isAfter(LocalDateTime.now())) {
-            return Response.EXPIRED;
-        }
-        var proposer = registrationRepository.findById(target.getPairProposerRegId()).orElse(null);
-        if (proposer == null || !Boolean.TRUE.equals(proposer.getIsActive())
-                || !Boolean.TRUE.equals(target.getIsActive())) {
-            return Response.EXPIRED;
-        }
+        return pairs.byInvitation(token)
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && row.getPairProposerRegId() != null
+                        && row.getPartnerTokenExpiry() != null && row.getPartnerTokenExpiry().isAfter(LocalDateTime.now()))
+                .flatMap(target -> pairs.find(target.getPairProposerRegId())
+                        .filter(proposer -> Boolean.TRUE.equals(proposer.getIsActive()))
+                        .map(proposer -> declinePairProposal(token, proposer, target)))
+                .orElse(Response.EXPIRED);
+    }
+
+    private Response declinePairProposal(String token, PairRegistration proposer, PairRegistration target) {
         if (!target.canFormPairThroughSearch() || !proposer.canFormPairThroughSearch()) {
             return Response.PAIR_FORMED;
         }
-
         proposalResponses.record(token, Response.DECLINED);
         target.setPartnerRegistrationToken(null);
         target.setPartnerTokenExpiry(null);
         target.setPairProposerRegId(null);
+        pairs.save(target);
         return Response.DECLINED;
     }
 
-    private void formReplacementFromSearch(TournamentRegistration remaining, TournamentRegistration newcomer) {
+    private void formReplacementFromSearch(PairRegistration remaining, PairRegistration newcomer) {
         var tournament = remaining.getTournament();
         if (!pairTerms.isCancellable(tournament)) {
             throw new TournamentRegistrationException("No se puede reemplazar al jugador después del inicio");
         }
-        TournamentLevelPolicy.assertEligible(tournament.getTipo(), tournament.getCategoriaNivel(),
-                newcomer.getPlayer().getNivelJugador(), messageSource, LocaleContextHolder.getLocale());
-        Long mainPlayerId = remaining.getPlayer().getId();
+        TournamentLevelPolicy.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
+                newcomer.getPlayer().nivelJugador(), messageSource, LocaleContextHolder.getLocale());
+        Long mainPlayerId = remaining.getPlayer().id();
         UUID bookingId = remaining.getPairBookingId() == null ? UUID.randomUUID() : remaining.getPairBookingId();
         attachAdminPartner(remaining, newcomer.getPlayer(), mainPlayerId, bookingId);
         attachAdminPartner(newcomer, remaining.getPlayer(), mainPlayerId, bookingId);
@@ -1265,20 +1163,20 @@ public class DoubleTournamentRegistrationService {
         newcomer.confirm();
         newcomer.setPosition(remaining.getPosition());
         partnerWithTerms(remaining, newcomer);
-        registrationRepository.saveAllAndFlush(List.of(remaining, newcomer));
-        participationRequests.open(newcomer, Trigger.REPLACEMENT, mainPlayerId);
+        pairs.savePair(remaining, newcomer);
+        participationRequests.open(newcomer.getId(), Trigger.REPLACEMENT, mainPlayerId);
     }
 
     private void lockTournamentForPairToken(String token) {
-        registrationRepository.findTournamentIdByPartnerRegistrationToken(token)
-                .flatMap(tournamentRepository::lockById)
+        pairs.tournamentForInvitation(token)
+                .flatMap(tournaments::lock)
                 .orElseThrow(() -> new TournamentRegistrationException("Token inválido o expirado"));
     }
 
     // ── Self-service действия из email для резервной заявки без партнёра ──────────────────────
 
-    private TournamentRegistration findEligibleReserveByToken(String token) {
-        TournamentRegistration reg = registrationRepository.findByPartnerActionToken(token)
+    private PairRegistration findEligibleReserveByToken(String token) {
+        PairRegistration reg = pairs.byReserveLink(token)
                 .orElseThrow(() -> new TournamentRegistrationException("Enlace inválido o expirado"));
 
         if (!reg.isPairableSolo()) {
@@ -1291,34 +1189,34 @@ public class DoubleTournamentRegistrationService {
     /** No-op: solo registra que el jugador respondió que su inscripción sigue vigente. */
     @Transactional(readOnly = true)
     public void confirmReserveStillActive(String token) {
-        TournamentRegistration reg = findEligibleReserveByToken(token);
+        PairRegistration reg = findEligibleReserveByToken(token);
         log.info("Reserve registration confirmed as still active: registrationId={}", reg.getId());
     }
 
     @Transactional(readOnly = true)
     public ReserveCancelPreviewDto previewReserveCancellation(String token) {
-        TournamentRegistration reg = findEligibleReserveByToken(token);
-        Tournament tournament = reg.getTournament();
-        String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                + (tournament.getHoraInicio() != null
-                        ? " " + tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
+        PairRegistration reg = findEligibleReserveByToken(token);
+        TournamentCard tournament = reg.getTournament();
+        String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                + (tournament.fields().horaInicio() != null
+                        ? " " + tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
                         : "");
 
         return new ReserveCancelPreviewDto(
                 reg.getPlayer().getNombreCompleto(),
-                tournament.getNombre(),
+                tournament.fields().nombre(),
                 dateStr,
-                resolveClubName(tournament.getClubId())
+                resolveClubName(tournament.fields().clubId())
         );
     }
 
     @Transactional
     public void cancelReserveByToken(String token) {
-        Long tournamentId = registrationRepository.findTournamentIdByPartnerActionToken(token)
+        Long tournamentId = pairs.tournamentForReserveLink(token)
                 .orElseThrow(() -> new TournamentRegistrationException("Enlace inválido o expirado"));
-        tournamentRepository.lockById(tournamentId)
+        tournaments.lock(tournamentId)
                 .orElseThrow(() -> new TournamentRegistrationException("Tournament not found"));
-        TournamentRegistration reg = registrationRepository.findByPartnerActionToken(token)
+        PairRegistration reg = pairs.byReserveLink(token)
                 .orElseThrow(() -> new TournamentRegistrationException("Enlace inválido o expirado"));
 
         // Idempotente: si ya fue cancelada (p. ej. doble clic en el email), no es un error.
@@ -1331,28 +1229,28 @@ public class DoubleTournamentRegistrationService {
                     "Esta inscripción ya no está pendiente de compañero (fue completada o confirmada)");
         }
 
-        Tournament tournament = reg.getTournament();
-        cancellations.cancel(List.of(reg),CancellationContext.reserveLink(),"No puede participar (desde email)");
-        registrationRepository.save(reg);
+        TournamentCard tournament = reg.getTournament();
+        cancellations.cancel(List.of(Candidate.from(reg.view())), CancellationContext.reserveLink(), "No puede participar (desde email)");
         sendRegistrationCancelledEmail(reg, tournament);
         log.info("Reserve registration cancelled by player via email link: registrationId={}", reg.getId());
     }
 
-    private void sendRegistrationCancelledEmail(TournamentRegistration reg, Tournament tournament) {
+    private void sendRegistrationCancelledEmail(PairRegistration reg, TournamentCard tournament) {
         if (reg.getPlayer().isGuestAccount()) {
-            GuestPartnerNotice.forward(emailService, reg, tournament.getNombre(), GuestPartnerNotice.Kind.CANCELLED);
+            GuestPartnerNotice.forward(emailService, reg.getPlayer(), reg.getPartner(), reg.getPairBookedBy(),
+                    reg.getMainPlayerId(), tournament.fields().nombre(), GuestPartnerNotice.Kind.CANCELLED);
             return;
         }
-        String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        String timeStr = tournament.getHoraInicio() != null
-                ? tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
+        String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String timeStr = tournament.fields().horaInicio() != null
+                ? tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
                 : "";
-        String clubName = resolveClubName(tournament.getClubId());
+        String clubName = resolveClubName(tournament.fields().clubId());
 
-        String email = reg.getPlayer().getEmail();
-        String name = reg.getPlayer().getNombre();
-        var locale = reg.getPlayer().getLocale();
-        String tournamentName = tournament.getNombre();
+        String email = reg.getPlayer().email();
+        String name = reg.getPlayer().nombre();
+        var locale = reg.getPlayer().locale();
+        String tournamentName = tournament.fields().nombre();
         AfterCommit.run(() -> emailService.sendRegistrationCancelledEmail(
                 email, name, tournamentName, dateStr, timeStr, clubName, null, locale));
     }
@@ -1361,29 +1259,29 @@ public class DoubleTournamentRegistrationService {
 
     @Transactional
     public RegistrationStatus adminPairSoloPlayers(Long tournamentId, Long regId1, Long regId2) {
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
+        TournamentCard tournament = tournaments.lock(tournamentId)
                 .orElseThrow(() -> adminPairError("admin.tournaments.details.pair.invalid"));
-        if (tournament.getModalidad() != Modalidad.DOBLES) {
+        if (tournament.fields().modalidad() != Modalidad.DOBLES) {
             throw adminPairError("admin.tournaments.details.pair.invalid");
         }
         if (regId1.equals(regId2)) {
             throw adminPairError("admin.tournaments.details.pair.distinct");
         }
 
-        TournamentRegistration reg1 = requirePairableSolo(tournamentId, regId1);
-        TournamentRegistration reg2 = requirePairableSolo(tournamentId, regId2);
-        formPairFromSolo(reg1, reg2, null);
+        PairRegistration reg1 = requirePairableSolo(tournamentId, regId1);
+        PairRegistration reg2 = requirePairableSolo(tournamentId, regId2);
+        var status = formPairFromSolo(reg1, reg2, null);
         log.info("Сформирована пара администратором: tournamentId={}, regId1={}, regId2={}, status={}",
-                tournamentId, regId1, regId2, reg1.getStatus());
-        return reg1.getStatus();
+                tournamentId, regId1, regId2, status);
+        return status;
     }
 
-    private void formPairFromSolo(TournamentRegistration main, TournamentRegistration partner, Long bookedBy) {
-        Long tournamentId = main.getTournament().getId();
-        Long mainPlayerId = main.getPlayer().getId();
+    private RegistrationStatus formPairFromSolo(PairRegistration main, PairRegistration partner, Long bookedBy) {
+        Long tournamentId = main.getTournament().id();
+        Long mainPlayerId = main.getPlayer().id();
         UUID pairBookingId = UUID.randomUUID();
         LocalDateTime queuedAt = earliestQueueTime(main, partner);
-        int position = registrationRepository.findMaxWaitlistPosition(tournamentId).orElse(0) + 1;
+        int position = registrations.nextWaitlistPosition(tournamentId);
 
         attachAdminPartner(main, partner.getPlayer(), mainPlayerId, pairBookingId);
         attachAdminPartner(partner, main.getPlayer(), mainPlayerId, pairBookingId);
@@ -1394,20 +1292,24 @@ public class DoubleTournamentRegistrationService {
             row.moveToWaitlist(position);
         });
 
-        registrationRepository.saveAllAndFlush(pair);
+        pairs.savePair(main, partner);
         tournamentService.processWaitlistForTournament(tournamentId);
-        if (main.isInWaitlist()) notificationService.sendPairRegistrationEmails(main, partner);
+        var savedMain = pairs.find(main.getId()).orElseThrow();
+        if (savedMain.isInWaitlist()) {
+            notifyPair(savedMain, pairs.find(partner.getId()).orElseThrow());
+        }
+        return savedMain.getStatus();
     }
 
-    private LocalDateTime earliestQueueTime(TournamentRegistration first, TournamentRegistration second) {
+    private LocalDateTime earliestQueueTime(PairRegistration first, PairRegistration second) {
         return Stream.of(first.queueTime(), second.queueTime()).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
     }
 
-    private TournamentRegistration requirePairableSolo(Long tournamentId, Long registrationId) {
-        return registrationRepository.findById(registrationId)
-                .filter(reg -> tournamentId.equals(reg.getTournament().getId()))
-                .filter(TournamentRegistration::isPairableSolo)
+    private PairRegistration requirePairableSolo(Long tournamentId, Long registrationId) {
+        return pairs.find(registrationId)
+                .filter(reg -> tournamentId.equals(reg.getTournament().id()))
+                .filter(PairRegistration::isPairableSolo)
                 .orElseThrow(() -> adminPairError("admin.tournaments.details.pair.invalid"));
     }
 
@@ -1415,17 +1317,17 @@ public class DoubleTournamentRegistrationService {
         return new TournamentRegistrationException(messageSource.getMessage(key, null, LocaleContextHolder.getLocale()));
     }
 
-    private void attachAdminPartner(TournamentRegistration registration, PlayerPadel partner,
+    private void attachAdminPartner(PairRegistration registration, Profile partner,
                                     Long mainPlayerId, UUID pairBookingId) {
         registration.setPartner(partner);
         registration.setIsDoubleRegistration(true);
         registration.setMainPlayerId(mainPlayerId);
         registration.setPairBookingId(pairBookingId);
-        registration.setPartnerFirstName(partner.getNombre());
-        registration.setPartnerLastName(partner.getApellido());
-        registration.setPartnerPhone(partner.getTelefono());
-        registration.setPartnerEmail(partner.getEmail());
-        registration.setPartnerTelegram(partner.getTelegramUsername());
+        registration.setPartnerFirstName(partner.nombre());
+        registration.setPartnerLastName(partner.apellido());
+        registration.setPartnerPhone(partner.telefono());
+        registration.setPartnerEmail(partner.email());
+        registration.setPartnerTelegram(partner.telegramUsername());
         proposalResponses.record(registration.getPartnerRegistrationToken(), Response.PAIR_FORMED);
         registration.setReplacementSearch(false);
         registration.setPartnerRegistrationToken(null);

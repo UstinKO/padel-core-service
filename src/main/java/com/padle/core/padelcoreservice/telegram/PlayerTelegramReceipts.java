@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -48,7 +49,7 @@ public class PlayerTelegramReceipts {
     }
 
     public List<List<Button>> buttons(RegistrationRef row, long recipientId, Locale locale) {
-        if (row.playerId() != recipientId || !registrations.allows(recipientId, row.tournamentId())) {
+        if (row.playerId() != recipientId || !registrations.canUpload(row, recipientId)) {
             return List.of();
         }
         return List.of(List.of(Button.action(messages.text("receipt.button", locale), "r:" + number(row.id())
@@ -71,7 +72,7 @@ public class PlayerTelegramReceipts {
             handle(callback, sender, data.split(":", -1));
         } catch (AccountException | IllegalArgumentException error) {
             reply("receipt-error:" + callback.id(), sender,
-                    "RECEIPT_INVALID_FILE".equals(error.getMessage()) ? "receipt.invalidFile" : "receipt.unavailable");
+                    errorMessage(error.getMessage()));
         } catch (RestClientException error) {
             reply("receipt-network:" + callback.id(), sender, "receipt.retry");
         }
@@ -80,7 +81,7 @@ public class PlayerTelegramReceipts {
 
     private void handle(Callback callback, Player player, String[] parts) {
         if (parts[0].equals("r") && parts.length == 3) {
-            var row = registrations.require(parse(parts[1]), player.id(), parse(parts[2]));
+            var row = registrations.requireUpload(parse(parts[1]), player.id(), parse(parts[2]));
             reply("receipt-prompt:" + callback.id(), player, "receipt.prompt", messages.eventName(row.eventName(), player.locale()));
         } else if (parts[0].equals("p") && parts.length == 4) {
             var upload = requireUpload(parts[1], player, callback.from().id());
@@ -104,6 +105,7 @@ public class PlayerTelegramReceipts {
             received(callback, player, upload.id(), existing);
             return;
         }
+        registrations.requireUpload(row.id(), player.id(), row.version());
         var file = files.download(upload.fileId());
         var receipt = intake.attach(upload.id(), player.id(), callback.from().id(), row.id(),
                 row.version(), file);
@@ -135,8 +137,16 @@ public class PlayerTelegramReceipts {
             choices(upload, sender, 0, "receipt-choice:" + update);
         } catch (AccountException error) {
             reply("receipt-invalid:" + update, sender,
-                    "RECEIPT_INVALID_FILE".equals(error.getMessage()) ? "receipt.invalidFile" : "receipt.unavailable");
+                    errorMessage(error.getMessage()));
         }
+    }
+
+    private String errorMessage(String code) {
+        return switch (Objects.requireNonNullElse(code, "")) {
+            case "RECEIPT_INVALID_FILE" -> "receipt.invalidFile";
+            case "RECEIPT_WINDOW_CLOSED" -> "receipt.windowClosed";
+            default -> "receipt.unavailable";
+        };
     }
 
     private String attachment(Message message) {

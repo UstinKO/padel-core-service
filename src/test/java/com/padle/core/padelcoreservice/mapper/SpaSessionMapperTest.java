@@ -20,7 +20,7 @@ class SpaSessionMapperTest {
     @Test
     void playerMappingPreservesStringsAndQualifiesOnlyLocale() {
         var player = new Profile(41L, "Ana", "Ruiz", "ana@example.com", "+5491112345678",
-                null, Nivel.C6, "de", false, null, true, true);
+                null, Nivel.C6, "de", false, null, true, true, null, null, null);
 
         assertThat(mapper.fromPlayer(player, List.of("ROLE_PLAYER")))
                 .isEqualTo(new SpaSessionResponse(

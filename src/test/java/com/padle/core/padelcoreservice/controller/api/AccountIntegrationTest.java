@@ -3,6 +3,8 @@ package com.padle.core.padelcoreservice.controller.api;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
+import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.persistence.identity.PasswordResetToken;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.identity.PlayingSide;
@@ -10,6 +12,8 @@ import com.padle.core.persistence.identity.PasswordResetTokenRepository;
 import com.padle.core.padelcoreservice.service.*;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
+import com.padle.core.padelcoreservice.security.oauth2.OAuth2PlayerPrincipal;
+import com.padle.core.padelcoreservice.security.oauth2.OAuth2UserManagementService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,6 +57,7 @@ class AccountIntegrationTest {
     @Autowired OwnerFixtures owners;
     @Autowired PasswordEncoder encoder;
     @Autowired PasswordResetTokenRepository tokens;
+    @Autowired OAuth2UserManagementService oauthUsers;
     @MockitoBean EmailService email;
     @MockitoBean RecaptchaService captcha;
     private PlayerPadel player() {
@@ -239,6 +244,39 @@ class AccountIntegrationTest {
     }
 
     @Test
+    void directoryKeepsPaginationAndRepeatedSortInTheLegacyJson() throws Exception {
+        player();
+        var newest = player();
+        var owner = owners.saveAndFlush(Owner.builder().email(UUID.randomUUID() + "@example.com")
+                .password("unused-password").role(OwnerRole.SUPER_ADMIN)
+                .firstName("Test").lastName("Owner").isActive(true).build());
+        var count = players.count();
+
+        mvc.perform(get("/players/api").with(user(owner)).param("size", "1")
+                        .param("sort", "id,desc", "nombre,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(newest.getId()))
+                .andExpect(jsonPath("$.content[0].nombreCompleto").value(newest.getNombreCompleto()))
+                .andExpect(jsonPath("$.pageable.pageNumber").value(0))
+                .andExpect(jsonPath("$.pageable.pageSize").value(1))
+                .andExpect(jsonPath("$.pageable.sort.sorted").value(true))
+                .andExpect(jsonPath("$.totalElements").value(count))
+                .andExpect(jsonPath("$.totalPages").value(count))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mvc.perform(get("/players/api").with(user(owner)).param("size", "1")
+                        .param("page", Long.toString(count)).param("sort", "id,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0L))
+                .andExpect(jsonPath("$.pageable.offset").value(count))
+                .andExpect(jsonPath("$.totalElements").value(count))
+                .andExpect(jsonPath("$.numberOfElements").value(0))
+                .andExpect(jsonPath("$.last").value(true))
+                .andExpect(jsonPath("$.empty").value(true));
+    }
+
+    @Test
     void updatingGuestEmailInLegacyProfileKeepsCurrentSession() throws Exception {
         var guest = player();
         guest.setEmail(UUID.randomUUID() + "@1padel.guest");
@@ -274,11 +312,40 @@ class AccountIntegrationTest {
         mvc.perform(get("/api/players/me").with(user(owner))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PLAYER_REQUIRED"));
     }
     @Test void googlePrincipalCanReadOwnProfileWithoutKnownPassword() throws Exception {
-        var p=player(); var oauth=oauthPrincipal(mock(OAuth2User.class),p);
-        var auth=new UsernamePasswordAuthenticationToken(oauth,null,oauth.getAuthorities());
-        mvc.perform(get("/api/players/me").with(authentication(auth))).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(p.getId()));
+        var player = player();
+        var originalHash = player.getPasswordHash();
+        player.setEmailConfirmado(false);
+        player.setProvider("facebook");
+        var login = oauthUsers.createOrUpdateUser(player.getEmail(), "Другое", "Имя", "google");
+        var oauth = new OAuth2PlayerPrincipal(mock(OAuth2User.class), PlayerPrincipalMapper.INSTANCE.toPrincipal(login));
+        var auth = new UsernamePasswordAuthenticationToken(oauth, null, oauth.getAuthorities());
+
+        assertThat(login.profile().id()).isEqualTo(player.getId());
+        assertThat(login.profile().nombre()).isEqualTo("Maria");
+        assertThat(login.profile().oauth2User()).isTrue();
+        assertThat(login.profile().emailConfirmado()).isTrue();
+        assertThat(login.profile().fechaConfirmacionEmail()).isNotNull();
+        assertThat(login.passwordHash()).isEqualTo(originalHash);
+        assertThat(player.getProvider()).isEqualTo("facebook");
+        mvc.perform(get("/api/players/me").with(authentication(auth))).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(player.getId()));
         mvc.perform(get("/api/auth/session").with(authentication(auth))).andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(true));
         mvc.perform(get("/api/auth/me").with(authentication(auth))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void firstGoogleLoginCreatesAnActiveProfileWithUnspecifiedLevel() {
+        var address = UUID.randomUUID() + "@gmail.com";
+        var login = oauthUsers.createOrUpdateUser(address, "Maria", "Garcia", "google");
+
+        var player = players.findByEmail(address).orElseThrow();
+        assertThat(login.profile().id()).isEqualTo(player.getId());
+        assertThat(login.profile().nivelJugador()).isEqualTo(Nivel.SIN_ESPECIFICAR);
+        assertThat(login.profile().activo()).isTrue();
+        assertThat(login.profile().emailConfirmado()).isTrue();
+        assertThat(login.profile().oauth2User()).isTrue();
+        assertThat(player.getProvider()).isEqualTo("google");
+        assertThat(player.getPasswordChangedAt()).isNotNull();
+        assertThat(login.passwordHash()).isNotBlank();
     }
     @ParameterizedTest
     @ValueSource(strings = {"C6", "С6"})

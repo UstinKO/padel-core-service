@@ -2,9 +2,9 @@ package com.padle.core.padelcoreservice.service;
 
 import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +19,8 @@ public class PlayerContactService {
     private static final PhoneNumberUtil PHONES = PhoneNumberUtil.getInstance();
     private static final Pattern PHONE_CHARACTERS = Pattern.compile("[+0-9\\s().-]+");
     private static final Pattern TELEGRAM = Pattern.compile("@[A-Za-z][A-Za-z0-9_]{4,31}");
-    private final PlayerRepository players;
-    private final PlayerService playerService;
+    private final PlayerProfiles profiles;
+    private final PlayerContacts contacts;
     private final PlayerPhoneGuard phoneGuard;
 
     public record Contact(String telefono, String telegramUsername) {}
@@ -69,16 +69,14 @@ public class PlayerContactService {
     @Transactional
     public Contact update(Long playerId, String phone, String country, String telegram) {
         Contact contact = normalize(phone, country, telegram);
-        PlayerPadel player = players.findById(playerId).orElseThrow();
+        var player = profiles.findById(playerId).orElseThrow();
         if (!contact.telegramUsername().isEmpty()
-                && !contact.telegramUsername().equals(player.getTelegramUsername())
-                && playerService.existsByTelegramUsername(contact.telegramUsername())) {
+                && !contact.telegramUsername().equals(player.telegramUsername())
+                && profiles.existsByTelegramUsername(contact.telegramUsername())) {
             throw invalid("TELEGRAM_IN_USE", "telegramUsername");
         }
         phoneGuard.requireAvailable(contact.telefono(), playerId);
-        player.setTelefono(contact.telefono());
-        player.setTelegramUsername(contact.telegramUsername().isEmpty() ? null : contact.telegramUsername());
-        playerService.save(player);
+        contacts.updateContacts(playerId, contact.telefono(), contact.telegramUsername().isEmpty() ? null : contact.telegramUsername());
         return contact;
     }
 

@@ -16,6 +16,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -47,33 +52,79 @@ public class PlayerTelegramNotifications {
                 .filter(player -> access.allowsPlayer(player.id())).filter(Player::active).filter(player -> !player.guest());
     }
 
+    record ConfirmationMessage(Registration row, long recipientId, Locale locale, Connection connection,
+                               String generation, Optional<Request> request, String text) {}
+
+    Optional<ConfirmationMessage> confirmationDraft(Registration row) {
+        if (!row.active() || !row.confirmed() || !row.event().upcoming()
+                || !access.allowsEvent(row.event().id()) || !access.allowsPlayer(row.player().id())) {
+            return Optional.empty();
+        }
+        var current = participation.current(row);
+        if (current.filter(request -> request.status() != ParticipationStatus.PENDING).isPresent()) {
+            return Optional.empty();
+        }
+        var recipient = row.player().guest()
+                ? (current.isEmpty() ? Optional.ofNullable(row.bookedBy()) : current.map(Request::delegatePlayerId))
+                        .flatMap(data::player)
+                : Optional.of(row.player());
+        return recipient.filter(player -> player.active() && !player.guest() && access.allowsPlayer(player.id()))
+                .flatMap(player -> store.connection(player.id()).filter(Connection::enabled)
+                        .filter(connection -> store.deliveryResult(deliveryKey(row, player, false)).isEmpty())
+                        .flatMap(connection -> store.menuSession(connection.userId()).map(generation ->
+                                new ConfirmationMessage(row, player.id(), player.locale(), connection, generation,
+                                        current, messageText(row, player, false)))));
+    }
+
+    @Transactional(readOnly = true)
+    public void sendConfirmation(ConfirmationMessage expected, String text) {
+        data.registration(expected.row().id()).filter(expected.row()::equals)
+                .filter(row -> row.event().upcoming() && access.allowsEvent(row.event().id()))
+                .ifPresent(row -> recipient(row)
+                        .filter(player -> player.id() == expected.recipientId() && player.locale().equals(expected.locale()))
+                        .ifPresent(player -> store.connection(player.id()).filter(expected.connection()::equals)
+                                .filter(connection -> store.menuSession(connection.userId())
+                                        .filter(expected.generation()::equals).isPresent())
+                                .ifPresent(connection -> sendConnected(row, player, false, Optional.of(text), connection))));
+    }
+
+    private String deliveryKey(Registration row, Player player, boolean reminder) {
+        return row.id() + ":" + row.version() + ":" + player.id() + ":"
+                + (reminder ? "REMINDER" : "REQUEST") + ":" + row.event().startsAt();
+    }
+
+    private List<List<Button>> receiptButtons(Registration row, Player player) {
+        var reference = new RegistrationRef(row.id(), row.version(), row.player().id(), row.event().id());
+        return receipts.buttons(reference, player.id(), player.locale());
+    }
+
+    private String messageText(Registration row, Player player, boolean reminder) {
+        var tournament = row.event();
+        var club = clubReads.findById(tournament.clubId());
+        String when = tournament.start().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        String text = messages.text(reminder ? "reminder" : "request", player.locale(), row.player().name(),
+                messages.eventName(tournament.name(), player.locale()), when,
+                club.map(ClubDetails::name).orElse(""), club.map(ClubDetails::address).orElse(""));
+        if (!receiptButtons(row, player).isEmpty()) {
+            text += "\n\n" + messages.text("receipt.instruction", player.locale());
+        }
+        return text;
+    }
+
     private void send(Registration row, Player player, boolean reminder) {
-        store.connection(player.id()).filter(Connection::enabled).ifPresent(connection -> {
-            var request = participation.current(row);
-            boolean pending = request.map(Request::status)
-                    .filter(status -> status == ParticipationStatus.PENDING).isPresent();
-            if (!reminder && !pending) {
-                return;
-            }
-            var locale = player.locale();
-            var tournament = row.event();
-            var club = clubReads.findById(tournament.clubId());
-            String clubName = club.map(ClubDetails::name).orElse("");
-            String address = club.map(ClubDetails::address).orElse("");
-            String when = tournament.start().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
-            String text = messages.text(reminder ? "reminder" : "request", locale,
-                    row.player().name(), messages.eventName(tournament.name(), locale), when, clubName, address);
-            var receiptRegistration = new RegistrationRef(row.id(), row.version(), row.player().id(), tournament.id());
-            var receiptButtons = receipts.buttons(receiptRegistration, player.id(), locale);
-            if (!receiptButtons.isEmpty()) {
-                text += "\n\n" + messages.text("receipt.instruction", locale);
-            }
-            var buttons = buttons(row, player, request.filter(r -> pending), receiptButtons);
-            String key = row.id() + ":" + row.version() + ":" + player.id()
-                    + ":" + (reminder ? "REMINDER" : "REQUEST") + ":"
-                    + tournament.startsAt();
-            delivery.sendOnce(key, tournament.id(), row.id(), connection.chatId(), text, buttons);
-        });
+        store.connection(player.id()).filter(Connection::enabled)
+                .ifPresent(connection -> sendConnected(row, player, reminder, Optional.empty(), connection));
+    }
+
+    private void sendConnected(Registration row, Player player, boolean reminder,
+                               Optional<String> approvedText, Connection connection) {
+        var pending = participation.current(row).filter(request -> request.status() == ParticipationStatus.PENDING);
+        if (!reminder && pending.isEmpty()) {
+            return;
+        }
+        String text = approvedText.orElseGet(() -> messageText(row, player, reminder));
+        var buttons = buttons(row, player, pending, receiptButtons(row, player));
+        delivery.sendOnce(deliveryKey(row, player, reminder), row.event().id(), row.id(), connection.chatId(), text, buttons);
     }
 
     private List<List<Button>> buttons(Registration row, Player player,

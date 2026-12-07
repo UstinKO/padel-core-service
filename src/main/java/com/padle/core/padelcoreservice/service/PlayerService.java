@@ -1,42 +1,38 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayingSide;
 
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
-import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
+import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.mapper.PlayerMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyPlayerMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -46,62 +42,19 @@ import java.util.stream.Collectors;
 public class PlayerService {
 
     private final PlayerRepository playerRepository;
+    private final PlayerProfiles profiles;
+    private final PlayerDirectoryService directory;
     private final PlayerPhoneGuard phoneGuard;
-    private final PlayerMapper playerMapper;
+    private final LegacyPlayerMapper legacyMapper;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final TournamentRegistrationRepository registrationRepository;
-    private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
+    private final RegistrationSnapshotMapper registrationSnapshots;
+    private final TournamentNotificationService tournamentNotifications;
     private final MessageSource messageSource;
     private final PasswordResetTokens passwordResetTokens;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-
-    @Transactional
-    public PlayerResponseDto registrarJugador(RegistroRequestDto request) {
-        // Validar que las contraseñas coinciden
-        if (!request.passwordsMatch()) {
-            throw new IllegalArgumentException("Las contraseñas no coinciden");
-        }
-
-        phoneGuard.requireAvailable(request.getTelefono(), null);
-
-        String email = request.getEmail();
-        playerRepository.acquireContactLock("player-email:" + email.toLowerCase(Locale.ROOT));
-        if (PlayerPadel.isGuestEmail(email) || playerRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException(duplicateMessage("registro.error.email.duplicate"));
-        }
-
-        // Verificar si el usuario de Telegram ya existe
-        if (request.getTelegramUsername() != null && !request.getTelegramUsername().trim().isEmpty()) {
-            if (playerRepository.existsByTelegramUsernameIgnoreCase(request.getTelegramUsername())) {
-                throw new IllegalArgumentException(duplicateMessage("registro.error.telegram.duplicate"));
-            }
-        }
-
-        // Создаем нового игрока
-        String passwordHash = passwordEncoder.encode(request.getPassword());
-        PlayerPadel player = playerMapper.toEntity(request, passwordHash);
-
-        // ✅ СРАЗУ ПОДТВЕРЖДАЕМ EMAIL — без отправки письма
-        player.setEmailConfirmado(true);
-        player.setFechaConfirmacionEmail(LocalDateTime.now());
-        player.setActivo(true);
-        player.setCodigoConfirmacion(null); // код не нужен
-
-        // Сохраняем в БД
-        PlayerPadel savedPlayer = playerRepository.save(player);
-        log.info("Зарегистрирован профиль игрока {}", savedPlayer.getId());
-
-        // Письмо НЕ отправляем — игрок уже может войти
-        log.info("📧 Email de bienvenida NO enviado (confirmación automática)");
-
-        return playerMapper.entityToResponse(savedPlayer);
-    }
-
-    private String duplicateMessage(String key) {
-        return messageSource.getMessage(key, null, LocaleContextHolder.getLocale());
-    }
 
     @Transactional
     public PlayerResponseDto confirmarEmail(String codigoConfirmacion) {
@@ -136,7 +89,7 @@ public class PlayerService {
             log.error("❌ Error al enviar email de bienvenida: {}", e.getMessage());
         }
 
-        return playerMapper.entityToResponse(updatedPlayer);
+        return legacyMapper.toResponse(updatedPlayer);
     }
 
     /**
@@ -166,8 +119,9 @@ public class PlayerService {
                         mainReg.setStatus(newStatus);
                         registrationRepository.save(mainReg);
 
-                        // Сообщаем обоим игрокам итоговый статус регистрации
-                        doubleTournamentRegistrationService.sendPairRegistrationEmails(mainReg, registration);
+                        tournamentNotifications.sendPairRegistrationEmails(
+                                registrationSnapshots.toView(mainReg), registrationSnapshots.toView(registration),
+                                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
                     });
 
             log.info("Updated double registration status to {} for player {}",
@@ -175,35 +129,21 @@ public class PlayerService {
         }
     }
 
-    // ✅ Resto de métodos sin cambios...
-    @Transactional(readOnly = true)
-    public Page<PlayerResponseDto> obtenerTodosJugadores(Pageable pageable) {
-        return playerRepository.findAll(pageable)
-                .map(playerMapper::entityToResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public PlayerResponseDto obtenerJugadorPorId(Long id) {
-        PlayerPadel player = playerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
-        return playerMapper.entityToResponse(player);
-    }
-
-    @Transactional(readOnly = true)
     public PlayerResponseDto obtenerJugadorPorEmail(String email) {
-        PlayerPadel player = playerRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con email: " + email));
-        return playerMapper.entityToResponse(player);
+        return directory.obtenerJugadorPorEmail(email);
+    }
+
+    public List<PlayerResponseDto> getAllPlayers() {
+        return directory.getAllPlayers();
+    }
+
+    public List<PlayerResponseDto> searchActivePlayers(String query) {
+        return directory.searchActivePlayers(query);
     }
 
     @Transactional(readOnly = true)
     public boolean hasTournamentRegistrations(Long id) {
         return registrationRepository.existsByPlayerId(id);
-    }
-
-    @Transactional(readOnly = true)
-    public Set<Long> getPlayerIdsWithRegistrations() {
-        return new HashSet<>(registrationRepository.findDistinctPlayerIds());
     }
 
     // Разрешено только для игроков без единой регистрации на турнир —
@@ -260,18 +200,14 @@ public class PlayerService {
 
     @Transactional
     public void cambiarPassword(Long id, String nuevaPassword) {
-        PlayerPadel player = playerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
-        String nuevaPasswordHash = passwordEncoder.encode(nuevaPassword);
-        player.setPasswordHash(nuevaPasswordHash);
-        playerRepository.save(player);
-        log.info("Contraseña cambiada para jugador con ID: {}", id);
+        profiles.findById(id).orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
+        profiles.updatePassword(id, passwordEncoder.encode(nuevaPassword));
+        log.info("Изменён пароль профиля игрока {}", id);
     }
 
     // Выдача/перевыпуск временного пароля для гостевого аккаунта.
     // Можно вызывать многократно — каждый раз генерируется новый пароль, старый
-    // перестаёт подходить. Заодно чинит исходный невалидный bcrypt-хэш-заглушку
-    // из TestTournamentController.resolveOrCreateGuestPlayer.
+    // перестаёт подходить. Новый хэш также заменяет заглушку в старых гостевых аккаунтах.
     @Transactional
     public String generarCredencialesInvitado(Long id) {
         PlayerPadel player = playerRepository.findById(id)
@@ -308,72 +244,29 @@ public class PlayerService {
     @Transactional(readOnly = true)
     public List<PlayerResponseDto> getRecentPlayers(int limit) {
         return playerRepository.findTopByOrderByFechaRegistroDesc(limit).stream()
-                .map(playerMapper::entityToResponse)
+                .map(legacyMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
-    public boolean checkPassword(PlayerPadel player, String rawPassword) {
-        return passwordEncoder.matches(rawPassword, player.getPasswordHash());
+    @Transactional(readOnly = true)
+    public boolean checkPassword(Long id, String rawPassword) {
+        return profiles.findCredentialsById(id)
+                .filter(login -> passwordEncoder.matches(rawPassword, login.passwordHash()))
+                .isPresent();
     }
 
     @Transactional
-    public void actualizarJugador(PlayerPadel player) {
-        requireAvailableChangedPhone(player);
-        playerRepository.lockPlayers(List.of(player.getId())).stream().findFirst().ifPresent(current -> {
-            player.setPlayingSide(current.getPlayingSide());
-            player.setPlayingSidePromptAfter(current.getPlayingSidePromptAfter());
-        });
-        playerRepository.save(player);
-        log.info("Jugador actualizado con ID: {}", player.getId());
-    }
-
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> getAllPlayers() {
-        log.debug("Obteniendo todos los jugadores");
-        return playerRepository.findAllByOrderByFechaRegistroDesc().stream()
-                .map(playerMapper::entityToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> searchPartnerCandidates(String query, Long tournamentId, Long excludeId) {
-        return playerRepository
-                .searchPartnerCandidates(query, tournamentId, excludeId,
-                        extractPhoneDigits(query), query.replace("@", ""))
-                .stream()
-                .map(playerMapper::entityToResponse)
-                .collect(Collectors.toList());
-    }
-
-    // Цифры запроса для поиска по телефону в разных форматах (+54, пробелы, тире, скобки).
-    // Пустая строка (не null — ветка в searchPartnerCandidates сравнивает с ''), если цифр
-    // меньше 4: короткий фрагмент иначе совпал бы с любым телефоном в базе. Если цифр больше
-    // 10 — оставляем только последние 10 (как PlayerDuplicatesAuditService): сравниваем по
-    // "национальному" хвосту номера, чтобы код страны/мобильный префикс не мешал сопоставить
-    // разные форматы одного и того же номера.
-    private static String extractPhoneDigits(String query) {
-        String digits = query.replaceAll("\\D", "");
-        if (digits.length() < 4) {
-            return "";
+    public void actualizarJugador(long id, PlayerProfiles.ProfileUpdate update) {
+        if (profiles.findById(id).filter(saved -> Objects.equals(saved.telefono(), update.telefono())).isEmpty()) {
+            phoneGuard.requireAvailable(update.telefono(), id);
         }
-        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
-    }
-
-    // Поиск для формы «Добавить команду» Team Playoff — см.
-    // PlayerRepository.searchActivePlayers.
-    @Transactional(readOnly = true)
-    public List<PlayerResponseDto> searchActivePlayers(String query) {
-        return playerRepository.searchActivePlayers(query, PageRequest.of(0, 20))
-                .stream()
-                .map(playerMapper::entityToResponse)
-                .collect(Collectors.toList());
+        profiles.updateWebProfile(id, update);
     }
 
     /**
      * Находит игрока по телефону (среди активных) либо создаёт нового «гостевого»
-     * (тот же паттерн email, что в TestTournamentController.resolveOrCreateGuestPlayer /
-     * PlayerPadel.isGuestEmail, но с корректно захэшированным паролем — см.
-     * OAuth2UserManagementService.createOrUpdateUser). Не создаёт дубль профиля, если телефон
+     * с адресом в формате {@link PlayerPadel#isGuestEmail} и с захэшированным паролем.
+     * Не создаёт дубль профиля, если телефон
      * уже принадлежит активному игроку.
      */
     @Transactional
@@ -428,6 +321,13 @@ public class PlayerService {
         return saved;
     }
 
+    @Transactional
+    public PlayerProfiles.Profile crearPerfilInvitado(String nombre, String apellido, String telefono,
+                                                     String telegram, PlayingSide playingSide) {
+        var saved = crearJugadorInvitado(nombre, apellido, telefono, telegram, playingSide);
+        return profiles.findById(saved.getId()).orElseThrow();
+    }
+
     @Transactional(readOnly = true)
     public Optional<PlayerPadel> findByTelefono(String telefono) {
         return playerRepository.findByTelefono(telefono);
@@ -440,12 +340,12 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public boolean existsByEmail(String email) {
-        return playerRepository.existsByEmail(email);
+        return profiles.existsByEmail(email);
     }
 
     @Transactional(readOnly = true)
     public boolean existsByTelegramUsername(String telegramUsername) {
-        return playerRepository.existsByTelegramUsernameIgnoreCase(telegramUsername);
+        return profiles.existsByTelegramUsername(telegramUsername);
     }
 
     @Transactional
@@ -468,8 +368,10 @@ public class PlayerService {
         return playerRepository.findByTelegramUsername(telegramUsername);
     }
 
-    public PlayerPadel getPlayerByEmail(String email) {
-        return playerRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con email: " + email));
+    @Transactional(readOnly = true)
+    public PlayerPadel authenticatedPlayerForTournament(Authentication authentication) {
+        return playerRepository.findById(AccountService.authenticatedPlayerId(authentication))
+                .filter(PlayerPadel::isActivo)
+                .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
     }
 }

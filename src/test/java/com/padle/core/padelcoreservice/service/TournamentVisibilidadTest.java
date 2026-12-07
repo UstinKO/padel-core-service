@@ -43,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TournamentVisibilidadTest {
 
     @Autowired
+    private PlayerTournamentViews tournamentViews;
+    @Autowired
     private TournamentService tournamentService;
     @Autowired
     private ClubRepository clubRepository;
@@ -124,7 +126,7 @@ class TournamentVisibilidadTest {
                 .contains(publico.getId())
                 .doesNotContain(soloEnlace.getId());
 
-        assertThat(idsOf(tournamentService.getVisibleTournamentsForPlayer(Set.of())))
+        assertThat(idsOf(tournamentViews.getVisibleTournamentsForPlayer(Set.of())))
                 .contains(publico.getId())
                 .doesNotContain(soloEnlace.getId());
 

@@ -145,7 +145,7 @@ class TelegramMessagePreviewBrowserTest {
             assertThat(completed).isTrue();
             assertThat(process.exitValue()).as(Files.readString(output.resolve("campaign-browser.log"))).isZero();
             assertThat(failure.get()).isNull();
-            verify(api,times(5)).send(eq(7_770_000_000L+fixture.alphaId()),anyString(),anyList());
+            verify(api,times(6)).send(eq(7_770_000_000L+fixture.alphaId()),anyString(),anyList());
             verify(api,never()).updates(anyLong());
         } finally {
             scheduler.shutdownNow(); scheduler.awaitTermination(10,TimeUnit.SECONDS);

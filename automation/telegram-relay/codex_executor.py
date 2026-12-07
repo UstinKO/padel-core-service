@@ -170,6 +170,8 @@ class CodexExecutor:
             write_status(job, 'accepted', deadline=time.time() + timeout + 120, **fields)
             # Не передаём Telegram-токен и shared secret в среду дочернего агента.
             env = worker_environment()
+            if phase_six:
+                env["PADEL_PHASE_SIX"] = "1"
             command = [sys.executable, str(Path(__file__).with_name('codex_worker.py')),
                        '--job', str(job), '--repository', self.repository,
                        '--timeout', str(timeout), '--binary', self.binary]

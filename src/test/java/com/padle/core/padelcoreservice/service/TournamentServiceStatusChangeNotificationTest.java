@@ -1,7 +1,11 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.clubs.InternalClubReadPort;
-import com.padle.core.persistence.clubs.Club;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
+import com.padle.core.persistence.tournament.JpaTournamentRegistrations;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapperImpl;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -9,7 +13,6 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,7 @@ class TournamentServiceStatusChangeNotificationTest {
     @Mock private TournamentRegistrationRepository registrationRepository;
     @Mock private InternalClubReadPort clubReads;
     @Mock private EmailService emailService;
+    @Mock private PairTermsService pairTerms;
 
     private TournamentService service;
 
@@ -52,12 +56,18 @@ class TournamentServiceStatusChangeNotificationTest {
     private Tournament tournament;
 
     private void initService() {
-        service = new TournamentService(
-                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),null,null,null,null),
-                tournamentRepository, registrationRepository, null, null,
-                clubReads, null, null, emailService, null, null, null,
-                null, null, null, null, null, new PairTermsService(tournamentRepository, registrationRepository, null, null, null),
-                mock(ParticipationRequests.class), null);
+        var cards = mock(TournamentCardStore.class);
+        lenient().when(cards.lock(1L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
+        var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository,
+                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()));
+        var cancellations = new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
+                registrations, null, null, null, null);
+        var individual = new IndividualRegistrationService(cards, registrations, null, clubReads, null,
+                cancellations, emailService, null);
+        service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
+                clubReads, emailService, null, null, null, null,
+                pairTerms,
+                mock(ParticipationRequests.class), null, cards, registrations, individual);
     }
 
     private void commonStubs() {
@@ -99,7 +109,8 @@ class TournamentServiceStatusChangeNotificationTest {
                 .status(RegistrationStatus.WAITLIST).isActive(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, 2L)).thenReturn(Optional.of(reg));
-        lenient().when(tournamentRepository.findById(1L)).thenReturn(Optional.of(tournament));
+        when(registrationRepository.getReferenceById(reg.getId())).thenReturn(reg);
+        lenient().when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
 
         service.cancelRegistration(1L, 2L, "No puedo asistir");
@@ -121,7 +132,7 @@ class TournamentServiceStatusChangeNotificationTest {
                 .status(RegistrationStatus.CONFIRMED).position(1).isActive(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, 2L)).thenReturn(Optional.of(reg));
-        lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
+        when(registrationRepository.getReferenceById(reg.getId())).thenReturn(reg);
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         when(registrationRepository.countByTournamentIdAndStatus(1L, RegistrationStatus.CONFIRMED)).thenReturn(5L);
 
@@ -139,19 +150,24 @@ class TournamentServiceStatusChangeNotificationTest {
     void moveToMain_enReserva_enviaEmailDeConfirmacion() {
         commonStubs();
         tournament = aTournament();
+        tournament.setCupoMax(5);
         player = aPlayer();
         TournamentRegistration reg = TournamentRegistration.builder()
                 .id(11L).tournament(tournament).player(player)
                 .status(RegistrationStatus.WAITLIST).waitlistPosition(1).isActive(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, 2L)).thenReturn(Optional.of(reg));
-        lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
+        when(registrationRepository.getReferenceById(reg.getId())).thenReturn(reg);
+        when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         when(registrationRepository.countByTournamentIdAndStatus(1L, RegistrationStatus.CONFIRMED)).thenReturn(5L);
 
         service.moveToMain(1L, 2L);
 
         assertThat(reg.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(reg.getPosition()).isEqualTo(6);
+        assertThat(reg.getWaitlistPosition()).isNull();
+        assertThat(tournament.getCupoMax()).isEqualTo(6);
         verify(emailService).sendWaitlistAutoConfirmEmail(
                 eq(player.getEmail()), eq(player.getNombre()), eq(tournament.getNombre()),
                 any(), any(), any(), any(), eq(player.getLocale()));
@@ -174,8 +190,10 @@ class TournamentServiceStatusChangeNotificationTest {
                 .status(RegistrationStatus.CONFIRMED).position(1).isActive(true).isDoubleRegistration(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, mainPlayer.getId())).thenReturn(Optional.of(mainReg));
-        when(registrationRepository.findByTournamentId(1L)).thenReturn(List.of(mainReg, partnerReg));
-        lenient().when(tournamentRepository.findById(1L)).thenReturn(Optional.of(tournament));
+        when(pairTerms.memberIds(mainReg.getId())).thenReturn(List.of(mainReg.getId(), partnerReg.getId()));
+        when(registrationRepository.getReferenceById(mainReg.getId())).thenReturn(mainReg);
+        when(registrationRepository.getReferenceById(partnerReg.getId())).thenReturn(partnerReg);
+        lenient().when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         // confirmedCount >= cupoMax de la prueba para no disparar processWaitlistForTournament
         lenient().when(registrationRepository.countByTournamentIdAndStatus(1L, RegistrationStatus.CONFIRMED)).thenReturn(16L);

@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.controller;
 
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.service.AccountService;
+import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ParticipationLinkController {
     private final TournamentParticipationService participation;
-    private final AccountService accounts;
+    private final PlayerService players;
     private final MessageSource messages;
 
     @ModelAttribute
@@ -40,7 +40,7 @@ public class ParticipationLinkController {
             return "redirect:/login";
         }
         try {
-            model.addAttribute("request", participation.review(id, accounts.player(auth), true));
+            model.addAttribute("request", participation.review(id, players.authenticatedPlayerForTournament(auth).getId(), true));
             // Ссылка остаётся безопасной при отдельном выпуске серверной части.
             if (new ClassPathResource("templates/participation-response.html").exists()) {
                 return "participation-response";
@@ -57,7 +57,7 @@ public class ParticipationLinkController {
     public String answer(@PathVariable UUID id, @RequestParam Decision decision,
                          Authentication auth, RedirectAttributes redirect) {
         try {
-            participation.answer(id, accounts.player(auth), decision, true);
+            participation.answer(id, players.authenticatedPlayerForTournament(auth).getId(), decision, true);
         } catch (AccountException exception) {
             redirect.addFlashAttribute("responseError", message("account." + exception.getMessage()));
         }

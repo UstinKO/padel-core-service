@@ -31,6 +31,14 @@ public class JdbcAwardStore implements AwardStore {
                 WHERE award_year=? AND category=? ORDER BY display_name,guest_candidate_key
                 """,(rs,n)->new Candidate(null,rs.getString("display_name"),rs.getString("guest_candidate_key")),year,category.name());
     }
+    @Override public List<Candidate> suggestions(int year,Category category) {
+        return jdbc.query("""
+                SELECT p.id,concat(p.nombre,' ',p.apellido) name
+                FROM community_award_suggestion s JOIN player_padel_db p ON p.id=s.candidate_id
+                WHERE s.award_year=? AND s.category=?
+                ORDER BY lower(p.nombre),lower(p.apellido),p.id
+                """,(rs,n)->new Candidate(rs.getLong("id"),rs.getString("name")),year,category.name());
+    }
     @Override public List<Vote> votes(int year,long id) {
         return jdbc.query("""
                 SELECT v.category,v.candidate_id,v.guest_candidate_key,v.version,
@@ -48,6 +56,10 @@ public class JdbcAwardStore implements AwardStore {
                 VALUES (?,?,?,?,?) ON CONFLICT(award_year,voter_id,category)
                 DO UPDATE SET candidate_id=EXCLUDED.candidate_id,guest_candidate_key=NULL,version=EXCLUDED.version,updated_at=now()
                 """,year,voter,c.name(),target,version);
+        jdbc.update("""
+                INSERT INTO community_award_suggestion(award_year,category,candidate_id)
+                VALUES(?,?,?) ON CONFLICT(award_year,category,candidate_id) DO NOTHING
+                """,year,c.name(),target);
         return votes(year,voter).stream().filter(v->v.category()==c).findFirst().orElseThrow();
     }
     @Override public Vote saveGuest(int year,long voter,Category c,String guestKey,long version) {

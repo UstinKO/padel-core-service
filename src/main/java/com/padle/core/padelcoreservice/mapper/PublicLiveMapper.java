@@ -1,21 +1,35 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.*;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.*;
-import com.padle.core.padelcoreservice.dto.americano.*;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.application.tournament.Nivel;
-import org.mapstruct.*;
+import com.padle.core.application.conduct.live.PublicLiveData.KingCourt;
+import com.padle.core.application.conduct.live.PublicLiveData.KingPlayer;
+import com.padle.core.application.conduct.live.PublicLiveData.MatchLinks;
+import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.AmericanoRank;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.KingRank;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Match;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Participant;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Round;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Side;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.TeamRank;
+import org.mapstruct.Context;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
-@Mapper(componentModel = "spring", imports = {Nivel.class, Participant.class})
+@Mapper(componentModel = "spring", imports = Participant.class)
 public interface PublicLiveMapper {
+    MatchLinks NO_MATCH_LINKS = new MatchLinks(null, null, null);
+
     @Mapping(target="playerNivel", expression="java(showLevels ? source.getPlayerNivel() : null)")
     @Mapping(target="playingSide", expression="java(showLevels ? source.getPlayerPlayingSide() : null)")
     KingRank kingRank(PlayerStatsDTO source, @Context boolean showLevels);
@@ -31,11 +45,7 @@ public interface PublicLiveMapper {
 
     @Mapping(target="playingSide", ignore=true)
     @Mapping(target="level", ignore=true)
-    Participant participant(PlayerInfoDTO source);
-
-    record MatchLinks(Long nextMatchId, Integer nextMatchSlot, Boolean firstWinner) {}
-    @Mapping(target="firstWinner", expression="java(source.outcome().firstWinner())")
-    MatchLinks links(AmericanoMatch source);
+    Participant participant(KingPlayer source);
 
     default String name(String first, String last) {
         return Stream.of(first,last).filter(Objects::nonNull).filter(value -> !value.isBlank()).collect(Collectors.joining(" "));
@@ -50,7 +60,7 @@ public interface PublicLiveMapper {
         return id == null && name.isBlank() ? Optional.empty() : Optional.of(new Participant(id,name,null));
     }
 
-    default Match match(AmericanoMatchDto source, Map<Long, AmericanoMatch> entities, String phase) {
+    default Match match(AmericanoMatchDto source, Map<Long, MatchLinks> matchLinks, String phase) {
         var first = new Side(source.getTeam1Id(), source.getTeam1Number(), source.getTeam1DisplayName(),
                 people(source.getTeam1Player1Id(),source.getTeam1Player1Name(),source.getTeam1Player1LastName(),
                         source.getTeam1Player2Id(),source.getTeam1Player2Name(),source.getTeam1Player2LastName()),
@@ -59,43 +69,44 @@ public interface PublicLiveMapper {
                 people(source.getTeam2Player1Id(),source.getTeam2Player1Name(),source.getTeam2Player1LastName(),
                         source.getTeam2Player2Id(),source.getTeam2Player2Name(),source.getTeam2Player2LastName()),
                 source.getTeam2Score(), source.getTeam2Games(), source.getTeam2MatchOrdinal());
-        var links = Optional.ofNullable(entities.get(source.getId())).map(this::links).orElseGet(() -> new MatchLinks(null,null,null));
+        var links = matchLinks.getOrDefault(source.getId(), NO_MATCH_LINKS);
         return new Match(source.getId(),source.getMatchNumber(),source.getCourtNumber(),phase,source.getPlayoffStage(),
                 source.getStatus().name(), first, second, Boolean.TRUE.equals(source.getIsCompleted()), links.firstWinner(),
                 links.nextMatchId(), links.nextMatchSlot(),
                 Boolean.TRUE.equals(source.getPriority()), source.getQueuePosition(),source.getWaitingMinutes());
     }
 
-    default Round round(AmericanoRoundDto source, Map<Long, AmericanoMatch> entities, String phase) {
+    default Round round(AmericanoRoundDto source, Map<Long, MatchLinks> matchLinks, String phase) {
         return new Round(source.getId(),source.getRoundNumber(),phase,source.getStatus().name(),source.getCourts(),
-                source.getMatches().stream().map(value -> match(value,entities,phase)).toList(),
+                source.getMatches().stream().map(value -> match(value, matchLinks, phase)).toList(),
                 Objects.requireNonNullElse(source.getByePlayerNames(),List.of()));
     }
 
-    default Match kingCourt(CourtDTO source, String phase, String status) {
-        var result = Optional.ofNullable(source.getResult());
-        var sides = source.getTeams().stream().map(team -> new Side(null,team.getTeamNumber(),"",
-                team.getPlayers().stream().map(this::participant).toList(),null,null,null)).toList();
-        var first = sides.isEmpty() ? new Side(null,null,"",source.getPlayers().stream().map(this::participant).toList(),null,null,null) : sides.get(0);
-        var second = sides.size() > 1 ? sides.get(1) : new Side(null,null,"",List.of(),null,null,null);
-        if(result.isPresent() && sides.size() < 2) {
+    default Match kingCourt(KingCourt source, String phase, String status) {
+        var result = source.result();
+        var sides = source.teams().stream().map(team -> kingSide(team.teamNumber(), team.players(), null)).toList();
+        var first = sides.isEmpty() ? kingSide(null, source.players(), null) : sides.get(0);
+        var second = sides.size() > 1 ? sides.get(1) : kingSide(null, List.of(), null);
+        var winningIds = result.map(data -> data.winners().stream().map(KingPlayer::id).toList()).orElse(List.of());
+        if (result.isPresent() && sides.size() < 2) {
             var data = result.orElseThrow();
-            first = new Side(null,null,"", indexedPeople(data.getWinners(),data.getWinnerNames()),data.getWinnersScore(),null,null);
-            second = new Side(null,null,"", indexedPeople(data.getLosers(),data.getLoserNames()),data.getLosersScore(),null,null);
-        } else if(result.isPresent()) {
+            first = kingSide(null, data.winners(), data.winnersScore());
+            second = kingSide(null, data.losers(), data.losersScore());
+        } else if (result.isPresent()) {
             var data = result.orElseThrow();
-            boolean firstWon = first.players().stream().anyMatch(player -> data.getWinners().contains(player.id()));
-            first = new Side(null,first.number(),"",first.players(),firstWon ? data.getWinnersScore() : data.getLosersScore(),null,null);
-            second = new Side(null,second.number(),"",second.players(),firstWon ? data.getLosersScore() : data.getWinnersScore(),null,null);
+            boolean firstWon = first.players().stream().anyMatch(player -> winningIds.contains(player.id()));
+            first = new Side(null, first.number(), "", first.players(),
+                    firstWon ? data.winnersScore() : data.losersScore(), null, null);
+            second = new Side(null, second.number(), "", second.players(),
+                    firstWon ? data.losersScore() : data.winnersScore(), null, null);
         }
-        var winningIds = result.map(CourtResultDTO::getWinners).orElse(List.of());
         boolean firstWon = first.players().stream().anyMatch(player -> winningIds.contains(player.id()));
-        return new Match(source.getId(), source.getCourtNumber(),source.getCourtNumber(),phase,null,
-                result.isPresent() ? "COMPLETED" : status,first,second,result.isPresent(),result.isPresent() ? firstWon : null,
-                null,null,false,null,null);
+        return new Match(source.id(), source.courtNumber(), source.courtNumber(), phase, null,
+                result.isPresent() ? "COMPLETED" : status, first, second, result.isPresent(),
+                result.isPresent() ? firstWon : null, null, null, false, null, null);
     }
 
-    default List<Participant> indexedPeople(List<Long> ids, List<String> names) {
-        return IntStream.range(0,ids.size()).mapToObj(index -> new Participant(ids.get(index),names.get(index),null)).toList();
+    private Side kingSide(Integer number, List<KingPlayer> players, Integer score) {
+        return new Side(null, number, "", players.stream().map(this::participant).toList(), score, null, null);
     }
 }

@@ -1,9 +1,10 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.padelcoreservice.service.RegistrationPairPositions;
+import com.padle.core.application.registration.RegistrationPairPositions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.stream.Stream;
@@ -28,7 +29,7 @@ import java.util.stream.Collectors;
 public final class TeamQualificationScheduling {
     private final AmericanoTeamRepository teams;
     private final AmericanoMatchRepository matches;
-    private final TournamentRegistrationRepository registrations;
+    private final TournamentRegistrations registrations;
 
     record Snapshot(List<AmericanoTeam> teams, List<QualificationSchedule.Team> inputs,
                     List<QualificationSchedule.Meeting> meetings, Map<Long, TeamWaiting.Waiting> waiting) {}
@@ -60,15 +61,15 @@ public final class TeamQualificationScheduling {
         var represented = allTeams.stream()
                 .flatMap(t -> Stream.of(t.getPlayer1(), t.getPlayer2())).filter(Objects::nonNull)
                 .map(player -> player.getId()).collect(Collectors.toSet());
-        var rows = registrations.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId);
-        var positions = RegistrationPairPositions.computeDisplayedPositions(rows);
+        var rows = registrations.orderedRoster(tournamentId);
+        var positions = RegistrationPairPositions.computeDisplayedPositions(rows.stream().map(View::pairPosition).toList());
         var groups = new HashSet<Long>();
-        rows.stream().filter(r -> Boolean.TRUE.equals(r.getIsActive()) && r.getStatus() == RegistrationStatus.CONFIRMED)
-                .filter(r -> r.getPartner() != null || (r.getPartnerFirstName() != null && !r.getPartnerFirstName().isBlank()))
-                .filter(r -> !represented.contains(RegistrationPairPositions.pairGroupId(r)))
-                .filter(r -> groups.add(RegistrationPairPositions.pairGroupId(r)))
-                .forEach(r -> fullInputs.add(new QualificationSchedule.Team(-r.getId(),
-                        positions.get(RegistrationPairPositions.pairGroupId(r)), false, null, 0)));
+        rows.stream().filter(r -> Boolean.TRUE.equals(r.isActive()) && r.status() == RegistrationStatus.CONFIRMED)
+                .filter(r -> r.partner() != null || (r.partnerFirstName() != null && !r.partnerFirstName().isBlank()))
+                .filter(r -> !represented.contains(r.pairPosition().groupId()))
+                .filter(r -> groups.add(r.pairPosition().groupId()))
+                .forEach(r -> fullInputs.add(new QualificationSchedule.Team(-r.id(),
+                        positions.get(r.pairPosition().groupId()), false, null, 0)));
         return new Snapshot(allTeams, List.copyOf(fullInputs), fixtures, waiting);
     }
 

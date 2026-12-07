@@ -39,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.ZoneId;
 import java.time.LocalTime;
 import java.util.UUID;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
@@ -122,6 +124,30 @@ class ReceiptIntegrationTest {
     }
     private String url(TournamentRegistration row, UUID receipt) {
         return "/api/admin/tournaments/"+row.getTournament().getId()+"/receipts/"+receipt;
+    }
+
+    @Test void organizerCanReviewReceivedReceiptAfterTheUploadWindowCloses() {
+        var owner = owner();
+        var row = row(owner);
+        var start = ZonedDateTime.now(ZoneId.of("America/Argentina/Buenos_Aires")).minusHours(2);
+        var event = row.getTournament();
+        event.setFechaInicio(start.toLocalDate());
+        event.setHoraInicio(start.toLocalTime());
+        event.setDurationMinutes(60);
+        event.setEstado(TournamentStatus.FINALIZADO);
+        events.saveAndFlush(event);
+        var received = receipt(row, 11915);
+        assertThat(received.state()).isEqualTo(State.PENDING);
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+        event.setFechaInicio(start.minusDays(2).toLocalDate());
+        events.saveAndFlush(event);
+        assertThatThrownBy(() -> intake.receive(11916, row.getPlayer().getId(), 34567, "another-file"))
+                .isInstanceOf(AccountException.class);
+        assertThat(reviews.file(owner, event.getId(), received.id()).content()).isEqualTo(FILE.content());
+        var accepted = reviews.accept(owner, event.getId(), received.id(),
+                new Accept(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER));
+        assertThat(accepted.state()).isEqualTo(State.ACCEPTED);
+        assertThat(payments.findByRegistrationId(row.getId())).hasSize(1);
     }
 
     @Test void receivingAndDeduplicatingAFileNeverConfirmsPayment() {

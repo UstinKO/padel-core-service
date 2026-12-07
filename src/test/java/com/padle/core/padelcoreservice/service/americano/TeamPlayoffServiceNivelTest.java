@@ -7,6 +7,7 @@ import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
@@ -37,6 +38,7 @@ class TeamPlayoffServiceNivelTest {
             mock(PlayerRepository.class),
             mock(PlayerService.class),
             mock(TournamentRegistrationRepository.class),
+            mock(TournamentRegistrations.class),
             mock(WebSocketService.class),
             mock(PlayoffMatchingEngine.class),
             mock(SoloRosterTeams.class),

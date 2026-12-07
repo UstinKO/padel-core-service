@@ -1,6 +1,16 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.CancellationHistory.Candidate;
+import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairProposalResponses;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.identity.PlayerProfileMapper;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import org.mapstruct.factory.Mappers;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.ReserveCancelPreviewDto;
@@ -9,24 +19,19 @@ import com.padle.core.padelcoreservice.exception.TournamentRegistrationException
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
-import org.mockito.Spy;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.application.registration.RegistrationCancellationHistory;
-import static org.mockito.Mockito.mock;
+import java.util.List;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
@@ -36,7 +41,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -55,12 +59,14 @@ class DoubleTournamentRegistrationReserveTest {
     private static final long PLAYER_ID = 2L;
     private static final long PARTNER_ID = 3L;
 
-    @Mock private PlayerRepository playerRepository;
-    @Mock private TournamentRegistrationRepository registrationRepository;
+    @Mock private PlayerProfiles players;
+    @Mock private PlayerContacts contacts;
+    @Mock private PairRegistrations pairs;
+    @Mock private TournamentRegistrations registrations;
     @Mock private TournamentRegistrationMapper registrationMapper;
     @Mock private TournamentNotificationService notificationService;
     @Mock private EmailService emailService;
-    @Mock private TournamentRepository tournamentRepository;
+    @Mock private TournamentCardStore tournaments;
     @Mock private MessageSource messageSource;
     @Mock private TournamentService tournamentService;
     @Mock private InternalClubReadPort clubReads;
@@ -68,9 +74,9 @@ class DoubleTournamentRegistrationReserveTest {
     @Mock private ParticipationRequests participationRequests;
     @Mock private PairProposalResponses proposalResponses;
     @Mock private PairTermsService pairTerms;
-    @Spy
-    private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null);
+    @Mock private RegistrationCancellationService cancellations;
+
+    private static final PlayerProfileMapper PROFILES = Mappers.getMapper(PlayerProfileMapper.class);
 
     @InjectMocks private DoubleTournamentRegistrationService service;
 
@@ -103,11 +109,10 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void registrarSolo_despuesDelPlazo_quedaEnReservaIncompleta() {
         Tournament tournament = tournamentStartingIn(1); // старт через 1ч → дедлайн (старт-24ч) давно прошёл
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
-        when(playerRepository.findById(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
+        when(players.findById(PLAYER_ID)).thenReturn(Optional.of(PROFILES.toProfile(player)));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(registrationMapper.toDto(any())).thenReturn(null);
 
         SoloDoubleRegistrationDto dto = new SoloDoubleRegistrationDto();
@@ -115,9 +120,9 @@ class DoubleTournamentRegistrationReserveTest {
 
         service.registerSoloForDoubleTournament(TOURNAMENT_ID, PLAYER_ID, dto);
 
-        ArgumentCaptor<TournamentRegistration> captor = ArgumentCaptor.forClass(TournamentRegistration.class);
-        verify(registrationRepository).save(captor.capture());
-        TournamentRegistration saved = captor.getValue();
+        ArgumentCaptor<PairRegistration> captor = ArgumentCaptor.forClass(PairRegistration.class);
+        verify(pairs).saveOrReactivate(captor.capture());
+        PairRegistration saved = captor.getValue();
 
         assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
         assertThat(saved.getWaitlistPosition()).isNull();
@@ -130,11 +135,10 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void registrarSolo_antesDelPlazo_quedaEnReservaIncompleta() {
         Tournament tournament = tournamentStartingIn(72); // старт en 72ч → дедлайн aún no llegó
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
-        when(playerRepository.findById(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
+        when(players.findById(PLAYER_ID)).thenReturn(Optional.of(PROFILES.toProfile(player)));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.empty());
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(registrationMapper.toDto(any())).thenReturn(null);
 
         SoloDoubleRegistrationDto dto = new SoloDoubleRegistrationDto();
@@ -142,9 +146,9 @@ class DoubleTournamentRegistrationReserveTest {
 
         service.registerSoloForDoubleTournament(TOURNAMENT_ID, PLAYER_ID, dto);
 
-        ArgumentCaptor<TournamentRegistration> captor = ArgumentCaptor.forClass(TournamentRegistration.class);
-        verify(registrationRepository).save(captor.capture());
-        TournamentRegistration saved = captor.getValue();
+        ArgumentCaptor<PairRegistration> captor = ArgumentCaptor.forClass(PairRegistration.class);
+        verify(pairs).saveOrReactivate(captor.capture());
+        PairRegistration saved = captor.getValue();
 
         assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
         assertThat(saved.getWaitlistPosition()).isNull();
@@ -156,18 +160,25 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void addPartner_antesDeDeadline_delegaElProcesamientoDeLaReserva() {
         Tournament tournament = tournamentStartingIn(72);
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         PlayerPadel partner = PlayerPadel.builder().id(PARTNER_ID).email("partner@example.com").nombre("Pareja")
                 .nivelJugador(Nivel.C6).build();
-        TournamentRegistration soloReg = TournamentRegistration.builder()
-                .id(10L).tournament(tournament).player(player)
+        PairRegistration soloReg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.SOLO_ADD_LATER).isActive(true).isDoubleRegistration(false)
                 .build();
 
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
-        when(playerRepository.findByEmail("partner@example.com")).thenReturn(Optional.of(partner));
-        when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(TOURNAMENT_ID, PARTNER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
+        when(players.findByEmail("partner@example.com")).thenReturn(Optional.of(PROFILES.toProfile(partner)));
+        when(pairs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.find(10L)).thenReturn(Optional.of(soloReg));
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> {
+            PairRegistration candidate = invocation.getArgument(0);
+            return PairRegistration.builder().id(11L).tournament(candidate.getTournament())
+                    .player(candidate.getPlayer()).partner(candidate.getPartner()).status(candidate.getStatus()).build();
+        });
+        when(pairs.find(11L)).thenReturn(Optional.of(PairRegistration.builder().id(11L)
+                .tournament(soloReg.getTournament()).player(PROFILES.toProfile(partner)).status(RegistrationStatus.WAITLIST).build()));
         when(registrationMapper.toDto(any())).thenReturn(null);
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
@@ -182,18 +193,25 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void addPartner_aSoloSearch_respetaLaReservaSinReinscripcion() {
         Tournament tournament = tournamentStartingIn(72);
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         PlayerPadel partner = PlayerPadel.builder().id(PARTNER_ID).email("partner@example.com").nombre("Pareja")
                 .nivelJugador(Nivel.C6).build();
-        TournamentRegistration soloReg = TournamentRegistration.builder()
-                .id(10L).tournament(tournament).player(player)
+        PairRegistration soloReg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.SOLO_SEARCH).isActive(true).isDoubleRegistration(false)
                 .build();
 
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
-        when(playerRepository.findByEmail("partner@example.com")).thenReturn(Optional.of(partner));
-        when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(TOURNAMENT_ID, PARTNER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
+        when(players.findByEmail("partner@example.com")).thenReturn(Optional.of(PROFILES.toProfile(partner)));
+        when(pairs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.find(10L)).thenReturn(Optional.of(soloReg));
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> {
+            PairRegistration candidate = invocation.getArgument(0);
+            return PairRegistration.builder().id(11L).tournament(candidate.getTournament())
+                    .player(candidate.getPlayer()).partner(candidate.getPartner()).status(candidate.getStatus()).build();
+        });
+        when(pairs.find(11L)).thenReturn(Optional.of(PairRegistration.builder().id(11L)
+                .tournament(soloReg.getTournament()).player(PROFILES.toProfile(partner)).status(RegistrationStatus.WAITLIST).build()));
         when(registrationMapper.toDto(any())).thenReturn(null);
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
@@ -208,19 +226,26 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void addPartner_despuesDeReserva_encolaYDelegaElProcesamientoDeLaWaitlist() {
         Tournament tournament = tournamentStartingIn(2);
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         PlayerPadel partner = PlayerPadel.builder().id(PARTNER_ID).email("partner@example.com").nombre("Pareja")
                 .nivelJugador(Nivel.C6).build();
-        TournamentRegistration soloReg = TournamentRegistration.builder()
-                .id(10L).tournament(tournament).player(player)
+        PairRegistration soloReg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.WAITLIST).isActive(true).isDoubleRegistration(false)
                 .waitlistPosition(1).partnerActionToken("PAT_X").build();
 
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
-        when(playerRepository.findByEmail("partner@example.com")).thenReturn(Optional.of(partner));
-        when(registrationRepository.findByTournamentIdAndPlayerIdAndIsActiveFalse(TOURNAMENT_ID, PARTNER_ID)).thenReturn(Optional.empty());
-        when(registrationRepository.findMaxWaitlistPosition(TOURNAMENT_ID)).thenReturn(Optional.of(5));
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(soloReg));
+        when(players.findByEmail("partner@example.com")).thenReturn(Optional.of(PROFILES.toProfile(partner)));
+        when(registrations.nextWaitlistPosition(TOURNAMENT_ID)).thenReturn(6);
+        when(pairs.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.find(10L)).thenReturn(Optional.of(soloReg));
+        when(pairs.saveOrReactivate(any())).thenAnswer(invocation -> {
+            PairRegistration candidate = invocation.getArgument(0);
+            return PairRegistration.builder().id(11L).tournament(candidate.getTournament())
+                    .player(candidate.getPlayer()).partner(candidate.getPartner()).status(candidate.getStatus()).build();
+        });
+        when(pairs.find(11L)).thenReturn(Optional.of(PairRegistration.builder().id(11L)
+                .tournament(soloReg.getTournament()).player(PROFILES.toProfile(partner)).status(RegistrationStatus.WAITLIST).build()));
         when(registrationMapper.toDto(any())).thenReturn(null);
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
@@ -236,13 +261,13 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void addPartner_inscripcionYaNoPendiente_lanzaExcepcion() {
         Tournament tournament = tournamentStartingIn(72);
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         PlayerPadel otherPartner = PlayerPadel.builder().id(99L).build();
-        TournamentRegistration confirmedPairReg = TournamentRegistration.builder()
-                .id(11L).tournament(tournament).player(player).partner(otherPartner)
+        PairRegistration confirmedPairReg = PairRegistration.builder()
+                .id(11L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player)).partner(PROFILES.toProfile(otherPartner))
                 .status(RegistrationStatus.WAITLIST).isActive(true).isDoubleRegistration(true).build();
 
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(confirmedPairReg));
+        when(pairs.forPlayer(TOURNAMENT_ID, PLAYER_ID)).thenReturn(Optional.of(confirmedPairReg));
 
         PartnerRegistrationDto partnerDto = new PartnerRegistrationDto();
         partnerDto.setEmail("partner@example.com");
@@ -254,10 +279,10 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void confirmarActualidad_tokenValido_noCambiaElEstado() {
         Tournament tournament = tournamentStartingIn(2);
-        TournamentRegistration reg = TournamentRegistration.builder()
-                .id(10L).tournament(tournament).player(player)
+        PairRegistration reg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
-        when(registrationRepository.findByPartnerActionToken("PAT_X")).thenReturn(Optional.of(reg));
+        when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
         service.confirmReserveStillActive("PAT_X");
 
@@ -268,10 +293,10 @@ class DoubleTournamentRegistrationReserveTest {
     @Test
     void confirmarActualidad_tokenDeInscripcionYaConPareja_lanzaExcepcion() {
         PlayerPadel partner = PlayerPadel.builder().id(PARTNER_ID).build();
-        TournamentRegistration reg = TournamentRegistration.builder()
-                .id(10L).tournament(tournamentStartingIn(2)).player(player).partner(partner)
+        PairRegistration reg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournamentStartingIn(2))).player(PROFILES.toProfile(player)).partner(PROFILES.toProfile(partner))
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
-        when(registrationRepository.findByPartnerActionToken("PAT_X")).thenReturn(Optional.of(reg));
+        when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
         assertThatThrownBy(() -> service.confirmReserveStillActive("PAT_X"))
                 .isInstanceOf(TournamentRegistrationException.class);
@@ -281,10 +306,10 @@ class DoubleTournamentRegistrationReserveTest {
     void previsualizarCancelacion_tokenValido_devuelveDatosDelTorneo() {
         Tournament tournament = tournamentStartingIn(2);
         tournament.setNombre("Torneo de prueba");
-        TournamentRegistration reg = TournamentRegistration.builder()
-                .id(10L).tournament(tournament).player(player)
+        PairRegistration reg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournament)).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
-        when(registrationRepository.findByPartnerActionToken("PAT_X")).thenReturn(Optional.of(reg));
+        when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
         ReserveCancelPreviewDto preview = service.previewReserveCancellation("PAT_X");
 
@@ -293,34 +318,32 @@ class DoubleTournamentRegistrationReserveTest {
 
     @Test
     void cancelarPorToken_inscripcionPendiente_laCancela() {
-        TournamentRegistration reg = TournamentRegistration.builder()
-                .id(10L).tournament(tournamentStartingIn(2)).player(player)
+        PairRegistration reg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournamentStartingIn(2))).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
-        when(registrationRepository.findByPartnerActionToken("PAT_X")).thenReturn(Optional.of(reg));
-        when(registrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
-        when(registrationRepository.findTournamentIdByPartnerActionToken("PAT_X")).thenReturn(Optional.of(TOURNAMENT_ID));
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(reg.getTournament()));
+        when(pairs.tournamentForReserveLink("PAT_X")).thenReturn(Optional.of(TOURNAMENT_ID));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(reg.getTournament()));
         service.cancelReserveByToken("PAT_X");
 
-        assertThat(reg.getStatus()).isEqualTo(RegistrationStatus.CANCELLED);
-        assertThat(reg.getIsActive()).isFalse();
+        verify(cancellations).cancel(eq(List.of(Candidate.from(reg.view()))), any(), eq("No puede participar (desde email)"));
         verify(emailService).sendRegistrationCancelledEmail(
                 eq(player.getEmail()), eq(player.getNombre()), any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
     void cancelarPorToken_yaCancelada_esIdempotenteNoLanza() {
-        TournamentRegistration reg = TournamentRegistration.builder()
-                .id(10L).tournament(tournamentStartingIn(2)).player(player)
+        PairRegistration reg = PairRegistration.builder()
+                .id(10L).tournament(TournamentStorageMapper.INSTANCE.snapshot(tournamentStartingIn(2))).player(PROFILES.toProfile(player))
                 .status(RegistrationStatus.CANCELLED).isActive(false).partnerActionToken("PAT_X").build();
-        when(registrationRepository.findByPartnerActionToken("PAT_X")).thenReturn(Optional.of(reg));
+        when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
-        when(registrationRepository.findTournamentIdByPartnerActionToken("PAT_X")).thenReturn(Optional.of(TOURNAMENT_ID));
-        when(tournamentRepository.lockById(TOURNAMENT_ID)).thenReturn(Optional.of(reg.getTournament()));
+        when(pairs.tournamentForReserveLink("PAT_X")).thenReturn(Optional.of(TOURNAMENT_ID));
+        when(tournaments.lock(TOURNAMENT_ID)).thenReturn(Optional.of(reg.getTournament()));
         service.cancelReserveByToken("PAT_X"); // no debe lanzar
 
-        verify(registrationRepository, never()).save(any());
+        verify(cancellations, never()).cancel(any(), any(), any());
         verify(emailService, never()).sendRegistrationCancelledEmail(
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
