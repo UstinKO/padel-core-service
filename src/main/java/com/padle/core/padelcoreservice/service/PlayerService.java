@@ -317,6 +317,13 @@ public class PlayerService {
         return saved;
     }
 
+    @Transactional
+    public PlayerProfiles.Profile crearPerfilInvitado(String nombre, String apellido, String telefono,
+                                                     String telegram, PlayingSide playingSide) {
+        var saved = crearJugadorInvitado(nombre, apellido, telefono, telegram, playingSide);
+        return profiles.findById(saved.getId()).orElseThrow();
+    }
+
     @Transactional(readOnly = true)
     public Optional<PlayerPadel> findByTelefono(String telefono) {
         return playerRepository.findByTelefono(telefono);
