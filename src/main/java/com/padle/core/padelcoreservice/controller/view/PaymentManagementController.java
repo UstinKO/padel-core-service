@@ -7,6 +7,9 @@ import com.padle.core.application.registration.PaymentMethod;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.PaymentService;
+import com.padle.core.padelcoreservice.service.PaymentAttendanceWorkflow;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
+import org.springframework.context.i18n.LocaleContextHolder;
 import com.padle.core.padelcoreservice.service.PairSettlementService;
 import org.springframework.context.MessageSource;
 import org.springframework.web.server.ResponseStatusException;
@@ -41,6 +44,7 @@ public class PaymentManagementController {
     private final TournamentAccessService tournamentAccessService;
     private final PairSettlementService pairSettlements;
     private final MessageSource messages;
+    private final PaymentAttendanceWorkflow attendance;
 
     @GetMapping("/{tournamentId}/payments")
     public String paymentManagementPage(@PathVariable Long tournamentId, Model model,
@@ -54,6 +58,7 @@ public class PaymentManagementController {
         List<PaymentManagementViewDto> players = paymentService.getPaymentManagementData(tournamentId);
         if (tournament.getTipo() == TournamentType.AMERICANO_TEAMS) {
             markTeamPlayoffEligibility(tournamentId, players);
+            attendance.describe(players);
             model.addAttribute("pairSettlements", pairSettlements.settlements(tournamentId));
             model.addAttribute("replacementPairs", pairSettlements.confirmedPairs(tournamentId, false));
             model.addAttribute("noShowPairs", pairSettlements.confirmedPairs(tournamentId, true));
@@ -115,20 +120,13 @@ public class PaymentManagementController {
         tournamentAccessService.assertCanManageTournament(owner, tournamentId);
 
         try {
-            // Сначала сохраняем всё, что координатор проставил на странице (в т.ч. только что
-            // отмеченную оплату этой пары), и только потом добавляем пару в турнир — теми же значениями.
             List<PaymentUpdateDto> updates = parsePaymentUpdates(form.getPayments());
-            paymentService.savePaymentManagementData(tournamentId, updates, owner.getId());
-
-            PaymentUpdateDto row = updates.stream()
-                    .filter(u -> registrationId.equals(u.getRegistrationId()) && !u.isPartnerRow())
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Registro no encontrado en el formulario: " + registrationId));
-
-            boolean hasPaid = row.getPaymentStatus() == PaymentStatus.PAID;
-            teamPlayoffService.addTeamFromRegistration(tournamentId, registrationId, hasPaid, row.isAttended());
-            teamPlayoffService.syncPaymentStatusForTournament(tournamentId);
+            var review = attendance.saveAndInclude(tournamentId, updates, owner.getId(), registrationId);
+            if (!review.isEmpty()) redirectAttributes.addFlashAttribute("attendanceReview", review);
             redirectAttributes.addFlashAttribute("successMessage", "Pagos guardados y equipo agregado al torneo");
+        } catch (InvalidStateException error) {
+            redirectAttributes.addFlashAttribute("errorMessage", messages.getMessage(error.getMessage(),
+                    null, error.getMessage(), LocaleContextHolder.getLocale()));
         } catch (Exception e) {
             log.error("Error adding team from registration {} for tournament {}", registrationId, tournamentId, e);
             redirectAttributes.addFlashAttribute("errorMessage", "Error al agregar equipo: " + e.getMessage());
@@ -164,13 +162,33 @@ public class PaymentManagementController {
 
         try {
             List<PaymentUpdateDto> updates = parsePaymentUpdates(form.getPayments());
-            paymentService.savePaymentManagementData(tournamentId, updates, owner.getId());
+            var review = attendance.save(tournamentId, updates, owner.getId());
+            if (!review.isEmpty()) redirectAttributes.addFlashAttribute("attendanceReview", review);
             redirectAttributes.addFlashAttribute("successMessage", "Datos de pago guardados correctamente");
+        } catch (InvalidStateException error) {
+            redirectAttributes.addFlashAttribute("errorMessage", messages.getMessage(error.getMessage(),
+                    null, error.getMessage(), LocaleContextHolder.getLocale()));
         } catch (Exception e) {
             log.error("Error saving payment data", e);
             redirectAttributes.addFlashAttribute("errorMessage", "Error al guardar: " + e.getMessage());
         }
 
+        return "redirect:/admin/tournaments/" + tournamentId + "/payments";
+    }
+
+    @PostMapping("/{tournamentId}/payments/attendance")
+    public String confirmAttendance(@PathVariable Long tournamentId, @ModelAttribute AttendanceForm form,
+                                     @AuthenticationPrincipal Owner owner, Locale locale,
+                                     RedirectAttributes flash) {
+        tournamentAccessService.assertCanManageTournament(owner, tournamentId);
+        try {
+            attendance.markArrived(tournamentId, form.getChoices().stream().map(row ->
+                    new PaymentAttendanceWorkflow.Arrival(row.getRegistrationId(), row.isPartnerRow(),
+                            row.getBookingId(), row.isArrived())).toList());
+            flash.addFlashAttribute("successMessage", messages.getMessage("admin.payments.presence.saved", null, locale));
+        } catch (InvalidStateException error) {
+            flash.addFlashAttribute("errorMessage", messages.getMessage("admin.payments.presence.stale", null, locale));
+        }
         return "redirect:/admin/tournaments/" + tournamentId + "/payments";
     }
 
@@ -187,6 +205,8 @@ public class PaymentManagementController {
         dto.setRegistrationId(row.getRegistrationId());
         dto.setPaymentId(parseLongOrLog(row.getPaymentId(), index, "paymentId"));
         dto.setHasPayment(row.isHasPayment());
+        dto.setOriginalAttended(row.getOriginalAttended());
+        dto.setOriginalPairBookingId(row.getOriginalPairBookingId());
         dto.setPartnerRow(row.isPartnerRow());
         dto.setAttended(row.isAttended());
         dto.setParticipationConfirmed(row.isParticipationConfirmed());
@@ -243,6 +263,8 @@ public class PaymentManagementController {
         private boolean hasPayment;
         private boolean partnerRow;
         private boolean attended;
+        private Boolean originalAttended;
+        private UUID originalPairBookingId;
         private boolean participationConfirmed;
         private String amount;
         private String currency;
@@ -250,5 +272,18 @@ public class PaymentManagementController {
         private String paymentMethod;
         private String transactionId;
         private String notes;
+    }
+
+    @Data
+    public static class AttendanceForm {
+        private List<AttendanceRow> choices = new ArrayList<>();
+    }
+
+    @Data
+    public static class AttendanceRow {
+        private long registrationId;
+        private boolean partnerRow;
+        private UUID bookingId;
+        private boolean arrived;
     }
 }

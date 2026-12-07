@@ -96,12 +96,49 @@ public class SoloRosterTeams {
         refresh(tournamentId, presenceChanges, false);
     }
 
+    public void refreshImported(long tournamentId, List<AmericanoTeam> importedTeams) {
+        if (!importedTeams.isEmpty()) refresh(tournamentId, importedTeams, Set.of(), true);
+    }
+
+    public void recordAttendance(AmericanoTeam team, boolean attended) {
+        var rows = registrations.findByTournamentId(team.getTournament().getId()).stream()
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()))
+                .collect(Collectors.toMap(row -> row.getPlayer().getId(), row -> row));
+        var mainStatuses = Set.of(RegistrationStatus.CONFIRMED, RegistrationStatus.PARTNER_INVITED,
+                RegistrationStatus.PAIR_REGISTERED);
+        Optional.ofNullable(rows.get(team.getPlayer1().getId()))
+                .filter(first -> Boolean.TRUE.equals(first.getIsDoubleRegistration()) && mainStatuses.contains(first.getStatus()))
+                .ifPresent(first -> {
+            if (team.getPlayer2() == null && team.getPlayer2Name() != null && first.getPartner() == null
+                    && first.getPartnerFirstName() != null && !first.getPartnerFirstName().isBlank()) {
+                first.setAttended(attended);
+                first.setPartnerAttended(attended);
+            } else if (team.getPlayer2() != null) {
+                Optional.ofNullable(rows.get(team.getPlayer2().getId()))
+                        .filter(second -> Boolean.TRUE.equals(second.getIsDoubleRegistration())
+                                && mainStatuses.contains(second.getStatus()))
+                        .filter(second -> Objects.equals(first.getPairBookingId(), second.getPairBookingId()))
+                        .filter(second -> first.getPartner() != null
+                                && first.getPartner().getId().equals(second.getPlayer().getId()))
+                        .ifPresent(second -> {
+                            first.setAttended(attended);
+                            second.setAttended(attended);
+                        });
+            }
+        });
+    }
+
     private void refresh(long tournamentId, Set<Long> presenceChanges, boolean allPresence) {
+        refresh(tournamentId, teams.findByTournamentId(tournamentId), presenceChanges, allPresence);
+    }
+
+    private void refresh(long tournamentId, List<AmericanoTeam> selectedTeams,
+                         Set<Long> presenceChanges, boolean allPresence) {
         var rows = registrations.findByTournamentId(tournamentId).stream().filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .collect(Collectors.toMap(row -> row.getPlayer().getId(), row -> row));
         var money = payments.findByTournamentId(tournamentId).stream()
                 .collect(Collectors.groupingBy(payment -> payment.getRegistration().getId()));
-        for (var team : teams.findByTournamentId(tournamentId)) {
+        for (var team : selectedTeams) {
             var first = Optional.ofNullable(rows.get(team.getPlayer1().getId()));
             var second = team.getPlayer2() == null ? Optional.<TournamentRegistration>empty()
                     : Optional.ofNullable(rows.get(team.getPlayer2().getId()));

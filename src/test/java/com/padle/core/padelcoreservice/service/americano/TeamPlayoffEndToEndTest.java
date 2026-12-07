@@ -620,7 +620,7 @@ class TeamPlayoffEndToEndTest {
     }
 
     @Test
-    void bulkImportKeepsKnownArrivalEvenBeforeConductPresenceIsConfirmed() {
+    void bulkImportKeepsKnownArrivalAndSavedPresence() {
         long tournament = createTournament(8);
         var oldTeams = createTeams(tournament, 8);
         var firstPlayer = oldTeams.get(0).getPlayer1().getId();
@@ -638,7 +638,7 @@ class TeamPlayoffEndToEndTest {
         playoffService.importFromRegistrations(tournament);
         var imported = teamRepository.findByTournamentId(tournament).stream()
                 .filter(team -> team.getPlayer1().getId().equals(firstPlayer)).findFirst().orElseThrow();
-        assertThat(imported.getAttended()).isFalse();
+        assertThat(imported.getAttended()).isTrue();
         assertThat(imported.getReadyAt()).isCloseTo(readyAt,
                 org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
         var presence = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
