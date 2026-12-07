@@ -1,16 +1,15 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.google.common.cache.Cache;
+import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.telegram.TelegramParticipationData.Event;
+import com.padle.core.application.telegram.TelegramParticipationData.Registration;
 import com.google.common.cache.CacheBuilder;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramNotifications.ConfirmationMessage;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramNotifications.RegistrationStamp;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.telegram.TelegramConfirmationModels.*;
 import io.micrometer.core.annotation.Timed;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +31,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TelegramConfirmationComposer {
-    private final TournamentRepository tournaments;
-    private final TournamentRegistrationRepository registrations;
+    private final TelegramParticipationData data;
     private final TournamentAccessService access;
     private final PlayerTelegramAccess telegramAccess;
     private final PlayerTelegramApi api;
@@ -43,7 +41,7 @@ public class TelegramConfirmationComposer {
     private final Cache<UUID, Draft> drafts = CacheBuilder.newBuilder().maximumSize(100)
             .expireAfterWrite(10, TimeUnit.MINUTES).build();
 
-    private record Snapshot(List<RegistrationStamp> rows, List<ConfirmationMessage> messages) {}
+    private record Snapshot(List<Registration> rows, List<ConfirmationMessage> messages) {}
     private record Draft(long ownerId, long tournamentId, Instant expiresAt, Snapshot snapshot) {}
 
     @Timed("telegram.confirmation.preview")
@@ -54,7 +52,7 @@ public class TelegramConfirmationComposer {
         var expires = Instant.now().plusSeconds(600);
         drafts.put(id, new Draft(owner.getId(), tournamentId, expires, snapshot));
         var messages = snapshot.messages().stream().map(message -> new Message(message.row().id(),
-                message.row().playerName(), message.locale().getLanguage(), message.text())).toList();
+                message.row().player().name(), message.locale().getLanguage(), message.text())).toList();
         return new Preview(id, expires, snapshot.rows().size(), messages);
     }
 
@@ -67,7 +65,7 @@ public class TelegramConfirmationComposer {
                 .filter(saved -> saved.expiresAt().isAfter(Instant.now())).orElseThrow(this::stale);
         synchronized (draft) {
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                tournaments.lockById(tournamentId).orElseThrow(this::stale);
+                data.lockEvent(tournamentId).orElseThrow(this::stale);
                 if (!draft.snapshot().equals(snapshot(tournamentId))) {
                     throw stale();
                 }
@@ -82,12 +80,12 @@ public class TelegramConfirmationComposer {
     }
 
     private Snapshot snapshot(long tournamentId) {
-        var rows = registrations.findByTournamentId(tournamentId).stream()
-                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && row.isConfirmed())
-                .filter(row -> telegramAccess.allowsPlayer(row.getPlayer().getId()))
-                .sorted(Comparator.comparingLong(TournamentRegistration::getId)).toList();
+        var rows = data.registrations(tournamentId).stream()
+                .filter(row -> row.active() && row.confirmed())
+                .filter(row -> telegramAccess.allowsPlayer(row.player().id()))
+                .sorted(Comparator.comparingLong(Registration::id)).toList();
         var messages = rows.stream().flatMap(row -> notifications.confirmationDraft(row).stream()).toList();
-        return new Snapshot(rows.stream().map(PlayerTelegramNotifications::stamp).toList(), messages);
+        return new Snapshot(rows, messages);
     }
 
     private void validate(Send command, Draft draft) {
@@ -104,7 +102,7 @@ public class TelegramConfirmationComposer {
         if (!telegramAccess.allowsEvent(tournamentId) || !api.available()) {
             throw new AccountException(HttpStatus.CONFLICT, "TELEGRAM_UNAVAILABLE");
         }
-        tournaments.findById(tournamentId).filter(TelegramParticipationCoordinator::upcoming).orElseThrow(this::stale);
+        data.event(tournamentId).filter(Event::upcoming).orElseThrow(this::stale);
     }
 
     private AccountException stale() {

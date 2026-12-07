@@ -150,9 +150,9 @@ public class PlayerTelegramMenu {
     }
 
     private List<Entry> entries(PlayerPadel player) {
-        var overview = events.overview(player);
+        var overview = events.overview(player.getId());
         var receiptIds = receiptRegistrations.choices(player.getId()).stream()
-                .map(row -> row.getId()).collect(Collectors.toSet());
+                .map(row -> row.id()).collect(Collectors.toSet());
         var recent = overview.history().stream()
                 .filter(row -> row.registrationStatus() != RegistrationStatus.CANCELLED)
                 .filter(row -> receiptIds.contains(row.registrationId()));
@@ -280,7 +280,7 @@ public class PlayerTelegramMenu {
         var request = entry.participation().stream().filter(row -> !row.delegated())
                 .filter(row -> row.availableActions().contains(Decision.DECLINE))
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        participation.declineTelegram(request.requestId(), player, entry.event().startsAt().toEpochSecond());
+        participation.declineTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 
@@ -295,7 +295,7 @@ public class PlayerTelegramMenu {
                 .filter(row -> row.availableActions().contains(Decision.CONFIRM)
                         || row.status() == ParticipationStatus.CONFIRMED)
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        var review = participation.confirmTelegram(request.requestId(), player, entry.event().startsAt().toEpochSecond());
+        var review = participation.confirmTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }
@@ -318,7 +318,7 @@ public class PlayerTelegramMenu {
     }
 
     private void withdraw(String key, Callback callback, PlayerPadel player, Entry entry) {
-        events.withdrawTelegram(player, entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
+        events.withdrawTelegram(player.getId(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 

@@ -2,13 +2,11 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.telegram.TelegramParticipationData.Registration;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -17,20 +15,18 @@ import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Instant;
-import java.time.ZoneId;
+import java.time.OffsetDateTime;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TelegramParticipationCoordinator {
-    private final TournamentRepository tournaments;
-    private final TournamentRegistrationRepository registrations;
+    private final TelegramParticipationData data;
     private final ParticipationRequestStore requests;
-    private final ParticipationRequests participation;
     private final TournamentAccessService access;
     private final PlayerTelegramStore store;
     private final PlayerTelegramAccess telegramAccess;
@@ -49,65 +45,64 @@ public class TelegramParticipationCoordinator {
         if (!telegramAccess.allowsEvent(tournamentId)) {
             return List.of();
         }
-        var tournament = tournaments.lockById(tournamentId).orElseThrow();
-        if (!upcoming(tournament)) {
+        var tournament = data.lockEvent(tournamentId).orElseThrow();
+        if (!tournament.upcoming()) {
             return List.of();
         }
         var rows = activeRows(tournamentId).stream()
-                .filter(row -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(row.getPlayer().getId()))
+                .filter(row -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(row.player().id()))
                 .toList();
-        rows.forEach(row -> participation.openTelegram(row, Trigger.ORGANIZER));
-        return rows.stream().map(TournamentRegistration::getId).toList();
+        rows.forEach(row -> {
+            if (row.player().guest()) {
+                Optional.ofNullable(row.bookedBy()).flatMap(data::player)
+                        .filter(player -> player.active() && !player.guest())
+                        .ifPresentOrElse(player -> requests.open(row.id(), player.id(), Trigger.ORGANIZER, OffsetDateTime.now()),
+                                () -> requests.open(row.id(), null, Trigger.ORGANIZER, OffsetDateTime.now()));
+            } else {
+                requests.open(row.id(), null, Trigger.ORGANIZER, OffsetDateTime.now());
+            }
+        });
+        return rows.stream().map(Registration::id).toList();
     }
 
     public Summary summary(long tournamentId, Owner owner) {
         access.assertCanManageTournament(owner, tournamentId);
-        var tournament = tournaments.findById(tournamentId).orElseThrow();
+        var tournament = data.event(tournamentId).orElseThrow();
         var rows = activeRows(tournamentId).stream()
                 .filter(row -> !telegramAccess.pilot() || (telegramAccess.allowsEvent(tournamentId)
-                        && telegramAccess.allowsPlayer(row.getPlayer().getId()))).toList();
-        var current = participation.current(rows);
+                        && telegramAccess.allowsPlayer(row.player().id()))).toList();
+        var current = requests.findCurrent(rows.stream().map(Registration::id).toList()).stream()
+                .collect(Collectors.toMap(Request::registrationId, Function.identity()));
         var deliveries = store.deliveries(tournamentId);
-        var preferences = store.preferences(rows.stream().map(row -> row.getPlayer().getId()).distinct().toList());
+        var preferences = store.preferences(rows.stream().map(row -> row.player().id()).distinct().toList());
         var participants = rows.stream().map(row -> {
-            var request = Optional.ofNullable(current.get(row.getId()));
+            var request = Optional.ofNullable(current.get(row.id()));
             var recipient = recipient(row, request);
             boolean connected = recipient.flatMap(store::connection).filter(Connection::enabled).isPresent();
-            String state = deliveries.stream().filter(d -> d.registrationId() == row.getId())
-                    .filter(d -> d.key().startsWith(row.getId() + ":" + row.getCancellationVersion() + ":"))
-                    .filter(d -> d.key().endsWith(":" + startsAt(tournament)))
+            String state = deliveries.stream().filter(d -> d.registrationId() == row.id())
+                    .filter(d -> d.key().startsWith(row.id() + ":" + row.version() + ":"))
+                    .filter(d -> d.key().endsWith(":" + tournament.startsAt()))
                     .map(Delivery::state).findFirst().orElse("NOT_SENT");
-            return new Recipient(row.getId(), row.getPlayer().getId(), row.getPlayer().getNombreCompleto(),
+            return new Recipient(row.id(), row.player().id(), row.player().name(),
                     request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
-                    connected, state, preferences.getOrDefault(row.getPlayer().getId(), ContactPreference.UNSPECIFIED));
+                    connected, state, preferences.getOrDefault(row.player().id(), ContactPreference.UNSPECIFIED));
         }).toList();
-        return new Summary(tournamentId, tournament.getNombre(), participants);
+        return new Summary(tournamentId, tournament.name(), participants);
     }
 
-    public Optional<Request> current(TournamentRegistration row) {
-        return requests.findCurrent(row.getId());
+    public Optional<Request> current(Registration row) {
+        return requests.findCurrent(row.id());
     }
 
-    public Optional<Long> recipient(TournamentRegistration row, Optional<Request> request) {
-        return row.getPlayer().isGuestAccount()
+    public Optional<Long> recipient(Registration row, Optional<Request> request) {
+        return row.player().guest()
                 ? request.map(Request::delegatePlayerId)
-                : Optional.of(row.getPlayer().getId());
+                : Optional.of(row.player().id());
     }
 
-    private List<TournamentRegistration> activeRows(long tournamentId) {
-        return registrations.findByTournamentId(tournamentId).stream()
-                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && row.isConfirmed()).toList();
+    private List<Registration> activeRows(long tournamentId) {
+        return data.registrations(tournamentId).stream()
+                .filter(row -> row.active() && row.confirmed()).toList();
     }
 
-    public static Instant startsAt(Tournament tournament) {
-        return tournament.getFechaHoraInicioCompleta().atZone(ZoneId.of(tournament.getTimeZone())).toInstant();
-    }
-
-    public static boolean upcoming(Tournament tournament) {
-        return Boolean.TRUE.equals(tournament.getIsActive()) && !Boolean.TRUE.equals(tournament.getTestTournament())
-                && switch (tournament.getEstado()) {
-                    case REGISTRO_ABIERTO, PUBLICADO, CERRADO -> startsAt(tournament).isAfter(Instant.now());
-                    default -> false;
-                };
-    }
 }

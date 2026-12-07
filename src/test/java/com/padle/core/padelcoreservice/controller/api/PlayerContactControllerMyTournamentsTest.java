@@ -5,7 +5,7 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.padelcoreservice.service.PlayerTournamentViews;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -45,7 +45,7 @@ class PlayerContactControllerMyTournamentsTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private TournamentService tournamentService;
+    private PlayerTournamentViews tournamentViews;
 
     @Test
     void jugadorAutenticado_recibeUpcomingEHistorial() throws Exception {
@@ -61,12 +61,12 @@ class PlayerContactControllerMyTournamentsTest {
 
         TournamentDto upcomingTournament = TournamentDto.builder().id(1L).nombre("Torneo Abierto").build();
         TournamentDto historicalTournament = TournamentDto.builder().id(2L).nombre("Torneo Pasado").build();
-        TournamentService.MyTournamentEntry entry = new TournamentService.MyTournamentEntry(
+        PlayerTournamentViews.MyTournamentEntry entry = new PlayerTournamentViews.MyTournamentEntry(
                 upcomingTournament, RegistrationStatus.WAITLIST, 3, LocalDateTime.now());
-        TournamentService.PlayerTournamentsOverview overview = new TournamentService.PlayerTournamentsOverview(
+        PlayerTournamentViews.PlayerTournamentsOverview overview = new PlayerTournamentViews.PlayerTournamentsOverview(
                 List.of(entry), List.of(historicalTournament));
 
-        when(tournamentService.getMyTournamentsOverview(42L)).thenReturn(overview);
+        when(tournamentViews.getMyTournamentsOverview(42L)).thenReturn(overview);
 
         mockMvc.perform(get("/api/players/me/tournaments").with(playerUser(player)))
                 .andExpect(status().isOk())
@@ -84,7 +84,7 @@ class PlayerContactControllerMyTournamentsTest {
         mockMvc.perform(get("/api/players/me/tournaments").with(user(owner)))
                 .andExpect(status().isForbidden());
 
-        verifyNoInteractions(tournamentService);
+        verifyNoInteractions(tournamentViews);
     }
 
     @Test
@@ -92,6 +92,6 @@ class PlayerContactControllerMyTournamentsTest {
         mockMvc.perform(get("/api/players/me/tournaments"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(tournamentService);
+        verifyNoInteractions(tournamentViews);
     }
 }

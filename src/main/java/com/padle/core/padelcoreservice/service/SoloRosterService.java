@@ -13,6 +13,7 @@ import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
@@ -129,7 +130,7 @@ public class SoloRosterService {
         if (owner == null || !Boolean.TRUE.equals(owner.getIsActive())) throw new AccessDeniedException("Forbidden");
         var event = (lock ? events.lockById(id) : events.findById(id))
                 .orElseThrow(() -> new SoloRosterException("solo.error.event"));
-        access.assertCanManage(owner, event);
+        access.assertCanManage(owner, event.accessContext());
         if (event.getModalidad() != Modalidad.DOBLES) throw new SoloRosterException("solo.error.format");
         return event;
     }
@@ -230,13 +231,14 @@ public class SoloRosterService {
     private Result remove(Prepared p, Owner owner) {
         var row = p.source().orElseThrow();
         teams.remove(p.event().getId(), List.of(row.getPlayer().getId()));
-        cancellations.cancel(List.of(row), cancellations.organizer(owner, Scope.PARTICIPANT, ""), "ORGANIZER_REMOVAL");
+        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(row)),
+                cancellations.organizer(owner, Scope.PARTICIPANT, ""), "ORGANIZER_REMOVAL");
         registrations.saveAndFlush(row);
         tournaments.processWaitlistForTournament(p.event().getId());
         String date = p.event().getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String time = p.event().getHoraInicio().toString();
         if (row.getPlayer().isGuestAccount()) {
-            GuestPartnerNotice.forward(email, row, p.event().getNombre(), GuestPartnerNotice.Kind.CANCELLED);
+            LegacyGuestPartnerNotice.forward(email, row, p.event().getNombre(), GuestPartnerNotice.Kind.CANCELLED);
         } else {
             AfterCommit.run(() -> email.sendRegistrationCancelledEmail(row.getPlayer().getEmail(), row.getPlayer().getNombre(),
                     p.event().getNombre(), date, time, "", null, row.getPlayer().getLocale()));

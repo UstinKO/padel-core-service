@@ -1,9 +1,10 @@
 package com.padle.core.padelcoreservice.rating.feedback;
 
+import com.padle.core.application.elo.EloPilotFeedback;
+import com.padle.core.application.elo.EloPilotFeedback.Source;
+import com.padle.core.application.elo.EloPilotFeedback.Topic;
 import com.padle.core.padelcoreservice.rating.EloPilotAccess;
 import com.padle.core.padelcoreservice.rating.EloPilotAudience;
-import com.padle.core.padelcoreservice.rating.feedback.EloPilotFeedbackRepository.Source;
-import com.padle.core.padelcoreservice.rating.feedback.EloPilotFeedbackRepository.Topic;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -37,7 +38,7 @@ public class EloPilotFeedbackController {
     private final ObjectProvider<EloPilotAudience> audience;
     private final EloPilotAccess access;
     private final EloPilotFeedbackService feedback;
-    private final EloPilotFeedbackRepository repository;
+    private final EloPilotFeedback repository;
 
     @PostMapping("/api/rating/feedback")
     @ResponseBody

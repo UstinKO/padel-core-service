@@ -26,6 +26,6 @@ public class PlayerUserService {
             throw new UsernameNotFoundException("Player account is not active: " + email);
         }
 
-        return PlayerPrincipalMapper.INSTANCE.toPrincipal(login.profile(), login.passwordHash());
+        return PlayerPrincipalMapper.INSTANCE.toPrincipal(login);
     }
 }

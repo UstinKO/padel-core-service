@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.padelcoreservice.service.contact.OrganizerContacts;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -71,21 +71,22 @@ class OrganizerContactsTest {
     }
 
     @Test void separatesLegacyNameWithoutMutatingStoredValue() {
-        var event = Tournament.builder().contactoOrganizador("QA Organizer +54 9 11 2345-6789").build();
-        var contact = OrganizerContacts.resolve(event);
+        var stored = new TournamentCard.Contact("QA Organizer +54 9 11 2345-6789", null, null, null, null);
+        var contact = OrganizerContacts.resolve(stored);
         assertThat(contact.name()).isEqualTo("QA Organizer");
         assertThat(contact.phone()).isEqualTo("+5491123456789");
-        assertThat(event.getContactoOrganizador()).isEqualTo("QA Organizer +54 9 11 2345-6789");
-        assertThat(event.getOrganizerPhone()).isNull();
+        assertThat(stored.contactoOrganizador()).isEqualTo("QA Organizer +54 9 11 2345-6789");
+        assertThat(stored.organizerPhone()).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Organizer 54 11", "Alice +5491123456789; Bob +5493512345678", "Call me later"})
     void ambiguousLegacyIsPreservedAndMarkedForReview(String raw) {
-        var event = Tournament.builder().contactoOrganizador(raw).build();
-        assertThat(OrganizerContacts.resolve(event).needsReview()).isTrue();
-        assertThat(OrganizerContacts.resolve(event).whatsappUrl()).isEmpty();
-        assertThat(event.getContactoOrganizador()).isEqualTo(raw);
+        var stored = new TournamentCard.Contact(raw, null, null, null, null);
+        var contact = OrganizerContacts.resolve(stored);
+        assertThat(contact.needsReview()).isTrue();
+        assertThat(contact.whatsappUrl()).isEmpty();
+        assertThat(stored.contactoOrganizador()).isEqualTo(raw);
     }
 
     @Test void structuredInputHasPriorityAndCannotFallBackAfterClearingPhone() {

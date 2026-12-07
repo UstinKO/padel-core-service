@@ -41,7 +41,7 @@ class AmericanoServiceGenerateRoundsTest {
 
     @Spy
     private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null);
+            mock(RegistrationCancellationHistory.class),null,null,null,null,null);
 
     @InjectMocks private AmericanoService americanoService;
 

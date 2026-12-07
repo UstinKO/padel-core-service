@@ -19,6 +19,7 @@ Pipeline-Task в GitHub). Движок:
 Состояние — SQLite (переживает рестарт). Только стандартная библиотека.
 """
 
+from functools import lru_cache
 import json
 import logging
 import re
@@ -151,7 +152,22 @@ class GitHub:
         return self._files_cache[number]
 
     def deploy_runs(self) -> list[dict]:
-        return self._get(f"/repos/{self.repo}/actions/workflows/deploy.yml/runs?per_page=50").get("workflow_runs", [])
+        path = f"/repos/{self.repo}/actions/workflows"
+        legacy = self._get(f"{path}/deploy.yml/runs?per_page=50").get("workflow_runs", [])
+        current = self._get(f"{path}/production-release.yml/runs?per_page=50").get("workflow_runs", [])
+        runs = list(legacy)
+        for run in current:
+            match = re.fullmatch(r"Выпуск ([^ ]+) \(([a-f0-9]{40})\)", run.get("display_title") or "")
+            if match and release_branch(match[1]):
+                # Для нового workflow head_sha — ревизия регламента. Проверенная
+                # ревизия приложения записана в имени запуска.
+                runs.append(dict(run, head_branch=match[1], head_sha=match[2]))
+        return runs
+
+    @lru_cache(maxsize=2048)
+    def contains_revision(self, release: str, revision: str) -> bool:
+        comparison = self._get(f"/repos/{self.repo}/compare/{revision}...{release}?per_page=1")
+        return comparison["status"] in ("ahead", "identical")
 
     def issue(self, number: int) -> dict:
         return self._get(f"/repos/{self.repo}/issues/{number}")
@@ -172,7 +188,7 @@ class GitHub:
     def feature_pulls(self, number: int) -> list[dict]:
         owner = self.repo.split("/")[0]
         head = urllib.parse.quote(f"{owner}:feature/LFPT-{number}", safe="")
-        return self._get(f"/repos/{self.repo}/pulls?state=all&base=master&head={head}&per_page=100")
+        return self._get(f"/repos/{self.repo}/pulls?state=all&head={head}&per_page=100")
 
     def pr_check(self, sha: str) -> Optional[dict]:
         runs = self._get(
@@ -196,7 +212,14 @@ class GitHub:
         return found
 
     def halt_issues(self) -> list[dict]:
-        return self._get(f"/repos/{self.repo}/issues?state=open&labels=pipeline:halt&per_page=10")
+        # Во время переиндексации GitHub может вернуть уже закрытый инцидент.
+        page = 1
+        while True:
+            batch = self._get(f"/repos/{self.repo}/issues?state=open&labels=pipeline:halt&per_page=100&page={page}")
+            blocking = [issue for issue in batch if issue.get("state") != "closed"]
+            if blocking or len(batch) < 100:
+                return blocking
+            page += 1
 
 
 def _ts(iso: Optional[str]) -> float:
@@ -258,7 +281,24 @@ def deploy_state_for(pr_number: int, merge_sha: str, runs: list[dict]) -> tuple[
     return ("success" if run.get("conclusion") == "success" else "failure"), run.get("html_url", "")
 
 
-def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
+def release_branch(name: str) -> bool:
+    return bool(re.fullmatch(r"(?:realese-\d{4}\.\d{2}\.[1-9]\d?|hotfix-\d{4}\.\d{2}\.[1-9]\d?\.[1-9]\d*)", name))
+
+
+def weekly_deploy(gh: GitHub, revision: str, runs: list[dict]):
+    """Состав недельного выпуска подтверждается включением squash-коммита задачи."""
+    latest = None
+    releases = [r for r in runs if release_branch(r.get("head_branch") or "")]
+    for run in sorted(releases, key=lambda item: item["id"], reverse=True):
+        if revision and gh.contains_revision(run["head_sha"], revision):
+            if run["status"] == "completed" and run["conclusion"] == "success":
+                return run
+            if latest is None:
+                latest = run
+    return latest
+
+
+def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict], *, track_release: bool = True) -> Snapshot:
     issues, prs = [], []
     items = gh.search_task(task_id)
     # Issue задачи без PR с маркером: подтянуть PR, который её закрывает, — иначе задача
@@ -285,9 +325,21 @@ def collect_snapshot(gh: GitHub, task_id: int, runs: list[dict]) -> Snapshot:
             )
             if state == "open":
                 info.checks = gh.checks((pr.get("head") or {}).get("sha") or "")
-            if state == "merged":
+            if state == "merged" and track_release:
+                base = (pr.get("base") or {}).get("ref", "")
+                revision = pr.get("merge_commit_sha") or ""
                 if gh.needs_deploy(info.number):
-                    info.deploy, info.deploy_url = deploy_state_for(info.number, pr.get("merge_commit_sha") or "", runs)
+                    if not release_branch(base):
+                        legacy = [r for r in runs if not release_branch(r.get("head_branch") or "")]
+                        info.deploy, info.deploy_url = deploy_state_for(info.number, revision, legacy)
+                    if info.deploy == "none" and (base == "master" or release_branch(base)):
+                        run = weekly_deploy(gh, revision, runs)
+                        if run:
+                            info.deploy_url = run["html_url"]
+                            if run["status"] != "completed":
+                                info.deploy = "running"
+                            else:
+                                info.deploy = "success" if run["conclusion"] == "success" else "failure"
                 else:
                     info.deploy = "not_needed"
             prs.append(info)
@@ -386,6 +438,23 @@ CREATE TABLE IF NOT EXISTS phase_six (
     results TEXT NOT NULL DEFAULT '{}',
     notice TEXT
 );
+CREATE TABLE IF NOT EXISTS phase_six_ci (
+    issue INTEGER PRIMARY KEY,
+    pr INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    missing_since REAL,
+    requested_at REAL
+);
+CREATE TABLE IF NOT EXISTS phase_six_merge_wait (
+    issue INTEGER NOT NULL,
+    pr INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    base TEXT NOT NULL,
+    tip TEXT NOT NULL,
+    since REAL,
+    requested_at REAL,
+    PRIMARY KEY (issue, pr, head, base, tip)
+);
 CREATE TABLE IF NOT EXISTS task_messages (
     message_id INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL
@@ -450,7 +519,7 @@ STATUS_LINE = {
     QUEUED: "🟡 в очереди",
     RUNNING: "🔵 в работе",
     NEEDS_INPUT: "❓ ждёт ответов",
-    MERGING: "🟢 проверки пройдены — вливается",
+    MERGING: "🟢 ожидает слияния или выпуска",
     CONFLICT: "🟠 конфликт при вливании",
     DEPLOY_FAILED: "⛔ деплой упал",
     FAILED: "🔴 не удалось довести",
@@ -462,6 +531,15 @@ STATUS_LINE = {
 
 CANCEL_BTN = lambda tid: {"inline_keyboard": [[{"text": "❌ Отменить", "callback_data": f"task_cancel:{tid}"}]]}
 RESTART_BTN = lambda tid: {"inline_keyboard": [[{"text": "🔁 Перезапустить", "callback_data": f"task_restart:{tid}"}]]}
+
+
+def task_status_line(task: sqlite3.Row) -> str:
+    if task["phase_six_issue"] is not None:
+        if task["status"] == DONE:
+            return "✅ изменения интегрированы"
+        if task["status"] == MERGING:
+            return "🟢 ожидает проверенного слияния в релизную ветку"
+    return STATUS_LINE[task["status"]]
 
 
 def task_label(task: sqlite3.Row) -> str:
@@ -643,14 +721,13 @@ class Engine:
                    if t["status"] != QUEUED or t["timeout_retry"] == TIMEOUT_RETRY_QUEUED]
         if not tracked:
             return
-        try:
-            runs = self.gh.deploy_runs()
-        except Exception:
-            log.exception("GitHub: не удалось получить прогоны деплоя")
-            return
+        runs = None
         for task in tracked:
             try:
-                snap = collect_snapshot(self.gh, task["id"], runs)
+                track_release = task["phase_six_issue"] is None
+                if track_release and runs is None:
+                    runs = self.gh.deploy_runs()
+                snap = collect_snapshot(self.gh, task["id"], runs or [], track_release=track_release)
             except Exception:
                 log.exception("GitHub: не удалось собрать состояние задачи #%s", task["id"])
                 continue
@@ -734,7 +811,7 @@ class Engine:
                     f"[отправитель: architect]\n[telegram_launch_message_id: {tid}]\n"
                     f"[продолжение задачи #{tid}] Оркестратор поставил pipeline:conflict на {prs} "
                     f"(причина — в последнем комментарии 🤖 pipeline-merge в PR). Почини по develop-feature.md: "
-                    f"подтяни master, разреши конфликт, зелёный pr-check, сними pipeline:conflict, поставь pipeline:ready."
+                    f"подтяни активную релизную ветку, разреши конфликт, зелёный pr-check, сними pipeline:conflict, поставь pipeline:ready."
                 ),
                 repair_count=task["repair_count"] + 1,
                 fire_after=0,
@@ -857,7 +934,9 @@ class Engine:
                     out.append((f"q:{cid}", f"❓ {label} — нужны ответы, чтобы продолжить:\n\n{text}\n\nОтветьте реплаем на это сообщение.", None))
 
         if status == DONE and "done" not in sent and task["phase_six_issue"] is None:
-            lines = [f"✅ Задача #{tid} реализована и влита на прод — можно проверять."]
+            deployed = any(p.deploy == "success" for p in snap.prs)
+            result = "реализована и влита на прод — можно проверять." if deployed else "включена в ветку разработки."
+            lines = [f"✅ Задача #{tid} {result}"]
             for p in sorted(snap.prs, key=lambda p: p.number):
                 if p.state == "merged":
                     lines.append(f"• {p.title} — {p.url}")
@@ -893,7 +972,7 @@ class Engine:
     def render(self, tid: int, snap: Optional[Snapshot] = None) -> None:
         task = self.store.get(tid)
         status = task["status"]
-        lines = [f"{task_label(task)} — {STATUS_LINE[status]}"]
+        lines = [f"{task_label(task)} — {task_status_line(task)}"]
         if status == FAILED and task['note']:
             lines.append(task['note'])
         if status == QUEUED:
@@ -953,7 +1032,7 @@ class Engine:
             # Пропускаем служебные строки: [заголовки], «--- Сообщение N ---» у пачки сообщений.
             summary = next((l for l in first if l and not l.startswith(("[", "---"))), "")[:70]
             label = f"#{t['id']}" if t["phase_six_issue"] is None else task_label(t)
-            lines.append(f"• {label} {STATUS_LINE[t['status']]} — {summary}")
+            lines.append(f"• {label} {task_status_line(t)} — {summary}")
         return "\n".join(lines)
 
 

@@ -1,8 +1,12 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
+import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.telegram.TelegramParticipationData.Player;
+import com.padle.core.application.telegram.TelegramParticipationData.Registration;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
@@ -13,9 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import java.time.LocalDateTime;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -26,8 +27,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class PlayerTelegramNotifications {
-    private final TournamentRegistrationRepository registrations;
-    private final PlayerRepository players;
+    private final TelegramParticipationData data;
     private final InternalClubReadPort clubReads;
     private final TelegramParticipationCoordinator participation;
     private final PlayerTelegramStore store;
@@ -40,118 +40,101 @@ public class PlayerTelegramNotifications {
 
     @Transactional(readOnly = true)
     public void send(long registrationId, boolean reminder) {
-        registrations.findById(registrationId)
-                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && row.isConfirmed())
-                .filter(row -> access.allowsEvent(row.getTournament().getId()))
-                .filter(row -> TelegramParticipationCoordinator.upcoming(row.getTournament()))
-                .ifPresent(row -> recipient(row).ifPresent(player -> send(row, player, reminder, Optional.empty())));
+        data.registration(registrationId)
+                .filter(row -> row.active() && row.confirmed())
+                .filter(row -> access.allowsEvent(row.event().id()))
+                .filter(row -> row.event().upcoming())
+                .ifPresent(row -> recipient(row).ifPresent(player -> send(row, player, reminder)));
     }
 
-    private Optional<PlayerPadel> recipient(TournamentRegistration row) {
-        return participation.recipient(row, participation.current(row)).flatMap(players::findById)
-                .filter(player -> access.allowsPlayer(player.getId())).filter(PlayerPadel::isActivo).filter(player -> !player.isGuestAccount());
+    private Optional<Player> recipient(Registration row) {
+        return participation.recipient(row, participation.current(row)).flatMap(data::player)
+                .filter(player -> access.allowsPlayer(player.id())).filter(Player::active).filter(player -> !player.guest());
     }
 
-    record RegistrationStamp(long id, long version, long playerId, String playerName, Locale locale,
-                             boolean playerActive, boolean guest, Long bookedBy, boolean active,
-                             RegistrationStatus status, long eventId, String eventName, Long clubId,
-                             LocalDateTime start, String timeZone, TournamentStatus eventStatus,
-                             boolean eventActive, boolean test) {}
+    record ConfirmationMessage(Registration row, long recipientId, Locale locale, Connection connection,
+                               String generation, Optional<Request> request, String text) {}
 
-    static RegistrationStamp stamp(TournamentRegistration row) {
-        var player = row.getPlayer();
-        var event = row.getTournament();
-        return new RegistrationStamp(row.getId(), row.getCancellationVersion(), player.getId(),
-                player.getNombreCompleto(), player.getLocale(), player.isActivo(), player.isGuestAccount(),
-                row.getPairBookedBy(), Boolean.TRUE.equals(row.getIsActive()), row.getStatus(),
-                event.getId(), event.getNombre(), event.getClubId(), event.getFechaHoraInicioCompleta(),
-                event.getTimeZone(), event.getEstado(), Boolean.TRUE.equals(event.getIsActive()),
-                Boolean.TRUE.equals(event.getTestTournament()));
-    }
-
-    record ConfirmationMessage(RegistrationStamp row, long recipientId, Locale locale, Connection connection, String generation,
-                               String requestState, String text) {}
-
-    Optional<ConfirmationMessage> confirmationDraft(TournamentRegistration row) {
-        if (!Boolean.TRUE.equals(row.getIsActive()) || !row.isConfirmed() || !TelegramParticipationCoordinator.upcoming(row.getTournament())
-                || !access.allowsEvent(row.getTournament().getId()) || !access.allowsPlayer(row.getPlayer().getId())) {
+    Optional<ConfirmationMessage> confirmationDraft(Registration row) {
+        if (!row.active() || !row.confirmed() || !row.event().upcoming()
+                || !access.allowsEvent(row.event().id()) || !access.allowsPlayer(row.player().id())) {
             return Optional.empty();
         }
         var current = participation.current(row);
         if (current.filter(request -> request.status() != ParticipationStatus.PENDING).isPresent()) {
             return Optional.empty();
         }
-        var recipient = row.getPlayer().isGuestAccount()
-                ? (current.isEmpty() ? Optional.ofNullable(row.getPairBookedBy()) : current.map(Request::delegatePlayerId)).flatMap(players::findById)
-                : Optional.of(row.getPlayer());
-        return recipient.filter(PlayerPadel::isActivo).filter(player -> !player.isGuestAccount() && access.allowsPlayer(player.getId()))
-                .flatMap(player -> store.connection(player.getId()).filter(Connection::enabled)
+        var recipient = row.player().guest()
+                ? (current.isEmpty() ? Optional.ofNullable(row.bookedBy()) : current.map(Request::delegatePlayerId))
+                        .flatMap(data::player)
+                : Optional.of(row.player());
+        return recipient.filter(player -> player.active() && !player.guest() && access.allowsPlayer(player.id()))
+                .flatMap(player -> store.connection(player.id()).filter(Connection::enabled)
                         .filter(connection -> store.deliveryResult(deliveryKey(row, player, false)).isEmpty())
                         .flatMap(connection -> store.menuSession(connection.userId()).map(generation ->
-                                new ConfirmationMessage(stamp(row), player.getId(), player.getLocale(), connection, generation,
-                                        current.map(Object::toString).orElse(""), messageText(row, player, false)))));
+                                new ConfirmationMessage(row, player.id(), player.locale(), connection, generation,
+                                        current, messageText(row, player, false)))));
     }
 
     @Transactional(readOnly = true)
     public void sendConfirmation(ConfirmationMessage expected, String text) {
-        registrations.findById(expected.row().id()).filter(row -> stamp(row).equals(expected.row()))
-                .filter(row -> TelegramParticipationCoordinator.upcoming(row.getTournament()) && access.allowsEvent(row.getTournament().getId()))
-                .ifPresent(row ->
-                recipient(row).filter(player -> player.getId() == expected.recipientId() && player.getLocale().equals(expected.locale())).ifPresent(player ->
-                        store.connection(player.getId()).filter(expected.connection()::equals)
+        data.registration(expected.row().id()).filter(expected.row()::equals)
+                .filter(row -> row.event().upcoming() && access.allowsEvent(row.event().id()))
+                .ifPresent(row -> recipient(row)
+                        .filter(player -> player.id() == expected.recipientId() && player.locale().equals(expected.locale()))
+                        .ifPresent(player -> store.connection(player.id()).filter(expected.connection()::equals)
                                 .filter(connection -> store.menuSession(connection.userId())
                                         .filter(expected.generation()::equals).isPresent())
                                 .ifPresent(connection -> sendConnected(row, player, false, Optional.of(text), connection))));
     }
 
-    private String deliveryKey(TournamentRegistration row, PlayerPadel player, boolean reminder) {
-        return row.getId() + ":" + row.getCancellationVersion() + ":" + player.getId() + ":"
-                + (reminder ? "REMINDER" : "REQUEST") + ":" + TelegramParticipationCoordinator.startsAt(row.getTournament());
+    private String deliveryKey(Registration row, Player player, boolean reminder) {
+        return row.id() + ":" + row.version() + ":" + player.id() + ":"
+                + (reminder ? "REMINDER" : "REQUEST") + ":" + row.event().startsAt();
     }
 
-    private String messageText(TournamentRegistration row, PlayerPadel player, boolean reminder) {
-        var tournament = row.getTournament();
-        var club = clubReads.findById(tournament.getClubId());
-        String when = tournament.getFechaHoraInicioCompleta().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
-        String text = messages.text(reminder ? "reminder" : "request", player.getLocale(), row.getPlayer().getNombreCompleto(),
-                messages.eventName(tournament.getNombre(), player.getLocale()), when,
+    private List<List<Button>> receiptButtons(Registration row, Player player) {
+        var reference = new RegistrationRef(row.id(), row.version(), row.player().id(), row.event().id());
+        return receipts.buttons(reference, player.id(), player.locale());
+    }
+
+    private String messageText(Registration row, Player player, boolean reminder) {
+        var tournament = row.event();
+        var club = clubReads.findById(tournament.clubId());
+        String when = tournament.start().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        String text = messages.text(reminder ? "reminder" : "request", player.locale(), row.player().name(),
+                messages.eventName(tournament.name(), player.locale()), when,
                 club.map(ClubDetails::name).orElse(""), club.map(ClubDetails::address).orElse(""));
-        if (!receipts.buttons(row, player.getId(), player.getLocale()).isEmpty()) {
-            text += "\n\n" + messages.text("receipt.instruction", player.getLocale());
+        if (!receiptButtons(row, player).isEmpty()) {
+            text += "\n\n" + messages.text("receipt.instruction", player.locale());
         }
         return text;
     }
 
-    private void send(TournamentRegistration row, PlayerPadel player, boolean reminder, Optional<String> approvedText) {
-        store.connection(player.getId()).filter(Connection::enabled)
-                .ifPresent(connection -> sendConnected(row, player, reminder, approvedText, connection));
+    private void send(Registration row, Player player, boolean reminder) {
+        store.connection(player.id()).filter(Connection::enabled)
+                .ifPresent(connection -> sendConnected(row, player, reminder, Optional.empty(), connection));
     }
 
-    private void sendConnected(TournamentRegistration row, PlayerPadel player, boolean reminder, Optional<String> approvedText, Connection connection) {
-        var request = participation.current(row);
-        boolean pending = request.map(Request::status)
-                .filter(status -> status == ParticipationStatus.PENDING).isPresent();
-        if (!reminder && !pending) {
+    private void sendConnected(Registration row, Player player, boolean reminder,
+                               Optional<String> approvedText, Connection connection) {
+        var pending = participation.current(row).filter(request -> request.status() == ParticipationStatus.PENDING);
+        if (!reminder && pending.isEmpty()) {
             return;
         }
-        var locale = player.getLocale();
-        var tournament = row.getTournament();
         String text = approvedText.orElseGet(() -> messageText(row, player, reminder));
-        var receiptButtons = receipts.buttons(row, player.getId(), locale);
-        var buttons = buttons(row, player, request.filter(r -> pending), receiptButtons);
-        String key = deliveryKey(row, player, reminder);
-        delivery.sendOnce(key, tournament.getId(), row.getId(), connection.chatId(), text, buttons);
+        var buttons = buttons(row, player, pending, receiptButtons(row, player));
+        delivery.sendOnce(deliveryKey(row, player, reminder), row.event().id(), row.id(), connection.chatId(), text, buttons);
     }
 
-
-    private List<List<Button>> buttons(TournamentRegistration row, PlayerPadel player,
+    private List<List<Button>> buttons(Registration row, Player player,
                                        Optional<Request> pending, List<List<Button>> receiptButtons) {
-        var locale = player.getLocale();
-        var links = List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + row.getTournament().getId()),
+        var locale = player.locale();
+        var links = List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + row.event().id()),
                 Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard"));
         var original = pending.map(request -> List.of(
                 List.of(Button.action(messages.text("confirm", locale), "c:" + request.id() + ":" + Long.toString(
-                        TelegramParticipationCoordinator.startsAt(row.getTournament()).getEpochSecond(), 36))), links))
+                        row.event().startsAt().getEpochSecond(), 36))), links))
                 .orElseGet(() -> List.of(links));
         return Stream.concat(original.stream(), receiptButtons.stream()).toList();
     }

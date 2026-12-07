@@ -8,9 +8,8 @@ import com.padle.core.padelcoreservice.dto.DuplicatesAuditReportDto;
 import com.padle.core.padelcoreservice.dto.DuplicatesAuditSummaryDto;
 import com.padle.core.padelcoreservice.dto.PlayerSummaryDto;
 import com.padle.core.padelcoreservice.mapper.PlayerSummaryMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.identity.PlayerDuplicateAuditSource;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,15 +27,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Аудит потенциальных дублей {@link PlayerPadel} — только чтение: ничего не меняет и не удаляет.
+ * Аудит потенциальных дублей профилей игроков.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class PlayerDuplicatesAuditService {
 
-    private final PlayerRepository playerRepository;
-    private final TournamentRegistrationRepository registrationRepository;
+    private final PlayerDuplicateAuditSource source;
     private final PlayerSummaryMapper playerSummaryMapper;
 
     private static final int NATIONAL_PHONE_DIGITS = 10;
@@ -53,8 +51,9 @@ public class PlayerDuplicatesAuditService {
     )
     @Transactional(readOnly = true)
     public DuplicatesAuditReportDto buildReport() {
-        List<PlayerPadel> players = playerRepository.findAll();
-        Set<Long> partnerInviteCreatedIds = Set.copyOf(registrationRepository.findPartnerInviteCreatedPlayerIds());
+        var snapshot = source.snapshot();
+        var players = snapshot.profiles();
+        var partnerInviteCreatedIds = snapshot.partnerInviteCreatedIds();
 
         List<DuplicateGroupDto> exactDuplicates = Stream.concat(
                         groupBy(players, this::normalizedPhone, DuplicateMatchType.PHONE).stream(),
@@ -67,7 +66,7 @@ public class PlayerDuplicatesAuditService {
                 .toList();
 
         List<PlayerSummaryDto> partnerFlowSuspects = players.stream()
-                .filter(p -> partnerInviteCreatedIds.contains(p.getId()))
+                .filter(p -> partnerInviteCreatedIds.contains(p.id()))
                 .map(playerSummaryMapper::toSummary)
                 .toList();
 
@@ -80,10 +79,10 @@ public class PlayerDuplicatesAuditService {
     }
 
     private List<DuplicateGroupDto> groupBy(
-            List<PlayerPadel> players,
-            Function<PlayerPadel, Optional<String>> keyExtractor,
+            List<Profile> players,
+            Function<Profile, Optional<String>> keyExtractor,
             DuplicateMatchType matchType) {
-        Map<String, List<PlayerPadel>> byKey = players.stream()
+        Map<String, List<Profile>> byKey = players.stream()
                 .filter(p -> keyExtractor.apply(p).isPresent())
                 .collect(Collectors.groupingBy(p -> keyExtractor.apply(p).orElseThrow()));
 
@@ -103,8 +102,8 @@ public class PlayerDuplicatesAuditService {
                 .anyMatch(otherIds -> otherIds.containsAll(memberIds));
     }
 
-    private Optional<String> normalizedPhone(PlayerPadel player) {
-        String raw = player.getTelefono();
+    private Optional<String> normalizedPhone(Profile player) {
+        String raw = player.telefono();
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
@@ -118,29 +117,29 @@ public class PlayerDuplicatesAuditService {
         return Optional.of(normalized);
     }
 
-    private Optional<String> normalizedTelegram(PlayerPadel player) {
-        String raw = player.getTelegramUsername();
+    private Optional<String> normalizedTelegram(Profile player) {
+        String raw = player.telegramUsername();
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
         return Optional.of(raw.trim().toLowerCase(Locale.ROOT));
     }
 
-    private Optional<String> normalizedName(PlayerPadel player) {
-        String nombre = player.getNombre() == null ? "" : player.getNombre();
-        String apellido = player.getApellido() == null ? "" : player.getApellido();
+    private Optional<String> normalizedName(Profile player) {
+        String nombre = player.nombre() == null ? "" : player.nombre();
+        String apellido = player.apellido() == null ? "" : player.apellido();
         String combined = (nombre + " " + apellido).trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
         return combined.isBlank() ? Optional.empty() : Optional.of(combined);
     }
 
-    private String classifySource(PlayerPadel player, Set<Long> partnerInviteCreatedIds) {
+    private String classifySource(Profile player, Set<Long> partnerInviteCreatedIds) {
         if (player.isGuestAccount()) {
             return "ADMIN_GUEST";
         }
-        if (player.isOauth2User()) {
+        if (player.oauth2User()) {
             return "OAUTH2";
         }
-        if (partnerInviteCreatedIds.contains(player.getId())) {
+        if (partnerInviteCreatedIds.contains(player.id())) {
             return "PARTNER_INVITE";
         }
         return "SELF_REGISTERED";

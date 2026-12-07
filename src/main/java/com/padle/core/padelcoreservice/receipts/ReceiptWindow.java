@@ -6,6 +6,7 @@ import com.padle.core.persistence.tournament.Tournament;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public final class ReceiptWindow {
@@ -16,9 +17,14 @@ public final class ReceiptWindow {
 
     public static Optional<Instant> deadline(Tournament event) {
         if (event.getFechaInicio() == null || event.getHoraInicio() == null) return Optional.empty();
+        return deadline(event.getFechaInicio().atTime(event.getHoraInicio()), event.getTimeZone(),
+                event.getDurationMinutes(), event.getDuracion());
+    }
+
+    static Optional<Instant> deadline(LocalDateTime local, String zone, Integer minutes, String description) {
         try {
-            var start = EventSchedule.start(event.getFechaInicio(), event.getHoraInicio(), event.getTimeZone());
-            var duration = EventSchedule.duration(event.getDurationMinutes(), event.getDuracion()).orElse(DEFAULT_DURATION);
+            var start = EventSchedule.start(local.toLocalDate(), local.toLocalTime(), zone);
+            var duration = EventSchedule.duration(minutes, description).orElse(DEFAULT_DURATION);
             return Optional.of(start.toInstant().plus(duration).plus(AFTER_EVENT));
         } catch (DateTimeException | IllegalArgumentException | ArithmeticException exception) {
             return Optional.empty();

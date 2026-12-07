@@ -26,6 +26,16 @@ public interface TournamentRegistrationRepository extends JpaRepository<Tourname
 
     List<TournamentRegistration> findByTournamentId(Long tournamentId);
 
+    @Query("""
+            SELECT CASE WHEN COUNT(registration) > 0 THEN true ELSE false END
+            FROM TournamentRegistration registration LEFT JOIN registration.partner partner
+            WHERE registration.tournament.id = :tournamentId AND registration.isActive = true
+              AND (registration.status IS NULL OR registration.status NOT IN (:excludedStatuses))
+              AND (registration.player.id = :playerId OR partner.id = :playerId)
+            """)
+    boolean existsForPlayerOrPartner(@Param("tournamentId") long tournamentId, @Param("playerId") long playerId,
+                                     @Param("excludedStatuses") Set<RegistrationStatus> excludedStatuses);
+
     @Query("SELECT tr FROM TournamentRegistration tr WHERE tr.tournament.id = :tournamentId AND tr.player.id = :playerId")
     Optional<TournamentRegistration> findByTournamentIdAndPlayerId(@Param("tournamentId") Long tournamentId, @Param("playerId") Long playerId);
 

@@ -1,8 +1,9 @@
 package com.padle.core.padelcoreservice.rating.feedback;
 
-import com.padle.core.padelcoreservice.rating.feedback.EloPilotFeedbackRepository.MailStatus;
-import com.padle.core.padelcoreservice.rating.feedback.EloPilotFeedbackRepository.Source;
-import com.padle.core.padelcoreservice.rating.feedback.EloPilotFeedbackRepository.Topic;
+import com.padle.core.application.elo.EloPilotFeedback;
+import com.padle.core.application.elo.EloPilotFeedback.MailStatus;
+import com.padle.core.application.elo.EloPilotFeedback.Source;
+import com.padle.core.application.elo.EloPilotFeedback.Topic;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -15,13 +16,13 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class EloPilotFeedbackService {
-    private final EloPilotFeedbackRepository repository;
+    private final EloPilotFeedback repository;
     private final JavaMailSender mailSender;
     private final String recipient;
     private final String sender;
     private final String inboxUrl;
 
-    public EloPilotFeedbackService(EloPilotFeedbackRepository repository, JavaMailSender mailSender,
+    public EloPilotFeedbackService(EloPilotFeedback repository, JavaMailSender mailSender,
                                    @Value("${app.rating.pilot.feedback-recipient:${app.admin-email}}") String recipient,
                                    @Value("${app.email.from}") String sender,
                                    @Value("${app.base-url}") String baseUrl) {

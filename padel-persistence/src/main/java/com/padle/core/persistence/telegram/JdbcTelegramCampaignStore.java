@@ -1,15 +1,14 @@
-package com.padle.core.padelcoreservice.telegram;
+package com.padle.core.persistence.telegram;
 
-import com.padle.core.padelcoreservice.telegram.CampaignModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import org.springframework.http.HttpStatus;
+import com.padle.core.application.telegram.TelegramCampaignStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -18,66 +17,87 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class TelegramCampaignStore {
+public class JdbcTelegramCampaignStore implements TelegramCampaignStore {
+    private static final int HISTORY_PAGE_SIZE = 20;
     private final JdbcTemplate jdbc;
 
+    @Override
     public Optional<Header> find(UUID id) {
         return jdbc.query("SELECT * FROM telegram_campaigns WHERE id=?", this::header, id).stream().findFirst();
     }
-    public Header lock(UUID id) {
+
+    @Override
+    public Optional<Header> lock(UUID id) {
         return jdbc.query("SELECT * FROM telegram_campaigns WHERE id=? FOR UPDATE", this::header, id)
-                .stream().findFirst().orElseThrow(() -> new AccountException(
-                        HttpStatus.NOT_FOUND,"TELEGRAM_CAMPAIGN_NOT_FOUND"));
-    }
-    public Optional<Header> byRequest(long owner, UUID request) {
-        return jdbc.query("SELECT * FROM telegram_campaigns WHERE owner_id=? AND request_id=?", this::header, owner, request)
                 .stream().findFirst();
     }
+
+    @Override
+    public Optional<Header> byRequest(long ownerId, UUID requestId) {
+        return jdbc.query("SELECT * FROM telegram_campaigns WHERE owner_id=? AND request_id=?",
+                this::header, ownerId, requestId)
+                .stream().findFirst();
+    }
+
     private Header header(ResultSet rs, int index) throws SQLException {
         return new Header(rs.getObject("id", UUID.class), rs.getLong("owner_id"), rs.getObject("tournament_id", Long.class),
                 rs.getString("author"), rs.getString("message_text"), rs.getString("kind"), rs.getString("state"),
                 rs.getString("fingerprint"), rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("expires_at", OffsetDateTime.class),
-                new Texts(rs.getString("text_es"), rs.getString("text_ru"), rs.getString("text_en")));
+                new TextVersions(rs.getString("text_es"), rs.getString("text_ru"), rs.getString("text_en")));
     }
-    public Creation create(long ownerId, String author, Long event, UUID request, String hash, String text, String kind, UUID source, Texts texts) {
+
+    @Override
+    public Creation create(NewCampaign campaign) {
         UUID id = UUID.randomUUID();
+        var texts = campaign.texts();
         int inserted = jdbc.update("""
-                INSERT INTO telegram_campaigns(id,owner_id,author,tournament_id,request_id,fingerprint,message_text,kind,state,source_id,text_es,text_ru,text_en)
-                VALUES(?,?,?,?,?,?,?,?, 'DRAFT', ?,?,?,?) ON CONFLICT(owner_id,request_id) DO NOTHING
-                """, id, ownerId, author, event, request, hash, text, kind, source, texts.es(), texts.ru(), texts.en());
-        return new Creation(byRequest(ownerId, request).orElseThrow(),inserted == 1);
+                INSERT INTO telegram_campaigns(
+                    id,owner_id,author,tournament_id,request_id,fingerprint,message_text,kind,state,source_id,text_es,text_ru,text_en
+                ) VALUES(?,?,?,?,?,?,?,?, 'DRAFT', ?,?,?,?) ON CONFLICT(owner_id,request_id) DO NOTHING
+                """, id, campaign.ownerId(), campaign.author(), campaign.tournamentId(), campaign.requestId(),
+                campaign.fingerprint(), campaign.text(), campaign.kind(), campaign.sourceId(),
+                texts.es(), texts.ru(), texts.en());
+        return new Creation(byRequest(campaign.ownerId(), campaign.requestId()).orElseThrow(), inserted == 1);
     }
-    public void add(UUID campaign, Candidate candidate, Optional<Link> link, String text, boolean localized) {
+
+    @Override
+    public void add(UUID id, NewRecipient recipient) {
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO telegram_campaign_recipients(campaign_id,player_id,player_name,category,groups_text,
-                      chat_id,connection_at,state,reason,message_locale,message_text) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                      chat_id,connection_at,state,reason,message_locale,message_text)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
                     """);
-            statement.setObject(1,campaign); statement.setLong(2,candidate.playerId());
-            statement.setString(3,candidate.name()); statement.setString(4,candidate.category().name());
-            statement.setString(5,candidate.groups().stream().map(Enum::name).sorted().collect(Collectors.joining(",")));
-            if (link.isEmpty()) {
-                statement.setNull(6,Types.BIGINT); statement.setNull(7,Types.TIMESTAMP_WITH_TIMEZONE);
+            statement.setObject(1, id);
+            statement.setLong(2, recipient.playerId());
+            statement.setString(3, recipient.name());
+            statement.setString(4, recipient.category());
+            statement.setString(5, recipient.groups());
+            var link = recipient.link();
+            if (link != null) {
+                statement.setLong(6, link.chatId());
+                statement.setObject(7, link.connectedAt());
             } else {
-                var value = link.orElseThrow(); statement.setLong(6,value.chatId()); statement.setObject(7,value.connectedAt());
+                statement.setNull(6, Types.BIGINT);
+                statement.setNull(7, Types.TIMESTAMP_WITH_TIMEZONE);
             }
-            statement.setString(8,candidate.availability()==Availability.AVAILABLE && link.isPresent() ? "PENDING" : "SKIPPED");
-            statement.setString(9,candidate.availability()==Availability.AVAILABLE && link.isEmpty() ? "CONNECTION_CHANGED" : candidate.availability().name());
-            if (localized) {
-                statement.setString(10, candidate.language());
-            } else {
-                statement.setNull(10, Types.VARCHAR);
-            }
-            statement.setString(11, text);
+            statement.setString(8, recipient.state());
+            statement.setString(9, recipient.reason());
+            statement.setString(10, recipient.language());
+            statement.setString(11, recipient.text());
             return statement;
         });
     }
 
-    public Optional<Link> connection(long player) {
+    @Override
+    public Optional<Link> connection(long playerId) {
         return jdbc.query("SELECT player_id,chat_id,linked_at FROM player_telegram_connections WHERE player_id=? AND enabled",
-                (rs,n) -> new Link(rs.getLong(1),rs.getLong(2),rs.getObject(3,OffsetDateTime.class)), player).stream().findFirst();
+                (rs, row) -> new Link(rs.getLong(1), rs.getLong(2), rs.getObject(3, OffsetDateTime.class)), playerId)
+                .stream().findFirst();
     }
+
+    @Override
     public List<StoredRecipient> rows(UUID id) {
         return jdbc.query("""
                 SELECT r.*, CASE WHEN r.state='IN_FLIGHT' AND r.updated_at<CURRENT_TIMESTAMP-INTERVAL '2 minutes'
@@ -85,33 +105,50 @@ public class TelegramCampaignStore {
                     FROM player_telegram_deliveries d WHERE d.dedupe_key='campaign:'||r.campaign_id||':'||r.player_id||':'||r.attempt),
                     'UNKNOWN') ELSE r.state END AS visible_state
                 FROM telegram_campaign_recipients r WHERE campaign_id=? ORDER BY player_name,player_id
-                """, (rs,n) ->
+                """, (rs, row) ->
                 new StoredRecipient(rs.getLong("player_id"), rs.getString("player_name"), rs.getString("category"),
-                        rs.getString("groups_text"), rs.getObject("chat_id",Long.class), rs.getObject("connection_at",OffsetDateTime.class),
-                        rs.getString("visible_state"),rs.getString("reason"),rs.getInt("attempt"),
+                        rs.getString("groups_text"), rs.getObject("chat_id", Long.class), rs.getObject("connection_at", OffsetDateTime.class),
+                        rs.getString("visible_state"), rs.getString("reason"), rs.getInt("attempt"),
                         Objects.requireNonNullElse(rs.getString("message_locale"), ""),
                         Objects.requireNonNullElse(rs.getString("message_text"), "")), id);
     }
-    public List<Header> history(Long event, int page) {
-        return jdbc.query("SELECT * FROM telegram_campaigns " + (event == null ? "" : "WHERE tournament_id=? ")
-                + "ORDER BY created_at DESC,id LIMIT 20 OFFSET ?", this::header,
-                event == null ? new Object[]{page * 20} : new Object[]{event,page * 20});
+
+    @Override
+    public List<Header> history(Long tournamentId, int page) {
+        int offset = page * HISTORY_PAGE_SIZE;
+        String order = "ORDER BY created_at DESC,id LIMIT ? OFFSET ?";
+        if (tournamentId == null) {
+            return jdbc.query("SELECT * FROM telegram_campaigns " + order, this::header, HISTORY_PAGE_SIZE, offset);
+        }
+        return jdbc.query("SELECT * FROM telegram_campaigns WHERE tournament_id=? " + order,
+                this::header, tournamentId, HISTORY_PAGE_SIZE, offset);
     }
+
+    @Override
     public void queue(UUID id) {
-        jdbc.update("UPDATE telegram_campaigns SET state='QUEUED',confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND state='DRAFT'",id);
+        jdbc.update("UPDATE telegram_campaigns SET state='QUEUED',confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND state='DRAFT'", id);
         finishCampaigns();
     }
-    public boolean action(UUID id, UUID request) {
-        return jdbc.update("INSERT INTO telegram_campaign_actions(campaign_id,request_id) VALUES(?,?) ON CONFLICT DO NOTHING",id,request)==1;
+
+    @Override
+    public boolean action(UUID id, UUID requestId) {
+        return jdbc.update("INSERT INTO telegram_campaign_actions(campaign_id,request_id) VALUES(?,?) ON CONFLICT DO NOTHING",
+                id, requestId) == 1;
     }
+
+    @Override
     public void retry(UUID id) {
-        jdbc.update("UPDATE telegram_campaign_recipients SET state='PENDING',updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND state='FAILED'",id);
-        jdbc.update("UPDATE telegram_campaigns SET state='QUEUED' WHERE id=?",id);
+        jdbc.update("UPDATE telegram_campaign_recipients SET state='PENDING',updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND state='FAILED'", id);
+        jdbc.update("UPDATE telegram_campaigns SET state='QUEUED' WHERE id=?", id);
     }
-    public void result(UUID id, long player, String state, String reason) {
+
+    @Override
+    public void result(UUID id, long playerId, String state, String reason) {
         jdbc.update("UPDATE telegram_campaign_recipients SET state=?,reason=?,updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND player_id=?",
-                state,reason,id,player);
+                state, reason, id, playerId);
     }
+
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Dispatch> claim() {
         return jdbc.query("""
@@ -123,15 +160,19 @@ public class TelegramCampaignStore {
                 ) UPDATE telegram_campaign_recipients r SET state='IN_FLIGHT',attempt=attempt+1,updated_at=CURRENT_TIMESTAMP
                   FROM candidate c WHERE r.campaign_id=c.campaign_id AND r.player_id=c.player_id
                   RETURNING r.campaign_id,r.player_id,r.attempt
-                """, (rs,n)->new Dispatch(rs.getObject(1,UUID.class),rs.getLong(2),rs.getInt(3))).stream().findFirst();
+                """, (rs, row) -> new Dispatch(rs.getObject(1, UUID.class), rs.getLong(2), rs.getInt(3))).stream().findFirst();
     }
+
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void uncertain(Dispatch dispatch) {
         jdbc.update("""
                 UPDATE telegram_campaign_recipients SET state='UNKNOWN',reason='UNCERTAIN',updated_at=CURRENT_TIMESTAMP
                 WHERE campaign_id=? AND player_id=? AND state='IN_FLIGHT' AND attempt=?
-                """,dispatch.campaignId(),dispatch.playerId(),dispatch.attempt());
+                """, dispatch.campaignId(), dispatch.playerId(), dispatch.attempt());
     }
+
+    @Override
     @Transactional
     public void recover() {
         jdbc.update("""
@@ -142,6 +183,8 @@ public class TelegramCampaignStore {
                 """);
         finishCampaigns();
     }
+
+    @Override
     public void finishCampaigns() {
         jdbc.update("""
                 UPDATE telegram_campaigns c SET state='FINISHED' WHERE c.state='QUEUED' AND NOT EXISTS

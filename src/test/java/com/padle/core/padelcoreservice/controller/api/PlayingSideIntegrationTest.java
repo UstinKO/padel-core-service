@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.application.identity.GuestProfileClaims.Verification;
 import com.padle.core.application.identity.PlayingSide;
+import com.padle.core.application.identity.PlayerProfiles.ProfileUpdate;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -18,7 +19,7 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -148,7 +149,10 @@ class PlayingSideIntegrationTest {
         var p = player(false, null); em.detach(p);
         var current = players.findById(p.getId()).orElseThrow(); current.setPlayingSide(PlayingSide.LEFT);
         var after = Instant.now().plusSeconds(86000).truncatedTo(ChronoUnit.MICROS); current.setPlayingSidePromptAfter(after); em.flush(); em.clear();
-        p.setNombre("Changed"); playerService.actualizarJugador(p); em.flush(); em.clear();
+        playerService.actualizarJugador(p.getId(), new ProfileUpdate(
+                "Changed", p.getApellido(), p.getEmail(), p.getTelefono(), p.getTelegramUsername(),
+                p.getNivelJugador(), p.getPreferredLocale()));
+        em.flush(); em.clear();
         var stored = players.findById(p.getId()).orElseThrow();
         assertThat(stored.getPlayingSide()).isEqualTo(PlayingSide.LEFT);
         assertThat(stored.getPlayingSidePromptAfter()).isEqualTo(after);
@@ -219,7 +223,7 @@ class PlayingSideIntegrationTest {
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
-    @Autowired TournamentRegistrationMapper registrationMapper;
+    @Autowired LegacyTournamentRegistrationMapper registrationMapper;
 
     private Tournament event() {
         var club = clubs.save(Club.builder().nombre("Fixture "+UUID.randomUUID()).isActive(true).build());

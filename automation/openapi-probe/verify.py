@@ -4,13 +4,14 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import os
 import subprocess
 
 
 PROBE = Path(__file__).resolve().parent
 ROOT = PROBE.parents[1]
 EVIDENCE = ROOT / "target/openapi-probe-evidence"
-MAVEN = [str(ROOT / "mvnw"), "-B", "-f", str(PROBE / "pom.xml")]
+MAVEN = [os.environ.get("CI_MAVEN", str(ROOT / "mvnw")), "-B", "-f", str(PROBE / "pom.xml")]
 
 
 def run(name, arguments, expected_failure=None):

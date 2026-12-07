@@ -1,0 +1,46 @@
+name: Получить проверенный пакет этого запуска
+description: Скачать по ID и проверить SHA-256 пакета выбранной ревизии и runner
+inputs:
+  artifact-id:
+    description: ID, выданный заданию сборки в этом же запуске
+    required: true
+  revision:
+    description: Полный SHA проверенного кандидата
+    required: true
+  bundle-sha256:
+    description: Контрольная сумма пакета до публикации
+    required: true
+  runner-sha256:
+    description: Контрольная сумма автономного runner до публикации
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Проверить идентификаторы до загрузки
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+        REVISION: ${{ inputs.revision }}
+        BUNDLE_SHA: ${{ inputs.bundle-sha256 }}
+        RUNNER_SHA: ${{ inputs.runner-sha256 }}
+      run: |
+        set -euo pipefail
+        [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+        [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]] || exit 1
+        [[ "$BUNDLE_SHA" =~ ^[a-f0-9]{64}$ && "$RUNNER_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
+        mkdir release-delivery
+    - uses: actions/download-artifact@v4
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        merge-multiple: true
+        path: release-delivery
+    - name: Проверить байты перед доставкой
+      shell: bash
+      working-directory: release-delivery
+      env:
+        REVISION: ${{ inputs.revision }}
+        BUNDLE_SHA: ${{ inputs.bundle-sha256 }}
+        RUNNER_SHA: ${{ inputs.runner-sha256 }}
+      run: |
+        set -euo pipefail
+        printf '%s  %s\n' "$BUNDLE_SHA" "release-$REVISION.tar.gz" "$RUNNER_SHA" release-runner.pyz | sha256sum -c -

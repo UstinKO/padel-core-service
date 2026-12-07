@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
@@ -9,14 +10,21 @@ import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.preview.PlayoffPilotResults;
+import com.padle.core.application.preview.PreviewFixtureState;
+import com.padle.core.application.preview.PreviewFixtureStorage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.preview.PlayoffPilotFixtureService.Accounts;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.preview.JdbcPreviewFixtureState;
+import com.padle.core.persistence.preview.JdbcPreviewFixtureStorage;
+import com.padle.core.persistence.preview.JpaPlayoffPilotResults;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import com.padle.core.padelcoreservice.service.americano.PlayoffMatchingEngine;
+import com.padle.core.padelcoreservice.service.americano.PlayoffFixtureActions;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -121,7 +129,7 @@ class PlayoffPilotFixtureIntegrationTest {
         var state = fixtures.seed();
         for (var scenario : state.scenarios()) {
             var source = tournaments.findById(scenario.tournamentId()).orElseThrow();
-            var form = tournamentMapper.toDto(source);
+            var form = tournamentMapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(source));
             assertThat(validator.validate(form)).as(scenario.key() + " structured form").isEmpty();
             form.setOrganizerPhone(null);
             assertThat(validator.validate(form)).as(scenario.key() + " legacy form").isEmpty();
@@ -408,23 +416,35 @@ class PlayoffPilotFixtureIntegrationTest {
             return new PreviewProperties(UUID.randomUUID(), "0".repeat(40), UUID.randomUUID().toString());
         }
         @Bean AtomicBoolean rejectedBoundary() { return new AtomicBoolean(); }
-        @Bean PreviewFixtureService previewBoundary(JdbcClient jdbc, PreviewProperties properties,
-                PasswordEncoder passwords, ObjectMapper json, TournamentService tournaments, AtomicBoolean rejectedBoundary) {
+        @Bean PreviewFixtureState fixtureState(JdbcClient jdbc) {
+            return new JdbcPreviewFixtureState(jdbc);
+        }
+        @Bean PreviewFixtureStorage fixtureStorage(JdbcClient jdbc) {
+            return new JdbcPreviewFixtureStorage(jdbc);
+        }
+        @Bean PlayoffPilotResults pilotResults(AmericanoMatchRepository matches, TournamentRepository tournaments) {
+            return new JpaPlayoffPilotResults(matches, tournaments);
+        }
+        @Bean PreviewFixtureService previewBoundary(PreviewFixtureState state, PreviewFixtureStorage storage,
+                PreviewProperties properties, PasswordEncoder passwords, ObjectMapper json,
+                TournamentService tournaments, AtomicBoolean rejectedBoundary) {
             // Проверки реального имени БД/UUID выполняются отдельными boundary-тестами; здесь проверяется запись через реальные сервисы.
-            return new PreviewFixtureService(jdbc, properties, passwords, json, tournaments) {
+            return new PreviewFixtureService(state, storage, properties, passwords, json, tournaments) {
                 @Override public Fixtures seed() {
-                    if (rejectedBoundary.get()) throw new IllegalStateException("Неверная граница preview");
+                    if (rejectedBoundary.get()) {
+                        throw new IllegalStateException("Неверная граница preview");
+                    }
                     return new Fixtures(1, 1, List.of(), List.of());
                 }
             };
         }
-        @Bean PlayoffPilotData pilotData(JdbcClient jdbc, PreviewProperties properties, PasswordEncoder passwords,
-                TeamPlayoffService playoff, AmericanoMatchRepository matches, TournamentRepository tournaments) {
-            return new PlayoffPilotData(jdbc, properties, passwords, playoff, matches, tournaments);
+        @Bean PlayoffPilotData pilotData(PreviewFixtureStorage storage, PreviewProperties properties,
+                PasswordEncoder passwords, TeamPlayoffService playoff, PlayoffPilotResults results) {
+            return new PlayoffPilotData(storage, properties, passwords, new PlayoffFixtureActions(playoff), results);
         }
-        @Bean PlayoffPilotFixtureService pilotFixtures(JdbcClient jdbc, PreviewProperties properties,
+        @Bean PlayoffPilotFixtureService pilotFixtures(PreviewFixtureState state, PreviewProperties properties,
                 PreviewFixtureService preview, PlayoffPilotData data, ObjectMapper json) {
-            return new PlayoffPilotFixtureService(jdbc, properties, preview, data, json);
+            return new PlayoffPilotFixtureService(state, properties, preview, data, json);
         }
         @Bean PlayoffPilotController pilotController(PlayoffPilotFixtureService fixtures) {
             return new PlayoffPilotController(fixtures);

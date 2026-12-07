@@ -1,0 +1,15 @@
+name: Pipeline PR Labels
+
+on:
+  pull_request:
+    branches: ['realese-*']
+    types: [labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  wake:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Изменились метки очереди автомержа"

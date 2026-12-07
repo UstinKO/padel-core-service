@@ -62,7 +62,7 @@ class PlayerTelegramMenuTest {
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
         when(players.findById(42L)).thenReturn(Optional.of(player));
-        when(events.overview(player)).thenReturn(new Overview(List.of(entry(20L)), List.of()));
+        when(events.overview(player.getId())).thenReturn(new Overview(List.of(entry(20L)), List.of()));
     }
 
     private Entry entry(long id) {
@@ -126,7 +126,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void emptyEventsIsHelpfulWithoutMutations() {
-        when(events.overview(player)).thenReturn(new Overview(List.of(), List.of()));
+        when(events.overview(player.getId())).thenReturn(new Overview(List.of(), List.of()));
         menu.list("empty", 123L);
         verify(delivery).sendOnce(eq("empty"), isNull(), isNull(), eq(123L),
                 contains("нет предстоящих"), anyList());
@@ -144,7 +144,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void paginationLimitsFiveChoicesAndRejectsInvalidPage() {
-        when(events.overview(player)).thenReturn(new Overview(IntStream.range(20, 27)
+        when(events.overview(player.getId())).thenReturn(new Overview(IntStream.range(20, 27)
                 .mapToObj(this::entry).toList(), List.of()));
         menu.list("page", 123L);
         verify(delivery).sendOnce(eq("page"), isNull(), isNull(), eq(123L), anyString(),
@@ -155,32 +155,32 @@ class PlayerTelegramMenuTest {
 
     @Test void withdrawalNeedsSeparateConfirmationAndKeepOnlyReads() {
         click("ask", action("w"));
-        verify(events, never()).withdrawTelegram(any(), anyLong(), anyLong(), anyLong());
+        verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
         verify(delivery).sendOnce(eq("menu:ask"), isNull(), isNull(), eq(123L), contains("Отменить"),
                 argThat(rows -> rows.get(0).get(0).callbackData().equals(action("x"))
                         && rows.get(1).get(0).callbackData().equals(action("v"))));
         click("keep", action("v"));
-        verify(events, never()).withdrawTelegram(any(), anyLong(), anyLong(), anyLong());
+        verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
         click("yes", action("x"));
-        verify(events).withdrawTelegram(player, 20L, 0L, start.toEpochSecond());
+        verify(events).withdrawTelegram(player.getId(), 20L, 0L, start.toEpochSecond());
     }
 
     @Test void confirmationUsesExistingRequestAndStaleOrChangedSessionCannotAct() {
-        when(participation.confirmTelegram(requestId, player, start.toEpochSecond())).thenReturn(
+        when(participation.confirmTelegram(requestId, player.getId(), start.toEpochSecond())).thenReturn(
                 new ParticipationDtos.Review(requestId, 10L, "Fixture event", "Fixture Player",
                         ParticipationStatus.CONFIRMED, false, false, false, false, false));
         click("confirm", action("c"));
-        verify(participation).confirmTelegram(requestId, player, start.toEpochSecond());
+        verify(participation).confirmTelegram(requestId, player.getId(), start.toEpochSecond());
         when(store.menuSession(123L)).thenReturn(Optional.of("new-session"));
         click("old-link", action("x"));
-        verify(events, never()).withdrawTelegram(any(), anyLong(), anyLong(), anyLong());
+        verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
     }
 
     @Test void oldRegistrationVersionRescheduleAndForeignIdCannotWithdraw() {
         click("old-version", action("x").replace(":k:0:", ":k:1:"));
         click("foreign", action("x").replace(":k:0:", ":z:0:"));
         click("rescheduled", action("x").replace(Long.toString(start.toEpochSecond(), 36), "1"));
-        verify(events, never()).withdrawTelegram(any(), anyLong(), anyLong(), anyLong());
+        verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
     }
 
     @Test void disconnectedInactiveAndGuestCannotUsePersonalMenu() {
@@ -202,7 +202,7 @@ class PlayerTelegramMenuTest {
         click("receipts", "m:receipts");
         assertThat(menu.callback(new Callback("legacy", new User(123L), null, "c:existing"))).isFalse();
         verifyNoInteractions(participation);
-        verify(events, never()).withdrawTelegram(any(), anyLong(), anyLong(), anyLong());
+        verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
     }
 
     @Test void menuIsDisabledByDefaultAndEmptyPilotCannotAdmitAnyone() {

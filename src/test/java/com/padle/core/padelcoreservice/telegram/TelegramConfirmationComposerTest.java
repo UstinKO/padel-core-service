@@ -15,11 +15,12 @@ import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.telegram.TelegramParticipationData.Event;
+import com.padle.core.application.telegram.TelegramParticipationData.Player;
+import com.padle.core.application.telegram.TelegramParticipationData.Registration;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.application.registration.RegistrationStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -36,9 +37,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class TelegramConfirmationComposerTest {
-    private final TournamentRepository events = mock(TournamentRepository.class);
-    private final TournamentRegistrationRepository registrations = mock(TournamentRegistrationRepository.class);
-    private final PlayerRepository players = mock(PlayerRepository.class);
+    private final TelegramParticipationData data = mock(TelegramParticipationData.class);
     private final TournamentAccessService rights = mock(TournamentAccessService.class);
     private final PlayerTelegramAccess access = mock(PlayerTelegramAccess.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
@@ -46,10 +45,10 @@ class TelegramConfirmationComposerTest {
     private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramMessages messages = mock(PlayerTelegramMessages.class);
-    private final PlayerTelegramNotifications notifications = new PlayerTelegramNotifications(registrations, players,
+    private final PlayerTelegramNotifications notifications = new PlayerTelegramNotifications(data,
             mock(InternalClubReadPort.class), participation, store, messages, delivery, access, mock(PlayerTelegramReceipts.class));
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(events, registrations, rights, access, api, participation, notifications, transactions);
+    private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data, rights, access, api, participation, notifications, transactions);
     private final Owner owner = Owner.builder().id(1L).build();
     private final PlayerPadel player = PlayerPadel.builder().id(2L).nombre("Игрок").apellido("Тест").email("fixture@example.test").activo(true).preferredLocale("ru").build();
     private Tournament event;
@@ -60,10 +59,10 @@ class TelegramConfirmationComposerTest {
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         event = Tournament.builder().id(10L).nombre("Турнир").clubId(3L).fechaInicio(LocalDate.now().plusDays(1)).horaInicio(LocalTime.NOON).timeZone("UTC").isActive(true).estado(TournamentStatus.PUBLICADO).build();
         row = TournamentRegistration.builder().id(20L).player(player).tournament(event).isActive(true).status(RegistrationStatus.CONFIRMED).build();
-        when(events.findById(10L)).thenReturn(Optional.of(event));
-        when(events.lockById(10L)).thenReturn(Optional.of(event));
-        when(registrations.findByTournamentId(10L)).thenAnswer(call -> List.of(row));
-        when(registrations.findById(20L)).thenAnswer(call -> Optional.of(row));
+        when(data.event(10L)).thenAnswer(call -> Optional.of(event()));
+        when(data.lockEvent(10L)).thenAnswer(call -> Optional.of(event()));
+        when(data.registrations(10L)).thenAnswer(call -> List.of(registration()));
+        when(data.registration(20L)).thenAnswer(call -> Optional.of(registration()));
         when(api.available()).thenReturn(true);
         when(access.allowsEvent(10L)).thenReturn(true);
         when(access.allowsPlayer(anyLong())).thenReturn(true);
@@ -71,7 +70,7 @@ class TelegramConfirmationComposerTest {
         when(store.menuSession(4L)).thenReturn(Optional.of("generation-1"));
         when(participation.current(any())).thenAnswer(call -> current);
         when(participation.recipient(any(), any())).thenReturn(Optional.of(2L));
-        when(players.findById(2L)).thenReturn(Optional.of(player));
+        when(data.player(2L)).thenAnswer(call -> Optional.of(registration().player()));
         when(messages.eventName(anyString(), any())).thenReturn("Турнир");
         when(messages.text(eq("request"), any(), any(Object[].class))).thenReturn("Исходный текст");
         when(participation.request(10L, owner)).thenAnswer(call -> {
@@ -79,6 +78,19 @@ class TelegramConfirmationComposerTest {
                     ParticipationStatus.PENDING, OffsetDateTime.now().plusDays(7), null));
             return List.of(20L);
         });
+    }
+
+    private Event event() {
+        return new Event(event.getId(), event.getNombre(), event.getClubId(), event.getFechaHoraInicioCompleta(),
+                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado());
+    }
+
+    private Registration registration() {
+        var registeredPlayer = row.getPlayer();
+        return new Registration(row.getId(), row.getCancellationVersion(),
+                new Player(registeredPlayer.getId(), registeredPlayer.getNombreCompleto(), registeredPlayer.getLocale(),
+                        registeredPlayer.isActivo(), registeredPlayer.isGuestAccount()),
+                row.getPairBookedBy(), row.getIsActive(), row.isConfirmed(), event());
     }
 
     @Test void previewDoesNotSendOrOpenParticipationRequests() {

@@ -13,6 +13,7 @@ import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.tournament.JpaTournamentRegistrations;
 import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
@@ -55,8 +56,10 @@ class AmericanoServiceCancelNotificationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void cancelacionPorAdmin_conMotivo_enviaEmailConElMotivo(boolean clubExists) {
+        var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository, null, null);
         service = new AmericanoService(
-                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),null,null,null,null),
+                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
+                        registrations, null, null, null, null),
                 tournamentRepository, registrationRepository, americanoPlayerRepository,
                 null, null, clubReads, null, null, null, emailService, tournamentAccessService, null);
 
@@ -76,6 +79,7 @@ class AmericanoServiceCancelNotificationTest {
         when(tournamentRepository.findById(1L)).thenReturn(Optional.of(tournament));
         when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, 2L)).thenReturn(Optional.of(reg));
+        when(registrationRepository.getReferenceById(reg.getId())).thenReturn(reg);
         lenient().when(americanoPlayerRepository.findByTournamentId(1L)).thenReturn(List.of());
         lenient().when(registrationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         var inactiveClub = new ClubDetails(5L, "Club inactivo", null, null, false);

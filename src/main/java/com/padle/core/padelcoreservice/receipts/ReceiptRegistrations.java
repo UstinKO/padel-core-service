@@ -1,84 +1,92 @@
 package com.padle.core.padelcoreservice.receipts;
 
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.receipts.ReceiptData.Registration;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
+import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReceiptRegistrations {
-    private final TournamentRegistrationRepository registrations;
-    private final TournamentRepository tournaments;
+    private final ReceiptStorage storage;
     private final PlayerTelegramAccess access;
     private final ReceiptProperties properties;
 
     public boolean enabled() { return properties.enabled(); }
 
-    public List<TournamentRegistration> choices(long playerId) {
+    public List<Registration> choices(long playerId) {
         if (!allowsPlayer(playerId)) {
             return List.of();
         }
-        return registrations.findReceiptChoices(playerId).stream().filter(row -> canUpload(row, playerId)).toList();
+        var now = Instant.now();
+        return storage.choices(playerId).stream().filter(this::eligible)
+                .filter(row -> deadline(row).filter(end -> !now.isAfter(end)).isPresent()).toList();
     }
 
-    public boolean canUpload(TournamentRegistration row, long playerId) {
-        return row.getPlayer().getId() == playerId && eligible(row)
-                && ReceiptWindow.isOpen(row.getTournament(), Instant.now());
+    public boolean canUpload(RegistrationRef registration, long playerId) {
+        if (registration.playerId() != playerId || !allows(playerId, registration.tournamentId())) {
+            return false;
+        }
+        var now = Instant.now();
+        return storage.registration(registration.id()).filter(this::eligible)
+                .filter(row -> row.playerId() == playerId && row.version() == registration.version()
+                        && row.tournamentId() == registration.tournamentId())
+                .flatMap(ReceiptRegistrations::deadline).filter(end -> !now.isAfter(end)).isPresent();
     }
 
-    public TournamentRegistration requireUpload(long id, long playerId, long version) {
+    public Registration requireUpload(long id, long playerId, long version) {
         return requireOpen(require(id, playerId, version));
     }
 
     @Transactional
-    public TournamentRegistration lockUpload(long tournamentId, long id, long playerId, long version) {
+    public Registration lockUpload(long tournamentId, long id, long playerId, long version) {
         return requireOpen(lock(tournamentId, id, playerId, version));
     }
 
-    private TournamentRegistration requireOpen(TournamentRegistration row) {
-        var deadline = ReceiptWindow.deadline(row.getTournament()).orElseThrow(ReceiptRegistrations::unavailable);
-        if (Instant.now().isAfter(deadline)) {
+    private Registration requireOpen(Registration row) {
+        if (Instant.now().isAfter(deadline(row).orElseThrow(ReceiptRegistrations::unavailable))) {
             throw new AccountException(HttpStatus.CONFLICT, "RECEIPT_WINDOW_CLOSED");
         }
         return row;
     }
 
-    public TournamentRegistration require(long id, long playerId, long version) {
-        return registrations.findById(id).filter(this::eligible)
-                .filter(row -> row.getPlayer().getId() == playerId)
-                .filter(row -> Objects.equals(row.getCancellationVersion(), version))
+    private static Optional<Instant> deadline(Registration row) {
+        return ReceiptWindow.deadline(row.start(), row.timeZone(), row.durationMinutes(), row.duration());
+    }
+
+    public Registration require(long id, long playerId, long version) {
+        return storage.registration(id).filter(this::eligible)
+                .filter(row -> row.playerId() == playerId)
+                .filter(row -> row.version() == version)
                 .orElseThrow(ReceiptRegistrations::unavailable);
     }
 
     @Transactional
-    public TournamentRegistration lock(long tournamentId, long id, long playerId, long version) {
-        tournaments.lockById(tournamentId).orElseThrow(ReceiptRegistrations::unavailable);
-        return registrations.lockById(id).filter(this::eligible)
-                .filter(row -> row.getTournament().getId() == tournamentId && row.getPlayer().getId() == playerId)
-                .filter(row -> Objects.equals(row.getCancellationVersion(), version))
+    public Registration lock(long tournamentId, long id, long playerId, long version) {
+        return storage.lockRegistration(tournamentId, id).filter(this::eligible)
+                .filter(row -> row.tournamentId() == tournamentId && row.playerId() == playerId)
+                .filter(row -> row.version() == version)
                 .orElseThrow(ReceiptRegistrations::unavailable);
     }
 
-    private boolean eligible(TournamentRegistration row) {
-        var tournament = row.getTournament();
-        return allows(row.getPlayer().getId(), tournament.getId())
-                && row.getPlayer().isActivo() && !row.getPlayer().isGuestAccount()
-                && Boolean.TRUE.equals(row.getIsActive())
-                && (row.getStatus() == RegistrationStatus.CONFIRMED || row.getStatus() == RegistrationStatus.PAIR_REGISTERED)
-                && Boolean.TRUE.equals(tournament.getIsActive())
-                && tournament.getEstado() != TournamentStatus.BORRADOR && tournament.getEstado() != TournamentStatus.CANCELADO;
+    private boolean eligible(Registration row) {
+        return allows(row.playerId(), row.tournamentId())
+                && row.playerActive() && !row.guest() && row.active()
+                && (row.status() == RegistrationStatus.CONFIRMED || row.status() == RegistrationStatus.PAIR_REGISTERED)
+                && row.tournamentActive()
+                && row.tournamentStatus() != TournamentStatus.BORRADOR && row.tournamentStatus() != TournamentStatus.CANCELADO;
     }
 
     public boolean allows(long playerId, Long tournamentId) {

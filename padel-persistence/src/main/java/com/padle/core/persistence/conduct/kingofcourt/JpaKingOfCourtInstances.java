@@ -22,4 +22,15 @@ public class JpaKingOfCourtInstances implements KingOfCourtInstances {
     public Optional<Long> tournamentId(long kingId) {
         return tournaments.findById(kingId).map(king -> king.getTournament().getId());
     }
+
+    @Override
+    public Optional<Long> activeRunId(long tournamentId) {
+        return tournaments.findActiveIdsForTournament(tournamentId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Run> preferredRun(long tournamentId) {
+        return tournaments.findFirstCardRunByTournamentIdOrderByIsActiveDescIdDesc(tournamentId)
+                .map(run -> new Run(run.getId(), run.getIsActive()));
+    }
 }

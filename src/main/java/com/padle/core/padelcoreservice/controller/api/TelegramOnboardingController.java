@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.padelcoreservice.telegram.TelegramPlayerAdapter;
 import com.padle.core.padelcoreservice.service.AccountService;
 import com.padle.core.padelcoreservice.security.TelegramOnboardingSession;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramOnboarding;
@@ -34,12 +35,12 @@ public class TelegramOnboardingController {
     @GetMapping("/api/players/me/telegram/onboarding")
     @PreAuthorize("hasRole('PLAYER')")
     public PlayerTelegramOnboarding.Review review(@RequestParam(defaultValue="") String request, HttpSession session, Authentication auth) {
-        return onboarding.review(TelegramOnboardingSession.token(session,request),accounts.player(auth));
+        return onboarding.review(TelegramOnboardingSession.token(session,request),TelegramPlayerAdapter.from(accounts.player(auth)));
     }
 
     @PostMapping("/api/players/me/telegram/onboarding")
     @PreAuthorize("hasRole('PLAYER')")
     public PlayerTelegramOnboarding.Review confirm(@RequestParam(defaultValue="") String request, HttpSession session, Authentication auth, Locale locale) {
-        return onboarding.stage(TelegramOnboardingSession.token(session,request),accounts.player(auth),locale);
+        return onboarding.stage(TelegramOnboardingSession.token(session,request),TelegramPlayerAdapter.from(accounts.player(auth)),locale);
     }
 }

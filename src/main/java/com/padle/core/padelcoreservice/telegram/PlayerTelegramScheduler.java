@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.telegram.TelegramEvents;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,7 +17,7 @@ import java.util.stream.IntStream;
 public class PlayerTelegramScheduler {
     private final PlayerTelegramProperties properties;
     private final PlayerTelegramLinks links;
-    private final TournamentRepository tournaments;
+    private final TelegramEvents tournaments;
     private final TelegramParticipationCoordinator participation;
     private final PlayerTelegramNotifications notifications;
     private final PlayerTelegramSummary summary;
@@ -31,15 +31,15 @@ public class PlayerTelegramScheduler {
         var today = LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
         var dates = IntStream.rangeClosed(-1, 4).mapToObj(today::plusDays).toList();
         var now = Instant.now();
-        tournaments.findByFechaInicioInAndActive(dates).stream()
-                .filter(t -> access.allowsEvent(t.getId()))
-                .filter(TelegramParticipationCoordinator::upcoming)
-                .filter(t -> Duration.between(now, TelegramParticipationCoordinator.startsAt(t)).toMinutes()
+        tournaments.activeOn(dates).stream()
+                .filter(t -> access.allowsEvent(t.id()))
+                .filter(TelegramEvents.Event::upcoming)
+                .filter(t -> Duration.between(now, t.startsAt()).toMinutes()
                         <= properties.confirmationHours() * 60L)
                 .forEach(t -> {
-                    boolean reminder = Duration.between(now, TelegramParticipationCoordinator.startsAt(t)).toMinutes()
+                    boolean reminder = Duration.between(now, t.startsAt()).toMinutes()
                             <= properties.reminderHours() * 60L;
-                    participation.prepare(t.getId()).forEach(id -> notifications.send(id, reminder));
+                    participation.prepare(t.id()).forEach(id -> notifications.send(id, reminder));
                 });
     }
 

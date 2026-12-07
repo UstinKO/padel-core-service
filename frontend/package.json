@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "size": "size-limit",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm size"
+    "check:source": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "check": "pnpm check:source && pnpm build && pnpm size"
   },
   "dependencies": {
     "@stomp/stompjs": "7.5.0",

@@ -11,6 +11,7 @@ import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
@@ -54,6 +55,7 @@ class TeamPlayoffServiceNoShowTest {
             mock(PlayerRepository.class),
             mock(PlayerService.class),
             mock(TournamentRegistrationRepository.class),
+            mock(TournamentRegistrations.class),
             mock(WebSocketService.class),
             mock(PlayoffMatchingEngine.class),
             mock(SoloRosterTeams.class),

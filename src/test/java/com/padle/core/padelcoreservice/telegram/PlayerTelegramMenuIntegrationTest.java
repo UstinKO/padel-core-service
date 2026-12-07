@@ -1,6 +1,10 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.receipts.ReceiptData.State;
+
+import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.*;
@@ -92,7 +96,7 @@ class PlayerTelegramMenuIntegrationTest {
         });
         when(receiptProperties.enabled()).thenReturn(true);
         when(receiptProperties.pilotEnabled()).thenReturn(true);
-        when(files.download("fixture-file")).thenReturn(new ReceiptModels.File("application/pdf",
+        when(files.download("fixture-file")).thenReturn(new ReceiptData.File("application/pdf",
                 "%PDF-1.7\nsynthetic test receipt".getBytes(StandardCharsets.US_ASCII)));
     }
 
@@ -294,7 +298,7 @@ class PlayerTelegramMenuIntegrationTest {
         var request = requests.findCurrent(row.getId()).orElseThrow();
         long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
                 .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
-        assertThatThrownBy(() -> participation.declineTelegram(request.id(), row.getPlayer(), start + 1))
+        assertThatThrownBy(() -> participation.declineTelegram(request.id(), row.getPlayer().getId(), start + 1))
                 .isInstanceOf(AccountException.class);
         assertThat(row.getIsActive()).isTrue();
         assertThat(requests.findById(request.id())).map(ParticipationRequestStore.Request::status)
@@ -309,13 +313,13 @@ class PlayerTelegramMenuIntegrationTest {
                 OffsetDateTime.now()).orElseThrow();
         long start = row.getTournament().getFechaInicio().atTime(row.getTournament().getHoraInicio())
                 .atOffset(ZoneOffset.ofHours(-3)).toEpochSecond();
-        assertThatThrownBy(() -> participation.declineTelegram(delegated, row.getPlayer(), start))
+        assertThatThrownBy(() -> participation.declineTelegram(delegated, row.getPlayer().getId(), start))
                 .isInstanceOf(AccountException.class);
         assertThat(other.getIsActive()).isTrue();
         var own = requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE,
                 OffsetDateTime.now()).orElseThrow();
         row.setCancellationVersion(row.getCancellationVersion() + 1);
-        assertThatThrownBy(() -> participation.declineTelegram(own, row.getPlayer(), start))
+        assertThatThrownBy(() -> participation.declineTelegram(own, row.getPlayer().getId(), start))
                 .isInstanceOf(AccountException.class);
         assertThat(row.getIsActive()).isTrue();
         assertThat(requests.findById(own)).map(ParticipationRequestStore.Request::status)
@@ -364,7 +368,7 @@ class PlayerTelegramMenuIntegrationTest {
                 new Chat(userId, "private"), null, List.of(), new Document("fixture-file", "application/pdf", 50L)), null));
         click(buttonStarting("q:").callbackData());
         assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
-                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptModels.State.PENDING));
+                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(State.PENDING));
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
         row.getTournament().setFechaInicio(start.minusDays(1).toLocalDate());
         tournaments.saveAndFlush(row.getTournament());
@@ -410,7 +414,7 @@ class PlayerTelegramMenuIntegrationTest {
         String choice = buttonStarting("q:").callbackData();
         click(choice);
         assertThat(receiptStore.list(row.getTournament().getId())).singleElement()
-                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptModels.State.PENDING));
+                .satisfies(receipt -> assertThat(receipt.state()).isEqualTo(ReceiptData.State.PENDING));
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
         assertThat(button("m:events:0").text()).isEqualTo("My events");
         assertThat(button("m:home").text()).isEqualTo("Menu");
@@ -464,7 +468,9 @@ class PlayerTelegramMenuIntegrationTest {
     }
 
     private void connect(PlayerPadel player) {
-        String url = links.issue(player, player.getLocale()).url();
+        var profile = new TelegramPlayer(player.getId(), player.getNombreCompleto(),
+                player.isActivo(), player.isGuestAccount(), player.getLocale());
+        String url = links.issue(profile, player.getLocale()).url();
         command("/start " + url.substring(url.indexOf("start=") + 6));
         command("/start");
     }

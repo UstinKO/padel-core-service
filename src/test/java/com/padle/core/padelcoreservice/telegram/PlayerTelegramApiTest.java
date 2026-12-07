@@ -70,6 +70,17 @@ class PlayerTelegramApiTest {
         });
     }
 
+    @Test void rejectedPollingResponsePreservesOnlyItsSafeCode() {
+        server.expect(anything()).andRespond(withSuccess("""
+                {"ok":false,"error_code":409,"description":"private-body"}
+                """, MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> api.updates(0)).isInstanceOfSatisfying(PollFailure.class, failure -> {
+            assertThat(failure.immediate()).isTrue();
+            assertThat(failure.getMessage()).isEqualTo("Telegram 409");
+            assertThat(failure.getCause()).isNull();
+        });
+    }
+
     @Test void editsTheOriginalMessageWithOnlyWebsiteLinks() {
         server.expect(requestTo("https://api.telegram.org/botfixture-token/editMessageReplyMarkup"))
                 .andExpect(method(HttpMethod.POST))
