@@ -40,9 +40,10 @@
         label.append(names);
         return label;
     }
-    function teamRow(side) {
+    function teamRow(side, showScore = true) {
         const row = element('div', null, 'tv-side');
-        row.append(pairLabel(side), element('strong', side?.games ?? '—', 'tv-score'));
+        row.append(pairLabel(side));
+        if (showScore) row.append(element('strong', side?.games ?? '—', 'tv-score'));
         return row;
     }
     function teamDetails(team) {
@@ -55,9 +56,10 @@
         if (match) card.dataset.tvMatch = match.id;
         else card.classList.add('tv-match-free');
         const header = element('div', null, 'tv-match-header');
-        header.append(element('span', title), element('span', match ? queued ? copy.queue : match.completed ? copy.saved : copy.playing : copy.free, 'tv-match-status'));
+        header.append(element('span', title));
+        if (!queued) header.append(element('span', match ? match.completed ? copy.saved : copy.playing : copy.free, 'tv-match-status'));
         card.append(header);
-        if (match) card.append(teamRow(match.first), teamRow(match.second));
+        if (match) card.append(teamRow(match.first, !queued), teamRow(match.second, !queued));
         else card.append(element('p', copy.free, 'tv-empty'));
         return card;
     }
@@ -65,11 +67,14 @@
         const card = element('article', null, 'tv-waiting-card');
         card.append(pairLabel(teamDetails(waiting.team)));
         const source = waiting.source;
-        let sourceText = source ? copy.winner + ' ' + copy.match + ' ' + source.number : copy.waiting;
-        if (source) sourceText += ' · ' + copy.sourceCourt + ': ' + (source.court ?? copy.unassigned);
-        const destinationText = copy.destinationCourt + ': ' + (waiting.destinationCourt ?? copy.unassigned)
-            + (waiting.state === 'CONFIRMED' ? '' : ' · ' + (waiting.state === 'PRELIMINARY' ? copy.preliminary : copy.unknown));
-        card.append(element('small', sourceText), element('small', destinationText));
+        const knownSource = source?.number != null && waiting.state !== 'UNKNOWN';
+        const sourceText = knownSource ? (waiting.state === 'CONFIRMED' ? copy.waitingWinner : copy.possibleWinner) + ' ' + source.number
+            + (source.court == null ? '' : ' (' + copy.court + ' ' + source.court + ')') : copy.opponentPending;
+        card.dataset.state = waiting.state;
+        card.append(element('small', sourceText));
+        if (waiting.state === 'CONFIRMED' && waiting.destinationCourt != null) {
+            card.append(element('small', copy.nextCourt + ' ' + waiting.destinationCourt));
+        }
         return card;
     }
     function overview() {
@@ -79,12 +84,13 @@
         const courts = ended ? [] : Array.from({length:data.courts}, (_, index) => index + 1);
         const queued = ended ? [] : data.live.queue;
         const waiting = ended ? [] : data.bracket.waiting || [];
+        byId('tvOverview').dataset.density = courts.length > 5 || queued.length > 3 || waiting.length > 4 ? 'dense' : 'normal';
         byId('tvCourts').dataset.count = courts.length;
         byId('tvCourts').replaceChildren(...courts.map(number =>
             matchCard(active.find(match => match.court === number), copy.court + ' ' + number)));
         if (!courts.length) byId('tvCourts').append(element('p', ended ? data.live.metadata.phase === 'CANCELLED' ? copy.cancelled : copy.finished : copy.notStarted, 'tv-empty'));
         byId('tvQueue').replaceChildren(...queued.map(match => matchCard(match,
-            (match.queuePosition == null ? '' : match.queuePosition + '. ') + (match.court == null ? copy.unassigned : copy.court + ' ' + match.court), true)));
+            copy.queueItem + (match.queuePosition == null ? '' : ' ' + match.queuePosition) + (match.court == null ? '' : ' · ' + copy.court + ' ' + match.court), true)));
         if (!queued.length) byId('tvQueue').append(element('p', copy.noQueue, 'tv-empty'));
         byId('tvWaiting').replaceChildren(...waiting.map(waitingCard));
         if (!waiting.length) byId('tvWaiting').append(element('p', copy.noWaiting, 'tv-empty'));
@@ -92,9 +98,10 @@
             const list = byId(id);
             list.style.display = 'flex';
             list.style.flexWrap = 'wrap';
-            const columns = Math.min(id === 'tvCourts' ? 5 : count === 4 ? 2 : 3, count || 1);
+            const capacity = id === 'tvCourts' ? 5 : 3;
+            const columns = Math.ceil((count || 1) / Math.ceil((count || 1) / capacity));
             [...list.children].forEach(card => {card.style.width = (100 / columns) + '%';});
-            if (id !== 'tvCourts') list.parentElement.style.flex = Math.max(1, count);
+            if (id !== 'tvCourts') list.parentElement.style.flex = Math.max(1, Math.min(id === 'tvQueue' ? 6 : 4, count * (id === 'tvQueue' ? 2 : 1)));
         }
         fitContent(byId('tvOverview'));
     }

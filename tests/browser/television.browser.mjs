@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyTelevisionCapacity} from './television-capacity.mjs';
 import {televisionGraphIssues,televisionRosterIssues} from './television-geometry.mjs';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -10,7 +11,7 @@ const {chromium} = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH
 const browser = await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
 const output = resolve('target/television-qa');
 await mkdir(output, {recursive:true});
-const report = {cases:[],checks:[],screenshots:[],realTelevisionTested:false};
+const report = {cases:[],checks:[],capacityCases:[],screenshots:[],realTelevisionTested:false};
 const errors = [];
 const contexts = [];
 const url = path => new URL(path, base).href;
@@ -204,6 +205,7 @@ try {
         report.checks.push({pairs:example.pairs,automaticUpdateMs:elapsed,correction:true,offlineRetained:true,recovery:true,courtTransfer:true,phoneDraftRetained:true,selectedScreenRetained:true,allRowsRetainedOnUpdate:true,focusRetained:true});
         await c.close();
     }
+    await verifyTelevisionCapacity(suite,{context,api,geometry,screenshot,report,url});
     const [pendingContext,pending]=await context({width:1280,height:720});
     await pending.goto(url(`/tournaments/team-playoff/${suite.pending}/tv?lang=ru`));await ready(pending);
     assert.ok((await pending.locator('#tvCourts').textContent()).includes('не начался'));await geometry(pending,'overview');
