@@ -112,6 +112,62 @@ class AwardIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote", Long.class)).isEqualTo(before);
         assertThat(awards.results().categories()).isEqualTo(result.categories());
     }
+    @Test void breakdownRequiresTheSameManagementRightsAndNeverExposesContacts() throws Exception {
+        event();
+        var voter = player(); var target = player();
+        awards.vote(voter.getId(), Category.STABILITY, target.getId(), 0);
+        var path = "/api/admin/community/awards/results/STABILITY/votes";
+        mvc.perform(get(path).accept("application/json")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(playerUser(voter)).accept("application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).with(user(owner(ORGANIZER + 1, OwnerRole.ORGANIZER))).accept("application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).with(user(owner(ORGANIZER + 1, OwnerRole.CLUB_ADMIN))).accept("application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).with(user(owner(ORGANIZER, OwnerRole.ORGANIZER))).accept("application/json"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.votes[0].voterId").value(voter.getId()))
+                .andExpect(jsonPath("$.votes[0].voterName").value("Awards Test"))
+                .andExpect(jsonPath("$.votes[0].candidate.id").value(target.getId()))
+                .andExpect(jsonPath("$.votes[0].updatedAt").isNotEmpty())
+                .andExpect(jsonPath("$.reconciled").value(true))
+                .andExpect(content().string(not(containsString("example.test"))))
+                .andExpect(content().string(not(containsString("password"))))
+                .andExpect(content().string(not(containsString("telefono"))));
+        for (var role : List.of(OwnerRole.SUPER_ADMIN, OwnerRole.ADMIN)) {
+            mvc.perform(get(path).with(user(owner(ORGANIZER + 1, role))))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/players/me/awards").with(playerUser(voter)))
+                .andExpect(content().string(not(containsString("voterName"))))
+                .andExpect(content().string(not(containsString("reconciled"))));
+    }
+    @Test void breakdownIncludesInactiveVotersAndOnlyTheCurrentChoiceInTheRequestedScope() {
+        var first = player(); var second = player(); var target = player(); var replacement = player();
+        awards.vote(first.getId(), Category.STABILITY, target.getId(), 0);
+        awards.vote(first.getId(), Category.STABILITY, target.getId(), 0);
+        awards.vote(first.getId(), Category.STABILITY, replacement.getId(), 1);
+        awards.vote(second.getId(), Category.STABILITY, replacement.getId(), 0);
+        awards.vote(first.getId(), Category.DREAM_PARTNER, null, "nikita-khvostikov", 0);
+        new JdbcAwardStore(jdbc).save(2025, second.getId(), Category.STABILITY, target.getId(), 1);
+        second.setActivo(false); players.saveAndFlush(second);
+        long before = jdbc.queryForObject("SELECT count(*) FROM community_award_vote", Long.class);
+        var stability = awards.voteBreakdown(Category.STABILITY);
+        assertThat(stability.reconciled()).isTrue();
+        assertThat(stability.voterCount()).isEqualTo(2);
+        assertThat(stability.votes()).extracting(VoteDetail::voterId)
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(stability.votes()).allSatisfy(vote -> {
+            assertThat(vote.candidate().id()).isEqualTo(replacement.getId());
+            assertThat(vote.updatedAt()).isNotNull();
+        });
+        var partners = awards.voteBreakdown(Category.DREAM_PARTNER);
+        assertThat(partners.reconciled()).isTrue();
+        assertThat(partners.votes()).singleElement().satisfies(vote ->
+                assertThat(vote.candidate().guestCandidateKey()).isEqualTo("nikita-khvostikov"));
+        assertThat(awards.voteBreakdown(Category.FIRE_ON_COURT).votes()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote", Long.class)).isEqualTo(before);
+    }
     @Test void publicPageOnlyProvidesCandidatesAndAnonymousVotingIsRejected() throws Exception {
         var target=player();
         var before=jdbc.queryForObject("SELECT count(*) FROM community_award_vote",Long.class);

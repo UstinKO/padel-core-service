@@ -27,6 +27,9 @@ public final class AwardModels {
     public record RankedCandidate(Candidate candidate, long votes, boolean leader) {}
     public record CategoryResult(Category category, long totalVotes, List<RankedCandidate> candidates) {}
     public record Results(int year, boolean open, Instant closesAt, Instant updatedAt, List<CategoryResult> categories) {}
+    public record VoteDetail(long voterId, String voterName, Candidate candidate, Instant updatedAt) {}
+    public record VoteBreakdown(int year, Instant updatedAt, CategoryResult result, long voterCount,
+                                boolean reconciled, List<VoteDetail> votes) {}
     public record Overview(int year, boolean open, Instant closesAt, SelfVoting selfVoting,
                            List<Ballot> ballots, List<Vote> votes) {}
     public record Eligibility(long playerId, String name, boolean voter, boolean candidate) {}

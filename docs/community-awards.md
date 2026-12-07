@@ -48,3 +48,15 @@ POST `/api/players/me/awards/proposals` принимает text до 1500 сим
 повторное чтение. Шаблон `awards-admin.html`, JS `community-awards-admin.js` и отдельный
 CSS `community-awards-admin.css` поддерживают RU/ES/EN и телефон/компьютер.
 Публичной публикации итогов и победителей нет. [Интерфейс](../specs/features/LFPT-1844-private-award-results-ui.md).
+
+По поручению организатора от 7 декабря добавлена отдельная закрытая расшифровка:
+GET `/api/admin/community/awards/results/{category}/votes`. Прежний агрегат
+`/results` по-прежнему не содержит авторов. Новый ответ доступен только после
+той же проверки управления событием и имеет no-store. `VoteBreakdown` содержит
+сводку номинации `result`, строки `votes`, `voterCount`, `reconciled`, год и время
+снимка. `VoteDetail` показывает voterId, voterName, выбранного candidate и updatedAt.
+Читаются текущие строки community_award_vote с именами через LEFT JOIN, включая
+неактивные профили, без контактов. Истории выбора в таблице нет. Канонизация
+кандидата совпадает со сводкой; фактический ID голосовавшего не заменяется.
+Сверка проверяет уникальность голосующих и итог по каждому кандидату в одном
+REPEATABLE_READ-снимке. [Условия](../specs/features/LFPT-1853-award-vote-breakdown.md).
