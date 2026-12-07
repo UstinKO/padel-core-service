@@ -10,6 +10,8 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import java.util.List;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.clubs.Club;
@@ -38,6 +40,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.*;
@@ -60,6 +63,8 @@ class TelegramMessagePreviewIntegrationTest {
     @Autowired ParticipationRequestRepository requests;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+    @Autowired TelegramConfirmationComposer confirmations;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     @MockitoBean PlayerTelegramProperties properties;
     @MockitoBean PlayerTelegramApi api;
 
@@ -180,6 +185,65 @@ class TelegramMessagePreviewIntegrationTest {
     private Selection selection(Long id, Set<Group> groups, Set<Nivel> categories, Set<Long> include, Set<Long> exclude) {
         return new Selection(id, groups, categories, include, exclude, "Привет! До встречи.");
     }
+    @Test void confirmationPreviewRequiresRightsAndCsrfWithoutOpeningRequests() throws Exception {
+        var owner = owner(OwnerRole.ORGANIZER);
+        var event = event(owner);
+        var player = player("Просмотр", Nivel.C8); link(player);
+        row(event, player, RegistrationStatus.CONFIRMED);
+        when(api.available()).thenReturn(true);
+        String path = "/api/admin/tournaments/" + event.getId() + "/telegram/confirmations/preview";
+        mvc.perform(post(path).with(user(owner))).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(user(owner(OwnerRole.ORGANIZER))).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(playerUser(player)).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(user(owner)).with(csrf())).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.messages[0].language").value("ru"))
+                .andExpect(content().string(not(containsString("chatId"))))
+                .andExpect(content().string(not(containsString("generation"))));
+        assertThat(requests.findByRegistrationIdAndSupersededAtIsNull(
+                registrations.findByTournamentId(event.getId()).get(0).getId())).isEmpty();
+        verify(api, never()).send(anyLong(), anyString(), anyList());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void editedConfirmationIsDeliveredOnceAndDisconnectInvalidatesIt() throws Exception {
+        var owner = owner(OwnerRole.ORGANIZER);
+        var event = event(owner);
+        var player = player("Правка", Nivel.C8); link(player);
+        var row = row(event, player, RegistrationStatus.CONFIRMED);
+        when(api.available()).thenReturn(true);
+        when(api.send(anyLong(), anyString(), anyList())).thenReturn(new TelegramModels.Result("SENT", 123L));
+        try {
+            var preview = confirmations.preview(event.getId(), owner);
+            String path = "/api/admin/tournaments/" + event.getId() + "/telegram/confirmations/send";
+            var command = new TelegramConfirmationModels.Send(preview.draftId(), true,
+                    List.of(new TelegramConfirmationModels.Edit(row.getId(), "Новый текст\nБудьте за 15 минут")));
+            String payload = json.writeValueAsString(command);
+            mvc.perform(post(path).with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isOk());
+            verify(api).send(anyLong(), eq("Новый текст\nБудьте за 15 минут"), anyList());
+            mvc.perform(post(path).with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isConflict());
+            var next = player("Отключён", Nivel.C8); link(next);
+            var nextRow = row(event, next, RegistrationStatus.CONFIRMED);
+            var stale = confirmations.preview(event.getId(), owner);
+            connections.disconnect(next.getId());
+            var staleCommand = new TelegramConfirmationModels.Send(stale.draftId(), true,
+                    List.of(new TelegramConfirmationModels.Edit(nextRow.getId(), "Не отправлять")));
+            assertThatThrownBy(() -> confirmations.send(event.getId(), owner, staleCommand))
+                    .isInstanceOf(AccountException.class);
+            verify(api, times(1)).send(anyLong(), anyString(), anyList());
+        } finally {
+            var ids = registrations.findByTournamentId(event.getId()).stream().map(r -> r.getPlayer().getId()).toList();
+            jdbc.update("DELETE FROM marketing_registrations_db WHERE registration_id IN (SELECT id FROM tournament_registrations_db WHERE tournament_id=?)", event.getId());
+            jdbc.update("DELETE FROM tournament_registrations_db WHERE tournament_id=?", event.getId());
+            jdbc.update("DELETE FROM tournaments_db WHERE id=?", event.getId());
+            ids.forEach(id -> jdbc.update("DELETE FROM player_padel_db WHERE id=?", id));
+            jdbc.update("DELETE FROM club_db WHERE id=?", event.getClubId());
+        }
+    }
+
     private Owner owner(OwnerRole role) {
         return owners.saveAndFlush(Owner.builder().email(UUID.randomUUID() + "@example.test").password("fixture")
                 .firstName("Учебный").lastName("Организатор").role(role).isActive(true).build());
@@ -190,7 +254,7 @@ class TelegramMessagePreviewIntegrationTest {
                 .activo(true).emailConfirmado(true).preferredLocale("ru").build());
     }
     private Tournament event(Owner owner) {
-        var club = clubs.saveAndFlush(Club.builder().nombre("Учебный клуб").isActive(true).build());
+        var club = clubs.saveAndFlush(Club.builder().nombre("Учебный клуб " + UUID.randomUUID()).isActive(true).build());
         return events.saveAndFlush(Tournament.builder().nombre("Учебный турнир").ownerId(owner.getId()).clubId(club.getId())
                 .fechaInicio(LocalDate.now().plusDays(2)).horaInicio(LocalTime.NOON).tipo(TournamentType.AMERICANO_TEAMS)
                 .modalidad(Modalidad.DOBLES).generoFormato(GenderFormat.MASCULINO).categoriaNivel(Nivel.C8)

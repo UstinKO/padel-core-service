@@ -42,6 +42,7 @@ class PlayerTelegramMenuTest {
     private final ReceiptRegistrations receiptScope = mock(ReceiptRegistrations.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final PlayerTelegramOrganizerContact contact = mock(PlayerTelegramOrganizerContact.class);
     private final PlayerPadel player = PlayerPadel.builder().id(42L).nombre("Fixture").apellido("Player")
             .activo(true).email("fixture@example.test").preferredLocale("ru").build();
     private final UUID requestId = UUID.randomUUID();
@@ -56,7 +57,7 @@ class PlayerTelegramMenuTest {
                 new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelFixtureBot", false, 24, 3,
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
-                new PlayerTelegramMessages(source), delivery, api, new PlayerTelegramMenuProperties(true, true, 42L));
+                new PlayerTelegramMessages(source), delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact);
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
@@ -71,7 +72,7 @@ class PlayerTelegramMenuTest {
         return new Entry(event, id, 0L, RegistrationStatus.WAITLIST, Mode.INDIVIDUAL, null,
                 null, 2, ParticipationStatus.PENDING, List.of(new Participation(requestId, "Fixture Player",
                 ParticipationStatus.PENDING, false, List.of(ParticipationDtos.Decision.CONFIRM))),
-                false, false, false, null, List.of(Action.WITHDRAW), List.of());
+                false, false, false, null, List.of(Action.WITHDRAW), List.of(), false);
     }
 
     private String action(String value) {
@@ -92,6 +93,36 @@ class PlayerTelegramMenuTest {
                 argThat(rows -> rows.get(0).get(0).text().equals(label)
                         && rows.stream().flatMap(List::stream).noneMatch(b -> "m:receipts".equals(b.callbackData()))));
         verifyNoInteractions(participation);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ru,Связаться с организатором", "es,Contactar al organizador", "en,Contact the organizer"})
+    void contactUsesProfileLanguageAndOnlyOpensPersonalChat(String language, String label) {
+        player.setPreferredLocale(language);
+        when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_organizer"));
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
+        verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L), anyString(),
+                argThat(rows -> rows.get(0).get(0).text().equals(label)
+                        && rows.get(0).get(0).url().equals("https://t.me/fixture_organizer")
+                        && rows.get(0).get(0).callbackData() == null));
+        verifyNoInteractions(events, participation);
+    }
+
+    @Test void unconnectedPlayerCanContactOrganizerWithoutLinkingProfile() {
+        when(store.byUser(123L)).thenReturn(Optional.empty());
+        when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_organizer"));
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
+        verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L), contains("личный Telegram"),
+                argThat(rows -> rows.size() == 1 && rows.get(0).get(0).text().equals("Связаться с организатором")
+                        && rows.get(0).get(0).url().equals("https://t.me/fixture_organizer")));
+        verifyNoInteractions(events, participation);
+    }
+
+    @Test void unavailableContactExplainsWhereToFindOrganizerWithoutInventingLink() {
+        assertThat(menu.contact("contact", 123L, "ru")).isTrue();
+        verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L),
+                contains("Контакты организатора указаны на странице мероприятия"),
+                argThat(rows -> rows.stream().flatMap(List::stream).noneMatch(button -> button.url() != null)));
     }
 
     @Test void emptyEventsIsHelpfulWithoutMutations() {

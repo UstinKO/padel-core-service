@@ -64,7 +64,14 @@ try {
         // Старый эталон дважды сводил одних соперников. Новый сценарий проверен выше
         // независимыми инвариантами допуска, восьми участников и полного прохождения без повторов.
         continue;
-      } else if (['qualified-9', 'qualified-16'].includes(key)) {
+      } else if (['qualified-9', 'qualified-16', 'noShow'].includes(key)) {
+        // Для noShow старый эталон сохранял ошибочную сетку четырёх вместо семи.
+        // Структура 3 QF / прямой проход / 2 SF / финал и завершение проверены в noShow().
+        if (key === 'noShow') {
+          assert.deepEqual(actual[key].ranking.map(team => team.slice(0, 3)),
+            expected[key].ranking.map(team => team.slice(0, 3)), 'Рейтинг квалификации не изменён');
+          continue;
+        }
         assert.deepEqual(actual[key].initial.ranking.map(team => team.slice(0, 3)),
           expected[key].initial.ranking.map(team => team.slice(0, 3)), 'Рейтинг квалификации не изменён');
       } else assert.deepEqual(actual[key], expected[key], 'Неизменённые сценарии соответствуют принятому эталону');

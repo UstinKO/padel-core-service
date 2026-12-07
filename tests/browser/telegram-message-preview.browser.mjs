@@ -42,7 +42,8 @@ try {
         const context = await session(fixture.ownerEmail, language, width);
         await openEvent();
         assert.equal(await page.locator('[data-candidates] input').count(), 3);
-        assert.equal(await page.locator('[data-candidates] input:checked').count(), 0);
+        assert.equal(await page.locator('[data-candidates] input:checked').count(), 1);
+        assert.equal(await page.locator('[data-groups] input[value=MAIN]').isChecked(), true);
         await page.locator('[data-categories] input[value=C8]').check();
         await page.locator('[data-groups] input[value=MAIN]').check();
         assert.equal(await page.locator('[data-candidates] input:checked').count(), 2);

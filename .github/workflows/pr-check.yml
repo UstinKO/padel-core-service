@@ -509,7 +509,7 @@ jobs:
           - group: help
             classes: AdminSectionHelpBrowserTest,ActionHelpBrowserTest,ConductHistoryHelpBrowserTest,RegistrationSourceBrowserTest
           - group: admin
-            classes: IndividualActionHelpBrowserTest,AdminSessionBrowserTest,IndividualRankingBrowserTest,GuestProfileMergeBrowserTest,TelegramMessagePreviewBrowserTest
+            classes: IndividualActionHelpBrowserTest,AdminSessionBrowserTest,IndividualRankingBrowserTest,GuestProfileMergeBrowserTest,TelegramMessagePreviewBrowserTest,AwardBrowserTest
     name: browser-${{ matrix.group }}
     uses: ./.github/workflows/browser-check-group.yml
     with:

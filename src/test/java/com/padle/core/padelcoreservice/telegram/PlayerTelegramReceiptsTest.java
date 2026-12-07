@@ -44,7 +44,7 @@ class PlayerTelegramReceiptsTest {
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
                 new PlayerTelegramMessages(source), menu, access);
         when(registrations.enabled()).thenReturn(true);
-        when(registrations.allows(eq(42L), anyLong())).thenReturn(true);
+        when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
         when(connections.connection(42)).thenReturn(Optional.of(new Connection(42,123,123,true)));
         when(storage.player(42L)).thenReturn(Optional.of(new Player(42L, player.getLocale(), true, false)));
@@ -57,7 +57,7 @@ class PlayerTelegramReceiptsTest {
         return new Registration(row.getId(), row.getCancellationVersion(), row.getPlayer().getId(), row.getTournament().getId(),
                 row.getTournament().getNombre(), row.getTournament().getFechaHoraInicioCompleta(), true, false,
                 true, com.padle.core.application.registration.RegistrationStatus.CONFIRMED, true,
-                com.padle.core.application.tournament.TournamentStatus.FINALIZADO);
+                com.padle.core.application.tournament.TournamentStatus.FINALIZADO, "UTC", 120, null);
     }
     private List<List<Button>> buttons(TournamentRegistration row, long recipient) {
         return handler.buttons(new RegistrationRef(row.getId(), row.getCancellationVersion(), row.getPlayer().getId(),
@@ -92,7 +92,7 @@ class PlayerTelegramReceiptsTest {
         var row = row(100,"Событие А");
         var receiptId = UUID.randomUUID();
         when(receipts.upload(uploadId,42,123,false)).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
-        when(registrations.require(100,42,0)).thenReturn(choiceRow(row));
+        when(registrations.requireUpload(100,42,0)).thenReturn(choiceRow(row));
         var file = new ReceiptData.File("application/pdf",new byte[]{1});
         when(files.download("fixture-file")).thenReturn(file);
         when(intake.attach(uploadId,42,123,100,0,file)).thenReturn(new Receipt(receiptId,100,0,42,"Игрок","Событие А",
@@ -146,7 +146,7 @@ class PlayerTelegramReceiptsTest {
     }
 
     @Test void receiptPilotHidesButtonsOutsideItsScopeEvenWhenTheFeatureIsEnabled() {
-        when(registrations.allows(42L, 110L)).thenReturn(false);
+        when(registrations.canUpload(any(), eq(42L))).thenReturn(false);
         assertThat(buttons(row(100, "Вне пилота чеков"), 42)).isEmpty();
     }
 }

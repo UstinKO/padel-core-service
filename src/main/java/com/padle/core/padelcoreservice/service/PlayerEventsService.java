@@ -100,13 +100,14 @@ public class PlayerEventsService {
                         ? row.queueTime() : null,
                 row.waitlistPosition(), ownParticipation, reviews.stream().map(this::participation).toList(),
                 row.replacementNeeded(), row.replacementSearch(), Boolean.TRUE.equals(row.shareContacts()),
-                paymentStatus, open ? availableActions(row) : List.of(), open ? List.of() : cancellations);
+                paymentStatus, open ? availableActions(row) : List.of(), open ? List.of() : cancellations,
+                open && !row.acceptedTerms() && !LocalDateTime.now().isBefore(row.tournament().effectiveDeadlineCancelacion()));
     }
 
     private Entry previousCancellation(Entry entry, List<CancellationHistory.Entry> cancellations) {
         return new Entry(entry.event(), entry.registrationId(), entry.version(),
                 RegistrationStatus.CANCELLED, null, null, null, null, ParticipationStatus.NOT_REQUIRED,
-                List.of(), false, false, false, null, List.of(), cancellations);
+                List.of(), false, false, false, null, List.of(), cancellations, false);
     }
 
     @Transactional

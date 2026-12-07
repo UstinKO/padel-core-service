@@ -50,6 +50,10 @@ public final class AccountDestination {
         return safe(request.getParameter(PARAMETER));
     }
 
+    public static boolean awardPage(String value) {
+        return value != null && value.matches("/community/awards/2026(?:\\?lang=(?:es|ru|en))?");
+    }
+
     public static boolean asadoPage(String value) {
         return value != null && value.matches("/community/asado(?:\\?lang=(?:es|ru|en))?");
     }
