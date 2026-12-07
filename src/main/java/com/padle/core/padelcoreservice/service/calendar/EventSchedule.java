@@ -5,6 +5,8 @@ import com.padle.core.padelcoreservice.dto.TournamentDto;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Locale;
@@ -31,10 +33,14 @@ public final class EventSchedule {
     }
 
     public static Optional<Duration> duration(TournamentDto event) {
-        if (event.getDurationMinutes() != null) {
-            return Optional.of(event.getDurationMinutes()).filter(minutes -> minutes > 0).map(Duration::ofMinutes);
+        return duration(event.getDurationMinutes(), event.getDuracion());
+    }
+
+    public static Optional<Duration> duration(Integer minutes, String description) {
+        if (minutes != null) {
+            return Optional.of(minutes).filter(value -> value > 0).map(Duration::ofMinutes);
         }
-        return Optional.ofNullable(event.getDuracion()).flatMap(EventSchedule::parseDuration);
+        return Optional.ofNullable(description).flatMap(EventSchedule::parseDuration);
     }
 
     public static Optional<Integer> suggestedDurationMinutes(String description) {
@@ -78,8 +84,12 @@ public final class EventSchedule {
     }
 
     public static ZonedDateTime start(TournamentDto event) {
-        LocalDateTime local = event.getFechaInicio().atTime(event.getHoraInicio());
-        ZoneId zone = zone(event.getTimeZone());
+        return start(event.getFechaInicio(), event.getHoraInicio(), event.getTimeZone());
+    }
+
+    public static ZonedDateTime start(LocalDate date, LocalTime time, String timeZone) {
+        LocalDateTime local = date.atTime(time);
+        ZoneId zone = zone(timeZone);
         if (zone.getRules().getValidOffsets(local).size() != 1) {
             throw new IllegalArgumentException("calendar.unavailable");
         }

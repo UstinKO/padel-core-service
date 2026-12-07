@@ -860,3 +860,7 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 ## Асадо
 
 Отдельная запись с Telegram и количеством людей, независимая от падела. [Контракт и права](endpoints/asado.md).
+
+## Награды 2026
+
+GET `/community/awards/2026` — публичная новогодняя страница; GET `/admin/community/awards` — закрытый реестр допуска и предложений. [Контракт](community-awards.md).

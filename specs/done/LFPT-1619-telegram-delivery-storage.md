@@ -1,7 +1,7 @@
 # LFPT-1619: Feature многомодульный монолит, фаза 6 — выделить хранение доставки, опроса и подтверждений Telegram
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка непосредственно в [issue #1619](https://github.com/UstinKO/padel-core-service/issues/1619).

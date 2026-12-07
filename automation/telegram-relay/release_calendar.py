@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import re
 
 
-PHASE_SIX_RELEASE = "realese-2026.12.7"
+PHASE_SIX_RELEASE = "realese-2026.12.14"
 
 
 def active(refs, today):

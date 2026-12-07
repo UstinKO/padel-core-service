@@ -1,7 +1,7 @@
 # LFPT-1618: Feature многомодульный монолит, фаза 6 — выделить привязку Telegram и настройки игрока
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка непосредственно в [issue #1618](https://github.com/UstinKO/padel-core-service/issues/1618).

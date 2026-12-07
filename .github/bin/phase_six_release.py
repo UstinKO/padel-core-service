@@ -1,7 +1,6 @@
-"""Разовое поручение на выпуск после приёмки всей фазы хранения."""
+"""Проверка состава и завершения фазы хранения перед недельным выпуском."""
 
 from datetime import datetime, timedelta
-import os
 
 import release_flow as flow
 from phase_six import ISSUES, MILESTONE, PHASE_PARENT, STORAGE_PARENT, closes_issue, completed
@@ -22,7 +21,7 @@ def accepted(tip):
             return False
     # Две уже принятые задачи перенесены в кандидат отдельным PR.
     backport = flow.api("pulls/1743")
-    if backport["base"]["ref"] != SOURCE or not included(backport, tip):
+    if not included(backport, tip):
         print(f"Ожидается включение переноса #1743 в {SOURCE}.")
         return False
     remaining = set(ISSUES) - {1621, 1622}
@@ -71,36 +70,7 @@ def main():
     sha = flow.tip(SOURCE)
     if not accepted(sha) or not close_accepted_milestone():
         return
-    if today != version[0]:
-        print("Фаза завершена. Выкладка ожидает понедельника по Москве.")
-        return
-    released = flow.tags()
-    if max(released) >= version:
-        print("Этот или более новый выпуск уже зарегистрирован.")
-        return
-    flow.check_halt()
-    master = flow.tip("master")
-    flow.validate_candidate(version, sha, master, released)
-    name = f"Выпуск {SOURCE} ({sha})"
-    # Московский понедельник начинается в воскресенье по UTC.
-    period = f"{today - timedelta(days=1)}..{today}"
-    query = f"actions/workflows/production-release.yml/runs?event=workflow_dispatch&created={period}&per_page=100"
-    page = 1
-    while True:
-        runs = flow.api(query + f"&page={page}")["workflow_runs"]
-        if any(run["display_title"] == name for run in runs):
-            print("Выпуск этой ревизии уже запрошен.")
-            return
-        if len(runs) < 100:
-            break
-        page += 1
-    pr = flow.promotion_pr(SOURCE) if sha != master else ""
-    if flow.tip(SOURCE) != sha or datetime.now(flow.MOSCOW).date() != version[0]:
-        print("Кандидат или дата изменились. Требуется новый проход.")
-        return
-    flow.gh("workflow", "run", "production-release.yml", "--ref", os.environ["GITHUB_REF_NAME"],
-            "-f", f"source={SOURCE}", "-f", f"revision={sha}", "-f", f"pr={pr}")
-    print(f"Штатный выпуск {SOURCE} запрошен для {sha}.")
+    print(f"Фаза хранения принята в {SOURCE} на ревизии {sha}. Выкладка выполняется по недельному регламенту.")
 
 
 if __name__ == "__main__":

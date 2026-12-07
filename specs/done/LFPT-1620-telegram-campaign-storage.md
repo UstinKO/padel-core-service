@@ -1,7 +1,7 @@
 # LFPT-1620: Feature многомодульный монолит, фаза 6 — выделить хранение кампаний Telegram и их аудитории
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка в [issue #1620](https://github.com/UstinKO/padel-core-service/issues/1620).

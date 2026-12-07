@@ -22,8 +22,13 @@ class ReceiptRegistrationsTest {
             new ReceiptProperties(true, true, 42L, 10L));
 
     private Registration row(long player, long tournament, long version, RegistrationStatus status, TournamentStatus tournamentStatus) {
-        return new Registration(100, version, player, tournament, "Event", LocalDateTime.now(), true, false,
-                true, status, true, tournamentStatus);
+        return row(player, tournament, version, status, tournamentStatus, LocalDateTime.now());
+    }
+
+    private Registration row(long player, long tournament, long version, RegistrationStatus status,
+                             TournamentStatus tournamentStatus, LocalDateTime start) {
+        return new Registration(100, version, player, tournament, "Event", start, true, false,
+                true, status, true, tournamentStatus, "UTC", 120, null);
     }
 
     @Test void rejectsForeignPlayersEventsAndOldCancellationCycles() {
@@ -52,6 +57,21 @@ class ReceiptRegistrationsTest {
         when(storage.lockRegistration(10, 100)).thenReturn(Optional.of(good));
         assertThat(scope.lock(10, 100, 42, 2)).isEqualTo(good);
         assertThatThrownBy(() -> scope.lock(10, 100, 42, 1)).isInstanceOf(AccountException.class);
+    }
+
+    @Test void closedWindowBlocksNewUploadsButAllowsReview() {
+        var expired = row(42, 10, 2, RegistrationStatus.CONFIRMED, TournamentStatus.FINALIZADO,
+                LocalDateTime.now().minusDays(2));
+        when(storage.choices(42)).thenReturn(List.of(expired));
+        when(storage.registration(100)).thenReturn(Optional.of(expired));
+        when(storage.lockRegistration(10, 100)).thenReturn(Optional.of(expired));
+        assertThat(scope.choices(42)).isEmpty();
+        assertThatThrownBy(() -> scope.requireUpload(100, 42, 2))
+                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+        assertThatThrownBy(() -> scope.lockUpload(10, 100, 42, 2))
+                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+        assertThat(scope.require(100, 42, 2)).isEqualTo(expired);
+        assertThat(scope.lock(10, 100, 42, 2)).isEqualTo(expired);
     }
 
     @Test void flagAndIncompletePilotStayClosed() {

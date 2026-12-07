@@ -107,6 +107,8 @@ class TeamPlayoffEndToEndTest {
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @Autowired
     private PublicLiveService publicLive;
+    @Autowired
+    private TeamPlayoffOpponentSources opponentSources;
 
     private ListAppender<ILoggingEvent> logAppender;
 
@@ -306,14 +308,45 @@ class TeamPlayoffEndToEndTest {
                 .as("команда NO_SHOW не должна попасть ни в один матч плей-офф")
                 .isFalse();
 
-        // 7 активных команд (не степень двойки) → сетка на 4 (largestPowerOf2(7)), как если бы
-        // в турнире изначально было 7 команд.
         long seededTeams = playoffMatches.stream()
                 .flatMap(m -> Stream.of(m.getTeam1Id(), m.getTeam2Id()))
                 .filter(Objects::nonNull)
                 .distinct()
                 .count();
-        assertThat(seededTeams).isEqualTo(4);
+        assertThat(seededTeams).isEqualTo(7);
+        assertThat(matchRepository.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL)).hasSize(3);
+        playThroughPlayoff(tournamentId);
+        assertChampionAndRunnerUpDetermined(tournamentId);
+    }
+
+    @Test
+    void sevenTeamsKeepQualificationAndDirectSemifinalThroughFinal() {
+        long tournament = createTournament(7);
+        var participants = createTeams(tournament, 7);
+        runQualification(tournament, participants);
+        assertEachTeamPlayedExactlyTwoQualMatches(tournament, participants);
+        var qualification = matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
+                .stream().map(match -> List.of(match.getId(), match.getTeam1Games(), match.getTeam2Games())).toList();
+        long first = teamRepository.findPlayoffRankingByTournamentId(tournament).get(0).getId();
+        playoffService.initPlayoff(tournament);
+        assertThat(playoffService.getPlayoffMatches(tournament)).hasSize(6);
+        assertThat(opponentSources.read(tournament).direct()).singleElement()
+                .satisfies(direct -> assertThat(direct.team().id()).isEqualTo(first));
+        assertThat(playoffService.getQualRanking(tournament).getRanking()).filteredOn(team -> team.getId().equals(first))
+                .singleElement().satisfies(team -> assertThat(team.getTournamentStatus()).isEqualTo("ADVANCED"));
+        assertThatThrownBy(() -> playoffService.regeneratePlayoff(tournament))
+                .isInstanceOf(InvalidStateException.class).hasMessage("admin.playoff.swap.regen_blocked");
+        assertThat(playoffService.getPlayoffMatches(tournament)).hasSize(6);
+        assertThat(opponentSources.read(tournament).direct()).singleElement()
+                .satisfies(direct -> assertThat(direct.team().id()).isEqualTo(first));
+        playThroughPlayoff(tournament);
+        assertChampionAndRunnerUpDetermined(tournament);
+        assertPublicSnapshotMatchesBracket(tournament);
+        assertThat(publicLive.snapshot(tournament).metadata().phase().name()).isEqualTo("FINISHED");
+        assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
+                .stream().map(match -> List.of(match.getId(), match.getTeam1Games(), match.getTeam2Games())).toList())
+                .isEqualTo(qualification);
+        assertThatThrownBy(() -> playoffService.regeneratePlayoff(tournament)).isInstanceOf(InvalidStateException.class);
     }
 
     /**
@@ -871,14 +904,18 @@ class TeamPlayoffEndToEndTest {
             }
             anyEliminated = true;
 
-            List<AmericanoMatch> teamPlayoffMatches = playoffMatches.stream()
+            List<AmericanoMatch> lostPlayoffMatches = playoffMatches.stream()
                     .filter(m -> team.getId().equals(m.getTeam1Id()) || team.getId().equals(m.getTeam2Id()))
+                    .filter(AmericanoMatch::isCompleted)
+                    .filter(m -> team.getId().equals(m.getTeam1Id())
+                            ? m.getTeam1Games() < m.getTeam2Games() : m.getTeam2Games() < m.getTeam1Games())
                     .toList();
-            AmericanoMatch lastMatch = teamPlayoffMatches.get(teamPlayoffMatches.size() - 1);
 
-            assertThat(dto.getEliminatedStage())
-                    .as("eliminatedStage for team %d matches its last playoff match stage", team.getId())
-                    .isEqualTo(lastMatch.getPlayoffStage().name());
+            assertThat(lostPlayoffMatches)
+                    .as("team %d has exactly one playoff loss", team.getId())
+                    .singleElement().satisfies(lost -> assertThat(dto.getEliminatedStage())
+                            .as("eliminatedStage for team %d matches its losing playoff match", team.getId())
+                            .isEqualTo(lost.getPlayoffStage().name()));
             assertThat(dto.getEliminatedStage())
                     .as("eliminatedStage for team %d is a real pre-final playoff stage", team.getId())
                     .isIn("ROUND_OF_16", "QUARTER_FINAL", "SEMI_FINAL");

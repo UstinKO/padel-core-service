@@ -1,0 +1,103 @@
+name: Восстановление истории Team Playoff
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/playoff-history-maintenance.yml'
+      - 'automation/maintenance/**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Сначала audit, затем apply для сохранённой операции
+        required: true
+        type: choice
+        options: [audit, apply]
+      plan:
+        description: Только для audit — числовой JSON-план без имён и контактов
+        type: string
+      operation:
+        description: Только для apply — UUID из результата audit
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: playoff-history-maintenance
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: repair_history_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U test -d repair_history_test"
+          --health-interval=2s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверить синтетическое восстановление и отказ с откатом
+        env:
+          REPAIR_TEST_DSN: postgresql://test:test@localhost:5432/repair_history_test
+        run: python3 -m unittest discover -s automation/maintenance -p 'test_*.py' -v
+  server:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Подготовить проверенный скрипт
+        id: script
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, os
+          from pathlib import Path
+          raw = Path('automation/maintenance/playoff_history.py').read_bytes()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('code=' + base64.b64encode(raw).decode(), file=out)
+              print('sha=' + hashlib.sha256(raw).hexdigest(), file=out)
+          PY
+      - name: Выполнить ограниченную операцию без перезапуска приложения
+        env:
+          REPAIR_CODE: ${{ steps.script.outputs.code }}
+          REPAIR_SHA: ${{ steps.script.outputs.sha }}
+          REPAIR_MODE: ${{ inputs.mode }}
+          REPAIR_PLAN: ${{ inputs.plan }}
+          REPAIR_OPERATION: ${{ inputs.operation }}
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_KEY_NEW }}
+          envs: REPAIR_CODE,REPAIR_SHA,REPAIR_MODE,REPAIR_PLAN,REPAIR_OPERATION
+          timeout: 60s
+          command_timeout: 120s
+          script: |
+            set -eu
+            umask 077
+            python3 - <<'PY'
+            import base64, hashlib, os, subprocess, sys
+            from pathlib import Path
+            raw = base64.b64decode(os.environ['REPAIR_CODE'], validate=True)
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest != os.environ['REPAIR_SHA']:
+                raise SystemExit('Script hash mismatch')
+            root = Path('/opt/padel-app/maintenance/playoff-history')
+            root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            path = root / ('runner-' + digest + '.py')
+            if not path.exists():
+                with path.open('xb') as out:
+                    out.write(raw)
+                    out.flush()
+                    os.fsync(out.fileno())
+            if path.read_bytes() != raw:
+                raise SystemExit('Stored script mismatch')
+            command = [sys.executable, str(path), os.environ['REPAIR_MODE']]
+            if os.environ['REPAIR_OPERATION']:
+                command += ['--operation', os.environ['REPAIR_OPERATION']]
+            subprocess.run(command, check=True, timeout=100)
+            PY
