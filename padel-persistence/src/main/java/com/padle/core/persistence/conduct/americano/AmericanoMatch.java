@@ -3,6 +3,8 @@ package com.padle.core.persistence.conduct.americano;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
+import com.padle.core.application.conduct.history.ConductResultTarget;
+import com.padle.core.application.conduct.history.ConductSubject;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -17,7 +19,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AmericanoMatch {
+public class AmericanoMatch implements ConductResultTarget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -205,6 +207,11 @@ public class AmericanoMatch {
         } else {
             return team2Player1 != null ? team2Player1.getNombre() + " " + team2Player1.getApellido() : "?";
         }
+    }
+
+    @Override
+    public ConductSubject conductSubject() {
+        return ConductSubject.AMERICANO_MATCH;
     }
 
     public record Outcome(Boolean firstWinner) {}

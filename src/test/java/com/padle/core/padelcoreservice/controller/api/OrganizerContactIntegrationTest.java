@@ -4,12 +4,12 @@ import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.exception.OrganizerContactException;
-import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
@@ -54,7 +54,6 @@ class OrganizerContactIntegrationTest {
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentService service;
-    @Autowired TournamentMapper mapper;
     @Autowired EntityManager em;
     private static final AtomicInteger IP = new AtomicInteger();
     private String ip;
@@ -83,7 +82,7 @@ class OrganizerContactIntegrationTest {
         assertThat(saved.getContactoOrganizador()).isEqualTo(saved.getOrganizerPhone());
         assertThat(saved.getOrganizerName()).isEqualTo("QA organizer");
         assertThat(saved.getOrganizerContactOriginal()).isEqualTo("011 15-2345-6789");
-        var edited = mapper.toDto(saved);
+        var edited = service.getTournamentDtoById(id).orElseThrow();
         edited.setOrganizerPhone("https://wa.me/34612345678?text=Hola");
         service.updateTournament(id, edited, actor).orElseThrow();
         em.flush(); em.clear();
@@ -96,11 +95,11 @@ class OrganizerContactIntegrationTest {
 
     @Test
     void legacyIsResolvedWithoutWritingAndOriginalSurvivesCorrection() {
-        Tournament old = mapper.toEntity(dto(TournamentType.AMERICANO));
-        old.setOwnerId(actor.getId());
-        old.setNombre("Legacy QA");
-        old.setContactoOrganizador("QA organizer +54 (9) 11 2345-6789");
-        old = tournaments.saveAndFlush(old);
+        var old = tournaments.saveAndFlush(Tournament.builder().clubId(club.getId()).ownerId(actor.getId())
+                .nombre("Legacy QA").fechaInicio(LocalDate.of(2040, 1, 1)).horaInicio(LocalTime.of(14, 0))
+                .generoFormato(GenderFormat.MASCULINO).categoriaNivel(Nivel.C6)
+                .tipo(TournamentType.AMERICANO).modalidad(Modalidad.INDIVIDUAL)
+                .cupoMax(16).precio(BigDecimal.ZERO).contactoOrganizador("QA organizer +54 (9) 11 2345-6789").build());
         Long id = old.getId(); em.clear();
         var view = service.getTournamentDtoById(id).orElseThrow();
         assertThat(view.getOrganizerName()).isEqualTo("QA organizer");

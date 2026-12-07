@@ -22,7 +22,8 @@ IDENTITY_CLASSES = {
                  'PasswordResetTokenMapper', 'PasswordResetTokenMapperImpl',
                  'OwnerEntity', 'OwnerRepository', 'JpaOwnerAccounts', 'OwnerAccountMapper', 'OwnerAccountMapperImpl',
                  'PlayerPadel', 'PlayerRepository', 'JpaPlayerProfiles', 'PlayerProfileMapper', 'PlayerProfileMapperImpl',
-                 'JdbcGuestProfileClaims', 'JdbcGuestProfileHistory')
+                 'JdbcGuestProfileClaims', 'JdbcGuestProfileHistory', 'JdbcProfileMergePreparation',
+                 'JpaProfileMergePlayers', 'JpaPlayerDuplicateAuditSource')
 }
 TOURNAMENT_ENTITIES = {
     PERSISTENCE + 'tournament/' + name + '.class' for name in ('Tournament', 'TournamentRegistration', 'Payment')
@@ -32,7 +33,10 @@ TOURNAMENT_CLASSES = TOURNAMENT_ENTITIES | {
     for name in ('TournamentRepository', 'TournamentRegistrationRepository', 'PaymentRepository',
                  'PublicCatalogSpecification', 'JpaPublicTournamentCatalog', 'JpaTournamentListDetails',
                  'CatalogEventMapper', 'CatalogEventMapperImpl', 'MarketingEntityListener', 'MarketingJournal', 'JdbcMarketingEvents',
-                 'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements')
+                 'JdbcRegistrationCancellationHistory', 'JdbcRegistrationAttributionSnapshots', 'JdbcPairSettlements',
+                 'JpaTournamentAccessLookup', 'JpaTournamentCardStore',
+                 'TournamentStorageMapper', 'TournamentStorageMapperImpl', 'JpaTournamentEmailReminders',
+                 'TournamentEmailReminderMapper', 'TournamentEmailReminderMapperImpl')
 }
 KING_OF_COURT_MODELS = ('TournamentKingOfCourt', 'KingOfCourtRound', 'KingOfCourtCourt',
                         'CourtTeam', 'KingOfCourtMatchResult', 'KingOfCourtPlayerStats')
@@ -69,6 +73,8 @@ RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+PUBLIC_LIVE_CLASSES = {PERSISTENCE + 'conduct/live/' + name + '.class'
+                       for name in ('JpaPublicLiveData', 'PublicLiveDataMapper', 'PublicLiveDataMapperImpl')}
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
 SOCIAL_PACKAGE_ADAPTER = PERSISTENCE + 'publication/JdbcTournamentSocialPackages'
 TELEGRAM_CAMPAIGN_ADAPTER = PERSISTENCE + 'telegram/JdbcTelegramCampaignStore'
@@ -76,8 +82,12 @@ PREVIEW_ADAPTERS = {PERSISTENCE + 'preview/' + name + '.class' for name in (
     'JdbcPreviewDatabaseVerifier', 'JdbcPreviewFixtureState', 'JdbcPreviewFixtureStorage', 'JpaPlayoffPilotResults')}
 ELO_ADAPTERS = {PERSISTENCE + 'elo/' + name + '.class' for name in (
     'JdbcEloMatchHistory', 'JdbcPreviewEloCorrections', 'JdbcEloPilotFeedback')}
+TEST_TOOL_ADAPTERS = {PERSISTENCE + 'testtournament/' + name + '.class' for name in (
+    'JdbcManualTournamentRegistration', 'JdbcTestTournamentPlayers', 'JdbcTestTournamentRoster',
+    'JdbcTestTournamentRosterReader', 'TestRegistrationWrites')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
+            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -88,8 +98,75 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
                PERSISTENCE + 'telegram/JpaLegacyTelegramPlayers.class', PERSISTENCE + 'telegram/JpaLegacyTelegramReminders.class',
                PERSISTENCE + 'telegram/JpaTelegramAudienceData.class', PERSISTENCE + 'telegram/JpaTelegramParticipationData.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
-               PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'PersistenceConfiguration.class'})
+               PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'results/JdbcAdminXlsxExportSource.class',
+               PERSISTENCE + 'PersistenceConfiguration.class'})
+REQUIRED.update(PERSISTENCE + path + '.class' for path in (
+    'identity/JpaPlayerDirectory', 'identity/JpaPlayerSidePreferences',
+    'tournament/JpaPlayerTournamentReads', 'tournament/PlayerTournamentSnapshotMapperImpl',
+    'tournament/JpaPlayerEventRegistrations', 'tournament/PlayerEventRegistrationMapperImpl',
+    'tournament/JpaTournamentRegistrations', 'tournament/RegistrationSnapshotMapper', 'tournament/RegistrationSnapshotMapperImpl',
+    'tournament/JpaPairRegistrations', 'tournament/PairRegistrationMapper', 'tournament/PairRegistrationMapperImpl',
+    'tournament/JpaSoloRosterPayments', 'tournament/SoloRosterPaymentMapper', 'tournament/SoloRosterPaymentMapperImpl',
+    'tournament/JpaPayments', 'tournament/PaymentStorageMapper', 'tournament/PaymentStorageMapperImpl',
+    'conduct/americano/JpaSoloRosterTeamStore', 'conduct/americano/SoloRosterTeamMapper',
+    'conduct/americano/SoloRosterTeamMapperImpl'))
 LEGACY = 'com/padle/core/padelcoreservice/'
+TOURNAMENT_ACCESS_SERVICE = CLASSES + LEGACY + 'service/TournamentAccessService.class'
+TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAccessLookup'
+TOURNAMENT_SERVICE = CLASSES + LEGACY + 'service/TournamentService.class'
+TOURNAMENT_CARD_PORT = b'com/padle/core/application/tournament/TournamentCardStore'
+TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'controller/admin/AdminController', 'controller/view/TournamentViewController',
+    'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl',
+    'service/contact/OrganizerContacts')}
+REGISTRATION_PORT = b'com/padle/core/application/registration/TournamentRegistrations'
+PAIR_REGISTRATION_PORT = b'com/padle/core/application/registration/PairRegistrations'
+PAIR_REGISTRATION_SERVICE = CLASSES + LEGACY + 'service/DoubleTournamentRegistrationService.class'
+SOLO_ROSTER_PORTS = {
+    CLASSES + LEGACY + 'service/SoloRosterService': (
+        PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT, b'com/padle/core/application/registration/SoloRosterPayments'),
+    CLASSES + LEGACY + 'service/SoloRosterPlayers': (
+        b'com/padle/core/application/identity/PlayerProfiles', b'com/padle/core/application/identity/PlayerDirectory',
+        b'com/padle/core/application/identity/PlayerContacts'),
+    CLASSES + LEGACY + 'service/SoloRosterTeams': (
+        PAIR_REGISTRATION_PORT, b'com/padle/core/application/conduct/americano/SoloRosterTeamStore',
+        b'com/padle/core/application/registration/SoloRosterPayments'),
+}
+PAYMENTS_PORT = b'com/padle/core/application/registration/Payments'
+PAIR_SETTLEMENTS_PORT = b'com/padle/core/application/registration/PairSettlements'
+PAYMENT_CLIENT_PORTS = {
+    CLASSES + LEGACY + 'service/PaymentService': (PAYMENTS_PORT, PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT),
+    CLASSES + LEGACY + 'service/PairTermsService': (
+        PAYMENTS_PORT, PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT, PAIR_SETTLEMENTS_PORT),
+    CLASSES + LEGACY + 'service/PairSettlementService': (PAIR_REGISTRATION_PORT, PAIR_SETTLEMENTS_PORT),
+    CLASSES + LEGACY + 'mapper/PaymentMapper': (PAYMENTS_PORT + b'$Entry',),
+    CLASSES + LEGACY + 'mapper/PaymentMapperImpl': (PAYMENTS_PORT + b'$Entry',),
+}
+EMAIL_REMINDERS_PORT = b'com/padle/core/application/tournament/TournamentEmailReminders'
+EMAIL_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/IndividualTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
+    CLASSES + LEGACY + 'service/PairTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
+    CLASSES + LEGACY + 'service/TournamentNotificationService': (REGISTRATION_PORT + b'$View',),
+    CLASSES + LEGACY + 'service/EmailService': (b'com/padle/core/application/identity/PlayerIdentity',),
+}
+PUBLIC_LIVE_PORT = b'com/padle/core/application/conduct/live/PublicLiveData'
+HISTORY_PORT = b'com/padle/core/application/conduct/history/'
+PUBLIC_LIVE_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'service/PublicLiveService': (PUBLIC_LIVE_PORT,),
+    CLASSES + LEGACY + 'mapper/PublicLiveMapper': (PUBLIC_LIVE_PORT + b'$MatchLinks', PUBLIC_LIVE_PORT + b'$KingCourt'),
+    CLASSES + LEGACY + 'mapper/PublicLiveMapperImpl': (PUBLIC_LIVE_PORT + b'$KingPlayer',),
+    CLASSES + LEGACY + 'service/conduct/TournamentConductHistory': (
+        HISTORY_PORT + b'ConductResultTarget', HISTORY_PORT + b'ConductSnapshots', HISTORY_PORT + b'ConductVersions'),
+}
+REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
+    'service/IndividualRegistrationService', 'service/TournamentParticipationService',
+    'service/DoubleTournamentRegistrationService', 'service/GuestPartnerNotice',
+    'service/cancellation/RegistrationCancellationService',
+    'service/ParticipationRequests', 'service/ParticipantPreferences',
+    'mapper/TournamentRegistrationMapper', 'mapper/TournamentRegistrationMapperImpl')} | SOLO_ROSTER_PORTS.keys()
 LEGACY_STORAGE = {
     LEGACY + name
     for name in ('model/Club', 'repository/ClubRepository', 'mapper/ClubMapper',
@@ -134,14 +211,39 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'controller/admin/TournamentAuditExportController', 'results/ResultExportController', 'results/ResultSnapshot',
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
+    'service/TournamentAccessService',
     'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
     'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
     'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',
     'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
     'rating/feedback/EloPilotFeedbackService'))
+TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name in (
+    'TestTournamentController', 'TestManualRegistrationController', 'TestTournamentPlayersController',
+    'TestTournamentRosterController', 'TestTournamentStatsResponse', 'TestRegistrationMessages'))
+TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
+                 b'admin_registration_requests_db')
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
+IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'service/AccountService', 'service/PlayerRegistrationService', 'service/PlayerContactService',
+    'service/PlayerPhoneGuard', 'service/PasswordResetService', 'service/GuestProfileClaimService',
+    'service/PlayerDuplicatesAuditService', 'security/PlayerUserService',
+    'security/oauth2/CustomOAuth2UserService', 'security/oauth2/OAuth2UserManagementService',
+    'mapper/PlayerMapper', 'mapper/PlayerMapperImpl', 'mapper/PlayerPrincipalMapper',
+    'mapper/PlayerPrincipalMapperImpl', 'mapper/PlayerSummaryMapper', 'mapper/PlayerSummaryMapperImpl',
+    'controller/AuthController', 'controller/api/AccountController', 'controller/api/GuestProfileClaimController',
+    'controller/api/PlayerContactController')}
+PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
+    'controller/PlayerPadelController', 'controller/player/PerfilController',
+    'controller/player/PlayerDashboardController', 'controller/api/PlayerEventsController',
+    'service/PlayerDirectoryService', 'service/PlayingSideService', 'service/ParticipantPreferences',
+    'service/PlayerEventsService', 'service/PlayerParticipationReviews', 'service/PlayerTournamentViews',
+    'dto/PlayerPage', 'mapper/PlayerEventsMapper', 'mapper/PlayerEventsMapperImpl',
+    'mapper/PlayingSideMapper', 'mapper/PlayingSideMapperImpl',
+    'mapper/PlayerTournamentViewMapper', 'mapper/PlayerTournamentViewMapperImpl')}
+IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
+ADMIN_XLSX_CONTROLLER = CLASSES + LEGACY + 'controller/test/DataExportController'
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
 FORBIDDEN = (
@@ -209,13 +311,84 @@ def check_archive(path, source):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
             raise ValueError('В bootstrap осталась копия перенесённого класса хранения')
+        if ADMIN_XLSX_CONTROLLER + '.class' not in names:
+            raise ValueError('В bootstrap отсутствует контроллер административной выгрузки XLSX')
+        if TOURNAMENT_ACCESS_SERVICE not in names or TOURNAMENT_ACCESS_PORT not in app.read(TOURNAMENT_ACCESS_SERVICE):
+            raise ValueError('В bootstrap отсутствует проверка прав турнира через прикладной порт')
+        if TOURNAMENT_SERVICE not in names or TOURNAMENT_CARD_PORT not in app.read(TOURNAMENT_SERVICE):
+            raise ValueError('В bootstrap отсутствует работа с карточкой через прикладной порт')
+        missing_tournament_cards = {client + '.class' for client in TOURNAMENT_CARD_CLIENTS}.difference(names)
+        if missing_tournament_cards:
+            raise ValueError('В bootstrap отсутствуют клиенты карточки: ' + ', '.join(sorted(missing_tournament_cards)))
+        missing_registration = {client + '.class' for client in REGISTRATION_SCENARIOS}.difference(names)
+        if missing_registration:
+            raise ValueError('В bootstrap отсутствуют клиенты регистрации: ' + ', '.join(sorted(missing_registration)))
+        if REGISTRATION_PORT not in app.read(TOURNAMENT_SERVICE):
+            raise ValueError('TournamentService должен читать состав через прикладной порт')
+        if PAIR_REGISTRATION_PORT not in app.read(PAIR_REGISTRATION_SERVICE):
+            raise ValueError('Сервис регистрации пар должен использовать прикладной порт')
+        for service, ports in SOLO_ROSTER_PORTS.items():
+            if any(port not in app.read(service + '.class') for port in ports):
+                raise ValueError('Сервис одиночных заявок должен использовать прикладные порты: ' + service)
+        for client, ports in PAYMENT_CLIENT_PORTS.items():
+            path = client + '.class'
+            if path not in names or any(port not in app.read(path) for port in ports):
+                raise ValueError('Клиент оплаты должен использовать прикладные контракты: ' + client)
+        for client, contracts in EMAIL_CLIENT_CONTRACTS.items():
+            path = client + '.class'
+            if path not in names or any(contract not in app.read(path) for contract in contracts):
+                raise ValueError('Клиент почтовых уведомлений должен использовать прикладные контракты: ' + client)
+        for client, contracts in PUBLIC_LIVE_CLIENT_CONTRACTS.items():
+            path = client + '.class'
+            if path not in names or any(contract not in app.read(path) for contract in contracts):
+                raise ValueError('Клиент публичного табло или истории должен использовать прикладные контракты: ' + client)
+        missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
+        if missing_identity:
+            raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
+        missing_player_reads = {client + '.class' for client in PLAYER_READ_CLIENTS}.difference(names)
+        if missing_player_reads:
+            raise ValueError('В bootstrap отсутствуют клиенты кабинета: ' + ', '.join(sorted(missing_player_reads)))
         participation_types = tuple(path.removesuffix('.class').encode() for path in PARTICIPATION_CLASSES)
         for name in names:
             if name.startswith(CLASSES) and name.endswith('.class'):
                 code = app.read(name)
+                enclosing_class = name.removesuffix('.class').split('$', 1)[0]
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
-                if name == CLASSES + LEGACY + 'service/TournamentService.class' and any(
+                if name.removesuffix('.class').split('$', 1)[0] == ADMIN_XLSX_CONTROLLER and any(
+                        marker in code for marker in DATABASE_TYPES + (b'SELECT ', b'/repository/')):
+                    raise ValueError('Контроллер административной выгрузки обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in IDENTITY_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
+                    raise ValueError('Клиент identity обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in PLAYER_READ_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
+                    raise ValueError('Клиент кабинета обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in TOURNAMENT_CARD_CLIENTS and any(
+                        marker in code for marker in DATABASE_TYPES + (b'tournaments_db', b'SELECT ')):
+                    raise ValueError('Клиент карточки турнира обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in REGISTRATION_SCENARIOS and any(
+                        marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (b'SELECT ',)):
+                    raise ValueError('Сценарий регистрации обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in PAYMENT_CLIENT_PORTS and any(
+                        marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (
+                            b'org/hibernate/', b'payments_db', b'pair_cancellations_db', b'marketing_events_db',
+                            b'SELECT ',)):
+                    raise ValueError('Клиент оплаты обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in EMAIL_CLIENT_CONTRACTS and any(
+                        marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (
+                            b'org/hibernate/', b'SELECT ', b'/service/LegacyGuestPartnerNotice')):
+                    raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
+                if enclosing_class in PUBLIC_LIVE_CLIENT_CONTRACTS and (
+                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/',))
+                        or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
+                    raise ValueError('Клиент публичного табло или истории обращается к БД в обход порта: ' + name)
+                if name == TOURNAMENT_SERVICE and any(
+                        marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
+                                                      b'/conduct/kingofcourt/TournamentKingOfCourtRepository',
+                                                      b'findTopByOrderByCreatedAtDesc', b'findTop5ByOwnerIdOrderByCreatedAtDesc')):
+                    raise ValueError('Запросы администрирования остались в TournamentService')
+                if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'jakarta/persistence/criteria/', b'org/springframework/data/jpa/domain/Specification',
                                                       b'countStatusesByTournamentIds', b'countConfirmedPairsByTournamentIds',
                                                       b'countWaitlistPairsByTournamentIds')):
@@ -244,6 +417,14 @@ def check_archive(path, source):
                     raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
                 if any(marker in code for marker in participation_types):
                     raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
+        for facade in TEST_TOOL_CLIENTS:
+            if facade + '.class' not in names:
+                raise ValueError('В bootstrap отсутствует HTTP-адаптер тестовых турниров: ' + facade)
+        for name in names:
+            if name.endswith('.class') and name.removesuffix('.class').split('$', 1)[0] in TEST_TOOL_CLIENTS:
+                code = app.read(name)
+                if any(marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL):
+                    raise ValueError('Тестовый инструмент обращается к БД в обход порта: ' + name)
         for facade in STORAGE_CLIENTS:
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):

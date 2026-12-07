@@ -1,18 +1,21 @@
 package com.padle.core.padelcoreservice.controller;
 
 import com.padle.core.padelcoreservice.security.AccountDestination;
-import com.padle.core.padelcoreservice.mapper.PlayerPrincipalMapper;
 import com.padle.core.padelcoreservice.config.RecaptchaProperties;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.security.TournamentLogin;
+import com.padle.core.padelcoreservice.security.PlayerUserService;
 import com.padle.core.padelcoreservice.service.PlayerContactService;
 import jakarta.validation.Validator;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
+import com.padle.core.padelcoreservice.dto.PlayerPage;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
+import com.padle.core.padelcoreservice.service.PlayerRegistrationService;
+import com.padle.core.padelcoreservice.service.PlayerDirectoryService;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.RecaptchaService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,8 +25,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,8 +36,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -46,6 +51,9 @@ import java.util.Set;
 public class PlayerPadelController {
 
     private final PlayerService playerService;
+    private final PlayerDirectoryService playerDirectory;
+    private final PlayerRegistrationService registration;
+    private final PlayerUserService playerUsers;
     private final RecaptchaService recaptchaService;
     private final RecaptchaProperties recaptchaProperties;
     private final RateLimitFilter rateLimitFilter;
@@ -122,12 +130,12 @@ public class PlayerPadelController {
 
         try {
             // 1. Регистрируем игрока
-            PlayerResponseDto jugadorRegistrado = playerService.registrarJugador(request);
+            PlayerResponseDto jugadorRegistrado = registration.register(request);
             log.info("✅ Jugador registrado: {} (IP: {})", jugadorRegistrado.getEmail(), ip);
 
             // 2. Автоматический вход
             try {
-                var player = PlayerPrincipalMapper.INSTANCE.toPrincipal(playerService.getPlayerByEmail(request.getEmail()));
+                var player = playerUsers.loadUserByUsername(request.getEmail());
 
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(
@@ -206,7 +214,7 @@ public class PlayerPadelController {
         }
 
         try {
-            PlayerResponseDto jugadorRegistrado = playerService.registrarJugador(request);
+            PlayerResponseDto jugadorRegistrado = registration.register(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(jugadorRegistrado);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -216,8 +224,11 @@ public class PlayerPadelController {
     @GetMapping("/api")
     @ResponseBody
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
-    public ResponseEntity<Page<PlayerResponseDto>> obtenerTodosJugadoresApi(Pageable pageable) {
-        return ResponseEntity.ok(playerService.obtenerTodosJugadores(pageable));
+    public ResponseEntity<PlayerPage> obtenerTodosJugadoresApi(HttpServletRequest request) {
+        var sort = Optional.ofNullable(request.getParameterValues("sort")).stream().flatMap(Arrays::stream)
+                .map(item -> UriUtils.decode(item, StandardCharsets.UTF_8)).toList();
+        return ResponseEntity.ok(playerDirectory.obtenerTodosJugadores(
+                request.getParameter("page"), request.getParameter("size"), sort));
     }
 
     @GetMapping("/api/{id}")
@@ -225,7 +236,7 @@ public class PlayerPadelController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
     public ResponseEntity<?> obtenerJugadorPorIdApi(@PathVariable Long id) {
         try {
-            PlayerResponseDto jugador = playerService.obtenerJugadorPorId(id);
+            PlayerResponseDto jugador = playerDirectory.obtenerJugadorPorId(id);
             return ResponseEntity.ok(jugador);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());

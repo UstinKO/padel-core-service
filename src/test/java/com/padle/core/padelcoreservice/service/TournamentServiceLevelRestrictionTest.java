@@ -1,34 +1,27 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.Placement;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.Spy;
-import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.application.registration.RegistrationCancellationHistory;
 import static org.mockito.Mockito.mock;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -43,7 +36,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -59,27 +51,15 @@ class TournamentServiceLevelRestrictionTest {
     private static final long TOURNAMENT_ID = 1L;
     private static final long PLAYER_ID = 2L;
 
-    @Mock private TournamentRepository tournamentRepository;
-    @Mock private TournamentRegistrationRepository registrationRepository;
-    @Mock private TournamentMapper tournamentMapper;
+    @Mock private TournamentCardStore tournaments;
+    @Mock private TournamentRegistrations registrations;
     @Mock private TournamentRegistrationMapper registrationMapper;
     @Mock private InternalClubReadPort clubReads;
-    @Mock private PlayerRepository playerRepository;
-    @Mock private TournamentKingOfCourtRepository tournamentKingOfCourtRepository;
+    @Mock private PlayerProfiles profiles;
     @Mock private EmailService emailService;
-    @Mock private TournamentAccessService tournamentAccessService;
-    @Mock private AmericanoPlayerRepository americanoPlayerRepository;
-    @Mock private AmericanoRoundRepository americanoRoundRepository;
-    @Mock private AmericanoMatchRepository americanoMatchRepository;
-    @Mock private AmericanoTeamRepository americanoTeamRepository;
-    @Mock private KingOfCourtPlayerStatsRepository kingOfCourtPlayerStatsRepository;
     @Mock private MessageSource messageSource;
 
-    @Spy
-    private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null);
-
-    @InjectMocks private TournamentService tournamentService;
+    @InjectMocks private IndividualRegistrationService service;
 
     private Tournament tournament;
     private PlayerPadel player;
@@ -104,8 +84,8 @@ class TournamentServiceLevelRestrictionTest {
                 .nivelJugador(Nivel.C8)
                 .build();
 
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
-        when(playerRepository.findById(PLAYER_ID)).thenReturn(Optional.of(player));
+        when(tournaments.lock(TOURNAMENT_ID)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
+        when(profiles.findById(PLAYER_ID)).thenAnswer(call -> Optional.of(new PlayerProfileMapperImpl().toProfile(player)));
     }
 
     @Test
@@ -114,14 +94,14 @@ class TournamentServiceLevelRestrictionTest {
         when(messageSource.getMessage(eq("tournament.register.level_mismatch"), any(), any(Locale.class)))
                 .thenReturn("Tu nivel actual es C8. El registro al torneo de categoría C6 no está disponible.");
 
-        assertThatThrownBy(() -> tournamentService.registerPlayer(TOURNAMENT_ID, PLAYER_ID))
+        assertThatThrownBy(() -> service.register(TOURNAMENT_ID, PLAYER_ID))
                 .isInstanceOf(TournamentRegistrationException.class)
                 .isNotInstanceOf(PlayerLevelRequiredException.class)
                 .hasMessageContaining("C8")
                 .hasMessageContaining("C6");
 
         // El chequeo de nivel ocurre antes de leer/escribir la inscripción existente
-        Mockito.verifyNoInteractions(registrationRepository);
+        Mockito.verifyNoInteractions(registrations);
     }
 
     @Test
@@ -130,10 +110,10 @@ class TournamentServiceLevelRestrictionTest {
         when(messageSource.getMessage(eq("tournament.register.level_required"), any(), any(Locale.class)))
                 .thenReturn("Para inscribirte en este torneo primero tenés que indicar tu nivel en tu perfil.");
 
-        assertThatThrownBy(() -> tournamentService.registerPlayer(TOURNAMENT_ID, PLAYER_ID))
+        assertThatThrownBy(() -> service.register(TOURNAMENT_ID, PLAYER_ID))
                 .isInstanceOf(PlayerLevelRequiredException.class);
 
-        Mockito.verifyNoInteractions(registrationRepository);
+        Mockito.verifyNoInteractions(registrations);
     }
 
     @Test
@@ -141,7 +121,7 @@ class TournamentServiceLevelRestrictionTest {
         tournament.setCategoriaNivel(Nivel.C7); // C8 vs C7 — una categoría de diferencia, permitido
         stubSuccessfulRegistration();
 
-        assertThat(tournamentService.registerPlayer(TOURNAMENT_ID, PLAYER_ID)).isNotNull();
+        assertThat(service.register(TOURNAMENT_ID, PLAYER_ID)).isNotNull();
     }
 
     @Test
@@ -150,19 +130,13 @@ class TournamentServiceLevelRestrictionTest {
         tournament.setCategoriaNivel(Nivel.C6); // seguiría siendo "lejos" de C8, pero CANCHA_ABIERTA está exenta
         stubSuccessfulRegistration();
 
-        assertThat(tournamentService.registerPlayer(TOURNAMENT_ID, PLAYER_ID)).isNotNull();
+        assertThat(service.register(TOURNAMENT_ID, PLAYER_ID)).isNotNull();
     }
 
     private void stubSuccessfulRegistration() {
-        when(registrationRepository.findByTournamentIdAndPlayerId(TOURNAMENT_ID, PLAYER_ID))
-                .thenReturn(Optional.empty());
-        // Modalidad.INDIVIDUAL (ver setUp) — registerPlayer cuenta plazas ocupadas con
-        // countActiveRegistrations, no countUniquePairs (esa es la rama DOBLES).
-        when(registrationRepository.countActiveRegistrations(TOURNAMENT_ID)).thenReturn(0L);
-        when(registrationRepository.countByTournamentIdAndStatus(anyLong(), any())).thenReturn(0L);
-        when(registrationRepository.save(any(TournamentRegistration.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        when(registrationMapper.toDto(any(TournamentRegistration.class)))
-                .thenReturn(new TournamentRegistrationDto());
+        var row = mock(View.class);
+        when(registrations.register(eq(TOURNAMENT_ID), eq(PLAYER_ID), eq(Placement.confirmed(1)), any()))
+                .thenReturn(row);
+        when(registrationMapper.toDto(row)).thenReturn(new TournamentRegistrationDto());
     }
 }

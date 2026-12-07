@@ -47,6 +47,26 @@ try {
         await navigate(page,()=>page.locator('form.auth-form button[type=submit]').click());
         const url = new URL(`/tournaments/team-playoff/admin/${scenario.event}?lang=ru`,base).href;
         assert.equal((await page.goto(url)).status(),200);
+        if (scenario.pairs === 7) {
+            await page.locator('#adminPlayoffGraph .graph-direct').waitFor();
+            assert.equal(await page.locator('#adminPlayoffGraph .graph-direct').count(), 1);
+            const snapshot = await page.locator('#playoffOpponentSources').getAttribute('data-url');
+            const data = await (await context.request.get(new URL(snapshot, base).href)).json();
+            assert.equal(data.matches.filter(match => match.stage === 'QUARTER_FINAL').length, 3);
+            assert.equal(data.matches.filter(match => match.stage === 'SEMI_FINAL').length, 2);
+            assert.equal(data.direct.length, 1);
+            assert.equal(data.direct[0].state, 'CONFIRMED');
+            assert.equal(data.matches.find(match => match.matchId === data.direct[0].destinationMatchId).stage, 'SEMI_FINAL');
+            const labels = {ru:'Прямой выход',es:'Pase directo',en:'Direct entry'};
+            for (const [lang,label] of Object.entries(labels)) {
+                for (const path of [`/tournaments/team-playoff/admin/${scenario.event}`,`/tournaments/team-playoff/${scenario.event}`]) {
+                    assert.equal((await page.goto(new URL(`${path}?lang=${lang}`,base).href)).status(),200);
+                    await page.locator('.graph-direct').waitFor();
+                    assert.deepEqual((await page.locator('.graph-direct').allTextContents()).map(text => text.trim()),[label]);
+                }
+            }
+            await page.goto(url);
+        }
         if (scenario.lastQualification) {
             const id=scenario.lastQualification;
             if (!await page.locator('#qualificationMatches').evaluate(element=>element.open)) {
@@ -144,7 +164,7 @@ try {
         await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));
         await context.close();
     }
-    assert.equal(report.length,18);
+    assert.equal(report.length,20);
 } catch (error) {
     console.error(error);
     if (currentPage && !currentPage.isClosed()) {

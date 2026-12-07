@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.identity.PasswordResetTokens;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.padelcoreservice.dto.PasswordResetConfirm;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.security.AccountDestination;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PasswordResetService {
-    private final PlayerRepository playerRepository;
+    private final PlayerProfiles players;
     private final PasswordResetTokens tokens;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
@@ -35,16 +35,14 @@ public class PasswordResetService {
 
     @Transactional
     public boolean requestPasswordReset(String email, Optional<String> destination) {
-        playerRepository.findByEmail(email).filter(PlayerPadel::isActivo)
-                .filter(player -> !playerRepository.existsMergedIdentity(player.getId()))
-                .filter(player -> !player.isGuestAccount()).ifPresent(player -> {
-            tokens.revokeForPlayer(player.getId());
+        players.findByEmail(email).filter(this::canResetPassword).ifPresent(player -> {
+            tokens.revokeForPlayer(player.id());
             String token = UUID.randomUUID().toString();
-            tokens.issue(player.getId(), token, LocalDateTime.now().plusHours(TOKEN_EXPIRATION_HOURS));
+            tokens.issue(player.id(), token, LocalDateTime.now().plusHours(TOKEN_EXPIRATION_HOURS));
             String url = baseUrl + "/recuperar-password?token=" + token
                     + destination.flatMap(AccountDestination::safe)
                     .map(value -> "&destination=" + URLEncoder.encode(value, StandardCharsets.UTF_8)).orElse("");
-            emailService.sendPasswordResetEmail(player.getEmail(), player.getNombre(), url, player.getLocale());
+            emailService.sendPasswordResetEmail(player.email(), player.nombre(), url, player.locale());
         });
         return true;
     }
@@ -57,20 +55,21 @@ public class PasswordResetService {
     public boolean resetPassword(PasswordResetConfirm request) {
         if (!request.getNewPassword().equals(request.getConfirmPassword())) return false;
         return tokens.lockByToken(request.getToken()).flatMap(token -> eligiblePlayer(token).map(player -> {
-            player.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-            playerRepository.save(player);
+            players.updatePassword(player.id(), passwordEncoder.encode(request.getNewPassword()));
             tokens.markUsed(token.id());
             return true;
         })).orElse(false);
     }
 
-    private Optional<PlayerPadel> eligiblePlayer(PasswordResetTokens.Token token) {
+    private Optional<Profile> eligiblePlayer(PasswordResetTokens.Token token) {
         if (token.used() || LocalDateTime.now().isAfter(token.expiryDate())) {
             return Optional.empty();
         }
-        return playerRepository.findById(token.playerId()).filter(PlayerPadel::isActivo)
-                .filter(player -> !playerRepository.existsMergedIdentity(player.getId()))
-                .filter(player -> !player.isGuestAccount());
+        return players.findById(token.playerId()).filter(this::canResetPassword);
+    }
+
+    private boolean canResetPassword(Profile player) {
+        return player.activo() && !players.isMerged(player.id()) && !player.isGuestAccount();
     }
 
     @Transactional

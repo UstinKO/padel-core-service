@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.dto.AuthRequest;
 import com.padle.core.padelcoreservice.dto.AuthResponse;
 import com.padle.core.padelcoreservice.dto.RefreshTokenRequest;
@@ -10,7 +11,6 @@ import com.padle.core.padelcoreservice.security.CompositeUserDetailsService;
 import com.padle.core.padelcoreservice.security.JwtService;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2PlayerPrincipal;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,9 +23,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Принципалом может быть и Owner (SUPER_ADMIN/ORGANIZER/ADMIN), и PlayerPadel:
- * CompositeUserDetailsService резолвит оба типа, а JwtService/JwtAuthenticationFilter
- * не зависят от типа пользователя, поэтому контроллер не ищет только в PlayerRepository.
+ * Поддерживает токены как для владельца, так и для игрока.
  */
 @Slf4j
 @RestController
@@ -38,7 +36,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final PlayerMapper playerMapper;
     private final OwnerMapper ownerMapper;
-    private final PlayerService players;
+    private final PlayerProfiles players;
 
     @PostMapping("/login")
     public ResponseEntity<?> authenticate(@Valid @RequestBody AuthRequest request) {
@@ -112,8 +110,8 @@ public class AuthController {
         Object principal = authentication != null ? authentication.getPrincipal() : null;
 
         if (principal instanceof PlayerPrincipal player && !(player instanceof OAuth2PlayerPrincipal)) {
-            return players.getPlayerById(player.getId())
-                    .map(playerMapper::entityToResponse)
+            return players.findById(player.getId())
+                    .map(playerMapper::toResponse)
                     .<ResponseEntity<?>>map(ResponseEntity::ok)
                     .orElseGet(() -> ResponseEntity.status(401).body("No autenticado"));
         }

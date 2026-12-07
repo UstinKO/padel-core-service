@@ -2,14 +2,15 @@ package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.dto.LookingForPartnerDto;
-import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.Nivel;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 import org.springframework.context.annotation.Primary;
 
 @Primary
-@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
+@Mapper(componentModel = "spring", imports = Nivel.class, unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface TournamentRegistrationMapper {
 
     @Mapping(source = "player.id", target = "playerId")
@@ -18,9 +19,9 @@ public interface TournamentRegistrationMapper {
     @Mapping(source = "player.email", target = "playerEmail")
     @Mapping(source = "player.telefono", target = "playerPhone")
     @Mapping(source = "player.telegramUsername", target = "playerTelegram")
-    @Mapping(target = "playerNivel", expression = "java(com.padle.core.application.tournament.Nivel.orNullIfSinEspecificar(registration.getPlayer().getNivelJugador()))")
-    @Mapping(source = "tournament.id", target = "tournamentId")
-    @Mapping(source = "tournament.nombre", target = "tournamentNombre")
+    @Mapping(target = "playerNivel", expression = "java(Nivel.orNullIfSinEspecificar(registration.player().nivelJugador()))")
+    @Mapping(source = "tournamentId", target = "tournamentId")
+    @Mapping(source = "tournamentNombre", target = "tournamentNombre")
     @Mapping(source = "partner.id", target = "partnerId")
     @Mapping(target = "partnerNivel", expression = "java(getPartnerNivel(registration))")
     @Mapping(target = "partnerNombre", expression = "java(getPartnerNombre(registration))")
@@ -28,59 +29,53 @@ public interface TournamentRegistrationMapper {
     @Mapping(target = "partnerEmail", expression = "java(getPartnerEmail(registration))")
     @Mapping(target = "partnerPhone", source = "partnerPhone")
     @Mapping(target = "partnerTelegram", expression = "java(getPartnerTelegram(registration))")
-    @Mapping(target = "partnerRegistered", expression = "java(registration.getPartner() != null)")
+    @Mapping(target = "partnerRegistered", expression = "java(registration.partner() != null)")
     @Mapping(source = "shareContacts", target = "shareContacts")
     @Mapping(source = "pairableSolo", target = "pairableSolo")
     @Mapping(source = "player.playingSide", target = "playerPlayingSide")
     @Mapping(source = "partner.playingSide", target = "partnerPlayingSide")
-    TournamentRegistrationDto toDto(TournamentRegistration registration);
+    TournamentRegistrationDto toDto(View registration);
 
     @Mapping(target = "registrationId", source = "id")
     @Mapping(target = "playerId", source = "player.id")
-    @Mapping(target = "playerName", expression = "java(registration.getPlayer().getNombreCompleto())")
-    @Mapping(target = "nivel", expression = "java(Boolean.TRUE.equals(registration.getTournament().getMostrarNivel()) ? registration.getPlayer().getNivelJugador().name() : null)")
-    @Mapping(target = "playingSide", expression = "java(Boolean.TRUE.equals(registration.getTournament().getMostrarNivel()) ? registration.getPlayer().getPlayingSide() : null)")
-    @Mapping(target = "telegramUsername", expression = "java(Boolean.TRUE.equals(registration.getShareContacts()) ? registration.getPlayer().getTelegramUsername() : null)")
-    @Mapping(target = "telefono", expression = "java(Boolean.TRUE.equals(registration.getShareContacts()) ? registration.getPlayer().getTelefono() : null)")
-    LookingForPartnerDto toLookingDto(TournamentRegistration registration);
+    @Mapping(target = "playerName", expression = "java(registration.player().getNombreCompleto())")
+    @Mapping(target = "nivel", expression = "java(Boolean.TRUE.equals(registration.mostrarNivel()) ? registration.player().nivelJugador().name() : null)")
+    @Mapping(target = "playingSide", expression = "java(Boolean.TRUE.equals(registration.mostrarNivel()) ? registration.player().playingSide() : null)")
+    @Mapping(target = "telegramUsername", expression = "java(Boolean.TRUE.equals(registration.shareContacts()) ? registration.player().telegramUsername() : null)")
+    @Mapping(target = "telefono", expression = "java(Boolean.TRUE.equals(registration.shareContacts()) ? registration.player().telefono() : null)")
+    LookingForPartnerDto toLookingDto(View registration);
 
-    TournamentRegistration toEntity(TournamentRegistrationDto dto);
-
-    default com.padle.core.application.tournament.Nivel getPartnerNivel(TournamentRegistration registration) {
-        if (registration.getPartner() != null) {
-            return com.padle.core.application.tournament.Nivel.orNullIfSinEspecificar(
-                    registration.getPartner().getNivelJugador());
-        }
-        return null;
+    default Nivel getPartnerNivel(View registration) {
+        return registration.partner() == null ? null : Nivel.orNullIfSinEspecificar(registration.partner().nivelJugador());
     }
 
-    default String getPartnerNombre(TournamentRegistration registration) {
-        if (registration.getPartner() != null) {
-            return registration.getPartner().getNombre();
+    default String getPartnerNombre(View registration) {
+        if (registration.partner() != null) {
+            return registration.partner().nombre();
         }
-        return registration.getPartnerFirstName();
+        return registration.partnerFirstName();
     }
 
-    default String getPartnerApellido(TournamentRegistration registration) {
-        if (registration.getPartner() != null) {
-            return registration.getPartner().getApellido();
+    default String getPartnerApellido(View registration) {
+        if (registration.partner() != null) {
+            return registration.partner().apellido();
         }
-        return registration.getPartnerLastName();
+        return registration.partnerLastName();
     }
 
-    default String getPartnerEmail(TournamentRegistration registration) {
-        if (registration.getPartner() != null) {
-            return registration.getPartner().getEmail();
+    default String getPartnerEmail(View registration) {
+        if (registration.partner() != null) {
+            return registration.partner().email();
         }
-        return registration.getPartnerEmail();
+        return registration.partnerEmail();
     }
 
     // Тот же порядок приоритета, что у getPartnerNombre/getPartnerEmail — живая связь
     // partner, если она уже проставлена, иначе «сырое» поле (снимок контакта на момент регистрации).
-    default String getPartnerTelegram(TournamentRegistration registration) {
-        if (registration.getPartner() != null) {
-            return registration.getPartner().getTelegramUsername();
+    default String getPartnerTelegram(View registration) {
+        if (registration.partner() != null) {
+            return registration.partner().telegramUsername();
         }
-        return registration.getPartnerTelegram();
+        return registration.partnerTelegram();
     }
 }

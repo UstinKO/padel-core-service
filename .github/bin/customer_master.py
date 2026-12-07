@@ -37,10 +37,14 @@ def candidate(number):
 
 def merge_checked(number, tested):
     merge, head = candidate(number)
-    if merge != tested:
+    current = api("git/commits/" + merge)
+    verified = api("git/commits/" + tested)
+    if (current["tree"]["sha"] != verified["tree"]["sha"]
+            or [p["sha"] for p in current["parents"]] != [p["sha"] for p in verified["parents"]]):
         raise ValueError("Состав PR изменился во время CI. Запустите проверку заново")
-    api("statuses/" + merge, "-f", "state=success", "-f", "context=release-source",
-        "-f", "description=PR заказчика прошёл CI для текущего master")
+    run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    api("statuses/" + head, "-f", "state=success", "-f", "context=release-source",
+        "-f", "description=PR заказчика прошёл CI для текущего master", "-f", "target_url=" + run_url)
     result = api(f"pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", "sha=" + head)
     if not result["merged"]:
         raise ValueError(result["message"])

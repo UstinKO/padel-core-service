@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import java.util.stream.Collectors;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
 import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Pending;
@@ -29,10 +30,13 @@ public class TelevisionService {
     private final TeamPlayoffOpponentSources sources;
     private final TelevisionMapper mapper;
     private final AmericanoMatchRepository matches;
+    private final TournamentRepository events;
 
     @Timed(name = "public.television.time", tags = {"operation=snapshot"})
     public TelevisionSnapshot snapshot(long eventId) {
-        var event = access.readable(eventId);
+        access.readable(eventId);
+        var event = events.findById(eventId)
+                .orElseThrow(() -> new PublicLiveException("LIVE_EVENT_NOT_FOUND"));
         var snapshot = live.snapshot(eventId);
         var data = confirmedQueue(eventId, playoff(snapshot));
         int courts = snapshot instanceof Pending ? 0 : playoffs.getConfiguredCourts(eventId);

@@ -4,25 +4,23 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos.*;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
-import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.OffsetDateTime;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -31,72 +29,64 @@ import java.util.stream.Stream;
 @Transactional(readOnly = true)
 public class TournamentParticipationService {
     private final ParticipationRequestStore requests;
-    private final TournamentRepository tournaments;
-    private final TournamentRegistrationRepository registrations;
+    private final TournamentCardStore tournaments;
+    private final TournamentRegistrations registrations;
     private final TournamentService tournamentService;
     private final PairTermsService pairTerms;
     private final TournamentAccessService access;
     private final ParticipationRequests participationRequests;
+    private final PlayerParticipationReviews reviews;
 
-    private record RequestContext(Request request, TournamentRegistration row) {
+    private record RequestContext(Request request, View row) {
         boolean canActFor(long actorId) {
-            var player = row.getPlayer();
-            return request.canActFor(player.getId(), player.isGuestAccount(), actorId);
-        }
-
-        boolean sameCycle() {
-            return request.sameCycle(row.getCancellationVersion(), row.isCancelled());
+            var player = row.player();
+            return request.canActFor(player.id(), player.isGuestAccount(), actorId);
         }
 
         RequestSummary summary(long actorId) {
-            var player = row.getPlayer();
-            return new RequestSummary(request.id(), row.getId(), player.getId(), player.getNombreCompleto(),
-                    request.status(), player.getId() != actorId);
+            var player = row.player();
+            return new RequestSummary(request.id(), row.id(), player.id(), player.getNombreCompleto(),
+                    request.status(), player.id() != actorId);
         }
     }
 
-    public List<RequestSummary> list(PlayerPadel actor) {
-        return currentForActor(actor)
-                .map(request -> request.summary(actor.getId()))
+    public List<RequestSummary> list(long actorId) {
+        return currentForActor(actorId)
+                .map(request -> request.summary(actorId))
                 .toList();
     }
 
-    public List<Review> currentReviews(PlayerPadel actor) {
-        return currentForActor(actor).map(request -> review(request, actor.getId(), false)).toList();
-    }
-
-    private Stream<RequestContext> currentForActor(PlayerPadel actor) {
-        return requests.findCurrentForActor(actor.getId()).stream().map(this::context)
-                .filter(entry -> entry.canActFor(actor.getId()));
+    private Stream<RequestContext> currentForActor(long actorId) {
+        return requests.findCurrentForActor(actorId).stream().map(this::context)
+                .filter(entry -> entry.canActFor(actorId));
     }
 
     public List<OrganizerStatus> organizerStatus(long tournamentId, Owner owner) {
         access.assertCanManageTournament(owner, tournamentId);
-        var rows = registrations.findByTournamentId(tournamentId);
-        var current = participationRequests.current(rows);
-        return rows.stream().filter(row -> Boolean.TRUE.equals(row.getIsActive()) || current.containsKey(row.getId()))
+        var rows = registrations.roster(tournamentId);
+        var current = participationRequests.current(rows.stream().map(View::id).toList());
+        return rows.stream().filter(row -> Boolean.TRUE.equals(row.isActive()) || current.containsKey(row.id()))
                 .map(row -> {
-                    var request = current.get(row.getId());
-                    return new OrganizerStatus(row.getId(), row.getPlayer().getId(), row.getPlayer().getNombreCompleto(),
+                    var request = current.get(row.id());
+                    return new OrganizerStatus(row.id(), row.player().id(), row.player().getNombreCompleto(),
                             request == null ? ParticipationStatus.NOT_REQUIRED : request.status(),
                             row.needsReplacementInMain());
                 }).toList();
     }
 
-    public Review review(UUID id, PlayerPadel actor, boolean fromEmail) {
-        var requested = findForActor(id, actor.getId());
-        return review(requested, actor.getId(), fromEmail);
+    public Review review(UUID id, long actorId, boolean fromEmail) {
+        var requested = findForActor(id, actorId);
+        return review(requested, actorId, fromEmail);
     }
 
     @Transactional
-    public Review answer(UUID id, PlayerPadel actor, Decision decision, boolean fromEmail) {
-        return answer(id, actor.getId(), decision, fromEmail);
+    public Review answer(UUID id, long actorId, Decision decision, boolean fromEmail) {
+        return answer(findForActorAfterLock(id, actorId), actorId, decision, fromEmail);
     }
 
-    private Review answer(UUID id, long actorId, Decision decision, boolean fromEmail) {
-        long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
-        tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        var entry = findForActor(id, actorId);
+    private Review answer(LockedRequest locked, long actorId, Decision decision, boolean fromEmail) {
+        var entry = locked.entry();
+        var id = entry.request().id();
         var current = review(entry, actorId, fromEmail);
         var desired = decision == Decision.CONFIRM ? ParticipationStatus.CONFIRMED : ParticipationStatus.DECLINED;
         if (current.outdated() || current.status() == desired) return current;
@@ -105,56 +95,60 @@ public class TournamentParticipationService {
         }
         requests.respond(id, desired, actorId, OffsetDateTime.now());
         if (decision == Decision.DECLINE) {
-            tournamentService.declineParticipation(entry.row(), actorId);
+            tournamentService.declineParticipation(entry.row(), locked.tournament(), actorId);
         }
         return review(findForActor(id, actorId), actorId, fromEmail);
     }
 
     @Transactional
-    public Review confirmTelegram(UUID id, PlayerPadel actor, long expectedStart) {
-        return confirmTelegram(id, actor.getId(), expectedStart);
-    }
-
-    @Transactional
     public Review confirmTelegram(UUID id, long actorId, long expectedStart) {
-        long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
-        var tournament = tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        if (!upcoming(tournament)
-                || startsAt(tournament).getEpochSecond() != expectedStart) {
+        var tournament = lockRequestTournament(id);
+        if (!upcomingAt(tournament, expectedStart)) {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
-        return answer(id, actorId, Decision.CONFIRM, false);
+        return answer(new LockedRequest(tournament, findForActor(id, actorId)), actorId, Decision.CONFIRM, false);
     }
 
     @Transactional
-    public void declineTelegram(UUID id, PlayerPadel actor, long expectedStart) {
-        long actorId = actor.getId();
-        long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
-        var tournament = tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        var entry = findForActor(id, actorId);
+    public void declineTelegram(UUID id, long actorId, long expectedStart) {
+        var locked = findForActorAfterLock(id, actorId);
+        var entry = locked.entry();
         var current = review(entry, actorId, false);
         if (current.outdated() || !current.canDecline()
-                || !upcoming(tournament)
-                || startsAt(tournament).getEpochSecond() != expectedStart
-                || entry.row().getPlayer().getId() != actorId
-                || pairTerms.members(entry.row()).size() < 2) {
+                || !upcomingAt(locked.tournament(), expectedStart)
+                || entry.row().player().id() != actorId
+                || pairTerms.memberCount(entry.row().id()) < 2) {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
-        answer(id, actorId, Decision.DECLINE, false);
+        answer(locked, actorId, Decision.DECLINE, false);
     }
 
     @Transactional
-    public void setReplacementSearch(long tournamentId, PlayerPadel actor, boolean enabled) {
-        tournaments.lockById(tournamentId).orElseThrow(TournamentParticipationService::notFound);
-        var row = registrations.findByTournamentIdAndPlayerId(tournamentId, actor.getId())
-                .filter(TournamentRegistration::needsReplacementInMain)
-                .filter(r -> pairTerms.isCancellable(r.getTournament()))
+    public void setReplacementSearch(long tournamentId, long actorId, boolean enabled) {
+        var event = tournaments.lock(tournamentId).orElseThrow(TournamentParticipationService::notFound);
+        var fields = event.fields();
+        var row = registrations.forPlayer(tournamentId, actorId)
+                .filter(View::needsReplacementInMain)
+                .filter(entry -> PairTermsService.isCancellable(fields.modalidad(), fields.fechaInicio(),
+                        fields.horaInicio(), event.isActive(), fields.estado()))
                 .orElseThrow(TournamentParticipationService::notFound);
-        row.setReplacementSearch(enabled);
+        registrations.setReplacementSearch(row.id(), enabled);
     }
 
+    private LockedRequest findForActorAfterLock(UUID id, long actorId) {
+        var event = lockRequestTournament(id);
+        return new LockedRequest(event, findForActor(id, actorId));
+    }
+
+    private TournamentCard lockRequestTournament(UUID id) {
+        long tournamentId = requests.findTournamentId(id).orElseThrow(TournamentParticipationService::notFound);
+        return tournaments.lock(tournamentId).orElseThrow(TournamentParticipationService::notFound);
+    }
+
+    private record LockedRequest(TournamentCard tournament, RequestContext entry) {}
+
     private RequestContext context(Request request) {
-        return new RequestContext(request, registrations.findById(request.registrationId())
+        return new RequestContext(request, registrations.find(request.registrationId())
                 .orElseThrow(TournamentParticipationService::notFound));
     }
 
@@ -165,38 +159,21 @@ public class TournamentParticipationService {
     }
 
     private Review review(RequestContext entry, long actorId, boolean fromEmail) {
-        var requested = entry.request();
-        var row = entry.row();
-        var tournament = row.getTournament();
-        boolean outdated = !entry.sameCycle();
-        var current = outdated ? requests.findCurrent(row.getId())
-                .filter(request -> request.canActFor(row.getPlayer().getId(), row.getPlayer().isGuestAccount(), actorId))
-                : Optional.of(requested);
-        boolean expired = fromEmail && !requested.expiresAt().isAfter(OffsetDateTime.now());
-        var status = current.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED);
-        boolean open = !outdated && !expired && Boolean.TRUE.equals(row.getIsActive())
-                && row.isConfirmed();
-        boolean pairCancellation = pairTerms.isCancellable(tournament);
-        boolean canConfirm = pairCancellation || tournament.getModalidad() == Modalidad.INDIVIDUAL
-                && upcoming(tournament);
-        boolean canRespond = open && canConfirm && status == ParticipationStatus.PENDING;
-        boolean canDecline = open && pairCancellation
-                && (status == ParticipationStatus.PENDING || status == ParticipationStatus.CONFIRMED)
-                && (requested.trigger() == Trigger.RESERVE
-                    || PairTermsService.accepted(row) || tournament.canCancelRegistration());
-        return new Review(requested.id(), tournament.getId(), tournament.getNombre(),
-                row.getPlayer().getNombreCompleto(), status, row.getPlayer().getId() != actorId,
-                canRespond, canDecline, expired, outdated);
+        return reviews.review(entry.request(), actorId, fromEmail);
     }
 
-    static Instant startsAt(Tournament tournament) {
-        return tournament.getFechaHoraInicioCompleta().atZone(ZoneId.of(tournament.getTimeZone())).toInstant();
+    static Instant startsAt(LocalDate date, LocalTime time, String zone) {
+        return date.atTime(time).atZone(ZoneId.of(zone)).toInstant();
     }
 
-    private static boolean upcoming(Tournament tournament) {
-        return Boolean.TRUE.equals(tournament.getIsActive()) && !Boolean.TRUE.equals(tournament.getTestTournament())
-                && switch (tournament.getEstado()) {
-                    case REGISTRO_ABIERTO, PUBLICADO, CERRADO -> startsAt(tournament).isAfter(Instant.now());
+    private static boolean upcomingAt(TournamentCard tournament, long expectedStart) {
+        var fields = tournament.fields();
+        return Boolean.TRUE.equals(tournament.isActive()) && !Boolean.TRUE.equals(tournament.testTournament())
+                && switch (fields.estado()) {
+                    case REGISTRO_ABIERTO, PUBLICADO, CERRADO -> {
+                        var start = startsAt(fields.fechaInicio(), fields.horaInicio(), fields.timeZone());
+                        yield start.isAfter(Instant.now()) && start.getEpochSecond() == expectedStart;
+                    }
                     default -> false;
                 };
     }

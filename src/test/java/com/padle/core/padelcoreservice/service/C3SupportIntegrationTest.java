@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -145,7 +146,7 @@ class C3SupportIntegrationTest {
         assertThatThrownBy(() -> service.registerPlayer(created.getId(), distant.getId()))
                 .isInstanceOf(TournamentRegistrationException.class);
         assertThat(registrations.findByTournamentId(created.getId())).hasSize(2);
-        assertThat(mapper.toDto(events.findById(created.getId()).orElseThrow()).getCategoriaNivel()).isEqualTo("C3");
+        assertThat(mapper.toDto(TournamentStorageMapper.INSTANCE.snapshot(events.findById(created.getId()).orElseThrow())).getCategoriaNivel()).isEqualTo("C3");
     }
 
     @Test

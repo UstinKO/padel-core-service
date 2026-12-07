@@ -1,55 +1,63 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.persistence.clubs.Club;
-import com.padle.core.persistence.conduct.bracket.Match;
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
-import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.application.conduct.bracket.MatchType;
+import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.padelcoreservice.model.enums.OwnerRole;
+import com.padle.core.application.tournament.TournamentAccessLookup;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.persistence.conduct.bracket.MatchRepository;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoRound;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.bracket.Match;
+import com.padle.core.persistence.conduct.bracket.MatchRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourt;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResult;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRound;
+import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
+import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Optional;
+import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-/**
- * Изоляция доступа по клубу — TournamentAccessService является единственным местом,
- * где принимается решение "может ли этот Owner управлять этим турниром". Покрывает основную
- * логику (SUPER_ADMIN/ADMIN — все, CLUB_ADMIN — только свой клуб, OWNER/ORGANIZER — только свой
- * турнир) и по одному резолверу производных ID на формат турнира (bracket-матч, King of Court,
- * Americano/Team Americano/Team Playoff — общие сущности AmericanoMatch/AmericanoTeam).
- */
 @SpringBootTest
 @TestPropertySource(properties = {
         "spring.mail.username=test@example.com",
@@ -65,6 +73,10 @@ class TournamentAccessServiceTest {
     @Autowired
     private TournamentAccessService tournamentAccessService;
     @Autowired
+    private TournamentAccessLookup accessLookup;
+    @Autowired
+    private ClubAccountService clubAccounts;
+    @Autowired
     private TournamentRepository tournamentRepository;
     @Autowired
     private ClubRepository clubRepository;
@@ -76,6 +88,12 @@ class TournamentAccessServiceTest {
     private MatchRepository matchRepository;
     @Autowired
     private TournamentKingOfCourtRepository kingRepository;
+    @Autowired
+    private KingOfCourtRoundRepository kingRoundRepository;
+    @Autowired
+    private KingOfCourtCourtRepository kingCourtRepository;
+    @Autowired
+    private KingOfCourtMatchResultRepository kingResultRepository;
     @Autowired
     private AmericanoRoundRepository americanoRoundRepository;
     @Autowired
@@ -111,9 +129,13 @@ class TournamentAccessServiceTest {
         Tournament tournament = createTournament(club.getId(), null);
         Owner clubAdmin = createOwner(OwnerRole.CLUB_ADMIN, club.getId());
         tournament.setOwnerId(clubAdmin.getId());
+        Owner sameClubAdmin = createOwner(OwnerRole.CLUB_ADMIN, club.getId());
 
         assertThatCode(() -> tournamentAccessService.assertCanManageTournament(clubAdmin, tournament.getId()))
                 .doesNotThrowAnyException();
+        assertThatThrownBy(() -> tournamentAccessService.assertCanManageTournament(sameClubAdmin, tournament.getId()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(accessLookup.findTournament(tournament.getId())).contains(tournament.accessContext());
     }
 
     @Test
@@ -158,13 +180,13 @@ class TournamentAccessServiceTest {
                 .isInstanceOf(AccessDeniedException.class);
     }
 
-    // ==================== resolvers por ID derivado — un formato cada uno ====================
-
     @Test
-    void assertCanManageMatch_bracket_respetaClubDelTorneo() {
-        Club clubA = createClub();
-        Club clubB = createClub();
-        Tournament tournament = createTournament(clubA.getId(), null);
+    void bracketMatchUsesItsTournamentOwner() {
+        Club club = createClub();
+        Owner organizer = createOwner(OwnerRole.ORGANIZER, null);
+        Owner other = createOwner(OwnerRole.ORGANIZER, null);
+        Tournament tournament = createTournament(club.getId(), organizer.getId(),
+                TournamentType.CANCHA_ABIERTA, Modalidad.INDIVIDUAL);
         Match match = matchRepository.save(Match.builder()
                 .tournamentId(tournament.getId())
                 .ronda(1)
@@ -172,72 +194,80 @@ class TournamentAccessServiceTest {
                 .tipo(MatchType.INDIVIDUAL)
                 .build());
 
-        Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
-        tournament.setOwnerId(clubAdminA.getId());
-        Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
-
-        assertThatCode(() -> tournamentAccessService.assertCanManageMatch(clubAdminA, match.getId()))
-                .doesNotThrowAnyException();
-        assertThatThrownBy(() -> tournamentAccessService.assertCanManageMatch(clubAdminB, match.getId()))
-                .isInstanceOf(AccessDeniedException.class);
+        assertAccess(() -> tournamentAccessService.assertCanManageMatch(organizer, match.getId()),
+                () -> tournamentAccessService.assertCanManageMatch(other, match.getId()));
     }
 
     @Test
-    void assertCanManageKing_kingOfCourt_respetaClubDelTorneo() {
-        Club clubA = createClub();
-        Club clubB = createClub();
-        Tournament tournament = createTournament(clubA.getId(), null);
+    void kingConductRoundAndResultUseTheSameTournamentOwner() {
+        Club club = createClub();
+        Owner organizer = createOwner(OwnerRole.ORGANIZER, null);
+        Owner other = createOwner(OwnerRole.ORGANIZER, null);
+        Tournament tournament = createTournament(club.getId(), organizer.getId(),
+                TournamentType.KING_OF_COURT, Modalidad.DOBLES);
 
-        TournamentKingOfCourt newKing = new TournamentKingOfCourt();
-        newKing.setTournament(tournament);
-        newKing.setMaxCourts(2);
-        newKing.setCalibrationRounds(1);
-        newKing.setCurrentRound(1);
-        newKing.setIsActive(true);
-        newKing.setIsFinished(false);
-        newKing.setStartedAt(LocalDateTime.now());
-        TournamentKingOfCourt king = kingRepository.save(newKing);
+        TournamentKingOfCourt king = new TournamentKingOfCourt();
+        king.setTournament(tournament);
+        king.setStartedAt(LocalDateTime.now());
+        Long kingId = kingRepository.save(king).getId();
+        KingOfCourtRound round = new KingOfCourtRound();
+        round.setTournamentKing(king);
+        round.setRoundNumber(1);
+        Long roundId = kingRoundRepository.save(round).getId();
+        KingOfCourtCourt court = new KingOfCourtCourt();
+        court.setRound(round);
+        court.setCourtNumber(1);
+        kingCourtRepository.save(court);
+        KingOfCourtMatchResult result = new KingOfCourtMatchResult();
+        result.setCourt(court);
+        result.setWinnersScore(21);
+        result.setLosersScore(15);
+        Long resultId = kingResultRepository.save(result).getId();
 
-        Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
-        tournament.setOwnerId(clubAdminA.getId());
-        Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
-
-        assertThatCode(() -> tournamentAccessService.assertCanManageKing(clubAdminA, king.getId()))
-                .doesNotThrowAnyException();
-        assertThatThrownBy(() -> tournamentAccessService.assertCanManageKing(clubAdminB, king.getId()))
-                .isInstanceOf(AccessDeniedException.class);
+        assertAccess(() -> tournamentAccessService.assertCanManageKing(organizer, kingId),
+                () -> tournamentAccessService.assertCanManageKing(other, kingId));
+        assertAccess(() -> tournamentAccessService.assertCanManageKingRound(organizer, roundId),
+                () -> tournamentAccessService.assertCanManageKingRound(other, roundId));
+        assertAccess(() -> tournamentAccessService.assertCanManageKingResult(organizer, resultId),
+                () -> tournamentAccessService.assertCanManageKingResult(other, resultId));
     }
 
-    @Test
-    void assertCanManageAmericanoMatch_americanoYTeamPlayoff_respetaClubDelTorneo() {
-        Club clubA = createClub();
-        Club clubB = createClub();
-        Tournament tournament = createTournament(clubA.getId(), null);
+    @ParameterizedTest
+    @CsvSource({
+            "AMERICANO, INDIVIDUAL, QUALIFICATION",
+            "AMERICANO_TEAMS, DOBLES, QUALIFICATION",
+            "AMERICANO_TEAMS, DOBLES, PLAYOFF"
+    })
+    void roundRobinRoundAndMatchUseTheTournamentOwner(TournamentType type, Modalidad mode, TournamentPhase phase) {
+        Club club = createClub();
+        Owner organizer = createOwner(OwnerRole.ORGANIZER, null);
+        Owner other = createOwner(OwnerRole.ORGANIZER, null);
+        Tournament tournament = createTournament(club.getId(), organizer.getId(), type, mode);
+        boolean doubles = mode == Modalidad.DOBLES;
 
         AmericanoRound round = americanoRoundRepository.save(AmericanoRound.builder()
                 .tournament(tournament)
                 .roundNumber(1)
                 .status(AmericanoRoundStatus.PENDING)
                 .pointsPerMatch(24)
-                .isDoubles(false)
+                .isDoubles(doubles)
                 .courts(1)
+                .phase(phase)
                 .build());
 
         AmericanoMatch match = americanoMatchRepository.save(AmericanoMatch.builder()
                 .round(round)
                 .tournament(tournament)
                 .matchNumber(1)
-                .isDoubles(false)
+                .isDoubles(doubles)
                 .status(AmericanoRoundStatus.PENDING)
                 .build());
 
-        Owner clubAdminA = createOwner(OwnerRole.CLUB_ADMIN, clubA.getId());
-        tournament.setOwnerId(clubAdminA.getId());
-        Owner clubAdminB = createOwner(OwnerRole.CLUB_ADMIN, clubB.getId());
-
-        assertThatCode(() -> tournamentAccessService.assertCanManageAmericanoMatch(clubAdminA, match.getId()))
-                .doesNotThrowAnyException();
-        assertThatThrownBy(() -> tournamentAccessService.assertCanManageAmericanoMatch(clubAdminB, match.getId()))
+        assertAccess(() -> tournamentAccessService.assertCanManageAmericanoRound(organizer, round.getId()),
+                () -> tournamentAccessService.assertCanManageAmericanoRound(other, round.getId()));
+        assertThat(tournamentAccessService.assertCanManageAmericanoMatch(organizer, match.getId()))
+                .isEqualTo(tournament.getId());
+        assertThatThrownBy(() -> tournamentAccessService.assertCanManageAmericanoMatch(other, match.getId()))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -245,7 +275,7 @@ class TournamentAccessServiceTest {
     void assertCanManageAmericanoTeam_teamPlayoff_respetaClubDelTorneo() {
         Club clubA = createClub();
         Club clubB = createClub();
-        Tournament tournament = createTournament(clubA.getId(), null);
+        Tournament tournament = createTournament(clubA.getId(), null, TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES);
         PlayerPadel player = createPlayer();
 
         AmericanoTeam team = americanoTeamRepository.save(AmericanoTeam.builder()
@@ -262,6 +292,32 @@ class TournamentAccessServiceTest {
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> tournamentAccessService.assertCanManageAmericanoTeam(clubAdminB, team.getId()))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void missingIdsKeepTheirResourceSpecificErrorsEvenForAnAdmin() {
+        Owner admin = createOwner(OwnerRole.SUPER_ADMIN, null);
+        long missing = Long.MAX_VALUE;
+
+        assertNotFound(() -> tournamentAccessService.assertCanManageTournament(admin, missing), "Tournament", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageMatch(admin, missing), "Match", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageKing(admin, missing), "King tournament", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageKingRound(admin, missing), "King of Court round", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageKingResult(admin, missing), "King of Court result", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageAmericanoRound(admin, missing), "Round", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageAmericanoMatch(admin, missing), "Match", missing);
+        assertNotFound(() -> tournamentAccessService.assertCanManageAmericanoTeam(admin, missing), "Team", missing);
+    }
+
+    @Test
+    void bracketMatchPointingToMissingTournamentKeepsTournamentError() {
+        var bracketMatches = mock(BracketMatchLookup.class);
+        var service = new TournamentAccessService(accessLookup, clubAccounts, bracketMatches);
+        var admin = createOwner(OwnerRole.SUPER_ADMIN, null);
+        long missingTournamentId = Long.MAX_VALUE;
+        when(bracketMatches.findTournamentId(41L)).thenReturn(Optional.of(missingTournamentId));
+
+        assertNotFound(() -> service.assertCanManageMatch(admin, 41L), "Tournament", missingTournamentId);
     }
 
     // ==================== canManage (variante booleana, usada para flags de listados) ====================
@@ -313,6 +369,10 @@ class TournamentAccessServiceTest {
     }
 
     private Tournament createTournament(Long clubId, Long ownerId) {
+        return createTournament(clubId, ownerId, TournamentType.AMERICANO, Modalidad.INDIVIDUAL);
+    }
+
+    private Tournament createTournament(Long clubId, Long ownerId, TournamentType type, Modalidad mode) {
         String suffix = "LFPT376-" + UUID.randomUUID();
         return tournamentRepository.save(Tournament.builder()
                 .clubId(clubId)
@@ -322,13 +382,23 @@ class TournamentAccessServiceTest {
                 .horaInicio(LocalTime.of(10, 0))
                 .generoFormato(GenderFormat.MIXTO)
                 .categoriaNivel(Nivel.C7)
-                .tipo(TournamentType.AMERICANO)
-                .modalidad(Modalidad.INDIVIDUAL)
+                .tipo(type)
+                .modalidad(mode)
                 .cupoMax(8)
                 .precio(BigDecimal.ZERO)
                 .estado(TournamentStatus.REGISTRO_ABIERTO)
                 .contactoOrganizador("test@example.com")
                 .isActive(true)
                 .build());
+    }
+
+    private static void assertAccess(ThrowingCallable own, ThrowingCallable foreign) {
+        assertThatCode(own).doesNotThrowAnyException();
+        assertThatThrownBy(foreign).isInstanceOf(AccessDeniedException.class);
+    }
+
+    private static void assertNotFound(ThrowingCallable call, String resource, long id) {
+        assertThatThrownBy(call).isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage(resource + " not found with id: " + id);
     }
 }

@@ -75,11 +75,11 @@ try {
             assert.equal(await disclosure.getAttribute('data-preference-user-id'), String(account.ownerId));
             assert.equal(await panel.locator('[data-tg-total]').textContent(), '20');
             assert.equal(await panel.locator('[data-tg-participants]').isVisible(), false);
-            assert.equal(await panel.locator('[data-tg-request]').isVisible(), false);
+            assert.equal(await panel.locator('[data-tg-request]').isVisible(), true);
             assert.equal(await panel.locator('.telegram-disclosure-expand').innerText(), labels[language][0]);
             for (const width of [1440, 390, 320]) {
                 await fits(width);
-                assert.ok((await panel.boundingBox()).height < 240, 'Свёрнутый блок слишком высокий');
+                assert.ok((await panel.boundingBox()).height < 560, 'Panel too tall: ' + width + 'px, ' + (await panel.boundingBox()).height + 'px');
                 if (account.role === 'SUPER_ADMIN' && language === 'ru') {
                     await panel.screenshot({ path: `${output}/disclosure-closed-${width}.png` });
                 }
@@ -114,36 +114,75 @@ try {
             const summary = await (await refreshed).json();
             await ready();
             assert.equal(await isOpen(), true);
-            let finish, started;
-            const pending = new Promise(resolve => { started = resolve; });
-            const routeHandler = async route => {
-                started();
-                await new Promise(resolve => { finish = resolve; });
-                await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(summary) });
+            const previewRoute = '**/telegram/confirmations/preview';
+            const sendRoute = '**/telegram/confirmations/send';
+            const dialog = page.locator('[data-tg-compose-dialog]');
+            const fixturePreview = {draftId:'00000000-0000-4000-8000-000000000001',total:20,
+                expiresAt:new Date(Date.now()+600000).toISOString(),messages:[{registrationId:1,playerName:'QA Player',language,text:'Base message'}]};
+            const prepared = async route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixturePreview)});
+            await page.route(previewRoute, prepared);
+            let sends = 0, submitted;
+            const accepted = async route => {
+                sends++; submitted=route.request().postDataJSON();
+                await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(summary)});
             };
-            await page.route('**/telegram/confirmations', routeHandler);
+            await page.route(sendRoute, accepted);
             await panel.locator('[data-tg-request]').click();
-            await pending;
-            assert.equal(await panel.locator('[data-tg-request]').isDisabled(), true);
-            await heading.click(); await stored();
-            assert.equal(await isOpen(), false);
-            finish();
-            await ready();
-            assert.equal(await isOpen(), false);
-            assert.equal(await panel.locator('[data-tg-status]').isVisible(), true);
-            assert.ok((await panel.locator('[data-tg-status]').textContent()).trim());
-            assert.deepEqual(await formData(), draft);
-            await page.unroute('**/telegram/confirmations', routeHandler);
-            await heading.click(); await stored();
-            const failed = async route => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
-            await page.route('**/telegram/confirmations', failed);
+            const editor = dialog.locator('textarea');
+            await editor.waitFor();
+            const edited = '<img src=x onerror="window.confirmationXss=true"> Added instructions';
+            await editor.fill(edited);
+            assert.equal(sends, 0);
+            await dialog.locator('[data-confirmation-review]').click();
+            assert.equal(await dialog.locator('[data-confirmation-final-messages] p').innerText(),edited);
+            assert.equal(await dialog.locator('[data-confirmation-final-messages] img').count(),0);
+            assert.equal(await page.evaluate(() => window.confirmationXss),undefined);
+            await dialog.locator('[data-confirmation-back]').click();
+            assert.equal(await editor.inputValue(),edited);
+            await dialog.locator('[data-confirmation-close]').click();
+            assert.equal(sends,0);
             await panel.locator('[data-tg-request]').click();
-            await ready();
+            await editor.waitFor();
+            await page.waitForFunction(() => !document.querySelector('[data-confirmation-review]').disabled);
+            assert.equal(await editor.inputValue(),edited);
+            await dialog.locator('[data-confirmation-review]').click();
+            for (const width of [1440,390,320]) {
+                await page.setViewportSize({width,height:1100});
+                assert.ok(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth+1));
+                if (account.role==='SUPER_ADMIN') await dialog.screenshot({path:output+'/confirmation-'+language+'-'+width+'.png'});
+            }
+            await dialog.locator('[data-confirmation-send]').click();
+            await page.waitForFunction(() => document.querySelector('[data-confirmation-send]').disabled &&
+                document.querySelector('[data-confirmation-messages]').children.length===0);
+            assert.equal(sends,1);
+            assert.equal(submitted.confirmed,true);
+            assert.deepEqual(submitted.messages,[{registrationId:1,text:edited}]);
+            await dialog.locator('[data-confirmation-close]').click();
+            await page.unroute(sendRoute,accepted);
+            const uncertain = async route => { sends++; await route.abort(); };
+            await page.route(sendRoute,uncertain);
+            await panel.locator('[data-tg-request]').click();
+            await editor.waitFor();
+            await page.waitForFunction(() => !document.querySelector('[data-confirmation-review]').disabled);
+            await dialog.locator('[data-confirmation-review]').click();
+            await dialog.locator('[data-confirmation-send]').click();
+            await page.waitForFunction(() => document.querySelector('[data-confirmation-status]').textContent &&
+                !document.querySelector('[data-confirmation-close]').disabled);
+            assert.equal(await dialog.locator('[data-confirmation-send]').isDisabled(),true);
+            assert.equal(sends,2);
+            await dialog.locator('[data-confirmation-close]').click();
+            assert.deepEqual(await formData(),draft);
+            await page.unroute(previewRoute,prepared);
+            await page.unroute(sendRoute,uncertain);
+            const failed = async route => route.fulfill({status:500,contentType:'application/json',body:'{}'});
+            await page.route(previewRoute,failed);
+            await panel.locator('[data-tg-request]').click();
+            await page.waitForFunction(() => !document.querySelector('[data-confirmation-refresh]').disabled);
+            assert.equal(await dialog.locator('[data-confirmation-review]').isDisabled(),true);
+            assert.equal(sends,2);
+            await dialog.locator('[data-confirmation-close]').click();
+            await page.unroute(previewRoute,failed);
             await heading.click(); await stored();
-            assert.equal(await panel.locator('[data-tg-status]').getAttribute('data-error'), 'true');
-            assert.equal(await panel.locator('[data-tg-status]').isVisible(), true);
-            assert.deepEqual(await formData(), draft);
-            await page.unroute('**/telegram/confirmations', failed);
             await page.reload(); await ready();
             assert.equal(await isOpen(), false);
             await heading.click(); await stored();
