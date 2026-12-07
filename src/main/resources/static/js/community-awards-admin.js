@@ -8,6 +8,7 @@
  const categories = document.querySelector('#results-categories');
  const meta = document.querySelector('#results-meta');
  const refreshButton = document.querySelector('#results-refresh');
+ let resultsSerial = 0;
  const locale = document.documentElement.lang || 'es';
  const date = value => value ? new Intl.DateTimeFormat(locale, {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires'
@@ -65,23 +66,26 @@
   document.querySelector('#results-updated').textContent = '';
  }
  async function loadResults() {
+  const serial = ++resultsSerial;
+  clearResults();
   refreshButton.disabled = true; results.setAttribute('aria-busy', 'true');
   resultsStatus.textContent = text('resultsLoading');
   try {
    const data = await request('/results');
+   if (serial !== resultsSerial) return;
    categories.replaceChildren(...data.categories.map(renderCategory));
    document.querySelector('#results-state').textContent = text(data.open ? 'resultsOpen' : 'resultsClosed');
    document.querySelector('#results-deadline').textContent = date(data.closesAt);
    document.querySelector('#results-updated').textContent = date(data.updatedAt);
    meta.hidden = false; resultsStatus.textContent = '';
   } catch {
-   clearResults(); resultsStatus.textContent = text('resultsError');
+   if (serial === resultsSerial) { clearResults(); resultsStatus.textContent = text('resultsError'); }
   } finally {
-   refreshButton.disabled = false; results.setAttribute('aria-busy', 'false');
+   if (serial === resultsSerial) { refreshButton.disabled = false; results.setAttribute('aria-busy', 'false'); }
   }
  }
  refreshButton.addEventListener('click', loadResults);
- window.addEventListener('pagehide', clearResults);
+ window.addEventListener('pagehide', () => { ++resultsSerial; clearResults(); });
  window.addEventListener('pageshow', event => { if (event.persisted) loadResults(); });
  document.querySelector('#award-admission').addEventListener('submit',async event=>{
   event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;

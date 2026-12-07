@@ -95,8 +95,16 @@ try {
   }[lang]);
   assert.equal(await stability.locator('[data-result-total]').innerText(),'2');
   await page.unroute('**/api/admin/community/awards/results');
-  await page.route('**/api/admin/community/awards/results',route=>route.fulfill({status:403,contentType:'application/json',body:'{}'}));
+  let deny;
+  const pending = new Promise(resolve => { deny = resolve; });
+  await page.route('**/api/admin/community/awards/results',async route=>{
+   await pending;
+   await route.fulfill({status:403,contentType:'application/json',body:'{}'});
+  });
   await page.locator('#results-refresh').click();
+  assert.equal(await page.locator('[data-result-category]').count(),0);
+  assert.equal(await page.locator('#results-refresh').isDisabled(),true);
+  deny();
   await page.waitForFunction(()=>document.querySelector('#results-status').textContent.length>0 && document.querySelector('#award-results').getAttribute('aria-busy')==='false');
   assert.equal(await page.locator('[data-result-category]').count(),0);
   assert.equal(await page.locator('#results-meta').isVisible(),false);
