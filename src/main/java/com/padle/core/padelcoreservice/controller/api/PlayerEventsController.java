@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('PLAYER')")
 @RequiredArgsConstructor
 public class PlayerEventsController {
-    private final AccountService accounts;
+    private final AccountService account;
     private final PlayerEventsService events;
 
     @ModelAttribute
@@ -28,20 +28,20 @@ public class PlayerEventsController {
 
     @GetMapping
     public Overview overview(Authentication authentication) {
-        return events.overview(accounts.player(authentication));
+        return events.overview(account.player(authentication).id());
     }
 
     @PostMapping("/{registrationId}/withdraw")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void withdraw(@PathVariable long registrationId, @Valid @RequestBody Withdrawal input,
                          Authentication authentication) {
-        events.withdraw(accounts.player(authentication), registrationId, input.version());
+        events.withdraw(account.player(authentication).id(), registrationId, input.version());
     }
 
     @PutMapping("/{registrationId}/contact-visibility")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void visibility(@PathVariable long registrationId, @Valid @RequestBody ContactVisibility input,
                            Authentication authentication) {
-        events.changeContactVisibility(accounts.player(authentication), registrationId, input);
+        events.changeContactVisibility(account.player(authentication).id(), registrationId, input);
     }
 }

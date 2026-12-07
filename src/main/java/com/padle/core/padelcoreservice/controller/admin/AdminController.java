@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.conduct.KingOfCourtInstances;
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.EventFormat;
 
@@ -12,7 +14,6 @@ import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.conduct.bracket.MatchStatus;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -20,7 +21,6 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
 import com.padle.core.padelcoreservice.service.ClubService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.MatchService;
@@ -36,7 +36,6 @@ import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.application.tournament.DeclaredEventLevel;
 import jakarta.validation.Valid;
 import com.padle.core.padelcoreservice.service.ClubAccountService;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -71,19 +70,18 @@ import java.util.stream.Collectors;
 public class AdminController {
 
     private final TournamentService tournamentService;
+    private final KingOfCourtInstances kingRuns;
     private final ClubService clubService;
     private final PlayerService playerService;
     private final OwnerService ownerService;
     private final OrganizerOrganizationService organizations;
     private final MatchService matchService;
-    private final TournamentKingOfCourtRepository tournamentKingOfCourtRepository;
     private final AmericanoService americanoService;
     private final TeamAmericanoService teamAmericanoService;
     private final TeamPlayoffService teamPlayoffService;
     private final DoubleTournamentRegistrationService doubleRegistrationService;
     private final TournamentAccessService tournamentAccessService;
     private final ClubAccountService clubAccounts;
-    private final TournamentRegistrationRepository scopedRegistrations;
     private final MessageSource messageSource;
 
     @GetMapping
@@ -96,11 +94,11 @@ public class AdminController {
         boolean isClubAdmin = owner.isClubAdmin();
         long totalTournaments = isClubAdmin ? tournamentService.countActiveForOwner(owner.getId())
                 : tournamentService.getTotalActiveTournaments();
-        long totalWaitlist = isClubAdmin ? scopedRegistrations.countWaitlistByTournamentOwnerId(owner.getId())
+        long totalWaitlist = isClubAdmin ? tournamentService.waitlistCountForOwner(owner.getId())
                 : tournamentService.getTotalWaitlistCount();
         List<TournamentDto> recentTournaments = isClubAdmin ? tournamentService.recentForOwner(owner.getId())
                 : tournamentService.getRecentTournaments(5);
-        Set<Long> participantIds = isClubAdmin ? scopedRegistrations.findPlayerIdsByTournamentOwnerId(owner.getId())
+        Set<Long> participantIds = isClubAdmin ? tournamentService.participantIdsForOwner(owner.getId())
                 : Set.of();
         if (isClubAdmin) {
             totalPlayers = participantIds.size();
@@ -246,7 +244,7 @@ public class AdminController {
 
     private Map<String, Object> tournamentListRow(TournamentDto tournament, Owner owner, boolean teamPlayoffConduct) {
         boolean canManage = tournamentAccessService.canManage(owner, tournament.getOwnerId(), tournament.getClubId());
-        String automaticName = Tournament.generateNombre(tournament.getGeneroFormato(),
+        String automaticName = TournamentCard.generateName(tournament.getGeneroFormato(),
                 Nivel.parseOrNull(tournament.getCategoriaNivel()));
         Map<String, Object> row = new HashMap<>();
         row.put("tournament", tournament);
@@ -354,10 +352,10 @@ public class AdminController {
         tournamentAccessService.assertCanManageTournament(owner, id);
 
         if (tournament.getTipo() == TournamentType.KING_OF_COURT) {
-            tournamentKingOfCourtRepository.findFirstByTournamentIdOrderByIsActiveDescIdDesc(id)
+            kingRuns.preferredRun(id)
                     .ifPresent(king -> {
-                        model.addAttribute("kingOfCourtActive", king.getIsActive());
-                        model.addAttribute("kingOfCourtId", king.getId());
+                        model.addAttribute("kingOfCourtActive", king.isActive());
+                        model.addAttribute("kingOfCourtId", king.id());
                     });
         }
 

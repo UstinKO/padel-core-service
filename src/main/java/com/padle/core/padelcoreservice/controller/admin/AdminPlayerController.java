@@ -9,8 +9,9 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.rating.PilotEloRanking;
+import com.padle.core.padelcoreservice.service.PlayerDirectoryService;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,8 +49,9 @@ import java.util.stream.Collectors;
 public class AdminPlayerController {
 
     private final PlayerService playerService;
+    private final PlayerDirectoryService playerDirectory;
     private final TournamentService tournamentService;
-    private final TournamentRegistrationRepository tournamentRegistrationRepository;
+    private final TournamentRegistrations registrations;
     private final MessageSource messageSource;
     private final Optional<PilotEloRanking> eloRanking;
 
@@ -62,18 +63,13 @@ public class AdminPlayerController {
     public String listPlayers(Model model, @AuthenticationPrincipal Owner owner) {
         log.info("Listando todos los jugadores para administrador");
 
-        List<PlayerResponseDto> players = playerService.getAllPlayers();
-        if (owner.isClubAdmin()) {
-            // Клубный аккаунт видит участников собственных мероприятий.
-            Set<Long> clubPlayerIds = tournamentRegistrationRepository.findPlayerIdsByTournamentOwnerId(owner.getId());
-            players = players.stream()
-                    .filter(p -> clubPlayerIds.contains(p.getId()))
-                    .collect(Collectors.toList());
-        }
+        var players = owner.isClubAdmin()
+                ? playerDirectory.getPlayersForOwner(owner.getId())
+                : playerDirectory.getAllPlayers();
         model.addAttribute("players", players);
         model.addAttribute("totalPlayers", players.size());
         model.addAttribute("isSuperAdmin", owner.isSuperAdmin());
-        model.addAttribute("playersWithRegistrations", playerService.getPlayerIdsWithRegistrations());
+        model.addAttribute("playersWithRegistrations", playerDirectory.getPlayerIdsWithRegistrations());
 
         return "admin/players/list";
     }
@@ -97,11 +93,11 @@ public class AdminPlayerController {
     @GetMapping("/{id}")
     public String viewPlayer(@PathVariable Long id, Model model, @AuthenticationPrincipal Owner owner) {
         if (owner.isClubAdmin()
-                && !tournamentRegistrationRepository.existsByTournamentOwnerIdAndPlayerId(owner.getId(), id)) {
+                && !registrations.hasRegistrationForOwner(owner.getId(), id)) {
             throw new AccessDeniedException("No tienes permiso para ver este jugador");
         }
 
-        PlayerResponseDto player = playerService.obtenerJugadorPorId(id);
+        PlayerResponseDto player = playerDirectory.obtenerJugadorPorId(id);
         List<TournamentRegistrationDto> registrations = tournamentService.getActiveRegistrationsByPlayer(id);
         if (owner.isClubAdmin()) {
             Set<Long> ownedIds = tournamentService.getTournamentsForOwner(owner.getId(), false).stream()
@@ -139,7 +135,7 @@ public class AdminPlayerController {
 
         try {
             String rawPassword = playerService.generarCredencialesInvitado(id);
-            PlayerResponseDto player = playerService.obtenerJugadorPorId(id);
+            PlayerResponseDto player = playerDirectory.obtenerJugadorPorId(id);
             result.put("success", true);
             result.put("email", player.getEmail());
             result.put("password", rawPassword);

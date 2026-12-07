@@ -4,13 +4,14 @@ import com.padle.core.padelcoreservice.dto.AccountDtos;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.AccountMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -22,27 +23,22 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class AccountService {
     private final PlayerProfiles profiles;
-    private final PlayerService playerService;
+    private final PlayerRegistrationService registration;
     private final PlayerPhoneGuard phoneGuard;
     private final AccountMapper mapper;
-
-    public PlayerPadel player(Authentication authentication) {
-        return playerService.getPlayerById(playerId(authentication))
-                .filter(PlayerPadel::isActivo)
-                .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
-    }
+    private final PasswordEncoder passwords;
 
     public AccountDtos.Profile profile(Authentication authentication) {
-        return mapper.profile(activeProfile(authentication));
+        return mapper.profile(player(authentication));
     }
 
-    private PlayerProfiles.Profile activeProfile(Authentication authentication) {
-        return profiles.findById(playerId(authentication))
-                .filter(PlayerProfiles.Profile::activo)
+    public Profile player(Authentication authentication) {
+        return profiles.findById(authenticatedPlayerId(authentication))
+                .filter(Profile::activo)
                 .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
     }
 
-    private Long playerId(Authentication authentication) {
+    static Long authenticatedPlayerId(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated())
             throw new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
         if (!(authentication.getPrincipal() instanceof PlayerPrincipal player))
@@ -59,12 +55,12 @@ public class AccountService {
         request.setTelegramUsername(telegram(request.getTelegramUsername()));
         if (!request.passwordsMatch()) invalid("PASSWORD_MISMATCH", "confirmPassword");
         duplicates(request.getEmail(), request.getTelegramUsername(), Optional.empty());
-        playerService.registrarJugador(request);
+        registration.register(request);
     }
 
     @Transactional
     public AccountDtos.Profile update(Authentication authentication, AccountDtos.ProfileUpdate input) {
-        var player = activeProfile(authentication);
+        var player = player(authentication);
         var request = new PlayerProfiles.ProfileUpdate(input.nombre().strip(), input.apellido().strip(), input.email().strip(),
                 normalize(input.telefono()), telegram(input.telegramUsername()), input.nivelJugador(), input.preferredLocale());
         if (!Nivel.isPlayerLevel(request.nivelJugador())) invalid("INVALID_FIELD", "nivelJugador");
@@ -79,7 +75,7 @@ public class AccountService {
 
     @Transactional
     public void updateLevel(Authentication authentication, Nivel nivel) {
-        var player = activeProfile(authentication);
+        var player = player(authentication);
         if (!Nivel.isPlayerLevel(nivel)) invalid("INVALID_FIELD", "nivelJugador");
         if (!profiles.updateActiveLevel(player.id(), nivel, LocalDateTime.now()))
             throw new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
@@ -87,10 +83,12 @@ public class AccountService {
 
     @Transactional
     public void changePassword(Authentication authentication, AccountDtos.PasswordChange request) {
-        var player = player(authentication);
-        if (!playerService.checkPassword(player, request.currentPassword())) invalid("CURRENT_PASSWORD_INVALID", "currentPassword");
+        var login = profiles.findCredentialsById(authenticatedPlayerId(authentication))
+                .filter(credentials -> credentials.profile().activo())
+                .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
+        if (!passwords.matches(request.currentPassword(), login.passwordHash())) invalid("CURRENT_PASSWORD_INVALID", "currentPassword");
         if (!request.newPassword().equals(request.confirmPassword())) invalid("PASSWORD_MISMATCH", "confirmPassword");
-        playerService.cambiarPassword(player.getId(), request.newPassword());
+        profiles.updatePassword(login.profile().id(), passwords.encode(request.newPassword()));
     }
 
     private void duplicates(String email, String telegram, Optional<PlayerProfiles.Profile> current) {

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
+import com.padle.core.application.registration.RegistrationPairPositions;
 import com.padle.core.padelcoreservice.dto.CurrencyPaymentBreakdownDto;
 import com.padle.core.padelcoreservice.dto.PaymentDto;
 import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
@@ -32,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -378,7 +381,7 @@ public class PaymentService {
         // Общая с TeamPlayoffService.resolveTeamNumberFromRegistration логика
         // (см. RegistrationPairPositions) — гарантирует, что teamNumber команды совпадает
         // с тем, что координатор реально видит здесь в колонке "Posición".
-        Map<Long, Integer> groupToPos = RegistrationPairPositions.computeDisplayedPositions(registrations);
+        Map<Long, Integer> groupToPos = RegistrationPairPositions.computeDisplayedPositions(registrations.stream().map(RegistrationSnapshotMapper::pairPosition).toList());
         for (PaymentManagementViewDto dto : result) {
             if (dto.getPairGroupId() != null) {
                 Integer displayPos = groupToPos.get(dto.getPairGroupId());
@@ -573,8 +576,12 @@ public class PaymentService {
     }
 
     static boolean isOwnPayment(Payment payment, TournamentRegistration registration) {
-        return isPaymentForBooking(payment, registration) && (payment.getNotes() == null
-                || !payment.getNotes().startsWith(PARTNER_PAYMENT_MARKER));
+        return isOwnPayment(payment.getPairBookingId(), payment.getNotes(), registration.getPairBookingId());
+    }
+
+    static boolean isOwnPayment(UUID paymentBookingId, String notes, UUID registrationBookingId) {
+        return java.util.Objects.equals(paymentBookingId, registrationBookingId)
+                && (notes == null || !notes.startsWith(PARTNER_PAYMENT_MARKER));
     }
 
     private static boolean isPaymentForBooking(Payment payment, TournamentRegistration registration) {

@@ -1,10 +1,17 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.padelcoreservice.annotation.Timed;
+import com.padle.core.persistence.identity.PlayerProfileMapper;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -26,33 +33,44 @@ public class TournamentNotificationService {
     private final EmailService emailService;
     private final InternalClubReadPort clubReads;
     private final TournamentMapper tournamentMapper;
+    private final PlayerProfileMapper profiles;
+    private final RegistrationSnapshotMapper registrations;
 
     public void sendPairTermsNotice(PlayerPadel player, PairTermsService.Offer offer,
                                     Long clubId, RegistrationStatus status) {
-        String email = player.getEmail();
-        if (email == null || email.isBlank() || PlayerPadel.isGuestEmail(email)) return;
-        String name = player.getNombre();
-        Locale locale = player.getLocale();
+        sendPairTermsNotice(profiles.toProfile(player), offer, clubId, status);
+    }
+
+    public void sendPairTermsNotice(Profile player, PairTermsService.Offer offer, Long clubId, RegistrationStatus status) {
+        String email = player.email();
+        if (email == null || email.isBlank() || player.isGuestAccount()) return;
+        String name = player.nombre();
+        Locale locale = player.locale();
         String club = getClubName(clubId);
         AfterCommit.run(() -> emailService.sendPairTermsEmail(email, name, club, offer,
                 status == RegistrationStatus.WAITLIST, locale));
     }
 
-    public void sendPartnerReplacedNotice(PlayerPadel player, PairReplacementNotices.Notice notice) {
-        String email = player.getEmail();
-        if (email == null || email.isBlank() || PlayerPadel.isGuestEmail(email)) return;
-        Locale locale = player.getLocale();
+    public void sendPartnerReplacedNotice(Profile player, PairReplacementNotices.Notice notice) {
+        String email = player.email();
+        if (email == null || email.isBlank() || player.isGuestAccount()) return;
+        Locale locale = player.locale();
         AfterCommit.run(() -> emailService.sendPartnerReplacedEmail(email, notice, locale));
     }
 
     public void sendRegistrationStatusEmail(PlayerPadel player, TournamentDto tournament,
                                             RegistrationStatus status, Integer waitlistPosition) {
-        String email = player.getEmail();
-        if (email == null || email.isBlank() || PlayerPadel.isGuestEmail(email)) return;
+        sendRegistrationStatusEmail(profiles.toProfile(player), tournament, status, waitlistPosition);
+    }
+
+    public void sendRegistrationStatusEmail(Profile player, TournamentDto tournament,
+                                            RegistrationStatus status, Integer waitlistPosition) {
+        String email = player.email();
+        if (email == null || email.isBlank() || player.isGuestAccount()) return;
         if (status != RegistrationStatus.WAITLIST && status != RegistrationStatus.CONFIRMED) return;
 
-        String name = player.getNombre();
-        Locale locale = player.getLocale();
+        String name = player.nombre();
+        Locale locale = player.locale();
         String date = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String time = Optional.ofNullable(tournament.getHoraInicio())
                 .map(value -> value.format(DateTimeFormatter.ofPattern("HH:mm"))).orElse("");
@@ -128,25 +146,36 @@ public class TournamentNotificationService {
         }
     }
 
-    public void sendGuestRegistrationStatus(TournamentRegistration registration, String eventName, RegistrationStatus status) {
+    public void sendGuestRegistrationStatus(View row, String eventName, RegistrationStatus status) {
         if (status == RegistrationStatus.CONFIRMED || status == RegistrationStatus.WAITLIST) {
             var kind = status == RegistrationStatus.CONFIRMED
                     ? GuestPartnerNotice.Kind.CONFIRMED : GuestPartnerNotice.Kind.WAITLIST;
-            GuestPartnerNotice.forward(emailService, registration, eventName, kind);
+            GuestPartnerNotice.forward(emailService, row.player(), row.partner(), row.pairBookedBy(),
+                    row.mainPlayerId(), eventName, kind);
         }
     }
 
+    @Timed(
+            name = "double.registration.emails.send",
+            description = "Send pair registration status emails",
+            tags = {"service=double", "operation=sendEmails"}
+    )
     public void sendPairRegistrationEmails(TournamentRegistration mainReg, TournamentRegistration partnerReg) {
-        if (mainReg.getStatus() != partnerReg.getStatus()) {
-            log.warn("Статусы участников пары различаются, письма не отправлены: {}, {}", mainReg.getId(), partnerReg.getId());
+        sendPairRegistrationEmails(registrations.toView(mainReg), registrations.toView(partnerReg),
+                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
+    }
+
+    public void sendPairRegistrationEmails(View main, View partner, TournamentCard event) {
+        if (main.status() != partner.status()) {
+            log.warn("Статусы участников пары различаются, письма не отправлены: {}, {}", main.id(), partner.id());
             return;
         }
-        TournamentDto tournament = tournamentMapper.toDto(mainReg.getTournament());
-        sendRegistrationStatusEmail(mainReg.getPlayer(), tournament, mainReg.getStatus(), mainReg.getWaitlistPosition());
-        if (partnerReg.getPlayer().isGuestAccount()) {
-            sendGuestRegistrationStatus(partnerReg, tournament.getNombre(), partnerReg.getStatus());
+        TournamentDto tournament = tournamentMapper.toDto(event);
+        sendRegistrationStatusEmail(main.player(), tournament, main.status(), main.waitlistPosition());
+        if (partner.player().isGuestAccount()) {
+            sendGuestRegistrationStatus(partner, tournament.getNombre(), partner.status());
         } else {
-            sendRegistrationStatusEmail(partnerReg.getPlayer(), tournament, partnerReg.getStatus(), partnerReg.getWaitlistPosition());
+            sendRegistrationStatusEmail(partner.player(), tournament, partner.status(), partner.waitlistPosition());
         }
     }
 

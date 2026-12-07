@@ -141,6 +141,72 @@ class TelegramCampaignIntegrationTest {
         assertThatThrownBy(()->campaigns.test(other,draft.campaignId(),new Action(UUID.randomUUID(),true)))
                 .isInstanceOf(AccessDeniedException.class);
     }
+    @Test void emptyAudienceCanTestOriginalTextBeforeSelectingRecipients() throws Exception {
+        var admin = owner(OwnerRole.SUPER_ADMIN);
+        var self = player(); var target = player(); link(self); link(target);
+        var event = event(admin); row(event, target);
+        when(properties.organizerOwnerId()).thenReturn(admin.getId());
+        when(properties.organizerChatId()).thenReturn(chat(self));
+        var selection = prepare(event.getId(), Set.of(), Set.of()).selection();
+        var translated = translationService.translate(admin, selection);
+        assertThat(translated.texts()).isEqualTo(Texts.empty());
+        verifyNoInteractions(translator);
+        var draft = campaigns.prepare(admin, new Prepare(UUID.randomUUID(), selection, translated.texts()));
+        assertThat(draft.canTest()).isTrue();
+        assertThat(draft.selectedCount()).isZero();
+        assertThat(draft.recipients()).isEmpty();
+        String path = "/api/admin/telegram/messages/campaigns/" + draft.campaignId() + "/test";
+        var action = new Action(UUID.randomUUID(), true);
+        mvc.perform(post(path).with(user(admin)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(action))).andExpect(status().isForbidden());
+        var response = mvc.perform(post(path).with(user(admin)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(action))).andExpect(status().isOk()).andReturn().getResponse();
+        var test = json.readValue(response.getContentAsString(), View.class);
+        assertThat(campaigns.test(admin, draft.campaignId(), action).id()).isEqualTo(test.id());
+        worker.tick(); worker.tick();
+        assertThat(campaigns.get(admin, test.id()).recipients()).singleElement().satisfies(recipient -> {
+            assertThat(recipient.playerId()).isEqualTo(self.getId());
+            assertThat(recipient.state()).isEqualTo("SENT");
+            assertThat(recipient.text()).isEqualTo(selection.text());
+        });
+        assertThat(campaigns.get(admin, draft.campaignId()).state()).isEqualTo("DRAFT");
+        assertThat(store.rows(draft.campaignId())).isEmpty();
+        var audience = campaigns.prepare(admin, prepare(event.getId(), Set.of(Group.MAIN), Set.of()));
+        assertThat(audience.campaignId()).isNotEqualTo(draft.campaignId());
+        assertThat(audience.recipients()).extracting(Candidate::playerId).containsExactly(target.getId());
+        verify(api, times(1)).send(chat(self), selection.text(), List.of());
+        verify(api, never()).send(eq(chat(target)), anyString(), anyList());
+    }
+
+    @Test void emptyAudienceStillRequiresEligibleSelfAndCurrentDraft() {
+        var admin = owner(OwnerRole.SUPER_ADMIN); var self = player(); link(self);
+        var selection = prepare(null, Set.of(), Set.of());
+        assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
+        when(properties.organizerOwnerId()).thenReturn(admin.getId());
+        when(properties.organizerChatId()).thenReturn(chat(self));
+        var draft = campaigns.prepare(admin, selection);
+        assertThat(draft.canTest()).isTrue();
+        var other = owner(OwnerRole.SUPER_ADMIN);
+        assertThat(campaigns.prepare(other, prepare(null, Set.of(), Set.of())).canTest()).isFalse();
+        assertThatThrownBy(() -> campaigns.test(other, draft.campaignId(), new Action(UUID.randomUUID(), true)))
+                .isInstanceOf(AccessDeniedException.class);
+        connections.preference(self.getId(), TelegramModels.ContactPreference.WHATSAPP);
+        assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
+        assertThatThrownBy(() -> campaigns.test(admin, draft.campaignId(), new Action(UUID.randomUUID(), true)))
+                .isInstanceOf(AccountException.class);
+        connections.preference(self.getId(), TelegramModels.ContactPreference.TELEGRAM); link(self);
+        when(flags.enabled()).thenReturn(false);
+        assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
+        assertThatThrownBy(() -> campaigns.test(admin, draft.campaignId(), new Action(UUID.randomUUID(), true)))
+                .isInstanceOf(AccountException.class);
+        when(flags.enabled()).thenReturn(true);
+        jdbc.update("UPDATE telegram_campaigns SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 minute' WHERE id=?", draft.campaignId());
+        assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
+        assertThatThrownBy(() -> campaigns.test(admin, draft.campaignId(), new Action(UUID.randomUUID(), true)))
+                .isInstanceOf(AccountException.class);
+        verify(api, never()).send(anyLong(), anyString(), anyList());
+    }
+
     @Test void stopAndReconnectDoNotResumeOldQueuedMessages() throws Exception {
         var owner=owner(OwnerRole.ORGANIZER); var event=event(owner); var a=player(); row(event,a); link(a);
         var draft=campaigns.prepare(owner,prepare(event.getId(),Set.of(Group.ALL),Set.of())); campaigns.confirm(owner,draft.campaignId());

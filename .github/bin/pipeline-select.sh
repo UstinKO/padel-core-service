@@ -5,7 +5,8 @@ set -euo pipefail
 R="${GITHUB_REPOSITORY:?нужен GITHUB_REPOSITORY}"
 DRY="${DRY_RUN:-false}"
 RUN_URL="${GITHUB_RUN_URL:-}"
-BASE=$(python3 .github/bin/release_flow.py active)
+weekly_base=$(python3 .github/bin/release_flow.py active)
+phase_base=$(python3 .github/bin/release_flow.py active --phase-six)
 
 out() {
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "$1" >> "$GITHUB_OUTPUT"; else echo "OUTPUT $1"; fi
@@ -56,20 +57,33 @@ fi
 
 # Все открытые PR и фильтр меток в jq: gh pr list --label отдаёт данные с задержкой индекса,
 # и прогон по событию labeled не видел PR с только что поставленной меткой (LFPT-0587).
-candidates=$(gh pr list -R "$R" --state open --base "$BASE" --limit 200 --json number,createdAt,isDraft,labels,isCrossRepository |
+list_ready() {
+  local BASE="$1"
+  gh pr list -R "$R" --state open --base "$BASE" --limit 200 --json number,createdAt,isDraft,labels,isCrossRepository |
   jq -r '[ .[] | select((.isDraft or .isCrossRepository) | not)
                | ([.labels[].name]) as $l
                | select(($l | index("pipeline")) and ($l | index("pipeline:ready")))
                | select(($l | index("pipeline:conflict")) or ($l | index("pipeline:deploy-failed")) | not) ]
-         | sort_by(.createdAt) | .[].number')
+         | sort_by(.createdAt) | .[].number'
+}
+candidates=$(list_ready "$phase_base")
+if [[ "$weekly_base" != "$phase_base" ]]; then
+  weekly_candidates=$(list_ready "$weekly_base")
+  candidates+=" ${weekly_candidates}"
+fi
 
-if [ -z "$candidates" ]; then
+if [[ -z "${candidates//[[:space:]]/}" ]]; then
   echo "ℹ️ Нет PR с pipeline + pipeline:ready."
   exit 0
 fi
 
 for pr in $candidates; do
-  info=$(gh pr view "$pr" -R "$R" --json title,body,headRefOid,headRefName,mergeable)
+  info=$(gh pr view "$pr" -R "$R" --json title,body,headRefOid,headRefName,baseRefName,mergeable)
+  BASE=$(python3 .github/bin/release_flow.py active --pr "$pr")
+  if [[ "$(jq -r .baseRefName <<<"$info")" != "$BASE" ]]; then
+    echo "  #$pr: ожидается перенос в $BASE."
+    continue
+  fi
   title=$(jq -r .title <<<"$info")
   head=$(jq -r .headRefOid <<<"$info")
   branch=$(jq -r .headRefName <<<"$info")
@@ -136,7 +150,10 @@ for pr in $candidates; do
     merge=$(gh api "repos/$R/pulls/$pr" --jq .merge_commit_sha)
     [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || continue
     parents=$(gh api "repos/$R/git/commits/$merge" --jq '[.parents[].sha] | join(" ")')
-    [[ "$parents" == "$base $head" ]] || continue
+    if [[ "$parents" != "$base $head" ]]; then
+      echo "  #$pr: GitHub ещё не подготовил ревизию слияния с $BASE на $base."
+      continue
+    fi
     verify_ref="$merge"
   fi
 

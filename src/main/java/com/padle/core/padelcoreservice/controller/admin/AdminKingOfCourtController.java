@@ -45,6 +45,7 @@ public class AdminKingOfCourtController {
 
         model.addAttribute("kingTournament", kingTournament);
         model.addAttribute("tournament", kingTournament.getTournament());
+        model.addAttribute("analyticsTestTournament", kingTournament.getTournament().getTestTournament());
         model.addAttribute("state", state);
         model.addAttribute("conductVersion", conductHistory.revision(state.getTournamentId()));
         model.addAttribute("admin", true);

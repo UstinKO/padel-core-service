@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service.contact;
 import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.tournament.TournamentCard;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -42,10 +42,10 @@ public final class OrganizerContacts {
                 : validate(dto.getOrganizerName(), dto.getOrganizerPhone(), dto.getOrganizerCountry());
     }
 
-    public static Contact resolve(Tournament tournament) {
-        return tournament.getOrganizerPhone() == null
-                ? legacy(tournament.getContactoOrganizador())
-                : validate(tournament.getOrganizerName(), tournament.getOrganizerPhone(), tournament.getOrganizerCountry());
+    public static Contact resolve(TournamentCard.Contact contact) {
+        return contact.organizerPhone() == null
+                ? legacy(contact.contactoOrganizador())
+                : validate(contact.organizerName(), contact.organizerPhone(), contact.organizerCountry());
     }
 
     public static Contact validate(String name, String input, String country) {

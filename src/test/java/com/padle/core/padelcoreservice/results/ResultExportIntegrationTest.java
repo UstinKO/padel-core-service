@@ -3,6 +3,9 @@ package com.padle.core.padelcoreservice.results;
 import com.padle.core.application.results.ResultExportAudit;
 import com.padle.core.application.results.ResultExportFormat;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
 import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +49,9 @@ class ResultExportIntegrationTest {
         var sample=fixtures.sample("OPEN",fixtures.account(OwnerRole.SUPER_ADMIN,"Qa-only-1502"));
         long id=sample.event().getId();
         mvc.perform(get(url(id)+"/preview").with(user("qa").roles(role))).andExpect(redirectedUrl("/error/403"));
-        mvc.perform(get("/admin/export").with(user("qa").roles(role))).andExpect(redirectedUrl("/error/403"));
+        mvc.perform(get("/admin/export").with(user("qa").roles(role)))
+                .andExpect(redirectedUrl("/error/403"))
+                .andExpect(header().doesNotExist("Content-Disposition"));
         for(var format:List.of("XLSX","CSV")) mvc.perform(post(url(id)).with(csrf()).with(user("qa").roles(role))
                 .param("format",format).param("contacts","true").param("acknowledged","true"))
                 .andExpect(redirectedUrl("/error/403")).andExpect(header().doesNotExist("Content-Disposition"));
@@ -53,11 +60,57 @@ class ResultExportIntegrationTest {
 
     @Test void requiresLoginCsrfAndExplicitContactAcknowledgement() throws Exception {
         mvc.perform(get(url(1)+"/preview")).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/admin/export"))
+                .andExpect(redirectedUrl("/login"))
+                .andExpect(header().doesNotExist("Content-Disposition"));
         mvc.perform(post(url(1)).with(user("qa").roles("SUPER_ADMIN"))).andExpect(redirectedUrl("/error/403"));
         mvc.perform(post(url(1)).with(csrf()).with(user("qa").roles("SUPER_ADMIN")).param("contacts","true"))
                 .andExpect(status().isBadRequest()).andExpect(header().doesNotExist("Content-Disposition"));
         mvc.perform(post(url(1)).with(csrf()).with(user("qa").roles("SUPER_ADMIN")).param("format","PDF"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void downloadsAdminXlsxWithLegacySheetOrderAndCellTypes() throws Exception {
+        var owner = fixtures.account(OwnerRole.SUPER_ADMIN, "Qa-only-1624");
+        var tournament = fixtures.emptyEvent("OPEN", owner);
+
+        var response = mvc.perform(get("/admin/export").with(user("qa").roles("SUPER_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn().getResponse();
+        assertThat(response.getHeader("Content-Disposition"))
+                .matches("attachment; filename=\"padel_db_export_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}\\.xlsx\"");
+
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            assertThat(IntStream.range(0, workbook.getNumberOfSheets()).mapToObj(workbook::getSheetName))
+                    .containsExactly("Clubes", "Administradores", "Jugadores", "Torneos", "Registros",
+                            "Pagos", "Ranking", "Tokens_Reset", "KingOfCourt_Torneos", "KingOfCourt_Rondas",
+                            "KingOfCourt_Cortes", "KingOfCourt_CourtPlayers", "KingOfCourt_CourtTeams",
+                            "KingOfCourt_Resultados", "KingOfCourt_Stats", "Americano_Rondas",
+                            "Americano_Jugadores", "Americano_Matches", "Americano_Equipos", "Info");
+
+            var admins = workbook.getSheet("Administradores");
+            assertThat(headers(admins)).containsExactly("ID", "Email", "Nombre", "Apellido", "Teléfono", "Rol",
+                    "Activo", "Último Login", "Creado", "Actualizado");
+            var admin = rowWithId(admins, owner.getId());
+            assertThat(admin.getCell(0).getCellType()).isEqualTo(CellType.NUMERIC);
+            assertThat(admin.getCell(4).getCellType()).isEqualTo(CellType.STRING);
+            assertThat(admin.getCell(4).getStringCellValue()).isEmpty();
+            assertThat(admin.getCell(6).getStringCellValue()).isEqualTo("Sí");
+            assertThat(admin.getCell(8).getStringCellValue()).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}");
+
+            var event = rowWithId(workbook.getSheet("Torneos"), tournament.getId());
+            assertThat(event.getCell(3).getStringCellValue()).isEqualTo("2026-11-27");
+            assertThat(event.getCell(4).getStringCellValue()).isEqualTo("14:00:00");
+            assertThat(event.getCell(3).getCellStyle().getDataFormatString()).isEqualTo("yyyy-MM-dd HH:mm:ss");
+        }
+    }
+
+    private Row rowWithId(Sheet sheet, long id) {
+        return StreamSupport.stream(sheet.spliterator(), false).skip(1)
+                .filter(row -> row.getCell(0).getNumericCellValue() == id)
+                .findFirst().orElseThrow();
     }
 
     @ParameterizedTest @ValueSource(strings={"AMERICANO","KING","PLAYOFF","POINTS","SETS","BRACKET","OPEN","CLINIC"})
@@ -215,7 +268,7 @@ class ResultExportIntegrationTest {
               'registrations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM tournament_registrations_db r WHERE tournament_id=?))::text
             """,String.class,id,id,id); }
     private String url(long id) { return "/admin/tournaments/"+id+"/results-export"; }
-    private List<String> headers(org.apache.poi.ss.usermodel.Sheet sheet) {
-        return java.util.stream.StreamSupport.stream(sheet.getRow(0).spliterator(),false).map(Object::toString).toList();
+    private List<String> headers(Sheet sheet) {
+        return StreamSupport.stream(sheet.getRow(0).spliterator(), false).map(Object::toString).toList();
     }
 }

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.config;
 
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
@@ -19,6 +20,7 @@ import java.time.Year;
 import java.util.UUID;
 
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -74,14 +76,19 @@ class PageModelAdviceApplicationTest {
                 .preferredLocale("es")
                 .build());
 
-        mockMvc.perform(get("/perfil").with(playerUser(player)))
+        var result = mockMvc.perform(get("/perfil").with(playerUser(player)))
                 .andExpect(status().isOk())
                 .andExpect(view().name("players/perfil"))
-                .andExpect(model().attribute("player", player))
                 .andExpect(model().attribute("siteBaseUrl", EXPECTED_BASE_URL))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(content().string(containsString("QAPlayer")))
-                .andExpect(content().string(containsString("</html>")));
+                .andExpect(content().string(containsString("</html>")))
+                .andReturn();
+        assertThat(result.getModelAndView().getModel().get("player"))
+                .isInstanceOfSatisfying(Profile.class, profile -> {
+                    assertThat(profile.id()).isEqualTo(player.getId());
+                    assertThat(profile.email()).isEqualTo(player.getEmail());
+                });
     }
 
     @Test

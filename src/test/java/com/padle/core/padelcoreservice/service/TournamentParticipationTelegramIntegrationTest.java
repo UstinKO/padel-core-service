@@ -92,7 +92,7 @@ class TournamentParticipationTelegramIntegrationTest {
                 .status(RegistrationStatus.CONFIRMED).isActive(true).position(1).build());
         var requestId = requests.open(row.getId(), null, Trigger.ORGANIZER, OffsetDateTime.now()).orElseThrow();
         entityManager.flush();
-        return new Fixture(requestId, row.getId(), player.getId(), TournamentParticipationService.startsAt(event).getEpochSecond());
+        return new Fixture(requestId, row.getId(), player.getId(), TournamentParticipationService.startsAt(event.getFechaInicio(), event.getHoraInicio(), event.getTimeZone()).getEpochSecond());
     }
 
     private PlayerPadel player() {
