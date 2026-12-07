@@ -1,7 +1,7 @@
 # LFPT-1621: Feature многомодульный монолит, фаза 6 — перенести хранение фикстур preview и проверку его базы
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка в [issue #1621](https://github.com/UstinKO/padel-core-service/issues/1621).
