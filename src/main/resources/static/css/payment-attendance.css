@@ -1,0 +1,20 @@
+.attendance-review {
+    box-sizing: border-box;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    margin: auto;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 1rem;
+    color: var(--text-color, #17202a);
+    background: var(--bg-card, #fff);
+}
+.attendance-review::backdrop { background: rgb(0 0 0 / 50%); }
+.attendance-review h2 { margin-top: 0; font-size: 1.3rem; }
+.attendance-review-players { display: grid; gap: .75rem; margin-block: 1rem; }
+.attendance-review-player { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
+.attendance-review-player input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+.attendance-review-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.attendance-review-actions .btn { min-height: 44px; white-space: normal; }
+.pair-presence { display: block; margin-top: .25rem; font-size: .8rem; color: var(--text-muted, #59636e); }
