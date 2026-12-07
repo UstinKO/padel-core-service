@@ -171,9 +171,32 @@
         root.classList.toggle('tv-offline', !available);
         byId('tvConnection').textContent = available ? copy.connected : copy.offline;
         if (lastSuccess) {
-            const time = new Intl.DateTimeFormat(document.documentElement.lang, {hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Argentina/Buenos_Aires'}).format(lastSuccess);
+            const time = clock(lastSuccess);
             byId('tvLast').textContent = copy.last + ' ' + time;
         }
+    }
+    function clock(date) {
+        try {
+            return new Intl.DateTimeFormat(document.documentElement.lang, {hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Argentina/Buenos_Aires'}).format(date);
+        } catch {
+            return date.toISOString().slice(11, 19) + ' UTC';
+        }
+    }
+    function snapshotRequest() {
+        return new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('GET', copy.url + '?lang=' + encodeURIComponent(document.documentElement.lang), true);
+            request.timeout = 10000;
+            request.setRequestHeader('Accept', 'application/json');
+            request.onload = () => {
+                if (request.responseURL && request.responseURL.split('?')[0] !== window.location.origin + copy.url) {
+                    reject(new Error('snapshot-redirected'));
+                } else resolve({status:request.status,body:request.responseText});
+            };
+            request.onerror = () => reject(new Error('snapshot-unavailable'));
+            request.ontimeout = () => reject(new Error('snapshot-timeout'));
+            request.send();
+        });
     }
     function denied() {
         data = undefined;
@@ -189,15 +212,11 @@
         if (busy) return;
         clearTimeout(timer);
         busy = true;
-        const abort = new AbortController();
-        const timeout = setTimeout(() => abort.abort(), 10000);
         try {
-            const response = await fetch(copy.url + '?lang=' + encodeURIComponent(document.documentElement.lang), {
-                credentials:'same-origin', cache:'no-store', redirect:'error', headers:{Accept:'application/json'}, signal:abort.signal
-            });
+            const response = await snapshotRequest();
             if ([401,403,404,409].includes(response.status)) {denied(); return;}
-            if (!response.ok) throw new Error('snapshot-unavailable');
-            const next = await response.json();
+            if (response.status < 200 || response.status >= 300) throw new Error('snapshot-unavailable');
+            const next = JSON.parse(response.body);
             if (!next.live?.metadata || !Array.isArray(next.live.rounds) || !Array.isArray(next.live.ranking)
                 || !Array.isArray(next.live.queue) || !Array.isArray(next.bracket?.matches)) throw new Error('invalid-snapshot');
             data = next;
@@ -208,7 +227,6 @@
         } catch {
             connection(false);
         } finally {
-            clearTimeout(timeout);
             busy = false;
             timer = setTimeout(refresh, (data?.pollSeconds || 10) * 1000);
         }
@@ -243,22 +261,25 @@
     });
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented) return;
-        if (event.key === 'Select') {event.preventDefault(); document.activeElement?.click(); return;}
-        if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
+        const legacyKey = !event.key || event.key === 'Unidentified';
+        const rawKey = legacyKey ? {37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',13:'Enter',23:'Select'}[event.keyCode] : event.key;
+        const key = {Left:'ArrowLeft',Right:'ArrowRight',Up:'ArrowUp',Down:'ArrowDown'}[rawKey] || rawKey;
+        if (key === 'Select' || key === 'OK' || legacyKey && key === 'Enter') {event.preventDefault(); document.activeElement?.click(); return;}
+        if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) return;
         const controls = [...document.querySelectorAll('a[href],button:not(:disabled),[data-graph-match][tabindex="0"]')]
             .filter(node => node.getClientRects().length && !node.closest('[hidden],.tv-page-hidden'));
         if (!controls.length) return;
         const focused = document.activeElement;
         const current = focused?.getBoundingClientRect();
-        const origin = current?.width ? {x:current.x + current.width / 2,y:current.y + current.height / 2} : undefined;
+        const origin = current?.width ? {x:current.left + current.width / 2,y:current.top + current.height / 2} : undefined;
         let next = controls[0];
         if (origin) {
-            const horizontal = ['ArrowLeft','ArrowRight'].includes(event.key);
-            const positive = ['ArrowRight','ArrowDown'].includes(event.key);
+            const horizontal = ['ArrowLeft','ArrowRight'].includes(key);
+            const positive = ['ArrowRight','ArrowDown'].includes(key);
             const candidates = controls.filter(node => node !== focused).map(node => {
                 const rect = node.getBoundingClientRect();
-                const dx = rect.x + rect.width / 2 - origin.x;
-                const dy = rect.y + rect.height / 2 - origin.y;
+                const dx = rect.left + rect.width / 2 - origin.x;
+                const dy = rect.top + rect.height / 2 - origin.y;
                 return {node,forward:horizontal ? dx : dy,across:horizontal ? dy : dx};
             }).filter(candidate => positive ? candidate.forward > 4 : candidate.forward < -4)
                 .sort((a,b) => Math.abs(a.forward) + Math.abs(a.across) * 3 - Math.abs(b.forward) - Math.abs(b.across) * 3);
@@ -277,5 +298,6 @@
     window.addEventListener('pageshow', event => {if (event.persisted) refresh();});
     render();
     document.querySelector('[data-tv-view="' + state.view + '"]').focus({preventScroll:true});
+    root.setAttribute('data-tv-ready', 'true');
     refresh();
 })();

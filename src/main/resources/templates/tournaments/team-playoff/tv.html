@@ -11,7 +11,7 @@
 </head>
 <body class="television" data-television
       th:attr="data-event=${television.live.metadata.eventId},data-url=@{/api/public/events/{id}/television(id=${television.live.metadata.eventId})},
-      data-name=${television.live.metadata.name},data-loading=#{tv.loading},data-offline=#{tv.offline},data-connected=#{tv.connected},data-last=#{tv.last},
+      data-name=${television.live.metadata.name},data-browser-error=#{tv.browserError},data-loading=#{tv.loading},data-offline=#{tv.offline},data-connected=#{tv.connected},data-last=#{tv.last},
       data-unavailable=#{tv.unavailable},data-not-started=#{tv.notStarted},data-finished=#{tv.finished},data-cancelled=#{tv.cancelled},
       data-court=#{tv.court},data-free=#{tv.free},data-playing=#{tv.playing},data-saved=#{tv.saved},data-unassigned=#{tv.unassigned},
       data-queue=#{tv.queue},data-no-queue=#{tv.noQueue},data-waiting=#{tv.waiting},data-no-waiting=#{tv.noWaiting},
@@ -62,7 +62,14 @@
     <div class="tv-connection" role="status"><strong id="tvConnection" th:text="#{tv.loading}"></strong><span id="tvLast"></span></div>
     <span class="tv-remote-help" th:text="#{tv.remote}"></span>
 </footer>
-<script defer th:src="@{/js/playoff-bracket.js}"></script>
-<script defer th:src="@{/js/television.js}"></script>
+<noscript><p th:text="#{tv.browserError}"></p></noscript>
+<script>
+window.setTimeout(function () {
+    if (!document.body.getAttribute('data-tv-ready')) {
+        document.getElementById('tvConnection').textContent = document.body.getAttribute('data-browser-error');
+    }
+}, 15000);
+</script>
+<script defer th:src="@{/js/television-tv.js}"></script>
 </body>
 </html>

@@ -356,7 +356,8 @@
             host.style.minHeight = '';
             const viewport = admin ? host.parentElement : document.getElementById('bracketViewport');
             viewport.style.minHeight = '';
-            window.scrollTo({...pageScroll, behavior:'instant'});
+            if (copy.context === 'television') window.scrollTo(pageScroll.left, pageScroll.top);
+            else window.scrollTo({...pageScroll, behavior:'instant'});
         }
         pendingScroll = undefined;
     }
@@ -393,7 +394,9 @@
         clone.querySelector('.graph-connectors')?.remove();
         clone.prepend(connections(clone, links, parseFloat(clone.style.width), parseFloat(clone.style.height)));
     }
-    mobile.addEventListener('change', () => { if (latestData) draw(latestData); });
+    const viewportChanged = () => { if (latestData) draw(latestData); };
+    if (mobile.addEventListener) mobile.addEventListener('change', viewportChanged);
+    else mobile.addListener(viewportChanged);
     window.addEventListener('resize', () => { if (stageView()) headerOffset(); });
     window.PlayoffBracket = {render:draw, reveal, captureView, prepareExport};
 })();

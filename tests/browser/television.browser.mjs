@@ -13,8 +13,31 @@ const report = {cases:[],checks:[],screenshots:[],realTelevisionTested:false};
 const errors = [];
 const contexts = [];
 const url = path => new URL(path, base).href;
-async function context(viewport) {
-    const c = await browser.newContext({viewport}); contexts.push(c);
+async function context(viewport, legacy=false) {
+    const c = await browser.newContext({viewport,userAgent:legacy?'Mozilla/5.0 (Linux; SmartTV) AppleWebKit/537.36 Chrome/49.0.2623.112 Safari/537.36':undefined}); contexts.push(c);
+    if(legacy) await c.addInitScript(() => {
+        if(!window.location.pathname.endsWith('/tv')) return;
+        window.AbortController=undefined;
+        window.fetch=undefined;
+        Element.prototype.replaceChildren=undefined;
+        Element.prototype.append=undefined;
+        Element.prototype.prepend=undefined;
+        Element.prototype.requestFullscreen=undefined;
+        const boundingRect=Element.prototype.getBoundingClientRect;
+        Element.prototype.getBoundingClientRect=function(){
+            const rect=boundingRect.call(this);
+            return {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:rect.width,height:rect.height};
+        };
+        Array.prototype.flatMap=undefined;
+        const supports=CSS.supports.bind(CSS);
+        CSS.supports=(name,value)=>name==='display'&&value==='grid'||name.indexOf('--')===0?false:supports(name,value);
+        const matchMedia=window.matchMedia.bind(window);
+        window.matchMedia=query=>{
+            const media=matchMedia(query);
+            media.addEventListener=undefined;
+            return media;
+        };
+    });
     await c.route('**/*', route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
     const p = await c.newPage();
     p.setDefaultTimeout(16000);
@@ -74,21 +97,28 @@ try {
     await phone.locator('#username').fill(suite.email);await phone.locator('#password').fill(suite.password);
     await Promise.all([phone.waitForNavigation(),phone.locator('form.auth-form button[type=submit]').click()]);
     for(const example of suite.cases) {
-        for(const lang of ['ru','es','en']) for(const viewport of [{width:1920,height:1080},{width:1280,height:720}]) {
-            const [c,p]=await context(viewport);
+        for(const lang of ['ru','es','en']) for(const viewport of [{width:1920,height:1080},{width:1280,height:720}]) for(const legacy of [false,true]) {
+            const [c,p]=await context(viewport,legacy);
             let writes=0;p.on('request',request=>{if(request.method()!=='GET' && request.method()!=='HEAD')writes++;});
             assert.equal((await p.goto(url(`/torneo/${example.event}?lang=${lang}`))).status(),200);
             const entry=p.locator('[data-tv-entry]');assert.equal(await entry.count(),1);
             await Promise.all([p.waitForURL('**/tv?*'),entry.click()]);await ready(p);
+            assert.equal(await p.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(245, 247, 251)');
+            assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('tv-legacy-layout')),legacy);
             assert.equal(await p.locator('[data-tv-view="overview"]').getAttribute('aria-pressed'),'true');
             assert.equal(await p.locator('form,input,[href*="/admin/"]').count(),0);
-            await geometry(p,'overview');if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-overview`);
-            await p.locator('[data-tv-view="overview"]').focus();await p.keyboard.press('ArrowRight');await p.keyboard.press('Enter');
+            await geometry(p,'overview');if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-overview${legacy?'-tv49':''}`);
+            await p.locator('[data-tv-view="overview"]').focus();
+            if(legacy) await p.evaluate(()=>{
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'Unidentified',keyCode:39,bubbles:true,cancelable:true}));
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'Unidentified',keyCode:13,bubbles:true,cancelable:true}));
+            });
+            else {await p.keyboard.press('ArrowRight');await p.keyboard.press('Enter');}
             assert.equal(await p.locator('[data-tv-view="table"]').getAttribute('aria-pressed'),'true');
             await geometry(p,'table');
             assert.doesNotMatch(await p.locator('#tvRanking').textContent(), /№(\d+)\s+№\1\s/);
             if(viewport.height===720){await p.keyboard.press('ArrowDown');assert.equal(await p.locator('#tvNext').evaluate(n=>document.activeElement===n),true);await p.keyboard.press('Enter');assert.match(await p.locator('#tvPage').textContent(),/^2 /);await p.reload();await ready(p);assert.match(await p.locator('#tvPage').textContent(),/^2 /);}
-            if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-table`);
+            if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-table${legacy?'-tv49':''}`);
             await remote(p,'[data-tv-view="bracket"]');await p.locator('[data-graph-view="stages"]').waitFor();
             assert.equal(await p.locator('[data-graph-view="stages"]').getAttribute('aria-pressed'),'true');
             for(const stage of ['ROUND_OF_16','QUARTER_FINAL','SEMI_FINAL','FINAL']) {
@@ -121,19 +151,19 @@ try {
                     assert.equal(graph.transitions.length,0,'До определения соперников 16 пар связи не выдумываются');
                 }
             }
-            if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-bracket`);
+            if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-bracket${legacy?'-tv49':''}`);
             await remote(p,'[data-graph-view="scheme"]');await p.keyboard.press('ArrowDown');
             assert.ok(await p.evaluate(()=>document.activeElement?.hasAttribute('data-graph-match')));
             await p.keyboard.press('ArrowRight');assert.ok(await p.evaluate(()=>document.activeElement?.hasAttribute('data-graph-match')));
             await remote(p,'[data-graph-view="stages"]');
             await remote(p,'#tvBack');await p.waitForURL(current => current.pathname === `/tournaments/team-playoff/${example.event}`);await p.locator('[data-tv-entry]').waitFor();assert.equal(await p.locator('[data-tv-entry]').count(),1);
             assert.equal(writes,0,'TV navigation never posts a result');
-            report.cases.push({pairs:example.pairs,language:lang,viewport,screens:['overview','table','bracket'],remote:true,pages:true});
+            report.cases.push({pairs:example.pairs,language:lang,viewport,legacy,screens:['overview','table','bracket'],remote:true,pages:true});
             await c.close();
         }
         await phone.goto(url(`/tournaments/team-playoff/admin/${example.event}?lang=ru`));
         await phone.locator(`#pg2-${example.draft}`).fill('5');
-        const [c,p]=await context({width:1280,height:720});
+        const [c,p]=await context({width:1280,height:720},true);
         await p.goto(url(`/tournaments/team-playoff/${example.event}/tv?lang=ru`));await ready(p);
         await remote(p,'[data-tv-view="bracket"]');await remote(p,'[data-graph-select-stage="QUARTER_FINAL"]');
         const focusedLink=p.locator('.graph-related a:visible').first();
@@ -192,6 +222,11 @@ try {
     assert.equal(await pending.locator('#tvCourts .tv-match').count(),0);
     assert.equal(await pending.locator('#tvQueue .tv-match').count(),0);
     assert.match(await pending.locator('#tvCourts').textContent(),/отменён/);
+    const [blockedContext,blocked]=await context({width:1280,height:720});
+    await blockedContext.route('**/js/television-tv*.js',route=>route.abort());
+    await blocked.goto(url(`/tournaments/team-playoff/${suite.pending}/tv?lang=ru`));
+    await blocked.waitForFunction(()=>document.getElementById('tvConnection').textContent===document.body.getAttribute('data-browser-error'),null,{timeout:20000});
+    assert.match(await blocked.locator('#tvConnection').textContent(),/Обновите/);
     assert.deepEqual(errors,[],JSON.stringify(errors));
     report.success=true;await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));
 } catch(error) {report.success=false;report.error=String(error.stack||error);await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));throw error;}
