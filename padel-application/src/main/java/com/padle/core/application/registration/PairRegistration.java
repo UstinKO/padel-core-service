@@ -31,6 +31,7 @@ public class PairRegistration {
     private final LocalDateTime updatedAt;
     private final Boolean attended;
     private final Boolean partnerAttended;
+    private final Boolean participationConfirmed;
     private final LocalDateTime attendedAt;
     private final LocalDateTime partnerAttendedAt;
     private RegistrationStatus status;
@@ -136,6 +137,10 @@ public class PairRegistration {
                 isDoubleRegistration, mainPlayerId, pairBookingId, pairBookedBy, partnerFirstName, partnerLastName,
                 partnerPhone, partnerEmail, partnerTelegram, partnerRegistrationToken, partnerTokenExpiry, shareContacts,
                 isPairableSolo(), needsReplacementInMain());
+    }
+
+    public RegistrationPairPositions.Entry pairPosition() {
+        return new RegistrationPairPositions.Entry(player.id(), mainPlayerId, status);
     }
 
     public record Terms(Integer version, LocalDateTime acceptedAt, Long acceptedBy, BigDecimal pricePerPlayer,

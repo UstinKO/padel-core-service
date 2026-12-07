@@ -104,6 +104,7 @@ REQUIRED.update(PERSISTENCE + path + '.class' for path in (
     'tournament/JpaTournamentRegistrations', 'tournament/RegistrationSnapshotMapper', 'tournament/RegistrationSnapshotMapperImpl',
     'tournament/JpaPairRegistrations', 'tournament/PairRegistrationMapper', 'tournament/PairRegistrationMapperImpl',
     'tournament/JpaSoloRosterPayments', 'tournament/SoloRosterPaymentMapper', 'tournament/SoloRosterPaymentMapperImpl',
+    'tournament/JpaPayments', 'tournament/PaymentStorageMapper', 'tournament/PaymentStorageMapperImpl',
     'conduct/americano/JpaSoloRosterTeamStore', 'conduct/americano/SoloRosterTeamMapper',
     'conduct/americano/SoloRosterTeamMapperImpl'))
 LEGACY = 'com/padle/core/padelcoreservice/'
@@ -127,6 +128,16 @@ SOLO_ROSTER_PORTS = {
     CLASSES + LEGACY + 'service/SoloRosterTeams': (
         PAIR_REGISTRATION_PORT, b'com/padle/core/application/conduct/americano/SoloRosterTeamStore',
         b'com/padle/core/application/registration/SoloRosterPayments'),
+}
+PAYMENTS_PORT = b'com/padle/core/application/registration/Payments'
+PAIR_SETTLEMENTS_PORT = b'com/padle/core/application/registration/PairSettlements'
+PAYMENT_CLIENT_PORTS = {
+    CLASSES + LEGACY + 'service/PaymentService': (PAYMENTS_PORT, PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT),
+    CLASSES + LEGACY + 'service/PairTermsService': (
+        PAYMENTS_PORT, PAIR_REGISTRATION_PORT, TOURNAMENT_CARD_PORT, PAIR_SETTLEMENTS_PORT),
+    CLASSES + LEGACY + 'service/PairSettlementService': (PAIR_REGISTRATION_PORT, PAIR_SETTLEMENTS_PORT),
+    CLASSES + LEGACY + 'mapper/PaymentMapper': (PAYMENTS_PORT + b'$Entry',),
+    CLASSES + LEGACY + 'mapper/PaymentMapperImpl': (PAYMENTS_PORT + b'$Entry',),
 }
 REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
     'service/IndividualRegistrationService', 'service/TournamentParticipationService',
@@ -297,6 +308,10 @@ def check_archive(path, source):
         for service, ports in SOLO_ROSTER_PORTS.items():
             if any(port not in app.read(service + '.class') for port in ports):
                 raise ValueError('Сервис одиночных заявок должен использовать прикладные порты: ' + service)
+        for client, ports in PAYMENT_CLIENT_PORTS.items():
+            path = client + '.class'
+            if path not in names or any(port not in app.read(path) for port in ports):
+                raise ValueError('Клиент оплаты должен использовать прикладные контракты: ' + client)
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
@@ -324,6 +339,11 @@ def check_archive(path, source):
                 if name.removesuffix('.class').split('$', 1)[0] in REGISTRATION_SCENARIOS and any(
                         marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (b'SELECT ',)):
                     raise ValueError('Сценарий регистрации обращается к БД в обход порта: ' + name)
+                if name.removesuffix('.class').split('$', 1)[0] in PAYMENT_CLIENT_PORTS and any(
+                        marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (
+                            b'org/hibernate/', b'payments_db', b'pair_cancellations_db', b'marketing_events_db',
+                            b'SELECT ',)):
+                    raise ValueError('Клиент оплаты обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
                                                       b'/conduct/kingofcourt/TournamentKingOfCourtRepository',

@@ -68,6 +68,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -1228,13 +1229,22 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(booker, partner)) {
             row.setPairBookingId(bookingId);
             row.setPairBookedBy(bookerId);
-            PairTermsService.recordAcceptance(row, offer, bookerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), bookerId, offer.token());
         payments.saveAndFlush(Payment.builder().registration(booker).pairBookingId(bookingId)
                 .amount(new BigDecimal("400")).currency("ARS").status(PaymentStatus.PAID).build());
 
         service.cancelRegistration(tournament.getId(), bookerId, null);
         assertThat(partner.getIsActive()).isTrue();
+        payments.saveAndFlush(Payment.builder().registration(partner).pairBookingId(UUID.randomUUID())
+                .amount(new BigDecimal("900")).currency("ARS").status(PaymentStatus.PAID).build());
+        var foreignCurrency = payments.saveAndFlush(Payment.builder().registration(partner).pairBookingId(bookingId)
+                .amount(new BigDecimal("100")).currency("USD").status(PaymentStatus.PAID).build());
+        assertThatThrownBy(() -> pairTerms.cancellation(tournament.getId(), partnerId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PAIR_PAYMENT_REVIEW_REQUIRED");
+        foreignCurrency.setIsActive(false);
+        payments.saveAndFlush(foreignCurrency);
+
         var quote = pairTerms.cancellation(tournament.getId(), partnerId);
         assertThat(quote.late()).isTrue();
         assertThat(quote.remainingDue()).isEqualByComparingTo("600");
@@ -1254,6 +1264,10 @@ class RegistrationCancellationIntegrationTest {
                         {"remainingDue":600}
                         """));
         assertThat(partner.getIsActive()).isFalse();
+        assertThat(service.confirmPairCancellation(tournament.getId(), partnerId, quote.token()))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .withComparatorForType(Comparator.comparing(OffsetDateTime::toInstant), OffsetDateTime.class)
+                .isEqualTo(quote);
         var mail = new Context(Locale.forLanguageTag("ru"));
         mail.setVariable("pairTerms", offer);
         mail.setVariable("pairWaitlist", false);
@@ -1289,8 +1303,8 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(first, second)) {
             row.setPairBookingId(original);
             row.setPairBookedBy(playerId);
-            PairTermsService.recordAcceptance(row, offer, playerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), playerId, offer.token());
         payments.saveAndFlush(Payment.builder().registration(first).pairBookingId(original)
                 .amount(new BigDecimal("400")).currency("ARS").status(PaymentStatus.PAID).build());
         var quote = pairTerms.cancellation(tournament.getId(), playerId);
@@ -1328,8 +1342,8 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(booker, partner)) {
             row.setPairBookingId(bookingId);
             row.setPairBookedBy(bookerId);
-            PairTermsService.recordAcceptance(row, offer, bookerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), bookerId, offer.token());
         var start = PairTermsService.now().minusHours(1);
         tournament.setFechaInicio(start.toLocalDate());
         tournament.setHoraInicio(start.toLocalTime().withNano(0));

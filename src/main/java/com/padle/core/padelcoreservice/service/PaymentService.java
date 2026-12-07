@@ -1,42 +1,45 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistrations;
+import com.padle.core.application.registration.PaymentMethod;
+import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.registration.Payments;
+import com.padle.core.application.registration.Payments.Details;
+import com.padle.core.application.registration.Payments.Entry;
 import com.padle.core.application.registration.RegistrationPairPositions;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.padelcoreservice.dto.CurrencyPaymentBreakdownDto;
 import com.padle.core.padelcoreservice.dto.PaymentDto;
 import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
 import com.padle.core.padelcoreservice.dto.PaymentMethodAmountDto;
 import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
+import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.PaymentMapper;
-import com.padle.core.persistence.tournament.Payment;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.registration.PaymentMethod;
-import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.registration.PaymentStatus;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.Accept;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import org.springframework.http.HttpStatus;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -44,142 +47,113 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PaymentService {
     private static final String PARTNER_PAYMENT_MARKER = "PARTNER_PAYMENT";
+    private static final String DEFAULT_CURRENCY = "ARS";
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("99999999.99");
+    private static final Set<RegistrationStatus> PAYMENT_ROSTER = Set.of(RegistrationStatus.CONFIRMED,
+            RegistrationStatus.PARTNER_INVITED, RegistrationStatus.PAIR_REGISTERED, RegistrationStatus.WAITLIST,
+            RegistrationStatus.SOLO_SEARCH, RegistrationStatus.SOLO_ADD_LATER);
 
-    private final PaymentRepository paymentRepository;
-    private final TournamentRegistrationRepository registrationRepository;
+    private final Payments payments;
+    private final PairRegistrations registrations;
     private final PaymentMapper paymentMapper;
     private final TeamPlayoffService teamPlayoffService;
-    private final TournamentRepository tournamentRepository;
-
-    // ==================== Базовые методы ====================
+    private final TournamentCardStore tournaments;
 
     public List<PaymentDto> getPaymentsByRegistration(Long registrationId) {
-        return paymentRepository.findByRegistrationId(registrationId).stream()
-                .map(paymentMapper::toDto)
-                .collect(Collectors.toList());
+        return paymentDtos(payments.forRegistration(registrationId));
     }
 
     public List<PaymentDto> getPaymentsByTournament(Long tournamentId) {
-        return paymentRepository.findByTournamentId(tournamentId).stream()
-                .map(paymentMapper::toDto)
-                .collect(Collectors.toList());
+        return paymentDtos(payments.forTournament(tournamentId));
     }
 
     public List<PaymentDto> getPaymentsByPlayer(Long playerId) {
-        return paymentRepository.findByPlayerId(playerId).stream()
-                .map(paymentMapper::toDto)
-                .collect(Collectors.toList());
+        return paymentDtos(payments.forPlayer(playerId));
+    }
+
+    private List<PaymentDto> paymentDtos(List<Entry> entries) {
+        return entries.stream().map(paymentMapper::toDto).collect(Collectors.toCollection(ArrayList::new));
     }
 
     public BigDecimal getTotalPaidByTournament(Long tournamentId) {
-        return paymentRepository.getTotalPaidByTournament(tournamentId);
+        return payments.totalPaid(tournamentId);
     }
-
-    // ==================== Создание платежей ====================
 
     @Transactional
     public PaymentDto createPayment(Long registrationId, BigDecimal amount,
                                     PaymentMethod method, Long createdBy) {
-        log.info("Creating payment for registration {}: amount={}, method={}",
-                registrationId, amount, method);
-
-        TournamentRegistration registration = registrationRepository.findById(registrationId)
+        var row = registrations.find(registrationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
-
-        tournamentRepository.lockById(registration.getTournament().getId());
-        Payment payment = Payment.builder()
-                .registration(registration)
-                .pairBookingId(registration.getPairBookingId())
-                .amount(amount)
-                .currency(PairTermsService.accepted(registration) ? registration.getPairTermsCurrency() : "ARS")
-                .status(PaymentStatus.PENDING)
-                .paymentMethod(method)
-                .createdBy(createdBy)
-                .build();
-
-        Payment savedPayment = paymentRepository.save(payment);
-        log.info("Payment created with id: {}", savedPayment.getId());
-
-        return paymentMapper.toDto(savedPayment);
+        tournaments.lock(row.getTournament().id());
+        var details = Details.builder().amount(amount).currency(defaultCurrency(row)).status(PaymentStatus.PENDING)
+                .paymentMethod(method).build();
+        var payment = payments.create(registrationId, row.getPairBookingId(), createdBy, details);
+        log.info("Создан платёж {} для регистрации {}", payment.id(), registrationId);
+        return paymentMapper.toDto(payment);
     }
-
-    // ==================== Обработка платежей ====================
 
     @Transactional
     public PaymentDto confirmPayment(Long paymentId, String transactionId, String provider) {
-        log.info("Confirming payment {} with transaction {}", paymentId, transactionId);
-
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        if (payment.getPairBookingId() != null) {
-            tournamentRepository.lockById(payment.getRegistration().getTournament().getId());
-        }
-
-        payment.markAsPaid(payment.getPaymentMethod(), transactionId, provider);
-        Payment updatedPayment = paymentRepository.save(payment);
-
-        // Обновляем статус регистрации (если нужно)
-        TournamentRegistration registration = payment.getRegistration();
-        // Можно добавить логику: если есть оплата, то статус регистрации меняется
-        // Например, registration.setPaymentStatus(PaymentStatus.PAID);
-
-        log.info("Payment {} confirmed", paymentId);
-        return paymentMapper.toDto(updatedPayment);
+        var payment = paymentForUpdate(paymentId);
+        var details = payment.details().toBuilder().status(PaymentStatus.PAID).paymentDate(LocalDateTime.now())
+                .transactionId(transactionId).paymentProvider(provider).build();
+        return paymentMapper.toDto(payments.update(paymentId, details));
     }
 
     @Transactional
     public PaymentDto markAsFailed(Long paymentId, String errorMessage) {
-        log.info("Marking payment {} as failed", paymentId);
-
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        if (payment.getPairBookingId() != null) {
-            tournamentRepository.lockById(payment.getRegistration().getTournament().getId());
-        }
-
-        payment.markAsFailed(errorMessage);
-        Payment updatedPayment = paymentRepository.save(payment);
-
-        return paymentMapper.toDto(updatedPayment);
+        var payment = paymentForUpdate(paymentId);
+        var details = payment.details().toBuilder().status(PaymentStatus.FAILED).notes(errorMessage).build();
+        return paymentMapper.toDto(payments.update(paymentId, details));
     }
 
     @Transactional
     public PaymentDto refundPayment(Long paymentId, String reason, Long updatedBy) {
-        log.info("Refunding payment {}: {}", paymentId, reason);
-
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        if (payment.getPairBookingId() != null) {
-            tournamentRepository.lockById(payment.getRegistration().getTournament().getId());
-        }
-
-        if (payment.getStatus() != PaymentStatus.PAID) {
+        var payment = paymentForUpdate(paymentId);
+        if (payment.details().status() != PaymentStatus.PAID) {
             throw new IllegalStateException("Cannot refund non-paid payment");
         }
-
-        payment.refund(reason);
-        Payment updatedPayment = paymentRepository.save(payment);
-
-        return paymentMapper.toDto(updatedPayment);
+        String notes = Optional.ofNullable(payment.details().notes()).map(value -> value + "\n").orElse("")
+                + "Refund: " + reason;
+        var details = payment.details().toBuilder().status(PaymentStatus.REFUNDED).notes(notes).build();
+        return paymentMapper.toDto(payments.update(paymentId, details));
     }
 
-    // ==================== Для офлайн платежей (ручной ввод) ====================
+    private Entry paymentForUpdate(long paymentId) {
+        var payment = payments.find(paymentId).orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        if (payment.pairBookingId() != null) {
+            tournaments.lock(payment.tournamentId());
+        }
+        return payment;
+    }
 
     @Transactional
     public long confirmReceiptPayment(long registrationId, Accept decision, long ownerId) {
-        var row = registrationRepository.findById(registrationId).orElseThrow(PaymentService::receiptPaymentConflict);
-        var existing = paymentRepository.findByRegistrationId(row.getId()).stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()) && isOwnPayment(p, row)).toList();
+        var row = registrations.find(registrationId).orElseThrow(PaymentService::receiptPaymentConflict);
+        var existing = ownActivePayments(row).toList();
         if (existing.size() > 1 || decision.amount() == null || decision.amount().signum() <= 0
                 || decision.amount().precision() > 10 || decision.amount().scale() > 2
-                || !List.of("ARS", "USD", "USDT").contains(decision.currency()) || decision.method() == null) {
+                || !List.of(DEFAULT_CURRENCY, "USD", "USDT").contains(decision.currency()) || decision.method() == null) {
             throw receiptPaymentConflict();
         }
         var payment = existing.stream().findFirst();
-        payment.ifPresent(p -> validateReceiptPayment(p, row, decision));
-        if (payment.filter(p -> p.getStatus() == PaymentStatus.PAID).isPresent()) {
-            return payment.orElseThrow().getId();
+        payment.ifPresent(entry -> validateReceiptPayment(entry, row, decision));
+        var paid = payment.filter(entry -> entry.details().status() == PaymentStatus.PAID);
+        if (paid.isPresent()) {
+            return paid.orElseThrow().id();
         }
+        var update = receiptUpdate(row, decision, payment);
+        savePaymentManagementData(row.getTournament().id(), List.of(update), ownerId);
+        return ownActivePayments(row).findFirst().orElseThrow(PaymentService::receiptPaymentConflict).id();
+    }
+
+    private Stream<Entry> ownActivePayments(PairRegistration row) {
+        return payments.forRegistration(row.getId()).stream()
+                .filter(payment -> Boolean.TRUE.equals(payment.active())
+                        && isOwnPayment(payment.pairBookingId(), payment.details().notes(), row.getPairBookingId()));
+    }
+
+    private PaymentUpdateDto receiptUpdate(PairRegistration row, Accept decision, Optional<Entry> payment) {
         var update = new PaymentUpdateDto();
         update.setRegistrationId(row.getId());
         update.setAmount(decision.amount());
@@ -188,24 +162,23 @@ public class PaymentService {
         update.setPaymentStatus(PaymentStatus.PAID);
         update.setAttended(Boolean.TRUE.equals(row.getAttended()));
         update.setParticipationConfirmed(Boolean.TRUE.equals(row.getParticipationConfirmed()));
-        payment.ifPresent(p -> {
+        payment.ifPresent(entry -> {
             update.setHasPayment(true);
-            update.setPaymentId(p.getId());
-            update.setTransactionId(p.getTransactionId());
-            update.setNotes(p.getNotes());
+            update.setPaymentId(entry.id());
+            update.setTransactionId(entry.details().transactionId());
+            update.setNotes(entry.details().notes());
         });
-        savePaymentManagementData(row.getTournament().getId(), List.of(update), ownerId);
-        return paymentRepository.findByRegistrationId(row.getId()).stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()) && isOwnPayment(p, row))
-                .findFirst().orElseThrow(PaymentService::receiptPaymentConflict).getId();
+        return update;
     }
 
-    private void validateReceiptPayment(Payment payment, TournamentRegistration row, Accept decision) {
-        if ((row.getCancellationDate() != null && payment.getCreatedAt().isBefore(row.getCancellationDate()))
-                || (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.PROCESSING
-                    && payment.getStatus() != PaymentStatus.FAILED && payment.getStatus() != PaymentStatus.PAID)
-                || (payment.getStatus() == PaymentStatus.PAID && (payment.getAmount().compareTo(decision.amount()) != 0
-                    || !decision.currency().equals(payment.getCurrency()) || decision.method() != payment.getPaymentMethod()))) {
+    private void validateReceiptPayment(Entry payment, PairRegistration row, Accept decision) {
+        var details = payment.details();
+        var status = details.status();
+        if ((row.getCancellationDate() != null && payment.createdAt().isBefore(row.getCancellationDate()))
+                || (status != PaymentStatus.PENDING && status != PaymentStatus.PROCESSING
+                    && status != PaymentStatus.FAILED && status != PaymentStatus.PAID)
+                || (status == PaymentStatus.PAID && (details.amount().compareTo(decision.amount()) != 0
+                    || !decision.currency().equals(details.currency()) || decision.method() != details.paymentMethod()))) {
             throw receiptPaymentConflict();
         }
     }
@@ -225,175 +198,119 @@ public class PaymentService {
         return confirmPayment(payment.getId(), "OFFLINE_" + System.currentTimeMillis(), "MANUAL");
     }
 
-    // ==================== Статистика ====================
-
     public PaymentStats getPaymentStatsByTournament(Long tournamentId) {
-        List<Payment> payments = paymentRepository.findByTournamentId(tournamentId);
-
-        long totalCount = payments.size();
-        long paidCount = payments.stream()
-                .filter(p -> p.getStatus() == PaymentStatus.PAID)
-                .count();
-        BigDecimal totalAmount = payments.stream()
-                .filter(p -> p.getStatus() == PaymentStatus.PAID)
-                .map(Payment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
+        var entries = payments.forTournament(tournamentId);
+        var paid = entries.stream().map(Entry::details).filter(details -> details.status() == PaymentStatus.PAID)
+                .toList();
         return PaymentStats.builder()
-                .totalPayments(totalCount)
-                .paidPayments(paidCount)
-                .totalAmount(totalAmount)
+                .totalPayments(entries.size())
+                .paidPayments(paid.size())
+                .totalAmount(paid.stream().map(Details::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
                 .build();
     }
 
-    @Transactional(readOnly = true)
     public List<PaymentManagementViewDto> getPaymentManagementData(Long tournamentId) {
-        log.info("Getting payment management data for tournament: {}", tournamentId);
+        var roster = registrations.orderedRoster(tournamentId);
+        var paymentsByRegistration = payments.forTournament(tournamentId).stream()
+                .collect(Collectors.groupingBy(Entry::registrationId));
+        var positions = RegistrationPairPositions.computeDisplayedPositions(
+                roster.stream().map(PairRegistration::pairPosition).toList());
 
-        List<TournamentRegistration> registrations = registrationRepository
-                .findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId);
+        return roster.stream()
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()) && row.getStatus() != null
+                        && PAYMENT_ROSTER.contains(row.getStatus()))
+                .flatMap(row -> paymentRows(row, paymentsByRegistration.getOrDefault(row.getId(), List.of()), positions))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
 
-        List<Payment> payments = paymentRepository.findByTournamentId(tournamentId);
+    private Stream<PaymentManagementViewDto> paymentRows(PairRegistration row, List<Entry> rowPayments,
+                                                         Map<Long, Integer> positions) {
+        boolean reserve = row.getStatus() == RegistrationStatus.WAITLIST
+                || row.getStatus() == RegistrationStatus.SOLO_SEARCH || row.getStatus() == RegistrationStatus.SOLO_ADD_LATER;
+        boolean doubleRegistration = Boolean.TRUE.equals(row.getIsDoubleRegistration());
+        boolean main = !doubleRegistration || row.getPlayer().id().equals(row.getMainPlayerId());
+        var player = playerRow(row, main, doubleRegistration, reserve);
+        player.setPosition(positions.getOrDefault(player.getPairGroupId(), row.getPosition()));
+        fillPayment(player, rowPayments, row.getPairBookingId(), defaultCurrency(row));
 
-        List<PaymentManagementViewDto> result = new java.util.ArrayList<>();
-
-        registrations.stream()
-                .filter(reg -> Boolean.TRUE.equals(reg.getIsActive()))
-                .filter(reg -> reg.getStatus() == RegistrationStatus.CONFIRMED
-                        || reg.getStatus() == RegistrationStatus.PARTNER_INVITED
-                        || reg.getStatus() == RegistrationStatus.PAIR_REGISTERED
-                        || reg.getStatus() == RegistrationStatus.WAITLIST
-                        || reg.getStatus() == RegistrationStatus.SOLO_SEARCH
-                        || reg.getStatus() == RegistrationStatus.SOLO_ADD_LATER)
-                .forEach(reg -> {
-
-                    boolean isReserve = reg.getStatus() == RegistrationStatus.WAITLIST
-                            || reg.getStatus() == RegistrationStatus.SOLO_SEARCH
-                            || reg.getStatus() == RegistrationStatus.SOLO_ADD_LATER;
-                    boolean isDouble = Boolean.TRUE.equals(reg.getIsDoubleRegistration());
-                    boolean isMainPlayer = !isDouble
-                            || (reg.getMainPlayerId() != null
-                            && reg.getMainPlayerId().equals(reg.getPlayer().getId()));
-                    boolean isPartnerInDb = isDouble
-                            && reg.getMainPlayerId() != null
-                            && !reg.getMainPlayerId().equals(reg.getPlayer().getId());
-
-                    // ── Строка для любого игрока (главный или партнёр в БД) ──
-                    PaymentManagementViewDto dto = new PaymentManagementViewDto();
-                    dto.setRegistrationId(reg.getId());
-                    dto.setPlayerId(reg.getPlayer().getId());
-                    dto.setPlayerName(reg.getPlayer().getNombre()
-                            + (reg.getPlayer().getApellido() != null
-                            ? " " + reg.getPlayer().getApellido() : "")
-                            + (isPartnerInDb ? " (compañero)" : ""));
-                    dto.setPlayerEmail(reg.getPlayer().getEmail());
-                    dto.setPlayerPhone(reg.getPlayer().getTelefono());
-                    dto.setTelegramUsername(reg.getPlayer().getTelegramUsername());
-                    dto.setPosition(reg.getPosition());
-                    dto.setWaitlistPosition(reg.getWaitlistPosition());
-                    dto.setPairGroupId(reg.getMainPlayerId() != null ? reg.getMainPlayerId() : reg.getPlayer().getId());
-                    dto.setAttended(reg.getAttended() != null ? reg.getAttended() : false);
-                    dto.setParticipationConfirmed(reg.getParticipationConfirmed() != null ? reg.getParticipationConfirmed() : false);
-                    dto.setPartnerRow(false);
-                    dto.setMainRow(isMainPlayer);
-                    dto.setDoubleRegistration(isDouble);
-                    dto.setReserve(isReserve);
-                    dto.setSolo(reg.getTournament().getModalidad() == Modalidad.DOBLES
-                            && PairRegistration.isRosterSingle(reg.isPairableSolo(), reg.needsReplacementInMain(),
-                            reg.getPartnerFirstName()));
-                    dto.setRegistrationStatus(reg.getStatus().name());
-                    paymentMapper.participantSide(reg.getPlayer(), dto);
-                    dto.setPlayerLevel(reg.getPlayer().getNivelJugador() == null ? "SIN_ESPECIFICAR" : reg.getPlayer().getNivelJugador().name());
-
-                    // Платёж — без маркера PARTNER_PAYMENT (у каждого своя запись)
-                    payments.stream()
-                            .filter(p -> p.getRegistration().getId().equals(reg.getId()))
-                            .filter(p -> isOwnPayment(p, reg))
-                            .findFirst()
-                            .ifPresentOrElse(p -> {
-                                dto.setPaymentId(p.getId());
-                                dto.setAmount(p.getAmount());
-                                dto.setCurrency(p.getCurrency());
-                                dto.setPaymentStatus(p.getStatus());
-                                dto.setPaymentMethod(p.getPaymentMethod());
-                                dto.setTransactionId(p.getTransactionId());
-                                dto.setNotes(cleanNotes(p.getNotes()));
-                                dto.setHasPayment(true);
-                            }, () -> {
-                                dto.setHasPayment(false);
-                                dto.setCurrency(PairTermsService.accepted(reg) ? reg.getPairTermsCurrency() : "ARS");
-                            });
-
-                    result.add(dto);
-
-                    // ── Виртуальная строка партнёра (только если партнёр НЕ в БД) ──
-                    // Условие: главный игрок + партнёр не зарегистрирован (partner == null)
-                    boolean partnerNotInDb = isMainPlayer
-                            && isDouble
-                            && reg.getPartner() == null
-                            && reg.getPartnerFirstName() != null
-                            && !reg.getPartnerFirstName().isBlank();
-
-                    if (partnerNotInDb) {
-                        PaymentManagementViewDto partnerDto = new PaymentManagementViewDto();
-                        partnerDto.setRegistrationId(reg.getId()); // та же запись
-                        partnerDto.setMainRegistrationId(reg.getId());
-                        partnerDto.setPartnerRow(true);
-
-                        String partnerName = reg.getPartnerFirstName()
-                                + (reg.getPartnerLastName() != null
-                                ? " " + reg.getPartnerLastName() : "");
-                        partnerDto.setPlayerName(partnerName + " (compañero)");
-                        partnerDto.setPlayerEmail(reg.getPartnerEmail());
-                        partnerDto.setPartnerPhone(reg.getPartnerPhone());
-                        partnerDto.setPartnerEmail(reg.getPartnerEmail());
-                        partnerDto.setPosition(reg.getPosition());
-                        partnerDto.setWaitlistPosition(reg.getWaitlistPosition());
-                        partnerDto.setPairGroupId(reg.getPlayer().getId());
-                        partnerDto.setAttended(Boolean.TRUE.equals(reg.getPartnerAttended()));
-                        partnerDto.setParticipationConfirmed(false);
-                        partnerDto.setReserve(isReserve);
-
-                        // Платёж партнёра — с маркером PARTNER_PAYMENT
-                        payments.stream()
-                                .filter(p -> p.getRegistration().getId().equals(reg.getId()))
-                            .filter(p -> isPaymentForBooking(p, reg))
-                                .filter(p -> p.getNotes() != null
-                                        && p.getNotes().startsWith(PARTNER_PAYMENT_MARKER))
-                                .findFirst()
-                                .ifPresentOrElse(p -> {
-                                    partnerDto.setPaymentId(p.getId());
-                                    partnerDto.setAmount(p.getAmount());
-                                    partnerDto.setCurrency(p.getCurrency());
-                                    partnerDto.setPaymentStatus(p.getStatus());
-                                    partnerDto.setPaymentMethod(p.getPaymentMethod());
-                                    partnerDto.setTransactionId(p.getTransactionId());
-                                    partnerDto.setNotes(cleanNotes(p.getNotes()));
-                                    partnerDto.setHasPayment(true);
-                                }, () -> {
-                                    partnerDto.setHasPayment(false);
-                                    partnerDto.setCurrency("ARS");
-                                });
-
-                        result.add(partnerDto);
-                    }
-                });
-
-        // Нормализация позиций: устраняет дубли из-за тестовых данных или race conditions.
-        // Общая с TeamPlayoffService.resolveTeamNumberFromRegistration логика
-        // (см. RegistrationPairPositions) — гарантирует, что teamNumber команды совпадает
-        // с тем, что координатор реально видит здесь в колонке "Posición".
-        Map<Long, Integer> groupToPos = RegistrationPairPositions.computeDisplayedPositions(registrations.stream().map(RegistrationSnapshotMapper::pairPosition).toList());
-        for (PaymentManagementViewDto dto : result) {
-            if (dto.getPairGroupId() != null) {
-                Integer displayPos = groupToPos.get(dto.getPairGroupId());
-                if (displayPos != null) {
-                    dto.setPosition(displayPos);
-                }
-            }
+        boolean textGuest = main && doubleRegistration && row.getPartner() == null
+                && row.getPartnerFirstName() != null && !row.getPartnerFirstName().isBlank();
+        if (!textGuest) {
+            return Stream.of(player);
         }
+        var guest = guestRow(row, reserve);
+        guest.setPosition(positions.getOrDefault(guest.getPairGroupId(), row.getPosition()));
+        fillPayment(guest, rowPayments, row.getPairBookingId(), DEFAULT_CURRENCY);
+        return Stream.of(player, guest);
+    }
 
-        return result;
+    private PaymentManagementViewDto playerRow(PairRegistration row, boolean main, boolean doubleRegistration,
+                                                boolean reserve) {
+        var player = row.getPlayer();
+        var dto = new PaymentManagementViewDto();
+        dto.setRegistrationId(row.getId());
+        dto.setPlayerId(player.id());
+        dto.setPlayerName(participantName(player.nombre(), player.apellido(),
+                doubleRegistration && row.getMainPlayerId() != null && !main));
+        dto.setPlayerEmail(player.email());
+        dto.setPlayerPhone(player.telefono());
+        dto.setTelegramUsername(player.telegramUsername());
+        dto.setWaitlistPosition(row.getWaitlistPosition());
+        dto.setPairGroupId(Objects.requireNonNullElse(row.getMainPlayerId(), player.id()));
+        dto.setAttended(Boolean.TRUE.equals(row.getAttended()));
+        dto.setParticipationConfirmed(Boolean.TRUE.equals(row.getParticipationConfirmed()));
+        dto.setMainRow(main);
+        dto.setDoubleRegistration(doubleRegistration);
+        dto.setReserve(reserve);
+        dto.setSolo(row.getTournament().fields().modalidad() == Modalidad.DOBLES && row.isRosterSingle());
+        dto.setRegistrationStatus(row.getStatus().name());
+        paymentMapper.participantSide(player, dto);
+        dto.setPlayerLevel(Optional.ofNullable(player.nivelJugador()).map(Enum::name).orElse("SIN_ESPECIFICAR"));
+        return dto;
+    }
+
+    private PaymentManagementViewDto guestRow(PairRegistration row, boolean reserve) {
+        var dto = new PaymentManagementViewDto();
+        dto.setRegistrationId(row.getId());
+        dto.setMainRegistrationId(row.getId());
+        dto.setPartnerRow(true);
+        dto.setPlayerName(participantName(row.getPartnerFirstName(), row.getPartnerLastName(), true));
+        dto.setPlayerEmail(row.getPartnerEmail());
+        dto.setPartnerPhone(row.getPartnerPhone());
+        dto.setPartnerEmail(row.getPartnerEmail());
+        dto.setWaitlistPosition(row.getWaitlistPosition());
+        dto.setPairGroupId(row.getPlayer().id());
+        dto.setAttended(Boolean.TRUE.equals(row.getPartnerAttended()));
+        dto.setParticipationConfirmed(false);
+        dto.setReserve(reserve);
+        return dto;
+    }
+
+    private static String participantName(String first, String last, boolean partner) {
+        return first + Optional.ofNullable(last).map(value -> " " + value).orElse("")
+                + (partner ? " (compañero)" : "");
+    }
+
+    private void fillPayment(PaymentManagementViewDto dto, List<Entry> rowPayments, UUID bookingId,
+                             String defaultCurrency) {
+        rowPayments.stream()
+                .filter(entry -> forSlot(entry, bookingId, dto.isPartnerRow()))
+                .findFirst()
+                .ifPresentOrElse(entry -> {
+                    var details = entry.details();
+                    dto.setPaymentId(entry.id());
+                    dto.setAmount(details.amount());
+                    dto.setCurrency(details.currency());
+                    dto.setPaymentStatus(details.status());
+                    dto.setPaymentMethod(details.paymentMethod());
+                    dto.setTransactionId(details.transactionId());
+                    dto.setNotes(cleanNotes(details.notes()));
+                    dto.setHasPayment(true);
+                }, () -> dto.setCurrency(defaultCurrency));
+    }
+
+    private static String defaultCurrency(PairRegistration row) {
+        return row.hasAcceptedPairTerms() ? row.getTerms().currency() : DEFAULT_CURRENCY;
     }
 
     // ==================== Разбивка по способу оплаты ====================
@@ -438,183 +355,134 @@ public class PaymentService {
     }
 
     @Transactional
-    public void savePaymentManagementData(Long tournamentId,
-                                          List<PaymentUpdateDto> updates,
-                                          Long updatedBy) {
-        log.info("Saving payment management data for tournament: {}", tournamentId);
-        tournamentRepository.lockById(tournamentId);
-        var presenceChanges = new HashSet<Long>();
-
-        for (PaymentUpdateDto dto : updates) {
-            TournamentRegistration registration = registrationRepository
-                    .lockById(dto.getRegistrationId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Registration not found: " + dto.getRegistrationId()));
-            if (!registration.getTournament().getId().equals(tournamentId)) {
-                throw new ResourceNotFoundException("Registration not found: " + dto.getRegistrationId());
-            }
-            resolveExistingPayment(dto, registration);
-            boolean wasPresent = dto.isPartnerRow() ? Boolean.TRUE.equals(registration.getPartnerAttended())
-                    : Boolean.TRUE.equals(registration.getAttended());
-            if (wasPresent != dto.isAttended()) presenceChanges.add(registration.getId());
-
-            // Посещение и подтверждение участия — для основной строки.
-            // Партнёр, зарегистрированный в БД, всегда приходит в этом же updates своей
-            // отдельной строкой (getPaymentManagementData отдаёт по dto на каждую активную
-            // TournamentRegistration), поэтому attended на partnerReg здесь не копируется:
-            // иначе строка партнёра, обработанная следом, затёрла бы только что отмеченное
-            // значение своим. Значению из каждой строки формы доверяем независимо.
-            if (!dto.isPartnerRow()) {
-                registration.setAttended(dto.isAttended());
-                registration.setParticipationConfirmed(dto.isParticipationConfirmed());
-                registrationRepository.save(registration);
-            } else {
-                registration.setPartnerAttended(dto.isAttended());
-                registrationRepository.save(registration);
-            }
-
-            // Для партнёра добавляем маркер в notes
-            String notesValue = dto.isPartnerRow()
-                    ? PARTNER_PAYMENT_MARKER
-                    + (dto.getNotes() != null && !dto.getNotes().isBlank()
-                    ? "|" + dto.getNotes() : "")
-                    : dto.getNotes();
-
-            if (dto.isHasPayment() && dto.getPaymentId() != null) {
-                // Обновляем существующий платёж — всегда, даже если сумма 0
-                Payment payment = paymentRepository.findById(dto.getPaymentId())
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "Payment not found: " + dto.getPaymentId()));
-                if (!payment.getRegistration().getId().equals(registration.getId()) || !isPaymentForBooking(payment, registration)) {
-                    throw new ResourceNotFoundException("Payment not found: " + dto.getPaymentId());
-                }
-
-                if (dto.getAmount() != null) {
-                    payment.setAmount(normalizeAmount(dto.getAmount()));
-                }
-                payment.setPaymentMethod(dto.getPaymentMethod());
-                payment.setStatus(dto.getPaymentStatus() != null
-                        ? dto.getPaymentStatus() : PaymentStatus.PAID);
-                payment.setNotes(notesValue);
-
-                if (dto.getCurrency() != null) {
-                    payment.setCurrency(dto.getCurrency());
-                }
-
-                if (dto.getTransactionId() != null && !dto.getTransactionId().isBlank()) {
-                    if (!dto.getTransactionId().equals(payment.getTransactionId())) {
-                        paymentRepository.findByTransactionId(dto.getTransactionId())
-                                .ifPresent(existing -> {
-                                    if (!existing.getId().equals(payment.getId())) {
-                                        throw new IllegalArgumentException(
-                                                "El ID de transacción '" + dto.getTransactionId()
-                                                        + "' ya está en uso");
-                                    }
-                                });
-                    }
-                    payment.setTransactionId(dto.getTransactionId());
-                } else {
-                    payment.setTransactionId(null);
-                }
-
-                if (dto.getPaymentStatus() == PaymentStatus.PAID
-                        && payment.getPaymentDate() == null) {
-                    payment.setPaymentDate(java.time.LocalDateTime.now());
-                }
-
-                paymentRepository.save(payment);
-                log.info("Updated payment {} for registration {} (partnerRow={})",
-                        payment.getId(), dto.getRegistrationId(), dto.isPartnerRow());
-
-            } else {
-                // Новый платёж создаём если заполнено хотя бы одно значимое поле
-                boolean hasMeaningfulData =
-                        (dto.getAmount() != null && dto.getAmount().compareTo(BigDecimal.ZERO) > 0)
-                        || dto.getPaymentStatus() != null
-                        || dto.getPaymentMethod() != null
-                        || (dto.getNotes() != null && !dto.getNotes().isBlank())
-                        || (dto.getTransactionId() != null && !dto.getTransactionId().isBlank());
-
-                if (!hasMeaningfulData) {
-                    log.debug("No meaningful data for registration {}, skipping new payment creation", dto.getRegistrationId());
-                    continue;
-                }
-
-                // Создаём новый платёж
-                Payment payment = Payment.builder()
-                        .registration(registration)
-                        .pairBookingId(registration.getPairBookingId())
-                        .amount(normalizeAmount(dto.getAmount()))
-                        .currency(dto.getCurrency() != null ? dto.getCurrency() : "ARS")
-                        .status(dto.getPaymentStatus() != null
-                                ? dto.getPaymentStatus() : PaymentStatus.PAID)
-                        .paymentMethod(dto.getPaymentMethod())
-                        .notes(notesValue)
-                        .createdBy(updatedBy)
-                        .build();
-
-                if (dto.getTransactionId() != null && !dto.getTransactionId().isBlank()) {
-                    paymentRepository.findByTransactionId(dto.getTransactionId())
-                            .ifPresent(existing -> {
-                                throw new IllegalArgumentException(
-                                        "El ID de transacción '" + dto.getTransactionId()
-                                                + "' ya está en uso");
-                            });
-                    payment.setTransactionId(dto.getTransactionId());
-                }
-
-                if (payment.getStatus() == PaymentStatus.PAID) {
-                    payment.setPaymentDate(java.time.LocalDateTime.now());
-                }
-
-                paymentRepository.save(payment);
-                log.info("Created payment for registration {} (partnerRow={})",
-                        dto.getRegistrationId(), dto.isPartnerRow());
-            }
-
-        }
-        // Обновляем готовность команд после сохранения всех индивидуальных строк.
+    public void savePaymentManagementData(Long tournamentId, List<PaymentUpdateDto> updates, Long updatedBy) {
+        tournaments.lock(tournamentId);
+        var presenceChanges = updates.stream()
+                .map(update -> savePaymentRow(tournamentId, update, updatedBy))
+                .flatMap(Optional::stream)
+                .collect(Collectors.toSet());
         teamPlayoffService.syncPaymentStatusForTournament(tournamentId, presenceChanges);
     }
 
-    static boolean isOwnPayment(Payment payment, TournamentRegistration registration) {
-        return isOwnPayment(payment.getPairBookingId(), payment.getNotes(), registration.getPairBookingId());
+    private Optional<Long> savePaymentRow(Long tournamentId, PaymentUpdateDto update, Long updatedBy) {
+        Long registrationId = update.getRegistrationId();
+        var row = Optional.ofNullable(registrationId).flatMap(registrations::lock)
+                .filter(registration -> registration.getTournament().id().equals(tournamentId))
+                .orElseThrow(() -> new ResourceNotFoundException("Registration not found: " + registrationId));
+        resolveExistingPayment(update, row);
+
+        boolean wasPresent = Boolean.TRUE.equals(update.isPartnerRow() ? row.getPartnerAttended() : row.getAttended());
+        if (update.isPartnerRow()) {
+            registrations.setGuestAttendance(registrationId, update.isAttended());
+        } else {
+            registrations.setPlayerAttendance(registrationId, update.isAttended(), update.isParticipationConfirmed());
+        }
+
+        if (update.isHasPayment() && update.getPaymentId() != null) {
+            updatePayment(row, update);
+        } else if (hasPaymentData(update)) {
+            createManualPayment(row, update, updatedBy);
+        }
+        return wasPresent != update.isAttended() ? Optional.of(registrationId) : Optional.empty();
+    }
+
+    private void updatePayment(PairRegistration row, PaymentUpdateDto update) {
+        Long paymentId = update.getPaymentId();
+        var payment = payments.find(paymentId)
+                .filter(entry -> entry.registrationId().equals(row.getId())
+                        && Objects.equals(entry.pairBookingId(), row.getPairBookingId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + paymentId));
+        var previous = payment.details();
+        var details = previous.toBuilder()
+                .amount(update.getAmount() == null ? previous.amount() : normalizeAmount(update.getAmount()))
+                .currency(Optional.ofNullable(update.getCurrency()).orElse(previous.currency()))
+                .status(Optional.ofNullable(update.getPaymentStatus()).orElse(PaymentStatus.PAID))
+                .paymentMethod(update.getPaymentMethod());
+        applyNotes(details, update);
+        var transaction = nonBlankTransactionId(update);
+        transaction.filter(candidate -> !candidate.equals(previous.transactionId())).ifPresent(candidate -> {
+            // Сохраняем порядок dirty checking перед запросом уникальности реквизита.
+            payments.update(paymentId, details.build());
+            requireUniqueTransaction(candidate, Optional.of(paymentId));
+        });
+        details.transactionId(null);
+        transaction.ifPresent(details::transactionId);
+        if (update.getPaymentStatus() == PaymentStatus.PAID && previous.paymentDate() == null) {
+            details.paymentDate(LocalDateTime.now());
+        }
+        payments.update(paymentId, details.build());
+    }
+
+    private void createManualPayment(PairRegistration row, PaymentUpdateDto update, Long updatedBy) {
+        var status = Optional.ofNullable(update.getPaymentStatus()).orElse(PaymentStatus.PAID);
+        var details = Details.builder().amount(normalizeAmount(update.getAmount()))
+                .currency(Optional.ofNullable(update.getCurrency()).orElse(DEFAULT_CURRENCY))
+                .status(status).paymentMethod(update.getPaymentMethod());
+        nonBlankTransactionId(update).ifPresent(candidate -> {
+            requireUniqueTransaction(candidate, Optional.empty());
+            details.transactionId(candidate);
+        });
+        if (status == PaymentStatus.PAID) {
+            details.paymentDate(LocalDateTime.now());
+        }
+        applyNotes(details, update);
+        payments.create(row.getId(), row.getPairBookingId(), updatedBy, details.build());
+    }
+
+    private static Optional<String> nonBlankTransactionId(PaymentUpdateDto update) {
+        return Optional.ofNullable(update.getTransactionId()).filter(candidate -> !candidate.isBlank());
+    }
+
+    private void requireUniqueTransaction(String candidate, Optional<Long> paymentId) {
+        payments.idForTransaction(candidate)
+                .filter(existing -> paymentId.filter(existing::equals).isEmpty())
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("El ID de transacción '" + candidate + "' ya está en uso");
+                });
+    }
+
+    private static boolean hasPaymentData(PaymentUpdateDto update) {
+        return (update.getAmount() != null && update.getAmount().signum() > 0) || update.getPaymentStatus() != null
+                || update.getPaymentMethod() != null || (update.getNotes() != null && !update.getNotes().isBlank())
+                || (update.getTransactionId() != null && !update.getTransactionId().isBlank());
+    }
+
+    private static void applyNotes(Details.DetailsBuilder details, PaymentUpdateDto update) {
+        String notes = update.isPartnerRow() ? PARTNER_PAYMENT_MARKER + Optional.ofNullable(update.getNotes())
+                .filter(value -> !value.isBlank()).map(value -> "|" + value).orElse("") : update.getNotes();
+        details.notes(notes);
     }
 
     static boolean isOwnPayment(UUID paymentBookingId, String notes, UUID registrationBookingId) {
-        return java.util.Objects.equals(paymentBookingId, registrationBookingId) && !isPartnerPayment(notes);
+        return Objects.equals(paymentBookingId, registrationBookingId) && !isPartnerPayment(notes);
     }
 
     static boolean isPartnerPayment(String notes) {
         return notes != null && notes.startsWith(PARTNER_PAYMENT_MARKER);
     }
 
-    private static boolean isPaymentForBooking(Payment payment, TournamentRegistration registration) {
-        return java.util.Objects.equals(payment.getPairBookingId(), registration.getPairBookingId());
+    private static boolean forSlot(Entry entry, UUID bookingId, boolean guest) {
+        return Objects.equals(entry.pairBookingId(), bookingId) && isPartnerPayment(entry.details().notes()) == guest;
     }
 
-    private void resolveExistingPayment(PaymentUpdateDto dto, TournamentRegistration registration) {
+    private void resolveExistingPayment(PaymentUpdateDto dto, PairRegistration row) {
         if (dto.isHasPayment() && dto.getPaymentId() != null) {
             return;
         }
-        paymentRepository.findByRegistrationId(dto.getRegistrationId()).stream()
-                .filter(payment -> isPaymentForBooking(payment, registration))
-                .filter(payment -> Boolean.TRUE.equals(payment.getIsActive()))
-                .filter(payment -> (payment.getNotes() != null && payment.getNotes().startsWith(PARTNER_PAYMENT_MARKER)) == dto.isPartnerRow())
-                .findFirst().ifPresent(payment -> {
-                    dto.setPaymentId(payment.getId());
+        payments.forRegistration(row.getId()).stream()
+                .filter(entry -> Boolean.TRUE.equals(entry.active()) && forSlot(entry, row.getPairBookingId(), dto.isPartnerRow()))
+                .findFirst().ifPresent(entry -> {
+                    dto.setPaymentId(entry.id());
                     dto.setHasPayment(true);
                 });
     }
 
-    // Округляет сумму до scale=2 и проверяет что не превышает лимит колонки NUMERIC(10,2)
     private BigDecimal normalizeAmount(BigDecimal amount) {
         if (amount == null) return BigDecimal.ZERO;
         BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal max = new BigDecimal("99999999.99");
-        if (scaled.compareTo(max) > 0) {
-            log.warn("Amount {} exceeds column max {}, capping", scaled, max);
-            return max;
+        if (scaled.compareTo(MAX_AMOUNT) > 0) {
+            log.warn("Сумма {} превышает допустимую сумму {}, применяется ограничение", scaled, MAX_AMOUNT);
+            return MAX_AMOUNT;
         }
         return scaled;
     }
