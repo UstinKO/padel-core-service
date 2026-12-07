@@ -94,6 +94,7 @@ public class PaymentAttendanceWorkflow {
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
         var review = save(tournamentId, updates, ownerId);
         if (!conduct.isRegisteredAsTeam(tournamentId, row.getPlayer().getId())) {
+            if (!canExpand(tournamentId)) throw new InvalidStateException("admin.payments.presence.stale");
             conduct.addTeamFromRegistration(tournamentId, registrationId, false, false);
         }
         conduct.syncPaymentStatusForTournament(tournamentId, Set.of(registrationId));
@@ -144,7 +145,7 @@ public class PaymentAttendanceWorkflow {
     }
 
     private void includePresent(long tournamentId, List<PaymentManagementViewDto> current) {
-        if (conduct.isPlayoffStarted(tournamentId) || rounds.existsByTournamentIdAndPhaseIsNull(tournamentId)) return;
+        if (!canExpand(tournamentId)) return;
         var occupied = teams.findByTournamentId(tournamentId).stream()
                 .flatMap(team -> Stream.of(team.getPlayer1(), team.getPlayer2()))
                 .filter(Objects::nonNull).map(player -> player.getId()).collect(Collectors.toSet());
@@ -156,6 +157,10 @@ public class PaymentAttendanceWorkflow {
             conduct.syncPaymentStatusForTournament(tournamentId, Set.of(main.getRegistrationId()));
             group.stream().map(PaymentManagementViewDto::getPlayerId).filter(Objects::nonNull).forEach(occupied::add);
         }
+    }
+
+    private boolean canExpand(long tournamentId) {
+        return !conduct.isPlayoffStarted(tournamentId) && !rounds.existsByTournamentIdAndPhaseIsNull(tournamentId);
     }
 
     private boolean open(Tournament event) {
