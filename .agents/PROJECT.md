@@ -17,6 +17,10 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Закрытая сводка наград: ссылка из `admin/panel.html` в `community/awards-admin.html`,
+`community-awards-admin.js` и отдельный CSS. Пять таблиц, ничья/ноль, статус/срок,
+очистка при отказе и обновление после закрытия. [Интерфейс](../docs/community-awards.md).
+
 Закрытые результаты наград: `AwardService.results` в application и `JdbcAwardStore.counts`
 в persistence, GET `/api/admin/community/awards/results` с правами управления событием.
 Согласованный подсчёт текущих голосов без авторов; [контракт](../docs/community-awards.md).
