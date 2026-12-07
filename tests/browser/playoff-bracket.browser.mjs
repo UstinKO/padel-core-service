@@ -163,6 +163,8 @@ try {
       assert.equal(overlap,false,'Cards in one stage must not overlap');
       assert.equal(await p.locator('.graph-team .graph-score').count(),data.matches.length*2,'Each pair has its own score');
       assert.equal(await p.locator('.graph-team .graph-direct').count(),data.direct.length,'Direct entry stays beside its pair');
+      const directLabel={ru:'Прямой выход',es:'Pase directo',en:'Direct entry'}[lang];
+      assert.ok((await p.locator('.graph-team .graph-direct').allTextContents()).every(text=>text.trim().startsWith(directLabel)),'Прямой проход не называет неверный этап');
       assert.ok((await p.locator('.graph-related a').allTextContents()).every(t=>t==='←'||t==='→'),'No repeated prose links');
       if(mode==='stages'){
        const link=p.locator('.graph-related a:visible').first();
