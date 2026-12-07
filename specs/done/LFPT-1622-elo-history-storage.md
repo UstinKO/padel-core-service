@@ -1,7 +1,7 @@
 # LFPT-1622: Feature многомодульный монолит, фаза 6 — выделить хранение истории Elo и обратной связи
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка в [issue #1622](https://github.com/UstinKO/padel-core-service/issues/1622).

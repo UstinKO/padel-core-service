@@ -1,7 +1,7 @@
 # LFPT-1617: Feature многомодульный монолит, фаза 6 — выделить хранение чеков и их проверки
 
 ## Статус
-approved
+done
 
 ## Источник
 Непосредственно [issue #1617](https://github.com/UstinKO/padel-core-service/issues/1617), без клиентского запроса.
