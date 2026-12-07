@@ -22,6 +22,7 @@ async function context(viewport, legacy=false) {
         Element.prototype.replaceChildren=undefined;
         Element.prototype.append=undefined;
         Element.prototype.prepend=undefined;
+        Element.prototype.before=undefined;
         Element.prototype.requestFullscreen=undefined;
         const boundingRect=Element.prototype.getBoundingClientRect;
         Element.prototype.getBoundingClientRect=function(){
@@ -61,14 +62,25 @@ async function geometry(p, view) {
         if (document.documentElement.scrollHeight > innerHeight + 2) result.push('page-vertical-overflow');
         if (document.documentElement.scrollWidth > innerWidth + 2) result.push('page-horizontal-overflow');
         const screen=document.querySelector(`[data-tv-screen="${view}"]`).getBoundingClientRect();
-        if(view==='bracket' && !document.getElementById('bracketContent').classList.contains('graph-mobile')) return result;
         const cards=[...document.querySelectorAll(view==='overview' ? '#tvCourts .tv-match' : view==='bracket' ? '.graph-positioned' : '.tv-table tbody tr')]
             .filter(node => node.getClientRects().length && !node.closest('[hidden],.tv-page-hidden'));
         for(const card of cards){const r=card.getBoundingClientRect();if(r.bottom>screen.bottom+2 || r.right>screen.right+2 || r.left<screen.left-2)result.push('card-outside-screen:'+card.id);}
+        if(view==='bracket') for(let i=0;i<cards.length;i++) for(let j=i+1;j<cards.length;j++) {
+            const a=cards[i].getBoundingClientRect(),b=cards[j].getBoundingClientRect();
+            if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1) result.push('overlapping-matches');
+        }
         for(const row of document.querySelectorAll('.tv-side,.graph-team')) {
             if(!row.getClientRects().length || row.closest('[hidden],.tv-page-hidden')) continue;
             const name=row.querySelector('.tv-team-name,.graph-team-name');const score=row.querySelector('.tv-score,.graph-score');
             if(name && score && name.getBoundingClientRect().right>score.getBoundingClientRect().left+1)result.push('name-score-overlap');
+        }
+        for(const box of document.querySelectorAll('[data-tv-screen="'+view+'"],#bracketViewport')) {
+            if(box.getClientRects().length && (box.scrollHeight>box.clientHeight+2 || box.scrollWidth>box.clientWidth+2)) result.push('internal-scroll:'+box.id);
+        }
+        for(const name of document.querySelectorAll('[data-tv-screen="'+view+'"] .tv-player')) {
+            if(!name.getClientRects().length) result.push('hidden-player');
+            const css=getComputedStyle(name);
+            if(css.textOverflow==='ellipsis' || Number(css.webkitLineClamp)>0) result.push('clipped-player');
         }
         return result;
     },view);
@@ -117,69 +129,44 @@ try {
             assert.equal(await p.locator('[data-tv-view="table"]').getAttribute('aria-pressed'),'true');
             await geometry(p,'table');
             assert.doesNotMatch(await p.locator('#tvRanking').textContent(), /№(\d+)\s+№\1\s/);
-            if(viewport.height===720){await p.keyboard.press('ArrowDown');assert.equal(await p.locator('#tvNext').evaluate(n=>document.activeElement===n),true);await p.keyboard.press('Enter');assert.match(await p.locator('#tvPage').textContent(),/^2 /);await p.reload();await ready(p);assert.match(await p.locator('#tvPage').textContent(),/^2 /);}
+            const snapshot=await api(c,`/api/public/events/${example.event}/television`);
+            assert.equal(await p.locator('#tvRanking tr').count(),example.pairs);
+            assert.equal(await p.locator('#tvRanking .tv-player').count(),example.pairs*2);
+            assert.deepEqual((await p.locator('#tvRanking .tv-player').allTextContents()).sort(),snapshot.live.ranking.flatMap(row=>[row.player1.name,row.player2.name]).sort());
+            assert.equal(await p.locator('#tvCourts .tv-match').count(),snapshot.courts);
+            assert.equal(await p.locator('#tvQueue .tv-match').count(),snapshot.live.queue.length);
+            assert.equal(await p.locator('#tvWaiting .tv-waiting-card').count(),snapshot.bracket.waiting.length);
+            assert.equal(await p.locator('#tvPaging').count(),0);
+            await p.reload();await ready(p);
+            assert.equal(await p.locator('[data-tv-view="table"]').getAttribute('aria-pressed'),'true');
             if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-table${legacy?'-tv49':''}`);
-            await remote(p,'[data-tv-view="bracket"]');await p.locator('[data-graph-view="stages"]').waitFor();
-            assert.equal(await p.locator('[data-graph-view="stages"]').getAttribute('aria-pressed'),'true');
-            for(const stage of ['ROUND_OF_16','QUARTER_FINAL','SEMI_FINAL','FINAL']) {
-                await remote(p,`[data-graph-select-stage="${stage}"]`);await geometry(p,'bracket');
-                assert.equal(await p.locator(`[data-graph-select-stage="${stage}"]`).getAttribute('aria-selected'),'true');
-                if(stage==='ROUND_OF_16' && example.pairs===16){
-                    await remote(p,'#tvNext');assert.match(await p.locator('#tvPage').textContent(),/^2 /);await geometry(p,'bracket');
-                    await remote(p,'#tvPrevious');assert.match(await p.locator('#tvPage').textContent(),/^1 /);
-                }
-            }
-            await remote(p,'[data-graph-select-stage="QUARTER_FINAL"]');
+            await remote(p,'[data-tv-view="bracket"]');
+            await geometry(p,'bracket');
+            assert.equal(await p.locator('.graph-positioned:visible').count(),snapshot.bracket.matches.length);
+            assert.equal(await p.locator('.graph-view-controls:visible,.graph-stage-tabs:visible').count(),0);
             await assertConnections(c,p,example.event);
             assert.equal(await p.locator('.graph-direct').count(),example.pairs===12?4:0);
-            if(example.pairs===16){
-                const href=await p.evaluate(() => {
-                    const host=document.getElementById('bracketContent');
-                    const sources=[...host.querySelectorAll('.graph-positioned')].filter(card=>card.dataset.graphStage==='ROUND_OF_16');
-                    const pageSize=innerHeight>=900?6:4;
-                    const links=[...host.querySelectorAll('a.graph-jump')].filter(link=>link.getClientRects().length&&!link.closest('[hidden],.tv-page-hidden'));
-                    return links.find(link=>sources.indexOf(document.getElementById(link.getAttribute('href').slice(1)))>=pageSize)?.getAttribute('href');
-                });
-                if(href){
-                    await remote(p,`a.graph-jump[href="${href}"]:visible`);
-                    assert.equal(await p.locator(href).isVisible(),true);
-                    assert.match(await p.locator('#tvPage').textContent(),/^2 /);
-                    await geometry(p,'bracket');
-                    await remote(p,'[data-graph-select-stage="QUARTER_FINAL"]');
-                } else {
-                    const graph=await api(c,`/api/public/events/${example.event}/playoff-opponents`);
-                    assert.equal(graph.transitions.length,0,'До определения соперников 16 пар связи не выдумываются');
-                }
-            }
             if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-bracket${legacy?'-tv49':''}`);
-            await remote(p,'[data-graph-view="scheme"]');await p.keyboard.press('ArrowDown');
-            assert.ok(await p.evaluate(()=>document.activeElement?.hasAttribute('data-graph-match')));
-            await p.keyboard.press('ArrowRight');assert.ok(await p.evaluate(()=>document.activeElement?.hasAttribute('data-graph-match')));
-            await remote(p,'[data-graph-view="stages"]');
-            await remote(p,'#tvBack');await p.waitForURL(current => current.pathname === `/tournaments/team-playoff/${example.event}`);await p.locator('[data-tv-entry]').waitFor();assert.equal(await p.locator('[data-tv-entry]').count(),1);
+            await remote(p,'#tvBack');
+            await p.waitForURL(current => current.pathname === `/tournaments/team-playoff/${example.event}`);
+            assert.equal(await p.locator('[data-tv-entry]').count(),1);
             assert.equal(writes,0,'TV navigation never posts a result');
-            report.cases.push({pairs:example.pairs,language:lang,viewport,legacy,screens:['overview','table','bracket'],remote:true,pages:true});
+            report.cases.push({pairs:example.pairs,language:lang,viewport,legacy,screens:['overview','table','bracket'],remote:true,allCourts:true,allTeams:true,wholeBracket:true,noPaging:true});
             await c.close();
         }
         await phone.goto(url(`/tournaments/team-playoff/admin/${example.event}?lang=ru`));
         await phone.locator(`#pg2-${example.draft}`).fill('5');
         const [c,p]=await context({width:1280,height:720},true);
         await p.goto(url(`/tournaments/team-playoff/${example.event}/tv?lang=ru`));await ready(p);
-        await remote(p,'[data-tv-view="bracket"]');await remote(p,'[data-graph-select-stage="QUARTER_FINAL"]');
-        const focusedLink=p.locator('.graph-related a:visible').first();
-        const focusedCard=await focusedLink.count() ? await focusedLink.evaluate(link=>link.closest('[data-graph-match]').dataset.graphMatch) : null;
-        const focusedHref=focusedCard ? await focusedLink.getAttribute('href') : null;
-        await (focusedCard ? focusedLink : p.locator('[data-tv-view="bracket"]')).focus();
+        await remote(p,'[data-tv-view="bracket"]');
+        await p.locator('[data-tv-view="bracket"]').focus();
         const started=Date.now();await score(admin,example.source,3);
         await p.waitForFunction(({id})=>[...document.querySelectorAll(`#playoff-match-${id} .graph-score`)].map(n=>n.textContent).join(':')==='6:3',{id:example.source},{timeout:15000});
         const elapsed=Date.now()-started;assert.ok(elapsed<15000,`update ${elapsed} ms`);
         await assertConnections(c,p,example.event);
-        assert.equal(await p.locator('[data-graph-select-stage="QUARTER_FINAL"]').getAttribute('aria-selected'),'true');
-        if(focusedCard){
-            const retainedLink=p.locator(`[data-graph-match="${focusedCard}"] a[href="${focusedHref}"]`);
-            if(await retainedLink.count()) assert.equal(await retainedLink.evaluate(n=>n===document.activeElement),true);
-            else assert.equal(await p.locator('[data-graph-select-stage="QUARTER_FINAL"]').evaluate(n=>n===document.activeElement),true);
-        } else assert.equal(await p.locator('[data-tv-view="bracket"]').evaluate(n=>n===document.activeElement),true);
+        assert.equal(await p.locator('[data-tv-view="bracket"]').getAttribute('aria-pressed'),'true');
+        assert.equal(await p.locator('[data-tv-view="bracket"]').evaluate(n=>n===document.activeElement),true);
+        await geometry(p,'bracket');
         await c.setOffline(true);await p.waitForFunction(()=>document.body.classList.contains('tv-offline'));
         const old=await p.locator(`#playoff-match-${example.source} .graph-score`).allTextContents();
         await score(admin,example.source,2);
@@ -188,24 +175,24 @@ try {
         assert.ok((await p.locator('#tvLast').textContent()).length>10);
         await c.setOffline(false);
         await p.waitForFunction(({id})=>[...document.querySelectorAll(`#playoff-match-${id} .graph-score`)].map(n=>n.textContent).join(':')==='6:2',{id:example.source});
-        assert.equal(await p.locator('[data-graph-select-stage="QUARTER_FINAL"]').getAttribute('aria-selected'),'true');
+        assert.equal(await p.locator('[data-tv-view="bracket"]').getAttribute('aria-pressed'),'true');
         assert.equal(await phone.locator(`#pg2-${example.draft}`).inputValue(),'5');
         await p.goto(url(`/tournaments/team-playoff/${example.qualification}/tv?lang=ru`));await ready(p);
-        await remote(p,'[data-tv-view="overview"]');await remote(p,'#tvNext');
+        await remote(p,'[data-tv-view="overview"]');
         const options=await api(admin,`/tournaments/team-playoff/api/matches/${example.qualificationMatch}/court-assignment`);
         await api(admin,`/tournaments/team-playoff/api/matches/${example.qualificationMatch}/court-assignment`,{version:options.version,courtNumber:4,swapMatchId:null,confirmed:true});
-        await p.locator(`#tvCourts [data-tv-match="${example.qualificationMatch}"]`).waitFor({timeout:15000});
+        await p.waitForFunction(id=>document.querySelector(`#tvCourts [data-tv-match="${id}"] .tv-match-header`)?.textContent.includes('4'),example.qualificationMatch,{timeout:15000});
         assert.match(await p.locator(`#tvCourts [data-tv-match="${example.qualificationMatch}"] .tv-match-header`).textContent(),/4/);
-        assert.match(await p.locator('#tvPage').textContent(),/^2 /);
+        assert.equal(await p.locator('#tvCourts .tv-match').count(),5);
         await geometry(p,'overview');
-        await remote(p,'[data-tv-view="table"]');await remote(p,'#tvNext');
+        await remote(p,'[data-tv-view="table"]');
         const previousUpdate=await p.locator('#tvLast').textContent();
         await api(admin,`/tournaments/team-playoff/api/qual-matches/${example.qualificationMatch}/result`,{team1Games:6,team2Games:4});
         await p.waitForFunction(text=>document.getElementById('tvLast').textContent!==text,previousUpdate,{timeout:15000});
         assert.equal(await p.locator('[data-tv-view="table"]').getAttribute('aria-pressed'),'true');
-        assert.match(await p.locator('#tvPage').textContent(),/^2 /);
+        assert.equal(await p.locator('#tvCourts .tv-match').count(),5);
         await geometry(p,'table');
-        report.checks.push({pairs:example.pairs,automaticUpdateMs:elapsed,correction:true,offlineRetained:true,recovery:true,courtTransfer:true,phoneDraftRetained:true,selectedStageRetained:true,tablePageRetainedOnUpdate:true,focusRetainedOrMovedToStage:true});
+        report.checks.push({pairs:example.pairs,automaticUpdateMs:elapsed,correction:true,offlineRetained:true,recovery:true,courtTransfer:true,phoneDraftRetained:true,selectedScreenRetained:true,allRowsRetainedOnUpdate:true,focusRetained:true});
         await c.close();
     }
     const [pendingContext,pending]=await context({width:1280,height:720});
@@ -229,5 +216,5 @@ try {
     assert.match(await blocked.locator('#tvConnection').textContent(),/Обновите/);
     assert.deepEqual(errors,[],JSON.stringify(errors));
     report.success=true;await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));
-} catch(error) {report.success=false;report.error=String(error.stack||error);await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));throw error;}
+} catch(error) {report.success=false;report.browserErrors=errors;report.error=String(error.stack||error);await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));throw error;}
 finally {await browser.close();}

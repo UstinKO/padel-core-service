@@ -48,15 +48,9 @@
     </section>
     <section id="tvBracket" class="tv-screen tv-bracket-screen" data-tv-screen="bracket" hidden th:attr="aria-label=#{tv.bracket}">
         <section th:replace="~{fragments/playoff-opponents :: labels(false, ${television.live.metadata.eventId}, 'television')}"></section>
-        <p id="tvBracketHint" class="tv-hint" hidden th:text="#{tv.bracketHint}"></p>
         <div id="bracketViewport" class="tv-bracket-viewport"><div id="bracketStage"><div id="bracketContent" class="playoff-graph"></div></div></div>
         <p id="tvBracketEmpty" class="tv-empty" th:text="#{tv.noBracket}" hidden></p>
     </section>
-    <div class="tv-paging" id="tvPaging" hidden>
-        <button type="button" id="tvPrevious" th:text="#{tv.previous}"></button>
-        <span id="tvPage" aria-live="polite"></span>
-        <button type="button" id="tvNext" th:text="#{tv.next}"></button>
-    </div>
 </main>
 <footer class="tv-footer">
     <div class="tv-connection" role="status"><strong id="tvConnection" th:text="#{tv.loading}"></strong><span id="tvLast"></span></div>

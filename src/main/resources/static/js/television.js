@@ -9,13 +9,11 @@
     let stored = {};
     try { stored = JSON.parse(sessionStorage.getItem(preference) || '{}'); } catch { /* Доступно без хранилища. */ }
     if (!stored || typeof stored !== 'object') stored = {};
-    const pageMap = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    const state = {view: views.includes(stored.view) ? stored.view : 'overview', pages: pageMap(stored.pages), graphPages: pageMap(stored.graphPages)};
+    const state = {view: views.includes(stored.view) ? stored.view : 'overview'};
     let data;
     let timer;
     let busy = false;
     let lastSuccess;
-    const tall = () => window.innerHeight >= 900;
     const element = (tag, text, className) => {
         const node = document.createElement(tag);
         if (text != null) node.textContent = text;
@@ -23,11 +21,6 @@
         return node;
     };
     const save = () => { try { sessionStorage.setItem(preference, JSON.stringify(state)); } catch { /* Просмотр продолжается. */ } };
-    const pageIndex = (value, count) => Math.max(0, Math.min(Number.isInteger(value) ? value : 0, Math.max(0, count - 1)));
-    const chunk = (list, size, page) => {
-        const index = page % Math.max(1, Math.ceil(list.length / size));
-        return list.slice(index * size, (index + 1) * size);
-    };
     function heading() {
         const gender = {MASCULINO: copy.male, FEMENINO: copy.female, MIXTO: copy.mixed}[data.gender] || '';
         const level = data.category || '';
@@ -37,21 +30,25 @@
         byId('tvSubtitle').textContent = [copy.format,gender,category].filter(Boolean).join(' · ');
         byId('tvEventStatus').textContent = {FINISHED:copy.finished, CANCELLED:copy.cancelled, NOT_STARTED:copy.notStarted}[data.live.metadata.phase] || '';
     }
-    function numbered(number, name) {
-        const prefix = number == null ? '' : '№' + number + ' ';
-        return name.startsWith(prefix) ? name : prefix + name;
-    }
-    function teamName(side) {
-        if (!side) return copy.waiting;
-        const name = side.name || (side.players || []).map(player => player.name).join(' / ') || copy.waiting;
-        return numbered(side.number, name);
+    function pairLabel(side, className = 'tv-team-name') {
+        const label = element('span', null, className);
+        if (side?.number != null) label.append(element('b', '№' + side.number, 'tv-team-number'));
+        const players = (side?.players || []).map(player => player.name).filter(Boolean);
+        if (!players.length && side?.name) players.push(...side.name.replace(/^№\d+\s+/, '').split(' / '));
+        const names = element('span', null, 'tv-player-names');
+        (players.length ? players : [copy.waiting]).forEach(name => names.append(element('span', name, 'tv-player')));
+        label.append(names);
+        return label;
     }
     function teamRow(side) {
         const row = element('div', null, 'tv-side');
-        const name = element('span', teamName(side), 'tv-team-name');
-        name.title = name.textContent;
-        row.append(name, element('strong', side?.games ?? '—', 'tv-score'));
+        row.append(pairLabel(side), element('strong', side?.games ?? '—', 'tv-score'));
         return row;
+    }
+    function teamDetails(team) {
+        if (!team) return team;
+        const row = data.live.ranking.find(row => row.id === (team.id ?? team.teamId));
+        return row ? {...team, players:[row.player1,row.player2].filter(Boolean)} : team;
     }
     function matchCard(match, title, queued = false) {
         const card = element('article', null, 'tv-match');
@@ -65,7 +62,7 @@
     }
     function waitingCard(waiting) {
         const card = element('article', null, 'tv-waiting-card');
-        card.append(element('strong', numbered(waiting.team?.number, waiting.team?.name || copy.waiting)));
+        card.append(pairLabel(teamDetails(waiting.team)));
         const source = waiting.source;
         let text = source ? copy.winner + ' ' + copy.match + ' ' + source.number : copy.waiting;
         if (source) text += ' · ' + copy.sourceCourt + ': ' + (source.court ?? copy.unassigned);
@@ -81,86 +78,90 @@
         const courts = ended ? [] : Array.from({length:data.courts}, (_, index) => index + 1);
         const queued = ended ? [] : data.live.queue;
         const waiting = ended ? [] : data.bracket.waiting || [];
-        const courtSize = tall() ? 6 : 3;
-        const pages = Math.max(1, Math.ceil(courts.length / courtSize), Math.ceil(queued.length / 2), Math.ceil(waiting.length / 2));
-        const page = state.pages.overview = pageIndex(state.pages.overview, pages);
-        byId('tvCourts').replaceChildren(...chunk(courts, courtSize, page).map(number =>
+        byId('tvCourts').style.gridTemplateColumns = 'repeat(' + Math.min(5, courts.length || 1) + ', minmax(0, 1fr))';
+        byId('tvCourts').dataset.count = courts.length;
+        byId('tvCourts').replaceChildren(...courts.map(number =>
             matchCard(active.find(match => match.court === number), copy.court + ' ' + number)));
         if (!courts.length) byId('tvCourts').append(element('p', ended ? data.live.metadata.phase === 'CANCELLED' ? copy.cancelled : copy.finished : copy.notStarted, 'tv-empty'));
-        byId('tvQueue').replaceChildren(...chunk(queued, 2, page).map(match => matchCard(match,
+        byId('tvQueue').replaceChildren(...queued.map(match => matchCard(match,
             (match.queuePosition == null ? '' : match.queuePosition + '. ') + (match.court == null ? copy.unassigned : copy.court + ' ' + match.court), true)));
         if (!queued.length) byId('tvQueue').append(element('p', copy.noQueue, 'tv-empty'));
-        byId('tvWaiting').replaceChildren(...chunk(waiting, 2, page).map(waitingCard));
+        byId('tvWaiting').replaceChildren(...waiting.map(waitingCard));
         if (!waiting.length) byId('tvWaiting').append(element('p', copy.noWaiting, 'tv-empty'));
-        paging(page, pages);
+        for (const [id,count] of [['tvCourts',courts.length],['tvQueue',queued.length],['tvWaiting',waiting.length]]) {
+            const list = byId(id);
+            list.style.display = 'flex';
+            list.style.flexWrap = 'wrap';
+            const columns = Math.min(id === 'tvCourts' ? 5 : 3, count || 1);
+            [...list.children].forEach(card => {card.style.width = (100 / columns) + '%';});
+            if (id !== 'tvCourts') list.parentElement.style.flex = Math.max(1, count);
+        }
+        fitContent(byId('tvOverview'));
     }
     function table() {
-        const size = tall() ? 10 : 8;
         const rows = data.live.ranking;
-        const pages = Math.max(1, Math.ceil(rows.length / size));
-        const page = state.pages.table = pageIndex(state.pages.table, pages);
-        byId('tvRanking').replaceChildren(...rows.slice(page * size, (page + 1) * size).map(row => {
+        byId('tvRanking').replaceChildren(...rows.map(row => {
             const tr = element('tr');
-            const name = numbered(row.teamNumber, row.displayName || copy.waiting);
-            [row.currentPosition, name, row.matchesPlayed, row.setsWon, (row.gamesWon ?? 0) + ':' + (row.gamesLost ?? 0), (row.gamesWon ?? 0) - (row.gamesLost ?? 0)]
+            const name = element('td');
+            name.append(pairLabel({number:row.teamNumber,name:row.displayName,players:[row.player1,row.player2].filter(Boolean)}));
+            tr.append(element('td', row.currentPosition ?? '—'), name);
+            [row.matchesPlayed, row.setsWon, (row.gamesWon ?? 0) + ':' + (row.gamesLost ?? 0), (row.gamesWon ?? 0) - (row.gamesLost ?? 0)]
                 .forEach(value => tr.append(element('td', value ?? '—')));
-            tr.children[1].title = name;
             return tr;
         }));
         if (!rows.length) {
             const cell = element('td', copy.empty); cell.colSpan = 6;
             const row = element('tr'); row.append(cell); byId('tvRanking').append(row);
         }
-        paging(page, pages);
+        fitContent(byId('tvTable'));
     }
-    function graphStage() { return document.querySelector('[data-graph-select-stage][aria-selected="true"]')?.dataset.graphSelectStage || ''; }
-    function graphPaging() {
-        if (state.view !== 'bracket' || !data) return;
-        const host = byId('bracketContent');
-        const cards = [...host.querySelectorAll('.graph-positioned')];
-        cards.forEach(card => card.classList.remove('tv-page-hidden'));
-        const stages = host.classList.contains('graph-mobile');
-        byId('tvBracketHint').hidden = stages || !cards.length;
-        byId('tvBracketEmpty').hidden = cards.length > 0;
-        if (!stages) {
-            cards.forEach(card => {card.tabIndex = 0;});
-            paging(0, 1);
-            return;
+    function fitContent(screen) {
+        let low = 8;
+        let high = window.innerHeight >= 900 ? 32 : 24;
+        for (let step = 0; step < 9; step++) {
+            const size = (low + high) / 2;
+            screen.style.fontSize = size + 'px';
+            if (screen.scrollHeight <= screen.clientHeight + 1 && screen.scrollWidth <= screen.clientWidth + 1) low = size;
+            else high = size;
         }
-        cards.forEach(card => card.removeAttribute('tabindex'));
-        const current = cards.filter(card => !card.hidden);
-        const size = tall() ? 6 : 4;
-        const pages = Math.max(1, Math.ceil(current.length / size));
-        const key = graphStage();
-        const page = state.graphPages[key] = pageIndex(state.graphPages[key], pages);
-        current.forEach((card, index) => card.classList.toggle('tv-page-hidden', index < page * size || index >= (page + 1) * size));
-        paging(page, pages);
-        save();
+        screen.style.fontSize = low + 'px';
     }
-    function paging(page, pages) {
-        byId('tvPaging').hidden = pages <= 1;
-        byId('tvPage').textContent = (page + 1) + ' ' + copy.of + ' ' + pages;
-        byId('tvPrevious').disabled = page === 0;
-        byId('tvNext').disabled = page + 1 >= pages;
-        if (document.activeElement?.disabled) document.querySelector('[data-tv-view="' + state.view + '"]').focus({preventScroll:true});
+    function fitGraph() {
+        const host = byId('bracketContent');
+        const viewport = byId('bracketViewport');
+        const width = parseFloat(host.style.width) || 1;
+        const height = parseFloat(host.style.height) || 1;
+        const scale = Math.min(1, (viewport.clientWidth - 12) / width, (viewport.clientHeight - 12) / height);
+        const stage = byId('bracketStage');
+        stage.style.width = width * scale + 'px';
+        stage.style.height = height * scale + 'px';
+        host.style.transformOrigin = '0 0';
+        host.style.transform = 'scale(' + scale + ')';
+        viewport.scrollLeft = 0; viewport.scrollTop = 0;
+        byId('tvBracketEmpty').hidden = data.bracket.matches.length > 0;
     }
     function drawGraph() {
-        const focused = document.activeElement;
-        const focusedMatch = focused?.closest('[data-graph-match]')?.dataset.graphMatch;
-        const focusedLink = focusedMatch ? focused.getAttribute('href') : null;
-        window.PlayoffBracket?.render(data.bracket);
-        graphPaging();
-        if (focusedMatch) {
-            const card = byId('bracketContent').querySelector('[data-graph-match="' + focusedMatch + '"]');
-            const target = focusedLink ? [...(card?.querySelectorAll('a') || [])].find(link => link.getAttribute('href') === focusedLink) : card;
-            const fallback = document.querySelector('[data-graph-select-stage][aria-selected="true"]');
-            (target?.getClientRects().length ? target : fallback)?.focus({preventScroll:true});
+        const host = byId('bracketContent');
+        host.style.transform = '';
+        const graph = {...data.bracket,matches:data.bracket.matches.map(match => ({...match,first:teamDetails(match.first),second:teamDetails(match.second)}))};
+        let low = 8;
+        let high = window.innerHeight >= 900 ? 26 : 20;
+        const available = byId('bracketViewport').clientHeight - 12;
+        for (let step = 0; step < 9; step++) {
+            const size = (low + high) / 2;
+            host.style.fontSize = size + 'px';
+            window.PlayoffBracket?.render(graph);
+            if ((parseFloat(host.style.height) || 1) <= available) low = size;
+            else high = size;
         }
+        host.style.fontSize = low + 'px';
+        window.PlayoffBracket?.render(graph);
+        fitGraph();
     }
     function render() {
         document.querySelectorAll('[data-tv-screen]').forEach(screen => { screen.hidden = screen.dataset.tvScreen !== state.view; });
         document.querySelectorAll('[data-tv-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tvView === state.view)));
-        if (!data) {byId('tvPaging').hidden = true; return;}
+        if (!data) return;
         heading();
         if (state.view === 'overview') overview();
         if (state.view === 'table') table();
@@ -205,7 +206,6 @@
         byId('tvCourts').replaceChildren(); byId('tvQueue').replaceChildren(); byId('tvWaiting').replaceChildren();
         byId('tvRanking').replaceChildren(); byId('bracketContent').replaceChildren();
         byId('tvTitle').textContent = copy.unavailable;
-        byId('tvPaging').hidden = true;
         byId('tvConnection').textContent = copy.unavailable;
     }
     async function refresh() {
@@ -234,31 +234,9 @@
     document.querySelectorAll('[data-tv-view]').forEach(button => button.addEventListener('click', () => {
         state.view = button.dataset.tvView; render(); save();
     }));
-    function turnPage(delta) {
-        if (state.view === 'bracket') {
-            const key = graphStage(); state.graphPages[key] = (state.graphPages[key] || 0) + delta; graphPaging();
-        } else {state.pages[state.view] = (state.pages[state.view] || 0) + delta; render();}
-        save();
-    }
-    byId('tvPrevious').addEventListener('click', () => turnPage(-1));
-    byId('tvNext').addEventListener('click', () => turnPage(1));
-    window.addEventListener('playoff-graph-layout', graphPaging);
     window.addEventListener('resize', render);
     window.addEventListener('offline', () => connection(false));
     window.addEventListener('online', refresh);
-    root.addEventListener('click', event => {
-        const link = event.target.closest('a.graph-jump[href^="#playoff-match-"]');
-        const host = byId('bracketContent');
-        if (!link || !host.classList.contains('graph-mobile')) return;
-        const target = byId(link.getAttribute('href').slice(1));
-        if (!target) return;
-        const cards = [...host.querySelectorAll('.graph-positioned')].filter(card => card.dataset.graphStage === target.dataset.graphStage);
-        state.graphPages[target.dataset.graphStage] = Math.floor(cards.indexOf(target) / (tall() ? 6 : 4));
-        save();
-    }, true);
-    document.addEventListener('focusin', event => {
-        if (event.target.matches('[data-graph-match]')) event.target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-    });
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented) return;
         const legacyKey = !event.key || event.key === 'Unidentified';
@@ -266,8 +244,8 @@
         const key = {Left:'ArrowLeft',Right:'ArrowRight',Up:'ArrowUp',Down:'ArrowDown'}[rawKey] || rawKey;
         if (key === 'Select' || key === 'OK' || legacyKey && key === 'Enter') {event.preventDefault(); document.activeElement?.click(); return;}
         if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) return;
-        const controls = [...document.querySelectorAll('a[href],button:not(:disabled),[data-graph-match][tabindex="0"]')]
-            .filter(node => node.getClientRects().length && !node.closest('[hidden],.tv-page-hidden'));
+        const controls = [...document.querySelectorAll('a[href],button:not(:disabled)')]
+            .filter(node => node.getClientRects().length && !node.closest('[hidden]'));
         if (!controls.length) return;
         const focused = document.activeElement;
         const current = focused?.getBoundingClientRect();

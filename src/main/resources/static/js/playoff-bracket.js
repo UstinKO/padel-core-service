@@ -3,6 +3,7 @@
     if (!root) return;
     const copy = root.dataset;
     const admin = copy.admin === 'true';
+    const television = copy.context === 'television';
     const stages = ['ROUND_OF_16', 'QUARTER_FINAL', 'SEMI_FINAL', 'FINAL'];
     let host;
     let signature;
@@ -21,9 +22,10 @@
     let watchingDetails = false;
     try { selectedStage = sessionStorage.getItem(preference); } catch { /* Выбор работает и без хранилища. */ }
     try { selectedView = sessionStorage.getItem(viewPreference); } catch { /* Выбор работает и без хранилища. */ }
-    function stageView() { return selectedView === 'stages' || selectedView !== 'scheme' && (copy.defaultView === 'stages' || mobile.matches); }
+    function stageView() { return !television && (selectedView === 'stages' || selectedView !== 'scheme' && (copy.defaultView === 'stages' || mobile.matches)); }
 
     function viewControls() {
+        if (television) return;
         if (!views) {
             views = element('div', null, 'graph-view-controls');
             views.setAttribute('role', 'group');
@@ -60,6 +62,13 @@
         window.dispatchEvent(new Event('playoff-graph-layout'));
     }
     function applyMode(matches) {
+        if (television) {
+            host.classList.remove('graph-mobile');
+            host.setAttribute('role', 'group');
+            host.setAttribute('aria-label', copy.graphTitle);
+            host.querySelectorAll('[data-graph-stage]').forEach(node => { node.hidden = false; });
+            return;
+        }
         viewControls();
         const compact = stageView();
         const available = stages.filter(stage => matches.some(match => match.stage === stage));
@@ -190,7 +199,7 @@
         const ids = new Set(matches.map(match => match.matchId));
         const links = latestData.transitions.filter(link => ids.has(link.sourceMatchId) && ids.has(link.destinationMatchId));
         const cards = [...host.querySelectorAll('.graph-positioned')];
-        const height = Math.max(140, ...cards.map(card => card.offsetHeight));
+        const height = Math.max(television ? 0 : 140, ...cards.map(card => card.offsetHeight));
         positions = layout(matches, links, height);
         cards.forEach(card => { card.style.top = positions.get(Number(card.dataset.graphMatch)).y + 'px'; });
         host.style.height = Math.max(...[...positions.values()].map(position => position.y)) + height + 28 + 'px';
@@ -201,7 +210,7 @@
     function layout(matches, links, cardHeight) {
         const key = JSON.stringify([matches.map(m => [m.matchId, m.stage]).sort((a,b) => a[0]-b[0]),
             links.map(l => [l.sourceMatchId,l.destinationMatchId,l.destinationSlot,l.state]).sort((a,b)=>a[0]-b[0])]);
-        const geometryKey = key + ':' + cardHeight;
+        const geometryKey = key + ':' + cardHeight + (television ? ':' + televisionGeometry(matches).width : '');
         if (geometryKey === signature) return positions;
         signature = geometryKey;
         const incoming = new Map(matches.map(m => [m.matchId, links.filter(l => l.destinationMatchId === m.matchId)
@@ -218,6 +227,7 @@
             incoming.get(id).forEach(link=>{ if(indexed.has(link.sourceMatchId)) visit(link.sourceMatchId); });
         }
         [...matches].sort((a,b)=>stages.indexOf(b.stage)-stages.indexOf(a.stage) || a.matchId-b.matchId).forEach(m=>visit(m.matchId));
+        if (television) return televisionLayout(ordered, incoming, result, cardHeight, matches);
         const leafCount=Math.max(...[...ordered.values()].map(ids=>ids.length));
         for(const stage of stages) {
             const column=ordered.get(stage);
@@ -232,9 +242,43 @@
         }
         return result;
     }
+    function televisionGeometry(matches) {
+        const first = Math.min(...matches.map(match => stages.indexOf(match.stage)));
+        const last = Math.max(...matches.map(match => stages.indexOf(match.stage)));
+        const columns = (last - first) * 2 + 1;
+        const width = Math.max(1, document.getElementById('bracketViewport').clientWidth - 16);
+        const gap = 14;
+        return {first,last,columns,width,gap,cardWidth:(width - gap * (columns - 1)) / columns};
+    }
+    function televisionLayout(ordered, incoming, result, height, matches) {
+        const geometry = televisionGeometry(matches);
+        const rows = Math.max(1, ...[...ordered.values()].map(ids => Math.ceil(ids.length / 2)));
+        for (const stage of stages) {
+            const column = ordered.get(stage);
+            const half = Math.ceil(column.length / 2);
+            const previous = [-Infinity, -Infinity];
+            column.forEach((id, index) => {
+                const final = stages.indexOf(stage) === geometry.last;
+                const right = !final && index >= half;
+                const groupSize = right ? column.length - half : half;
+                const localIndex = right ? index - half : index;
+                const rank = stages.indexOf(stage) - geometry.first;
+                const x = (final ? geometry.columns / 2 - .5 : right ? geometry.columns - 1 - rank : rank) * (geometry.cardWidth + geometry.gap);
+                const children = incoming.get(id).map(link => result.get(link.sourceMatchId)).filter(Boolean);
+                const fallback = 28 + ((localIndex + .5) * rows / groupSize - .5) * (height + 10);
+                const center = children.length ? (Math.min(...children.map(p => p.y)) + Math.max(...children.map(p => p.y))) / 2 : final ? 28 + (rows - 1) * (height + 10) / 2 : fallback;
+                const branch = right ? 1 : 0;
+                const y = Math.max(center, previous[branch] + height + 10);
+                previous[branch] = y;
+                result.set(id, {x,y});
+            });
+        }
+        return result;
+    }
     function compact(match, data) {
         const card = element('article', null, 'playoff-graph-card');
         card.dataset.graphMatch = match.matchId;
+        if (television) card.style.setProperty('width', televisionGeometry(data.matches).cardWidth + 'px', 'important');
         card.setAttribute('aria-label', label(match.stage) + ' · ' + copy.matchLabel + match.number);
         const header = element('div', null, 'graph-meta');
         header.append(element('span', match.court == null ? copy.unassigned : copy.graphCourt + ' ' + match.court));
@@ -254,7 +298,13 @@
             const source=data.matches.find(source=>source.matchId===incoming?.sourceMatchId);
             const title=member ? team(member) : direct ? team(direct.team) : source ? copy.source+source.number : copy.graphWaiting;
             const name = element('div', null, 'graph-team-name');
-            name.append(element('span', title, 'graph-team-label'));
+            const teamLabel = element('span', null, 'graph-team-label');
+            if (television && member) {
+                if (member.number != null) teamLabel.append(element('b', '№' + member.number, 'tv-team-number'));
+                const players = member.players?.length ? member.players.map(player => player.name) : member.name.split(' / ');
+                players.forEach(player => teamLabel.append(element('span', player, 'tv-player')));
+            } else teamLabel.textContent = title;
+            name.append(teamLabel);
             if (direct) name.append(element('small', copy.graphDirect + (direct.state === 'CONFIRMED' ? '' :
                 ' · ' + (direct.state === 'PRELIMINARY' ? copy.badgePreliminary : copy.badgeUnknown)), 'graph-direct'));
             const score = element('strong', match.completed ? games : '—', 'graph-score');
@@ -333,7 +383,7 @@
             card.querySelector('.graph-meta').append(related);
             host.append(card);
         }
-        const cardHeight = Math.max(140, ...[...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight));
+        const cardHeight = Math.max(television ? 0 : 140, ...[...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight));
         positions = layout(matches, links, cardHeight);
         const orderedCards = [...host.querySelectorAll('.graph-positioned')].sort((a,b) =>
             stages.indexOf(a.dataset.graphStage)-stages.indexOf(b.dataset.graphStage) || positions.get(Number(a.dataset.graphMatch)).y-positions.get(Number(b.dataset.graphMatch)).y);
@@ -342,8 +392,21 @@
             card.style.left = position.x+'px'; card.style.top = position.y+'px';
             host.append(card);
         });
-        const width=(Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
-        const height=Math.max(...[...positions.values()].map(p=>p.y))+cardHeight+28;
+        const width=television ? televisionGeometry(matches).width : (Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
+        const height=Math.max(...[...positions.values()].map(p=>p.y))+cardHeight+(television ? 4 : 28);
+        if (television) {
+            const geometry = televisionGeometry(matches);
+            host.querySelectorAll('.graph-stage-title').forEach(title => {
+                const rank = stages.indexOf(title.dataset.graphStage) - geometry.first;
+                title.style.left = rank * (geometry.cardWidth + geometry.gap) + 'px';
+                title.style.width = geometry.cardWidth + 'px';
+                if (stages.indexOf(title.dataset.graphStage) !== geometry.last) {
+                    const mirror = title.cloneNode(true);
+                    mirror.style.left = (geometry.columns - 1 - rank) * (geometry.cardWidth + geometry.gap) + 'px';
+                    host.append(mirror);
+                }
+            });
+        }
         host.style.width=width+'px'; host.style.height=height+'px';
         applyMode(matches);
         host.querySelector('.graph-connectors')?.remove();
@@ -376,7 +439,13 @@
             const slotRect=slot?.getBoundingClientRect();
             const sy=a.y+sourceHeight/2,dy=slotRect?.height ? (slotRect.top-hostRect.top+slotRect.height/2)/scale : b.y+destinationHeight*(link.destinationSlot===1?.33:.66);
             const path=document.createElementNS(svg.namespaceURI,'path');
-            path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
+            if (television) {
+                const right = b.x > a.x;
+                const start = a.x + (right ? sourceCard.offsetWidth : 0);
+                const end = b.x + (right ? 0 : destinationCard.offsetWidth);
+                const middle = (start + end) / 2;
+                path.setAttribute('d',`M ${start} ${sy} H ${middle} V ${dy} H ${end}`);
+            } else path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
             path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');
             path.dataset.graphSource=link.sourceMatchId;path.dataset.graphDestination=link.destinationMatchId;
             path.dataset.graphDestinationSlot=link.destinationSlot;path.dataset.state=link.state;
