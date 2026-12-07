@@ -56,6 +56,16 @@ try {
             assert.equal(data.matches.filter(match => match.stage === 'SEMI_FINAL').length, 2);
             assert.equal(data.direct.length, 1);
             assert.equal(data.direct[0].state, 'CONFIRMED');
+            assert.equal(data.matches.find(match => match.matchId === data.direct[0].destinationMatchId).stage, 'SEMI_FINAL');
+            const labels = {ru:'Прямой выход',es:'Pase directo',en:'Direct entry'};
+            for (const [lang,label] of Object.entries(labels)) {
+                for (const path of [`/tournaments/team-playoff/admin/${scenario.event}`,`/tournaments/team-playoff/${scenario.event}`]) {
+                    assert.equal((await page.goto(new URL(`${path}?lang=${lang}`,base).href)).status(),200);
+                    await page.locator('.graph-direct').waitFor();
+                    assert.deepEqual((await page.locator('.graph-direct').allTextContents()).map(text => text.trim()),[label]);
+                }
+            }
+            await page.goto(url);
         }
         if (scenario.lastQualification) {
             const id=scenario.lastQualification;
