@@ -17,6 +17,7 @@
     <link rel="stylesheet" th:href="@{/css/admin.css}">
     <link rel="stylesheet" th:href="@{/css/payment-management.css}">
     <link rel="stylesheet" th:href="@{/css/payment-receipts.css}">
+    <link rel="stylesheet" th:href="@{/css/payment-attendance.css}">
     <link rel="stylesheet" th:href="@{/css/team-playoff-player-search.css}">
     <link rel="stylesheet" th:href="@{/css/solo-roster.css}">
     <script th:src="@{/js/csrf.js}" defer></script>
@@ -50,6 +51,30 @@
                 <i class="fas fa-exclamation-circle"></i>
                 <span th:text="${errorMessage}">Error en la operación</span>
             </div>
+
+            <dialog th:if="${attendanceReview != null and !#lists.isEmpty(attendanceReview)}"
+                    id="attendance-review" class="attendance-review" aria-labelledby="attendance-review-title"
+                    aria-describedby="attendance-review-description" data-attendance-review>
+                <h2 id="attendance-review-title" th:text="#{admin.payments.presence.review_title}"></h2>
+                <p id="attendance-review-description" th:text="#{admin.payments.presence.review_description}"></p>
+                <form method="post" th:action="@{/admin/tournaments/{id}/payments/attendance(id=${tournament.id})}">
+                    <div class="attendance-review-players">
+                        <label th:each="candidate, stat : ${attendanceReview}" class="attendance-review-player">
+                            <input type="hidden" th:name="|choices[${stat.index}].registrationId|" th:value="${candidate.registrationId}">
+                            <input type="hidden" th:name="|choices[${stat.index}].partnerRow|" th:value="${candidate.partnerRow}">
+                            <input type="hidden" th:name="|choices[${stat.index}].bookingId|" th:value="${candidate.bookingId}">
+                            <input type="checkbox" th:name="|choices[${stat.index}].arrived|" value="true">
+                            <span th:text="${candidate.playerName}"></span>
+                        </label>
+                    </div>
+                    <p th:text="#{admin.payments.presence.review_hint}"></p>
+                    <div class="attendance-review-actions">
+                        <button type="submit" class="btn btn-primary" th:text="#{admin.payments.presence.confirm}"></button>
+                        <button type="button" class="btn btn-secondary" data-attendance-dismiss
+                                th:text="#{admin.payments.presence.not_yet}"></button>
+                    </div>
+                </form>
+            </dialog>
 
             <section th:if="${legacyBookers != null and !#lists.isEmpty(legacyBookers)}">
                 <h2 th:text="#{admin.pair_settlement.legacy_title}"></h2>
@@ -336,6 +361,12 @@
                             <input type="hidden"
                                    th:name="'payments[' + ${iterStat.index} + '].partnerRow'"
                                    th:value="${player.partnerRow}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalAttended'"
+                                   th:value="${player.attended == true}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalPairBookingId'"
+                                   th:value="${player.pairBookingId}" />
 
                             <!-- Posición -->
                             <td>
@@ -400,6 +431,8 @@
                                         <i class="fas fa-check-circle"></i>
                                         <span th:text="#{admin.payments.badge.in_tournament}">En el torneo</span>
                                     </span>
+                                    <span th:if="${player.pairPresence != null}" class="pair-presence"
+                                          th:text="#{__${'admin.payments.presence.' + player.pairPresence}__}"></span>
                                 </div>
                             </td>
 
@@ -415,7 +448,7 @@
 
                             <!-- Asistió -->
                             <td class="cell-center">
-                                <div class="checkbox-wrapper" th:if="${!player.partnerRow}">
+                                <div class="checkbox-wrapper">
                                     <input type="checkbox"
                                            th:name="'payments[' + ${iterStat.index} + '].attended'"
                                            value="true"
@@ -558,6 +591,7 @@
 </script>
 <script th:src="@{/js/payment-management.js}"></script>
 <script th:src="@{/js/payment-receipts.js}"></script>
+<script th:src="@{/js/payment-attendance.js}"></script>
 <th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
 </body>
