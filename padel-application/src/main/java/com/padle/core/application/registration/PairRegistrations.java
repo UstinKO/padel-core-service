@@ -4,12 +4,17 @@ import com.padle.core.application.registration.TournamentRegistrations.View;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Хранение парных заявок в транзакции вызывающего сценария. */
 public interface PairRegistrations {
     Optional<PairRegistration> find(long id);
 
+    Optional<PairRegistration> lock(long id);
+
     Optional<PairRegistration> forPlayer(long tournamentId, long playerId);
+
+    Optional<PairRegistration> activeForPlayer(long tournamentId, long playerId);
 
     List<PairRegistration> roster(long tournamentId);
 
@@ -33,4 +38,12 @@ public interface PairRegistrations {
     PairRegistration saveSolo(PairRegistration row);
 
     void savePair(PairRegistration first, PairRegistration second);
+
+    void setTerms(List<Long> registrationIds, PairRegistration.Terms terms);
+
+    void setBooker(List<Long> registrationIds, UUID bookingId, long playerId);
+
+    void setPlayerAttendance(long registrationId, boolean attended, boolean participationConfirmed);
+
+    void setGuestAttendance(long registrationId, boolean attended);
 }

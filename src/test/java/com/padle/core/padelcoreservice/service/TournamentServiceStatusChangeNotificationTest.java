@@ -48,6 +48,7 @@ class TournamentServiceStatusChangeNotificationTest {
     @Mock private TournamentRegistrationRepository registrationRepository;
     @Mock private InternalClubReadPort clubReads;
     @Mock private EmailService emailService;
+    @Mock private PairTermsService pairTerms;
 
     private TournamentService service;
 
@@ -65,7 +66,7 @@ class TournamentServiceStatusChangeNotificationTest {
                 cancellations, emailService, null);
         service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
                 clubReads, emailService, null, null, null, null,
-                new PairTermsService(tournamentRepository, registrationRepository, null, null, null),
+                pairTerms,
                 mock(ParticipationRequests.class), null, cards, registrations, individual);
     }
 
@@ -189,7 +190,7 @@ class TournamentServiceStatusChangeNotificationTest {
                 .status(RegistrationStatus.CONFIRMED).position(1).isActive(true).isDoubleRegistration(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, mainPlayer.getId())).thenReturn(Optional.of(mainReg));
-        when(registrationRepository.findByTournamentId(1L)).thenReturn(List.of(mainReg, partnerReg));
+        when(pairTerms.memberIds(mainReg.getId())).thenReturn(List.of(mainReg.getId(), partnerReg.getId()));
         when(registrationRepository.getReferenceById(mainReg.getId())).thenReturn(mainReg);
         when(registrationRepository.getReferenceById(partnerReg.getId())).thenReturn(partnerReg);
         lenient().when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);
