@@ -92,6 +92,11 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 После изменения владельца Java-типа проверь импорты и ссылки в JPQL, шаблонах и тестах на актуальной базе ветки. Компиляцию интеграционного дерева проверяет `./mvnw -B -DskipTests test-compile` из корня. `-DskipTests` пропускает запуск тестов, компиляция входит в сборку релиза.
 
+Принятый ответ участия в `TournamentParticipationService` также отмечает собственную
+строку оплат через `TournamentRegistrations.confirmParticipation`; явка и платежи
+не изменяются. `JpaTournamentRegistrations` очищает отметку при отмене/реактивации.
+Контракт: [LFPT-1859](../specs/features/LFPT-1859-participation-checkmark.md).
+
 ## Commands
 
 ```bash

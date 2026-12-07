@@ -47,6 +47,8 @@ public interface TournamentRegistrations {
 
     void cancel(long registrationId, long version, LocalDateTime at, String reason);
 
+    void confirmParticipation(long registrationId);
+
     void setReplacementSearch(long registrationId, boolean enabled);
 
     record Placement(RegistrationStatus status, Integer position, Integer waitlistPosition) {
