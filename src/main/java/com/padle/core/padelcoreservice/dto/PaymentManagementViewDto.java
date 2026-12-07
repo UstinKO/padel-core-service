@@ -7,12 +7,14 @@ import com.padle.core.application.registration.PaymentStatus;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Data
 public class PaymentManagementViewDto {
 
     // Данные регистрации
     private Long registrationId;
+    private UUID pairBookingId;
     private Long playerId;
     private String playerName;
     private String playerEmail;
@@ -55,6 +57,7 @@ public class PaymentManagementViewDto {
     // Заполняются контроллером поверх generic-данных PaymentService только для AMERICANO_TEAMS.
     private boolean canAddToTeamPlayoff;
     private boolean alreadyInTeamPlayoff;
+    private String pairPresence;
 
     /** true — регистрация в резерве (WAITLIST), а не в основном составе. */
     private boolean isReserve;

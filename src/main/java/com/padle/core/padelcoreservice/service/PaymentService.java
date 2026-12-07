@@ -8,6 +8,7 @@ import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
 import com.padle.core.padelcoreservice.dto.PaymentMethodAmountDto;
 import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.PaymentMapper;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.TournamentRegistration;
@@ -34,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -270,9 +272,8 @@ public class PaymentService {
                             || reg.getStatus() == RegistrationStatus.SOLO_SEARCH
                             || reg.getStatus() == RegistrationStatus.SOLO_ADD_LATER;
                     boolean isDouble = Boolean.TRUE.equals(reg.getIsDoubleRegistration());
-                    boolean isMainPlayer = !isDouble
-                            || (reg.getMainPlayerId() != null
-                            && reg.getMainPlayerId().equals(reg.getPlayer().getId()));
+                    boolean isMainPlayer = !isDouble || reg.getMainPlayerId() == null
+                            || reg.getMainPlayerId().equals(reg.getPlayer().getId());
                     boolean isPartnerInDb = isDouble
                             && reg.getMainPlayerId() != null
                             && !reg.getMainPlayerId().equals(reg.getPlayer().getId());
@@ -280,6 +281,7 @@ public class PaymentService {
                     // ── Строка для любого игрока (главный или партнёр в БД) ──
                     PaymentManagementViewDto dto = new PaymentManagementViewDto();
                     dto.setRegistrationId(reg.getId());
+                    dto.setPairBookingId(reg.getPairBookingId());
                     dto.setPlayerId(reg.getPlayer().getId());
                     dto.setPlayerName(reg.getPlayer().getNombre()
                             + (reg.getPlayer().getApellido() != null
@@ -335,6 +337,7 @@ public class PaymentService {
                     if (partnerNotInDb) {
                         PaymentManagementViewDto partnerDto = new PaymentManagementViewDto();
                         partnerDto.setRegistrationId(reg.getId()); // та же запись
+                        partnerDto.setPairBookingId(reg.getPairBookingId());
                         partnerDto.setMainRegistrationId(reg.getId());
                         partnerDto.setPartnerRow(true);
 
@@ -451,10 +454,16 @@ public class PaymentService {
             if (!registration.getTournament().getId().equals(tournamentId)) {
                 throw new ResourceNotFoundException("Registration not found: " + dto.getRegistrationId());
             }
+            if (dto.getOriginalAttended() != null
+                    && !Objects.equals(dto.getOriginalPairBookingId(), registration.getPairBookingId())) {
+                throw new InvalidStateException("admin.payments.presence.stale");
+            }
             resolveExistingPayment(dto, registration);
             boolean wasPresent = dto.isPartnerRow() ? Boolean.TRUE.equals(registration.getPartnerAttended())
                     : Boolean.TRUE.equals(registration.getAttended());
-            if (wasPresent != dto.isAttended()) presenceChanges.add(registration.getId());
+            boolean attended = dto.getOriginalAttended() != null
+                    && dto.getOriginalAttended() == dto.isAttended() ? wasPresent : dto.isAttended();
+            if (wasPresent != attended || attended) presenceChanges.add(registration.getId());
 
             // Посещение и подтверждение участия — для основной строки.
             // Партнёр, зарегистрированный в БД, всегда приходит в этом же updates своей
@@ -463,11 +472,11 @@ public class PaymentService {
             // иначе строка партнёра, обработанная следом, затёрла бы только что отмеченное
             // значение своим. Значению из каждой строки формы доверяем независимо.
             if (!dto.isPartnerRow()) {
-                registration.setAttended(dto.isAttended());
+                registration.setAttended(attended);
                 registration.setParticipationConfirmed(dto.isParticipationConfirmed());
                 registrationRepository.save(registration);
             } else {
-                registration.setPartnerAttended(dto.isAttended());
+                registration.setPartnerAttended(attended);
                 registrationRepository.save(registration);
             }
 

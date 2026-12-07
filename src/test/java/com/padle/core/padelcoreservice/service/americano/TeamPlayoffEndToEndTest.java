@@ -100,6 +100,8 @@ class TeamPlayoffEndToEndTest {
     @Autowired
     private com.padle.core.padelcoreservice.service.PaymentService paymentService;
     @Autowired
+    private com.padle.core.padelcoreservice.service.PaymentAttendanceWorkflow paymentAttendance;
+    @Autowired
     private com.padle.core.persistence.tournament.TournamentRegistrationRepository registrationRepository;
     @Autowired
     private PlayoffPairExchange exchange;
@@ -620,7 +622,7 @@ class TeamPlayoffEndToEndTest {
     }
 
     @Test
-    void bulkImportKeepsKnownArrivalEvenBeforeConductPresenceIsConfirmed() {
+    void bulkImportKeepsKnownArrivalAndSavedPresence() {
         long tournament = createTournament(8);
         var oldTeams = createTeams(tournament, 8);
         var firstPlayer = oldTeams.get(0).getPlayer1().getId();
@@ -638,7 +640,7 @@ class TeamPlayoffEndToEndTest {
         playoffService.importFromRegistrations(tournament);
         var imported = teamRepository.findByTournamentId(tournament).stream()
                 .filter(team -> team.getPlayer1().getId().equals(firstPlayer)).findFirst().orElseThrow();
-        assertThat(imported.getAttended()).isFalse();
+        assertThat(imported.getAttended()).isTrue();
         assertThat(imported.getReadyAt()).isCloseTo(readyAt,
                 org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
         var presence = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
@@ -646,6 +648,57 @@ class TeamPlayoffEndToEndTest {
         playoffService.updateTeam(imported.getId(), presence);
         assertThat(imported.getReadyAt()).isCloseTo(readyAt,
                 org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+    }
+
+    @Test
+    void paymentWorkflowImportsPresentPairsAndPreservesNewerManualAttendanceInDatabase() {
+        long tournament = createTournament(8);
+        var original = createTeams(tournament, 8);
+        var selectedPlayers = original.stream().limit(2)
+                .flatMap(team -> Stream.of(team.getPlayer1().getId(), team.getPlayer2().getId()))
+                .collect(Collectors.toSet());
+        var registrations = registrationRepository.findByTournamentId(tournament);
+        registrations.forEach(row -> row.setAttended(false));
+        registrationRepository.saveAllAndFlush(registrations);
+        teamRepository.deleteAll(original);
+        teamRepository.flush();
+
+        var changes = paymentService.getPaymentManagementData(tournament).stream()
+                .filter(row -> selectedPlayers.contains(row.getPlayerId()))
+                .map(row -> presenceUpdate(row, true)).toList();
+        assertThat(paymentAttendance.save(tournament, changes, 90001L)).isEmpty();
+        var included = teamRepository.findByTournamentId(tournament);
+        assertThat(included).hasSize(2).allSatisfy(team -> {
+            assertThat(team.getAttended()).isTrue();
+            assertThat(team.getHasPaid()).isFalse();
+            assertThat(team.getReadyAt()).isNotNull();
+        });
+        var unchangedReadyAt = included.get(1).getReadyAt();
+        var staleForm = paymentService.getPaymentManagementData(tournament).stream()
+                .map(row -> presenceUpdate(row, Boolean.TRUE.equals(row.getAttended()))).toList();
+        var manual = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
+        manual.setAttended(false);
+        playoffService.updateTeam(included.get(0).getId(), manual);
+        assertThat(paymentAttendance.save(tournament, staleForm, 90001L)).isEmpty();
+        teamRepository.flush();
+        assertThat(included.get(0).getAttended()).isFalse();
+        assertThat(included.get(1).getAttended()).isTrue();
+        assertThat(included.get(1).getReadyAt()).isEqualTo(unchangedReadyAt);
+        assertThat(registrationRepository.findByTournamentId(tournament).stream()
+                .filter(row -> row.getPlayer().getId().equals(included.get(0).getPlayer1().getId())
+                        || row.getPlayer().getId().equals(included.get(0).getPlayer2().getId())))
+                .allSatisfy(row -> assertThat(row.getAttended()).isFalse());
+    }
+
+    private com.padle.core.padelcoreservice.dto.PaymentUpdateDto presenceUpdate(
+            com.padle.core.padelcoreservice.dto.PaymentManagementViewDto row, boolean attended) {
+        var update = new com.padle.core.padelcoreservice.dto.PaymentUpdateDto();
+        update.setRegistrationId(row.getRegistrationId());
+        update.setPartnerRow(row.isPartnerRow());
+        update.setOriginalPairBookingId(row.getPairBookingId());
+        update.setOriginalAttended(Boolean.TRUE.equals(row.getAttended()));
+        update.setAttended(attended);
+        return update;
     }
 
     private Long createTournament(int teamCount) {
