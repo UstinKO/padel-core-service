@@ -97,6 +97,24 @@ class PaymentAttendanceWorkflowTest {
     }
 
     @Test
+    void fixedPlayoffAndRoundRobinRostersAreNotExpandedByPaymentActions() {
+        var here = List.of(row(101, false, true, null), row(102, false, true, null));
+        when(payments.getPaymentManagementData(10L)).thenReturn(here);
+        when(registrations.findById(101L)).thenReturn(Optional.of(main));
+        when(conduct.isPlayoffStarted(10L)).thenReturn(true);
+        workflow.save(10L, List.of(), 99L);
+        assertThatThrownBy(() -> workflow.saveAndInclude(10L, List.of(), 99L, 101L))
+                .isInstanceOf(InvalidStateException.class);
+        when(conduct.isPlayoffStarted(10L)).thenReturn(false);
+        when(rounds.existsByTournamentIdAndPhaseIsNull(10L)).thenReturn(true);
+        workflow.save(10L, List.of(), 99L);
+        assertThatThrownBy(() -> workflow.saveAndInclude(10L, List.of(), 99L, 101L))
+                .isInstanceOf(InvalidStateException.class);
+        verify(conduct, never()).addTeamFromRegistration(anyLong(), anyLong(), eq(false), eq(true));
+        verify(conduct, never()).addTeamFromRegistration(anyLong(), anyLong(), eq(false), eq(false));
+    }
+
+    @Test
     void reserveAndNoShowDoNotBecomeReadyFromARecordedPayment() {
         var firstRow = row(101, false, false, null);
         var partnerRow = row(102, false, false, null);
