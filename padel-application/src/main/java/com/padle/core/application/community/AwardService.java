@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -23,12 +24,16 @@ public class AwardService {
         this.store = store; this.settings = settings; this.clock = clock;
     }
     public Settings settings() { return settings; }
+    public List<PublicBallot> publicBallots() {
+        return Arrays.stream(Category.values())
+                .map(category -> new PublicBallot(category, suggestions(OptionalLong.empty(),category))).toList();
+    }
     public Overview overview(long playerId) {
         return new Overview(settings.year(), isOpen(), settings.closesAt(), settings.selfVoting(),
-                Arrays.stream(Category.values()).map(c -> new Ballot(c, isOpen(), suggestions(playerId,c))).toList(),
+                Arrays.stream(Category.values()).map(c -> new Ballot(c, isOpen(), suggestions(OptionalLong.of(playerId),c))).toList(),
                 store.votes(settings.year(),playerId));
     }
-    private List<Candidate> suggestions(long playerId, Category category) {
+    private List<Candidate> suggestions(OptionalLong playerId, Category category) {
         var initial = suggested(category).stream().map(store::candidate).flatMap(Optional::stream);
         var profiles = uniqueProfiles(Stream.concat(initial,store.suggestions(settings.year(),category).stream()),playerId);
         return Stream.concat(profiles,store.guestCandidates(settings.year(),category).stream()).toList();
@@ -37,14 +42,14 @@ public class AwardService {
         var value = query == null ? "" : query.strip();
         if (value.length() < 2 || value.length() > 100) return List.of();
         var profiles = uniqueProfiles(Stream.concat(store.search(value).stream(),
-                AwardAliases.matching(value).stream().map(store::candidate).flatMap(Optional::stream)),playerId);
+                AwardAliases.matching(value).stream().map(store::candidate).flatMap(Optional::stream)),OptionalLong.of(playerId));
         var guests = store.guestCandidates(settings.year(),category).stream()
                 .filter(p -> AwardAliases.matchesGuest(p,value));
         return Stream.concat(profiles,guests).limit(50).toList();
     }
-    private Stream<Candidate> uniqueProfiles(Stream<Candidate> candidates,long playerId) {
+    private Stream<Candidate> uniqueProfiles(Stream<Candidate> candidates,OptionalLong playerId) {
         return candidates.filter(p -> canonical(p.id()) == p.id())
-                .filter(p -> settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId))
+                .filter(p -> playerId.isEmpty() || settings.selfVoting() != SelfVoting.FORBIDDEN || p.id() != canonical(playerId.orElseThrow()))
                 .collect(Collectors.toMap(Candidate::id,Function.identity(),(first,latest)->latest,LinkedHashMap::new))
                 .values().stream();
     }

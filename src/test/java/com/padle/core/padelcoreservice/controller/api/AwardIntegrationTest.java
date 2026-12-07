@@ -53,6 +53,17 @@ class AwardIntegrationTest {
     @Autowired AwardService awards;
     @Autowired PlayerRepository players;
     @MockitoBean EmailService email;
+    @Test void publicPageOnlyProvidesCandidatesAndAnonymousVotingIsRejected() throws Exception {
+        var target=player();
+        var before=jdbc.queryForObject("SELECT count(*) FROM community_award_vote",Long.class);
+        mvc.perform(get("/community/awards/2026").param("lang","ru"))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("awardCandidates"))
+                .andExpect(model().attributeDoesNotExist("votes","voterId","totals","proposals"));
+        mvc.perform(put("/api/players/me/awards/DREAM_PARTNER").with(csrf()).accept("application/json")
+                .contentType("application/json").content(choice(target.getId(),0)))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote",Long.class)).isEqualTo(before);
+    }
     @Test void accountCsrfPrivateVotesAndReplacement() throws Exception {
         var voter=player();var target=player();var other=player();
         mvc.perform(get("/api/players/me/awards").accept("application/json")).andExpect(status().isUnauthorized());
