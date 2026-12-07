@@ -53,11 +53,11 @@ class TelevisionBrowserTest {
     record Suite(String baseUrl, String email, String password, long pending, List<Example> cases) {}
 
     @Test
-    void televisionUpdatesAndRemoteControlsForTwelveAndSixteenTeams() throws Exception {
+    void televisionUpdatesAndRemoteControlsForTwelveFifteenAndSixteenTeams() throws Exception {
         String password = "TV-isolated-browser-only!";
         var suite = new TransactionTemplate(transactions).execute(status -> {
             var owner = accounts.owner(OwnerRole.SUPER_ADMIN, password);
-            var cases = List.of(12, 16).stream().map(count -> {
+            var cases = List.of(12, 15, 16).stream().map(count -> {
                 var event = fixtures.playoff(owner, count);
                 var active = matches.findByTournamentIdAndPlayoffStage(event.getId(), PlayoffStage.ROUND_OF_16).stream()
                         .filter(match -> match.getCourtNumber() != null && !match.isCompleted()).toList();

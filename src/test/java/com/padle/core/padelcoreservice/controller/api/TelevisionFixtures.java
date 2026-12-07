@@ -65,6 +65,9 @@ class TelevisionFixtures {
     }
 
     private List<int[]> qualificationPairs(int count) {
+        if (count % 2 == 1) {
+            return IntStream.range(0, count).mapToObj(i -> new int[]{i, (i + 1) % count}).toList();
+        }
         if (count == 12) {
             return List.of(new int[]{0,1}, new int[]{2,3}, new int[]{4,5}, new int[]{6,7}, new int[]{8,9},
                     new int[]{10,11}, new int[]{1,3}, new int[]{5,7}, new int[]{0,2}, new int[]{4,6},

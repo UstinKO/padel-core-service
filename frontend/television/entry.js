@@ -6,6 +6,7 @@ import 'core-js/es/array/iterator';
 import 'core-js/es/number/is-integer';
 import 'core-js/es/string/starts-with';
 import 'core-js/es/object/assign';
+import 'core-js/es/object/entries';
 import 'core-js/es/map';
 import 'core-js/es/set';
 import 'core-js/es/promise';

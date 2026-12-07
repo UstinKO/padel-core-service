@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {televisionGraphIssues} from './television-geometry.mjs';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -19,6 +20,7 @@ async function context(viewport, legacy=false) {
         if(!window.location.pathname.endsWith('/tv')) return;
         window.AbortController=undefined;
         window.fetch=undefined;
+        Object.entries=undefined;
         Element.prototype.replaceChildren=undefined;
         Element.prototype.append=undefined;
         Element.prototype.prepend=undefined;
@@ -85,6 +87,7 @@ async function geometry(p, view) {
         return result;
     },view);
     assert.deepEqual(issues,[],JSON.stringify(issues));
+    if(view==='bracket') assert.deepEqual(await p.evaluate(televisionGraphIssues),[]);
 }
 async function assertConnections(c,p,event) {
     const graph=await api(c,`/api/public/events/${event}/playoff-opponents`);
@@ -145,7 +148,7 @@ try {
             assert.equal(await p.locator('.graph-positioned:visible').count(),snapshot.bracket.matches.length);
             assert.equal(await p.locator('.graph-view-controls:visible,.graph-stage-tabs:visible').count(),0);
             await assertConnections(c,p,example.event);
-            assert.equal(await p.locator('.graph-direct').count(),example.pairs===12?4:0);
+            assert.equal(await p.locator('.graph-direct').count(),16-example.pairs);
             if(lang==='ru')await screenshot(p,`${example.pairs}-${viewport.width}-bracket${legacy?'-tv49':''}`);
             await remote(p,'#tvBack');
             await p.waitForURL(current => current.pathname === `/tournaments/team-playoff/${example.event}`);
