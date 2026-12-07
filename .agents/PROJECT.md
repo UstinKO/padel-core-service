@@ -17,6 +17,11 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Запись Telegram: `PlayerTelegramBookings` маршрутизирует `b:`, `PlayerTelegramBookingService`
+читает `PublicTournamentCatalog` и вызывает прежний `TournamentService.registerPlayer`
+с подписанным снимком и блокировкой связи/турнира. Отдельный флаг записи выключен;
+парные турниры открываются на сайте. [Контракт](../docs/endpoints/player-telegram.md#запись-через-бота).
+
 Закрытая сводка наград: ссылка из `admin/panel.html` в `community/awards-admin.html`,
 `community-awards-admin.js` и отдельный CSS. Пять таблиц, ничья/ноль, статус/срок,
 очистка при отказе и обновление после закрытия. [Интерфейс](../docs/community-awards.md).
