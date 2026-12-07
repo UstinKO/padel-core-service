@@ -1,20 +1,15 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.persistence.identity.PlayerProfileMapper;
-import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
-import com.padle.core.application.clubs.ClubDetails;
-import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
-import com.padle.core.persistence.tournament.TournamentStorageMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,13 +28,6 @@ public class TournamentNotificationService {
     private final EmailService emailService;
     private final InternalClubReadPort clubReads;
     private final TournamentMapper tournamentMapper;
-    private final PlayerProfileMapper profiles;
-    private final RegistrationSnapshotMapper registrations;
-
-    public void sendPairTermsNotice(PlayerPadel player, PairTermsService.Offer offer,
-                                    Long clubId, RegistrationStatus status) {
-        sendPairTermsNotice(profiles.toProfile(player), offer, clubId, status);
-    }
 
     public void sendPairTermsNotice(Profile player, PairTermsService.Offer offer, Long clubId, RegistrationStatus status) {
         String email = player.email();
@@ -56,11 +44,6 @@ public class TournamentNotificationService {
         if (email == null || email.isBlank() || player.isGuestAccount()) return;
         Locale locale = player.locale();
         AfterCommit.run(() -> emailService.sendPartnerReplacedEmail(email, notice, locale));
-    }
-
-    public void sendRegistrationStatusEmail(PlayerPadel player, TournamentDto tournament,
-                                            RegistrationStatus status, Integer waitlistPosition) {
-        sendRegistrationStatusEmail(profiles.toProfile(player), tournament, status, waitlistPosition);
     }
 
     public void sendRegistrationStatusEmail(Profile player, TournamentDto tournament,
@@ -153,16 +136,6 @@ public class TournamentNotificationService {
             GuestPartnerNotice.forward(emailService, row.player(), row.partner(), row.pairBookedBy(),
                     row.mainPlayerId(), eventName, kind);
         }
-    }
-
-    @Timed(
-            name = "double.registration.emails.send",
-            description = "Send pair registration status emails",
-            tags = {"service=double", "operation=sendEmails"}
-    )
-    public void sendPairRegistrationEmails(TournamentRegistration mainReg, TournamentRegistration partnerReg) {
-        sendPairRegistrationEmails(registrations.toView(mainReg), registrations.toView(partnerReg),
-                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
     }
 
     @Timed(

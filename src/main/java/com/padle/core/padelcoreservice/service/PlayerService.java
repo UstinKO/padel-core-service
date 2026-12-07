@@ -13,7 +13,9 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -47,6 +49,7 @@ public class PlayerService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final TournamentRegistrationRepository registrationRepository;
+    private final RegistrationSnapshotMapper registrationSnapshots;
     private final TournamentNotificationService tournamentNotifications;
     private final MessageSource messageSource;
     private final PasswordResetTokens passwordResetTokens;
@@ -116,8 +119,9 @@ public class PlayerService {
                         mainReg.setStatus(newStatus);
                         registrationRepository.save(mainReg);
 
-                        // Сообщаем обоим игрокам итоговый статус регистрации
-                        tournamentNotifications.sendPairRegistrationEmails(mainReg, registration);
+                        tournamentNotifications.sendPairRegistrationEmails(
+                                registrationSnapshots.toView(mainReg), registrationSnapshots.toView(registration),
+                                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
                     });
 
             log.info("Updated double registration status to {} for player {}",
