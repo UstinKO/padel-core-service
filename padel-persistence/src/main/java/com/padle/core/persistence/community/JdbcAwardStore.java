@@ -50,6 +50,23 @@ public class JdbcAwardStore implements AwardStore {
                 """,(rs,n)->new Vote(Category.valueOf(rs.getString("category")),rs.getObject("candidate_id",Long.class),
                 rs.getString("name"),rs.getLong("version"),rs.getString("guest_candidate_key")),year,id);
     }
+    @Override
+    public List<CandidateCount> counts(int year) {
+        return jdbc.query("""
+                SELECT v.category, v.candidate_id, v.guest_candidate_key,
+                       CASE WHEN v.guest_candidate_key IS NOT NULL THEN g.display_name
+                            ELSE concat(p.nombre, ' ', p.apellido) END name,
+                       count(*) votes
+                FROM community_award_vote v
+                LEFT JOIN player_padel_db p ON p.id = v.candidate_id
+                LEFT JOIN community_award_guest_candidate g ON g.award_year = v.award_year
+                     AND g.category = v.category AND g.guest_candidate_key = v.guest_candidate_key
+                WHERE v.award_year = ?
+                GROUP BY v.category, v.candidate_id, v.guest_candidate_key, g.display_name, p.nombre, p.apellido
+                """, (rs, row) -> new CandidateCount(Category.valueOf(rs.getString("category")),
+                new Candidate(rs.getObject("candidate_id", Long.class), rs.getString("name"),
+                        rs.getString("guest_candidate_key")), rs.getLong("votes")), year);
+    }
     @Override public Vote save(int year,long voter,Category c,long target,long version) {
         jdbc.update("""
                 INSERT INTO community_award_vote(award_year,voter_id,category,candidate_id,version)
