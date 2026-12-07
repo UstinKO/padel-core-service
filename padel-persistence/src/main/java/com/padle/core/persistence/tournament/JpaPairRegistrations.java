@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
@@ -29,8 +30,18 @@ public class JpaPairRegistrations implements PairRegistrations {
     }
 
     @Override
+    public Optional<PairRegistration> lock(long id) {
+        return rows.lockById(id).map(pairs::snapshot);
+    }
+
+    @Override
     public Optional<PairRegistration> forPlayer(long tournamentId, long playerId) {
         return rows.findByTournamentIdAndPlayerId(tournamentId, playerId).map(pairs::snapshot);
+    }
+
+    @Override
+    public Optional<PairRegistration> activeForPlayer(long tournamentId, long playerId) {
+        return rows.findByTournamentIdAndPlayerIdAndIsActiveTrue(tournamentId, playerId).map(pairs::snapshot);
     }
 
     @Override
@@ -104,6 +115,35 @@ public class JpaPairRegistrations implements PairRegistrations {
     @Transactional(propagation = Propagation.MANDATORY)
     public void savePair(PairRegistration first, PairRegistration second) {
         rows.saveAllAndFlush(List.of(apply(first), apply(second)));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setTerms(List<Long> registrationIds, PairRegistration.Terms terms) {
+        registrationIds.stream().map(rows::getReferenceById).forEach(row -> pairs.applyTerms(terms, row));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setBooker(List<Long> registrationIds, UUID bookingId, long playerId) {
+        registrationIds.stream().map(rows::getReferenceById).forEach(row -> {
+            row.setPairBookingId(bookingId);
+            row.setPairBookedBy(playerId);
+        });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setPlayerAttendance(long registrationId, boolean attended, boolean participationConfirmed) {
+        var row = rows.getReferenceById(registrationId);
+        row.setAttended(attended);
+        row.setParticipationConfirmed(participationConfirmed);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setGuestAttendance(long registrationId, boolean attended) {
+        rows.getReferenceById(registrationId).setPartnerAttended(attended);
     }
 
     private TournamentRegistration apply(PairRegistration source) {

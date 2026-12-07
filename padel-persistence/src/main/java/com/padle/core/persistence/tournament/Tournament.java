@@ -204,15 +204,14 @@ public class Tournament {
     }
 
     public LocalDateTime calculateDefaultDeadline() {
-        LocalDateTime startDateTime = LocalDateTime.of(fechaInicio, horaInicio);
-        return startDateTime.minusHours(24);
+        return TournamentCard.effectiveCancellationDeadline(fechaInicio, horaInicio, null);
     }
 
     // Единый источник дедлайна отмены — индивидуальный, если задан организатором,
     // иначе дефолт "старт - 24ч". Используется и проверкой отмены, и всеми уведомлениями игроку,
     // чтобы текст сообщений не мог расходиться с тем, что реально проверяет canCancelRegistration().
     public LocalDateTime getEffectiveDeadlineCancelacion() {
-        return deadlineCancelacion != null ? deadlineCancelacion : calculateDefaultDeadline();
+        return TournamentCard.effectiveCancellationDeadline(fechaInicio, horaInicio, deadlineCancelacion);
     }
 
     private static final DateTimeFormatter CANCELLATION_DEADLINE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");

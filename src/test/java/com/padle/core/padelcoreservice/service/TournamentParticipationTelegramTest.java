@@ -117,7 +117,7 @@ class TournamentParticipationTelegramTest {
     @EnumSource(value = TournamentType.class, names = {"CANCHA_ABIERTA", "PADEL_CLINIC", "AMERICANO", "KING_OF_COURT"})
     void individualFormatsCanConfirmWithoutEnablingPairCancellation(TournamentType type) {
         tournament.setTipo(type);
-        assertThat(terms.isCancellable(tournament)).isFalse();
+        assertThat(terms.isCancellable(TournamentStorageMapper.INSTANCE.snapshot(tournament))).isFalse();
         long start = TournamentParticipationService.startsAt(tournament.getFechaInicio(), tournament.getHoraInicio(), tournament.getTimeZone()).getEpochSecond();
 
         var answer = service.confirmTelegram(request.id(), player.getId(), start);
@@ -141,7 +141,7 @@ class TournamentParticipationTelegramTest {
         tournament.setModalidad(Modalidad.DOBLES);
         tournament.setTipo(TournamentType.AMERICANO_TEAMS);
         tournament.setDeadlineCancelacion(tournament.getFechaHoraInicioCompleta().minusHours(1));
-        assertThat(terms.isCancellable(tournament)).isTrue();
+        assertThat(terms.isCancellable(TournamentStorageMapper.INSTANCE.snapshot(tournament))).isTrue();
         long start = TournamentParticipationService.startsAt(tournament.getFechaInicio(), tournament.getHoraInicio(), tournament.getTimeZone()).getEpochSecond();
 
         var answer = service.confirmTelegram(request.id(), player.getId(), start);

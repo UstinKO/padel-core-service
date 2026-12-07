@@ -228,8 +228,8 @@ public class TournamentService {
         }
 
         Optional<TournamentRegistration> remainingPartner = findActivePairPartner(tournamentId, registration);
-        if (PairTermsService.accepted(registration)) {
-            if (remainingPartner.isEmpty() || !pairTerms.isCancellable(tournament)) {
+        if (registration.hasAcceptedPairTerms()) {
+            if (remainingPartner.isEmpty() || !pairTerms.isCancellable(event)) {
                 throw new TournamentRegistrationException("PAIR_CANCELLATION_CONFIRMATION_REQUIRED");
             }
         } else if (!tournament.canCancelRegistration()) {
@@ -247,9 +247,9 @@ public class TournamentService {
         var row = registrationRepository.getReferenceById(registration.id());
         Tournament tournament = row.getTournament();
         var remaining = findActivePairPartner(tournament.getId(), row);
-        if (remaining.isEmpty() && PairTermsService.accepted(row)) {
-            var quote = pairTerms.cancellation(tournament, row);
-            pairTerms.saveCancellation(row, actorId, quote);
+        if (remaining.isEmpty() && row.hasAcceptedPairTerms()) {
+            var quote = pairTerms.cancellationFor(row.getId());
+            pairTerms.saveCancellation(row.getId(), actorId, quote);
             cancelPairMembers(tournament, List.of(row), null, quote,
                     CancellationContext.participant(actorId, Scope.PAIR, Reason.PAIR_WITHDRAWAL));
             return;
@@ -722,28 +722,33 @@ public class TournamentService {
         var row = found.orElseThrow();
         requireCancellationVersion(row,expectedVersion);
         if(!Boolean.TRUE.equals(row.getIsActive())) return;
-        if (PairTermsService.accepted(row)) {
+        if (row.hasAcceptedPairTerms()) {
             throw new TournamentRegistrationException("PAIR_CANCELLATION_CONFIRMATION_REQUIRED");
         }
-        cancelPairMembers(tournament, pairTerms.members(row), reason, null,
+        cancelPairMembers(tournament, pairMembers(row.getId()), reason, null,
                 CancellationContext.participant(playerId,Scope.PAIR,Reason.PAIR_WITHDRAWAL));
     }
 
     @Transactional
     public PairTermsService.Cancellation confirmPairCancellation(Long tournamentId, Long playerId, String token) {
-        Tournament tournament = pairTerms.lock(tournamentId);
+        pairTerms.lock(tournamentId);
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         var row = registrationRepository.findByTournamentIdAndPlayerId(tournamentId,playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found"));
         var replay = cancellations.replay(RegistrationSnapshotMapper.cancellationCandidate(row), playerId, token);
         if(replay.isPresent()) return replay.orElseThrow();
         if(!Boolean.TRUE.equals(row.getIsActive())) throw new TournamentRegistrationException("PAIR_TERMS_CHANGED");
-        var quote = pairTerms.cancellation(tournament, row);
+        var quote = pairTerms.cancellationFor(row.getId());
         PairTermsService.requireToken(quote.token(), token);
-        if (!quote.legacy()) pairTerms.saveCancellation(row, playerId, quote);
-        var result = cancelPairMembers(tournament, pairTerms.members(row), null, quote.legacy() ? null : quote,
+        if (!quote.legacy()) pairTerms.saveCancellation(row.getId(), playerId, quote);
+        var result = cancelPairMembers(tournament, pairMembers(row.getId()), null, quote.legacy() ? null : quote,
                 CancellationContext.participant(playerId,Scope.PAIR,Reason.PAIR_WITHDRAWAL));
         cancellations.saveReceipt(result.eventId(), row.getId(), row.getCancellationVersion(), playerId, token, quote);
         return quote;
+    }
+
+    private List<TournamentRegistration> pairMembers(long registrationId) {
+        return pairTerms.memberIds(registrationId).stream().map(registrationRepository::getReferenceById).toList();
     }
 
     private Result cancelPairMembers(Tournament tournament, List<TournamentRegistration> registrations,
@@ -832,7 +837,7 @@ public class TournamentService {
             return;
         }
         if (Boolean.TRUE.equals(playerReg.getIsDoubleRegistration())) {
-            cancelPairMembers(tournament, pairTerms.members(playerReg), "Eliminado por el organizador", null,
+            cancelPairMembers(tournament, pairMembers(playerReg.getId()), "Eliminado por el organizador", null,
                     cancellations.organizer(owner,Scope.PAIR,comment));
             return;
         }

@@ -90,7 +90,9 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'PairReplacementNotices', 'PairReplacementNotices$Notice', 'PairReplacementNotices$NewNotice',
     'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
     'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History',
-    'SoloRosterPayments', 'SoloRosterPayments$Payment'))
+    'SoloRosterPayments', 'SoloRosterPayments$Payment',
+    'Payments', 'Payments$Entry', 'Payments$Details', 'Payments$Details$DetailsBuilder',
+    'PairSettlements', 'PairSettlements$Settlement', 'PairSettlements$Cancellation'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
     'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',

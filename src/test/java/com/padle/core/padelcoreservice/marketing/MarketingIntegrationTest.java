@@ -236,9 +236,30 @@ class MarketingIntegrationTest {
     @Test
     void guestPairUsesTwoIndependentPaidSlots() {
         var registration = registration(RegistrationStatus.CONFIRMED);
-        Payment main = payment(registration, "1000", "ARS", null);
-        Payment partner = payment(registration, "1000", "ARS", "PARTNER_PAYMENT");
-        assertThat(purchases(main.getId())).containsExactly(new BigDecimal("1000.00"));
+        registration.setIsDoubleRegistration(true);
+        registration.setMainPlayerId(registration.getPlayer().getId());
+        registration.setPartnerFirstName("Старый гость");
+        var tournamentId = registration.getTournament().getId();
+        registration.getTournament().setModalidad(Modalidad.DOBLES);
+
+        var partial = update(registration);
+        partial.setAmount(new BigDecimal("400"));
+        var guest = update(registration);
+        guest.setPartnerRow(true);
+        paymentService.savePaymentManagementData(tournamentId, List.of(partial, guest), 1L);
+        entities.flush();
+        var slots = paymentService.getPaymentManagementData(tournamentId);
+        assertThat(slots).hasSize(2);
+        assertThat(slots.get(0).getAmount()).isEqualByComparingTo("400");
+        assertThat(slots.get(1).getAmount()).isEqualByComparingTo("1000");
+        assertThat(slots).allSatisfy(row -> assertThat(row.getCurrency()).isEqualTo("ARS"));
+
+        paymentService.savePaymentManagementData(tournamentId, List.of(update(registration), guest), 1L);
+        entities.flush();
+        assertThat(payments.findByRegistrationId(registration.getId())).hasSize(2);
+        var main = payments.findById(slots.get(0).getPaymentId()).orElseThrow();
+        var partner = payments.findById(slots.get(1).getPaymentId()).orElseThrow();
+        assertThat(purchases(main.getId())).containsExactly(new BigDecimal("400.00"), new BigDecimal("600.00"));
         assertThat(purchases(partner.getId())).containsExactly(new BigDecimal("1000.00"));
         assertThat(paidParticipants(main.getId()) + paidParticipants(partner.getId())).isEqualTo(2);
     }
@@ -377,7 +398,11 @@ class MarketingIntegrationTest {
     void rolledBackPaymentHasNoDeliverableEvent() {
         AtomicLong paymentId = new AtomicLong();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            paymentId.set(payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null).getId());
+            var row = registration(RegistrationStatus.CONFIRMED);
+            paymentService.savePaymentManagementData(row.getTournament().getId(), List.of(update(row)), 1L);
+            entities.flush();
+            paymentId.set(payments.findByRegistrationId(row.getId()).get(0).getId());
+            assertThat(purchases(paymentId.get())).containsExactly(new BigDecimal("1000.00"));
             status.setRollbackOnly();
         });
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM marketing_events_db WHERE payment_id = ?", Integer.class, paymentId.get())).isZero();
