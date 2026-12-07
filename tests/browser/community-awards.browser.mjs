@@ -12,10 +12,17 @@ try {
   await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
   assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
   if(lang!=='ru')assert.doesNotMatch(await page.locator('#evening').innerText(),/[А-Яа-яЁё]/u);
-  await page.locator('#voting-login').click();await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
+  assert.equal(await page.locator('[data-login]:visible').count(),5);
+  assert.equal(await page.locator('[data-search]:visible').count(),0);
+  assert.match(await page.locator('[data-ballot=DREAM_PARTNER] [data-options]').innerText(),/Nikita Khvostikov/);
+  assert.equal(await page.locator('[data-options] input[type=radio]').count(),0);
+  assert.equal((await page.request.get(f.baseUrl+'/api/players/me/awards')).status(),401);
+  await page.locator('[data-ballot=DREAM_PARTNER] [data-login]').click();await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
   const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
   await Promise.all([page.waitForURL(u=>u.pathname==='/community/awards/2026'),page.locator('form.auth-form button[type=submit]').click()]);
   const box=page.locator('[data-ballot=DREAM_PARTNER]');
+  await page.locator('[data-search]:visible').first().waitFor();
+  assert.equal(await page.locator('[data-login]:visible').count(),0);
   await box.locator('[data-search]').fill('Awards Target');await box.locator('input[type=radio][value="'+f.targetId+'"]').check();
   await box.locator('[data-save]').click();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
   await page.reload();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));

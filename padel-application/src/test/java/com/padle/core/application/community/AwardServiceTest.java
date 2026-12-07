@@ -16,6 +16,20 @@ class AwardServiceTest {
         return new AwardService(store,new Settings(2026,226,open,end,self),Clock.fixed(now,ZoneOffset.UTC));
     }
     private void candidate(long id) { store.people.put(id,new Candidate(id,"Player "+id)); }
+    @Test void publicCandidatesShareTheCurrentListsWithoutReadingPersonalVotes() {
+        candidate(208);candidate(174);candidate(383);
+        store.guests=List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov"));
+        store.suggested.put(DREAM_PARTNER,new LinkedHashMap<>(Map.of(208L,store.people.get(208L),174L,store.people.get(174L),383L,store.people.get(383L))));
+        var publicBallots=service.publicBallots();
+        assertThat(publicBallots).extracting(PublicBallot::category).containsExactly(Category.values());
+        var partners=publicBallots.stream().filter(ballot -> ballot.category()==DREAM_PARTNER).findFirst().orElseThrow().suggestions();
+        assertThat(partners).extracting(Candidate::name).contains("Player 208","Player 174","Nikita Khvostikov").doesNotContain("Player 383");
+        assertThat(partners.stream().filter(candidate -> Long.valueOf(208).equals(candidate.id()))).hasSize(1);
+        assertThat(store.voteReads).isZero();
+        assertThat(store.saved).isEmpty();
+        assertThat(service.overview(208).ballots().stream().filter(ballot -> ballot.category()==DREAM_PARTNER).findFirst().orElseThrow().suggestions())
+                .extracting(Candidate::id).doesNotContain(208L);
+    }
     @Test void closedByDefaultAndInvalidOpeningFailsFast() {
         assertThatThrownBy(()->service(false,null,SelfVoting.UNDECIDED).vote(10,DREAM_PARTNER,208,0)).hasMessage("CLOSED");
         assertThatThrownBy(()->new Settings(2026,226,true,null,SelfVoting.ALLOWED)).isInstanceOf(IllegalArgumentException.class);
@@ -119,6 +133,7 @@ class AwardServiceTest {
         assertThatThrownBy(()->after.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0)).hasMessage("CLOSED");
     }
     private static class Memory implements AwardStore {
+        int voteReads;
         final Map<Long,Candidate> people=new HashMap<>();
         final Set<Long> voters=new HashSet<>(),candidates=new HashSet<>();
         final List<Vote> saved=new ArrayList<>();
@@ -133,7 +148,7 @@ class AwardServiceTest {
         public Optional<Candidate> candidate(long id) {return Optional.ofNullable(people.get(id));}
         public List<Candidate> search(String q) {return results;}
         public List<Candidate> suggestions(int year,Category c) {return List.copyOf(suggested.getOrDefault(c,Map.of()).values());}
-        public List<Vote> votes(int year,long id) {return existing;}
+        public List<Vote> votes(int year,long id) {voteReads++;return existing;}
         public Vote save(int year,long id,Category c,long target,long version) {
             suggested.computeIfAbsent(c,key->new LinkedHashMap<>()).putIfAbsent(target,people.get(target));
             var v=new Vote(c,target,people.get(target).name(),version);saved.add(v);return v;
