@@ -92,6 +92,7 @@ class PlayerTelegramReceiptsTest {
         var row = row(100,"Событие А");
         var receiptId = UUID.randomUUID();
         when(receipts.upload(uploadId,42,123,false)).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
+        when(registrations.require(100,42,0)).thenReturn(choiceRow(row));
         when(registrations.requireUpload(100,42,0)).thenReturn(choiceRow(row));
         var file = new ReceiptData.File("application/pdf",new byte[]{1});
         when(files.download("fixture-file")).thenReturn(file);
