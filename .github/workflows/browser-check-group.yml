@@ -122,6 +122,7 @@ jobs:
             test -s "$page" || { echo "::error::Отсутствует страница для браузерной приёмки $page"; exit 1; }
           done
           node --test tests/tournament-publication-link.browser.mjs
+          node tests/browser/payment-attendance.browser.mjs
       - name: Report browser failure
         if: failure()
         run: |
