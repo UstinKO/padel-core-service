@@ -1,5 +1,7 @@
 package com.padle.core.persistence.conduct.kingofcourt;
 
+import com.padle.core.application.conduct.history.ConductResultTarget;
+import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.persistence.tournament.Tournament;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -17,7 +19,7 @@ import java.util.List;
 @Data
 @EqualsAndHashCode(exclude = {"rounds", "playerStats"})
 @ToString(exclude = {"rounds", "playerStats"})
-public class TournamentKingOfCourt {
+public class TournamentKingOfCourt implements ConductResultTarget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -64,4 +66,9 @@ public class TournamentKingOfCourt {
 
     @OneToMany(mappedBy = "tournamentKing", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<KingOfCourtPlayerStats> playerStats = new ArrayList<>();
+
+    @Override
+    public ConductSubject conductSubject() {
+        return ConductSubject.KING;
+    }
 }

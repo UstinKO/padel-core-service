@@ -1,10 +1,11 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
+import com.padle.core.application.conduct.KingOfCourtInstances;
+import com.padle.core.application.conduct.live.PublicLiveData;
+import com.padle.core.application.conduct.live.PublicLiveData.Event;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.application.conduct.KingOfCourtInstances;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.MessagingException;
@@ -20,7 +21,7 @@ import java.util.Set;
 @Slf4j
 public class PublicLiveNotifications {
     private final KingOfCourtInstances kings;
-    private final TournamentRepository events;
+    private final PublicLiveData data;
     private final SimpMessagingTemplate messaging;
     private final Object transactionKey = new Object();
 
@@ -29,12 +30,20 @@ public class PublicLiveNotifications {
     }
 
     public void changed(long eventId) {
-        var supported = events.findById(eventId).filter(event -> event.getTipo() == TournamentType.KING_OF_COURT
-                || event.getTipo() == TournamentType.AMERICANO_TEAMS
-                || event.getTipo() == TournamentType.AMERICANO && event.getModalidad() == Modalidad.DOBLES);
-        if(supported.isEmpty()) return;
-        if(!TransactionSynchronizationManager.isSynchronizationActive()) { send(eventId); return; }
+        if (data.event(eventId).filter(this::supportsInvalidation).isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            send(eventId);
+            return;
+        }
         changes().add(eventId);
+    }
+
+    private boolean supportsInvalidation(Event event) {
+        return event.type() == TournamentType.KING_OF_COURT
+                || event.type() == TournamentType.AMERICANO_TEAMS
+                || event.type() == TournamentType.AMERICANO && event.modality() == Modalidad.DOBLES;
     }
 
     private Set<Long> changes() {

@@ -8,8 +8,7 @@ import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.conduct.KingOfCourtInstances;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
-import com.padle.core.padelcoreservice.service.americano.AmericanoService;
+import com.padle.core.application.conduct.live.PublicLiveData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,9 +20,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PublicEventStateServiceTest {
-    @Mock AmericanoRoundRepository rounds;
+    @Mock PublicLiveData data;
     @Mock KingOfCourtInstances kings;
-    @Mock AmericanoService americano;
     @InjectMocks PublicEventStateService service;
 
     @Test
@@ -36,18 +34,18 @@ class PublicEventStateServiceTest {
 
     @Test
     void qualificationAndPlayoffRemainDistinctFromRoundRobin() {
-        when(rounds.existsByTournamentIdAndPhase(42L, TournamentPhase.PLAYOFF)).thenReturn(false);
-        when(rounds.existsByTournamentIdAndPhase(42L, TournamentPhase.QUALIFICATION)).thenReturn(true);
+        when(data.hasRoundsInPhase(42L, TournamentPhase.PLAYOFF)).thenReturn(false);
+        when(data.hasRoundsInPhase(42L, TournamentPhase.QUALIFICATION)).thenReturn(true);
         var state = service.state(event(TournamentType.AMERICANO_TEAMS));
         assertThat(state.format()).isEqualTo(Format.TEAM_PLAYOFF);
         assertThat(state.phase()).isEqualTo(Phase.QUALIFICATION);
-        when(rounds.existsByTournamentIdAndPhase(42L, TournamentPhase.PLAYOFF)).thenReturn(true);
+        when(data.hasRoundsInPhase(42L, TournamentPhase.PLAYOFF)).thenReturn(true);
         assertThat(service.state(event(TournamentType.AMERICANO_TEAMS)).phase()).isEqualTo(Phase.PLAYOFF);
     }
 
     @Test
     void roundsWithoutPhaseBelongToRoundRobin() {
-        when(rounds.existsByTournamentIdAndPhaseIsNull(42L)).thenReturn(true);
+        when(data.hasRoundRobinRounds(42L)).thenReturn(true);
         var state = service.state(event(TournamentType.AMERICANO_TEAMS));
         assertThat(state.format()).isEqualTo(Format.TEAM_AMERICANO);
         assertThat(state.phase()).isEqualTo(Phase.LIVE);

@@ -70,9 +70,11 @@ REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
-    'ConductAction', 'ConductSubject', 'ConductSnapshots', 'ConductSnapshots$Target',
+    'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
     'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
+REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
+    '', '$Event', '$KingScoreboard', '$KingRound', '$KingCourt', '$KingPlayer', '$KingTeam', '$KingResult', '$MatchLinks'))
 REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (
     'AdditionalPoints', 'AdditionalPoints$Scope', 'AdditionalPoints$TournamentState', 'AdditionalPoints$Player',
     'AdditionalPoints$Entry', 'ScoreSheet', 'PointsTotal', 'PointsTotal$Stage'))

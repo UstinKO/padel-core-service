@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.conduct.live.PublicLiveData;
+import com.padle.core.application.conduct.live.PublicLiveData.Event;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.padelcoreservice.exception.PublicLiveException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,11 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PublicLiveAccess {
-    private final TournamentRepository events;
-    public Tournament readable(long eventId) {
-        if(eventId < 1) throw new PublicLiveException("LIVE_INVALID_ID");
-        return events.findById(eventId).filter(event -> Boolean.TRUE.equals(event.getIsActive())
-                && event.getEstado() != TournamentStatus.BORRADOR)
+    private final PublicLiveData data;
+
+    public Event readable(long eventId) {
+        if (eventId < 1) {
+            throw new PublicLiveException("LIVE_INVALID_ID");
+        }
+        return data.event(eventId)
+                .filter(event -> event.active() && event.status() != TournamentStatus.BORRADOR)
                 .orElseThrow(() -> new PublicLiveException("LIVE_EVENT_NOT_FOUND"));
     }
 }
