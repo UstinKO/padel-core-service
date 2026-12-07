@@ -13,6 +13,10 @@ import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
+import com.padle.core.padelcoreservice.controller.view.PaymentManagementController;
+import com.padle.core.padelcoreservice.controller.view.PaymentManagementController.PaymentRowForm;
+import com.padle.core.padelcoreservice.controller.view.PaymentManagementController.PaymentUpdateForm;
+import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -36,8 +40,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 @SpringBootTest(properties = {"telegram.enabled=false", "telegram.players.enabled=false", "app.scheduling.enabled=false"})
 @Transactional
@@ -51,6 +58,7 @@ class TournamentParticipationTelegramIntegrationTest {
     @Autowired PaymentService payments;
     @Autowired TournamentService tournamentService;
     @Autowired PaymentRepository paymentRows;
+    @Autowired PaymentAttendanceWorkflow attendanceWorkflow;
     @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate jdbc;
 
@@ -197,6 +205,40 @@ class TournamentParticipationTelegramIntegrationTest {
                 .isInstanceOf(AccountException.class);
         entityManager.flush();
         assertState(fixture, "PENDING", null);
+    }
+
+    @Test
+    void unchangedOldPaymentFormKeepsTheNewTelegramConfirmationAndManualEditStillWorks() {
+        var fixture = fixture();
+        var formRow = new PaymentRowForm();
+        formRow.setRegistrationId(fixture.registrationId());
+        formRow.setOriginalAttended(false);
+        formRow.setOriginalParticipationConfirmed(false);
+        formRow.setParticipationConfirmed(false);
+        var form = new PaymentUpdateForm();
+        form.setPayments(List.of(formRow));
+        var controller = new PaymentManagementController(null, payments, null,
+                mock(TournamentAccessService.class), null, null, attendanceWorkflow);
+
+        service.confirmTelegram(fixture.requestId(), fixture.playerId(), fixture.start());
+        var saved = new RedirectAttributesModelMap();
+        controller.savePayments(fixture.tournamentId(), form, Owner.builder().id(99L).build(), saved);
+        assertThat(saved.getFlashAttributes()).doesNotContainKey("errorMessage");
+        entityManager.flush();
+        entityManager.clear();
+        assertState(fixture, "CONFIRMED", fixture.playerId());
+
+        formRow.setOriginalParticipationConfirmed(true);
+        var corrected = new RedirectAttributesModelMap();
+        controller.savePayments(fixture.tournamentId(), form, Owner.builder().id(99L).build(), corrected);
+        assertThat(corrected.getFlashAttributes()).doesNotContainKey("errorMessage");
+        entityManager.flush();
+        entityManager.clear();
+        var registration = registrations.findById(fixture.registrationId()).orElseThrow();
+        assertThat(registration.getParticipationConfirmed()).isFalse();
+        assertThat(registration.getAttended()).isFalse();
+        assertThat(requests.findById(fixture.requestId())).hasValueSatisfying(request ->
+                assertThat(request.status()).isEqualTo(ParticipationStatus.CONFIRMED));
     }
 
     private Fixture fixture() {
