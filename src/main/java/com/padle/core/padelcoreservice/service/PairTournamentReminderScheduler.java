@@ -2,26 +2,17 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.TournamentEmailReminders;
+import com.padle.core.application.tournament.TournamentEmailReminders.Candidate;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Email-напоминания за 5 часов до начала парных турниров (Modalidad.DOBLES).
@@ -34,8 +25,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PairTournamentReminderScheduler {
 
-    private final TournamentRepository tournamentRepository;
-    private final TournamentRegistrationRepository registrationRepository;
+    private final TournamentEmailReminders reminders;
     private final InternalClubReadPort clubReads;
     private final EmailService emailService;
 
@@ -46,73 +36,63 @@ public class PairTournamentReminderScheduler {
         LocalDateTime windowStart = now.plusHours(4).plusMinutes(45);
         LocalDateTime windowEnd = now.plusHours(5).plusMinutes(15);
 
-        Set<LocalDate> datesToCheck = new HashSet<>();
-        datesToCheck.add(windowStart.toLocalDate());
-        datesToCheck.add(windowEnd.toLocalDate());
+        var upcoming = reminders.pairCandidates(windowStart, windowEnd);
 
-        List<Tournament> candidates = tournamentRepository.findByFechaInicioInAndActive(datesToCheck);
-
-        List<Tournament> upcoming = candidates.stream()
-                .filter(t -> t.getModalidad() == Modalidad.DOBLES)
-                .filter(t -> t.getPairReminderSentAt() == null)
-                .filter(t -> {
-                    LocalDateTime start = LocalDateTime.of(t.getFechaInicio(), t.getHoraInicio());
-                    return !start.isBefore(windowStart) && start.isBefore(windowEnd);
-                })
-                .collect(Collectors.toList());
-
-        if (upcoming.isEmpty()) return;
+        if (upcoming.isEmpty()) {
+            return;
+        }
 
         log.info("Отправка email-напоминаний за 5 часов до парного турнира: {} турниров", upcoming.size());
 
-        for (Tournament tournament : upcoming) {
+        for (Candidate tournament : upcoming) {
             try {
                 sendReminderForTournament(tournament);
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 log.error("Ошибка при отправке email-напоминания для турнира {}: {}",
-                        tournament.getId(), e.getMessage(), e);
+                        tournament.id(), e.getMessage(), e);
             } finally {
                 // Помечаем турнир обработанным в любом случае (в т.ч. без CONFIRMED-игроков) —
                 // защита от дублей приоритетнее повторной попытки после частичной ошибки.
-                tournament.setPairReminderSentAt(LocalDateTime.now());
-                tournamentRepository.save(tournament);
+                reminders.markPairSent(tournament.id(), LocalDateTime.now());
             }
         }
     }
 
-    private void sendReminderForTournament(Tournament tournament) {
-        var club = clubReads.findById(tournament.getClubId());
+    private void sendReminderForTournament(Candidate tournament) {
+        var club = clubReads.findById(tournament.clubId());
         String clubName = club.map(ClubDetails::name).orElse("el club");
         String direccion = club.isPresent() ? club.orElseThrow().address() : "";
-        String hora = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
+        String hora = tournament.startTime().format(DateTimeFormatter.ofPattern("HH:mm"));
 
-        List<TournamentRegistration> confirmed = registrationRepository
-                .findByTournamentIdAndStatus(tournament.getId(), RegistrationStatus.CONFIRMED);
+        var confirmed = reminders.confirmedRecipients(tournament.id());
 
         int sent = 0;
-        for (TournamentRegistration registration : confirmed) {
-            if (registration.getPlayer().isGuestAccount()) {
-                LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.REMINDER);
+        for (var registration : confirmed) {
+            var player = registration.player();
+            if (player.isGuestAccount()) {
+                GuestPartnerNotice.forward(emailService, player, registration.partner(),
+                        registration.pairBookedBy(), registration.mainPlayerId(),
+                        tournament.name(), GuestPartnerNotice.Kind.REMINDER);
                 continue;
             }
-            String email = registration.getPlayer().getEmail();
+            String email = player.email();
             if (email == null || email.isBlank()) {
                 log.warn("Игрок {} без email — пропускаем напоминание о турнире {}",
-                        registration.getPlayer().getId(), tournament.getId());
+                        player.id(), tournament.id());
                 continue;
             }
             emailService.sendPairTournamentReminderEmail(
                     email,
-                    registration.getPlayer().getNombre(),
+                    player.nombre(),
                     clubName,
                     direccion,
                     hora,
-                    tournament.getId(),
-                    tournament.getTipo() == TournamentType.AMERICANO_TEAMS,
-                    registration.getPlayer().getLocale());
+                    tournament.id(),
+                    tournament.type() == TournamentType.AMERICANO_TEAMS,
+                    player.locale());
             sent++;
         }
         log.info("Напоминание для турнира {}: письмо отправлено {} из {} подтверждённых игроков",
-                tournament.getId(), sent, confirmed.size());
+                tournament.id(), sent, confirmed.size());
     }
 }

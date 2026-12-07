@@ -27,15 +27,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 
 /**
- * Email-напоминание за 5ч до начала парного турнира.
- * Проверяет именно персистентную защиту от дублей (Tournament.pairReminderSentAt) —
- * отправку самого письма (SMTP) в этом окружении не проверить, но она уже покрыта
- * существующим паттерном EmailService (см. другие sendXxx-методы).
+ * Проверяет адресацию, шаблон и отметку о попытке отправки парного напоминания.
  */
 @SpringBootTest
 @TestPropertySource(properties = {
@@ -65,16 +65,22 @@ class PairTournamentReminderSchedulerTest {
     private SpringTemplateEngine templateEngine;
 
     @Test
-    void torneoDobles_conJugadorConfirmado_enVentanaDe5h_seMarcaComoEnviado() {
+    void pairReminderUsesPlayerLocaleAndSendsOnlyOnce() {
         Club club = createClub();
-        Tournament tournament = createTournament(club.getId(), Modalidad.DOBLES, LocalDateTime.now().plusHours(5));
+        var start = LocalDateTime.now().plusHours(5);
+        Tournament tournament = createTournament(club.getId(), Modalidad.DOBLES, start);
         PlayerPadel player = createPlayer();
+        player.setPreferredLocale("ru");
         createConfirmedRegistration(tournament, player);
 
+        scheduler.sendPairTournamentReminders();
         scheduler.sendPairTournamentReminders();
 
         Tournament reloaded = tournamentRepository.findById(tournament.getId()).orElseThrow();
         assertThat(reloaded.getPairReminderSentAt()).isNotNull();
+        verify(emailService).sendPairTournamentReminderEmail(
+                player.getEmail(), player.getNombre(), club.getNombre(), club.getDireccion(),
+                start.format(DateTimeFormatter.ofPattern("HH:mm")), tournament.getId(), false, Locale.forLanguageTag("ru"));
     }
 
     @Test
