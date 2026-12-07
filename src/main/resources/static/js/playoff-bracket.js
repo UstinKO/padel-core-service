@@ -418,21 +418,33 @@
         }
         pendingScroll = undefined;
     }
-    function connections(canvas, links, width, height) {
-        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        svg.classList.add('graph-connectors');
-        svg.setAttribute('width',width);svg.setAttribute('height',height);svg.setAttribute('aria-hidden','true');
-        if (television) {
-            const defs = document.createElementNS(svg.namespaceURI,'defs');
-            for (const [id,color] of [['tv-advance','#899bb2'],['tv-advance-preliminary','#ee632f']]) {
-                const marker = document.createElementNS(svg.namespaceURI,'marker');
-                for (const [name,value] of Object.entries({id,markerWidth:'5',markerHeight:'5',refX:'5',refY:'2.5',orient:'auto',viewBox:'0 0 5 5'})) marker.setAttribute(name,value);
-                const arrow = document.createElementNS(svg.namespaceURI,'polygon');
-                arrow.setAttribute('points','0,0 5,2.5 0,5');arrow.setAttribute('fill',color);
-                marker.append(arrow);defs.append(marker);
-            }
-            svg.append(defs);
+    function televisionConnection(start, sourceY, end, destinationY, preliminary) {
+        const link = element('div',null,'tv-graph-link' + (preliminary ? ' preliminary' : ''));
+        const middle = (start + end) / 2;
+        for (const [x1,y1,x2,y2] of [[start,sourceY,middle,sourceY],[middle,sourceY,middle,destinationY],[middle,destinationY,end - 8,destinationY]]) {
+            const line = element('div',null,'tv-graph-line');
+            const horizontal = y1 === y2;
+            line.style.left = Math.min(x1,x2) + 'px';
+            line.style.top = Math.min(y1,y2) + 'px';
+            line.style.width = Math.abs(x2 - x1) + 'px';
+            line.style.height = Math.abs(y2 - y1) + 'px';
+            line.style.borderWidth = horizontal ? '3px 0 0' : '0 0 0 3px';
+            link.append(line);
         }
+        const arrow = element('div',null,'tv-graph-arrow');
+        arrow.style.left = end - 8 + 'px';
+        arrow.style.top = destinationY - 5 + 'px';
+        link.append(arrow);
+        return link;
+    }
+    function connections(canvas, links, width, height) {
+        const layer = television ? element('div',null,'graph-connectors tv-graph-connectors') : document.createElementNS('http://www.w3.org/2000/svg','svg');
+        if (television) {
+            layer.style.width = width + 'px';layer.style.height = height + 'px';
+        } else {
+            layer.classList.add('graph-connectors');layer.setAttribute('width',width);layer.setAttribute('height',height);
+        }
+        layer.setAttribute('aria-hidden','true');
         for (const link of links) {
             const a=positions.get(link.sourceMatchId),b=positions.get(link.destinationMatchId);
             const sourceCard=canvas.querySelector(`[data-graph-match="${link.sourceMatchId}"]`);
@@ -443,20 +455,16 @@
             const scale=hostRect.width/width || 1;
             const slotRect=slot?.getBoundingClientRect();
             const sy=a.y+sourceHeight/2,dy=slotRect?.height ? (slotRect.top-hostRect.top+slotRect.height/2)/scale : b.y+destinationHeight*(link.destinationSlot===1?.33:.66);
-            const path=document.createElementNS(svg.namespaceURI,'path');
-            if (television) {
-                const end = b.x;
-                const start = a.x + sourceCard.offsetWidth;
-                const middle = (start + end) / 2;
-                path.setAttribute('d',`M ${start} ${sy} H ${middle} V ${dy} H ${end}`);
-                path.setAttribute('marker-end',link.state === 'PRELIMINARY' ? 'url(#tv-advance-preliminary)' : 'url(#tv-advance)');
-            } else path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
-            path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');
+            const path = television ? televisionConnection(a.x + sourceCard.offsetWidth,sy,b.x,dy,link.state === 'PRELIMINARY') : document.createElementNS(layer.namespaceURI,'path');
+            if (!television) {
+                path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
+                path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');
+            }
             path.dataset.graphSource=link.sourceMatchId;path.dataset.graphDestination=link.destinationMatchId;
             path.dataset.graphDestinationSlot=link.destinationSlot;path.dataset.state=link.state;
-            svg.append(path);
+            layer.append(path);
         }
-        return svg;
+        return layer;
     }
     function prepareExport(clone) {
         if (!latestData) return;

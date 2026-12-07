@@ -21,6 +21,11 @@ async function context(viewport, legacy=false) {
         window.AbortController=undefined;
         window.fetch=undefined;
         Object.entries=undefined;
+        const nativeCreateElementNS=document.createElementNS.bind(document);
+        document.createElementNS=function(namespace,name,options){
+            if(namespace==='http://www.w3.org/2000/svg')throw new Error('В проверке TV создание SVG запрещено');
+            return nativeCreateElementNS(namespace,name,options);
+        };
         Element.prototype.replaceChildren=undefined;
         Element.prototype.append=undefined;
         Element.prototype.prepend=undefined;
@@ -94,7 +99,7 @@ async function assertConnections(c,p,event) {
     const ids=new Set(graph.matches.map(match=>match.matchId));
     const expected=graph.transitions.filter(link=>ids.has(link.sourceMatchId)&&ids.has(link.destinationMatchId))
         .map(link=>[String(link.sourceMatchId),String(link.destinationMatchId),String(link.destinationSlot),link.state].join(':')).sort();
-    const actual=await p.locator('.graph-connectors path').evaluateAll(paths=>paths.map(path=>
+    const actual=await p.locator('.graph-connectors [data-graph-source]').evaluateAll(paths=>paths.map(path=>
         [path.dataset.graphSource,path.dataset.graphDestination,path.dataset.graphDestinationSlot,path.dataset.state].join(':')).sort());
     assert.deepEqual(actual,expected);
     const teams=await p.locator('.graph-positioned').evaluateAll(cards=>cards.map(card=>[card.dataset.graphMatch,card.dataset.team1Id,card.dataset.team2Id].join(':')).sort());

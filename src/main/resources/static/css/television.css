@@ -449,12 +449,37 @@ button[aria-pressed="true"] {
   top: 3px;
   text-align: center;
 }
-.television .graph-line {
-  stroke: #899bb2;
-  stroke-width: 2;
+.television .tv-graph-connectors {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
 }
-.television .graph-line.preliminary {
-  stroke: #ee632f;
+.tv-graph-link,
+.tv-graph-line,
+.tv-graph-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.tv-graph-line {
+  border-style: solid;
+  border-color: #71839c;
+}
+.tv-graph-link.preliminary .tv-graph-line {
+  border-color: #d94d1c;
+  border-style: dashed;
+}
+.tv-graph-arrow {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid #71839c;
+}
+.tv-graph-link.preliminary .tv-graph-arrow {
+  border-left-color: #d94d1c;
 }
 .tv-denied .tv-screen {
   display: none !important;

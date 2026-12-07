@@ -28,26 +28,26 @@ export function televisionGraphIssues() {
         if (number && number.getBoundingClientRect().right >= boxes[0].left) issues.push('number-name-overlap');
         if (score && boxes.some(box => box.right > score.getBoundingClientRect().left + 1)) issues.push('player-score-overlap');
     }
-    for (const path of host.querySelectorAll('.graph-connectors path[data-graph-source]')) {
-        const source = boxes.find(box => box.id === path.dataset.graphSource);
-        const target = boxes.find(box => box.id === path.dataset.graphDestination);
+    for (const link of host.querySelectorAll('.graph-connectors [data-graph-source]')) {
+        const source = boxes.find(box => box.id === link.dataset.graphSource);
+        const target = boxes.find(box => box.id === link.dataset.graphDestination);
         if (!source || !target || target.left <= source.left) issues.push('backward-transition');
-        const tokens = path.getAttribute('d').match(/[MHV]|[-+]?(?:\d*\.?\d+)(?:e[-+]?\d+)?/gi) || [];
-        let point;
-        for (let i=0; i<tokens.length;) {
-            const command = tokens[i++];
-            const next = command === 'M' ? {x:Number(tokens[i++]),y:Number(tokens[i++])}
-                : command === 'H' ? {x:Number(tokens[i++]),y:point.y} : {x:point.x,y:Number(tokens[i++])};
-            if (point) for (const box of boxes) {
-                if (box.id === path.dataset.graphSource || box.id === path.dataset.graphDestination) continue;
-                const vertical = Math.abs(next.x-point.x)<.1;
-                const crosses = vertical ? point.x>box.left+1 && point.x<box.left+box.width-1
-                    && Math.max(point.y,next.y)>box.top+1 && Math.min(point.y,next.y)<box.top+box.height-1
-                    : point.y>box.top+1 && point.y<box.top+box.height-1
-                    && Math.max(point.x,next.x)>box.left+1 && Math.min(point.x,next.x)<box.left+box.width-1;
+        const arrow = link.querySelector('.tv-graph-arrow');
+        if (!arrow || arrow.getBoundingClientRect().width < 6 || getComputedStyle(arrow).borderLeftStyle !== 'solid') issues.push('missing-arrowhead');
+        if (arrow && Math.abs(parseFloat(arrow.style.left) + arrow.offsetWidth - target.left) > 2) issues.push('arrow-misses-target');
+        const lines = [...link.querySelectorAll('.tv-graph-line')];
+        if (lines.length !== 3) issues.push('missing-connection-lines');
+        for (const line of lines) {
+            const x = parseFloat(line.style.left), y = parseFloat(line.style.top);
+            const width = parseFloat(line.style.width), height = parseFloat(line.style.height);
+            const vertical = height > 0;
+            if (getComputedStyle(line).borderTopStyle === 'none' || line.offsetWidth < 1 && line.offsetHeight < 1) issues.push('invisible-connection-line');
+            for (const box of boxes) {
+                if (box.id === link.dataset.graphSource || box.id === link.dataset.graphDestination) continue;
+                const crosses = vertical ? x>box.left+1 && x<box.left+box.width-1 && y+height>box.top+1 && y<box.top+box.height-1
+                    : y>box.top+1 && y<box.top+box.height-1 && x+width>box.left+1 && x<box.left+box.width-1;
                 if (crosses) issues.push('transition-crosses-match:'+box.id);
             }
-            point = next;
         }
     }
     return issues;
