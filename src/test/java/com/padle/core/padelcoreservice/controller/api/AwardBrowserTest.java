@@ -5,6 +5,9 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.application.community.AwardService;
+import com.padle.core.application.community.AwardModels.Category;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.config.TelegramCampaignProperties;
 import java.util.concurrent.Executors;
@@ -67,11 +70,29 @@ class AwardBrowserTest {
     @LocalServerPort int port;
     @Autowired PlayerRepository players;
     @Autowired PasswordEncoder passwords;
+    @Autowired OwnerFixtures owners;
+    @Autowired ClubRepository clubs;
+    @Autowired TournamentRepository tournaments;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AwardService awards;
     @MockitoBean EmailService email;
-    record Fixture(String baseUrl,String playerEmail,String password,long targetId,long otherId) {}
+    record Fixture(String baseUrl,String playerEmail,String password,long targetId,long otherId,String adminEmail) {}
     @Test void realVotingPersistsAcrossReloadAndLanguagesAtDesktopAndMobileWidths() throws Exception {
-        var voter=player("Voter");var target=player("Target");var other=player("Other");
-        var fixture=new Fixture("http://127.0.0.1:"+port,voter.getEmail(),"AwardTest123!",target.getId(),other.getId());
+        var voter=player("Voter");var target=player("Target <img src=x onerror=alert(1)>");var other=player("Other");
+        var admin = owners.saveAndFlush(Owner.builder().email(UUID.randomUUID()+"@example.test")
+                .password(passwords.encode("AwardTest123!")).firstName("Awards").lastName("Admin")
+                .role(OwnerRole.SUPER_ADMIN).isActive(true).build());
+        var club = clubs.saveAndFlush(Club.builder().nombre("Awards browser").isActive(true).build());
+        var event = tournaments.saveAndFlush(Tournament.builder().nombre("Awards linked game").clubId(club.getId())
+                .ownerId(admin.getId()).fechaInicio(LocalDate.now().plusDays(10)).horaInicio(LocalTime.NOON)
+                .tipo(TournamentType.CANCHA_ABIERTA).modalidad(Modalidad.INDIVIDUAL).generoFormato(GenderFormat.MIXTO)
+                .categoriaNivel(Nivel.TODOS).cupoMax(28).precio(new BigDecimal("40000"))
+                .moneda("ARS").estado(TournamentStatus.REGISTRO_ABIERTO).contactoOrganizador("test@example.test").build());
+        jdbc.update("UPDATE tournaments_db SET id=226 WHERE id=?", event.getId());
+        var second = player("Second voter");
+        awards.vote(second.getId(), Category.STABILITY, other.getId(), 0);
+        awards.vote(second.getId(), Category.DREAM_PARTNER, target.getId(), 0);
+        var fixture=new Fixture("http://127.0.0.1:"+port,voter.getEmail(),"AwardTest123!",target.getId(),other.getId(),admin.getEmail());
         var directory=Files.createTempDirectory("awards-browser-");var input=directory.resolve("fixture.json");
         var output=Path.of("target/community-awards-qa");Files.createDirectories(output);
         Files.writeString(input,new ObjectMapper().writeValueAsString(fixture));

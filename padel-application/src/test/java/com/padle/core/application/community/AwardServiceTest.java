@@ -16,6 +16,47 @@ class AwardServiceTest {
         return new AwardService(store,new Settings(2026,226,open,end,self),Clock.fixed(now,ZoneOffset.UTC));
     }
     private void candidate(long id) { store.people.put(id,new Candidate(id,"Player "+id)); }
+    @Test void resultsShowZeroCandidatesGuestsAndAllPositiveLeaders() {
+        candidate(208); candidate(38); candidate(219);
+        var guest = new Candidate(null, "Nikita Khvostikov", "nikita-khvostikov");
+        store.guests = List.of(guest);
+        store.counts = List.of(new CandidateCount(DREAM_PARTNER, store.people.get(208L), 2),
+                new CandidateCount(DREAM_PARTNER, store.people.get(38L), 2), new CandidateCount(DREAM_PARTNER, guest, 1));
+        var result = service.results();
+        assertThat(result.year()).isEqualTo(2026);
+        assertThat(result.open()).isTrue();
+        assertThat(result.updatedAt()).isEqualTo(now);
+        assertThat(result.categories()).extracting(CategoryResult::category).containsExactly(Category.values());
+        var partners = result.categories().get(2);
+        assertThat(partners.totalVotes()).isEqualTo(5);
+        assertThat(partners.candidates()).extracting(RankedCandidate::votes).containsExactly(2L, 2L, 1L, 0L);
+        assertThat(partners.candidates()).filteredOn(RankedCandidate::leader)
+                .extracting(row -> row.candidate().id()).containsExactlyInAnyOrder(208L, 38L);
+        assertThat(partners.candidates().get(2).candidate()).isEqualTo(guest);
+        assertThat(store.voteReads).isZero();
+        assertThat(store.saved).isEmpty();
+    }
+    @Test void emptyResultsHaveNoLeadersAndRemainReadableAfterClosing() {
+        candidate(208);
+        var closed = service(true, now, SelfVoting.FORBIDDEN).results();
+        assertThat(closed.open()).isFalse();
+        assertThat(closed.categories()).allSatisfy(category -> {
+            assertThat(category.totalVotes()).isZero();
+            assertThat(category.candidates()).noneMatch(RankedCandidate::leader);
+        });
+    }
+    @Test void resultsCombineOnlyTheAgreedAliasAndKeepEqualNamesSeparate() {
+        candidate(174); candidate(383);
+        var first = new Candidate(900, "Same name");
+        var second = new Candidate(901, "Same name");
+        store.counts = List.of(new CandidateCount(STABILITY, store.people.get(383L), 2),
+                new CandidateCount(STABILITY, store.people.get(174L), 1),
+                new CandidateCount(STABILITY, first, 1), new CandidateCount(STABILITY, second, 1));
+        var result = service.results().categories().get(0);
+        assertThat(result.totalVotes()).isEqualTo(5);
+        assertThat(result.candidates()).extracting(row -> row.candidate().id()).containsExactly(174L, 900L, 901L);
+        assertThat(result.candidates()).extracting(RankedCandidate::votes).containsExactly(3L, 1L, 1L);
+    }
     @Test void publicCandidatesShareTheCurrentListsWithoutReadingPersonalVotes() {
         candidate(208);candidate(174);candidate(383);
         store.guests=List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov"));
@@ -134,6 +175,7 @@ class AwardServiceTest {
     }
     private static class Memory implements AwardStore {
         int voteReads;
+        List<CandidateCount> counts = List.of();
         final Map<Long,Candidate> people=new HashMap<>();
         final Set<Long> voters=new HashSet<>(),candidates=new HashSet<>();
         final List<Vote> saved=new ArrayList<>();
@@ -149,6 +191,7 @@ class AwardServiceTest {
         public List<Candidate> search(String q) {return results;}
         public List<Candidate> suggestions(int year,Category c) {return List.copyOf(suggested.getOrDefault(c,Map.of()).values());}
         public List<Vote> votes(int year,long id) {voteReads++;return existing;}
+        public List<CandidateCount> counts(int year) { return counts; }
         public Vote save(int year,long id,Category c,long target,long version) {
             suggested.computeIfAbsent(c,key->new LinkedHashMap<>()).putIfAbsent(target,people.get(target));
             var v=new Vote(c,target,people.get(target).name(),version);saved.add(v);return v;

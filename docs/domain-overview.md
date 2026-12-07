@@ -864,3 +864,7 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 ## Награды 2026
 
 GET `/community/awards/2026` — публичная новогодняя страница; GET `/admin/community/awards` — закрытый реестр допуска и предложений. [Контракт](community-awards.md).
+
+GET `/api/admin/community/awards/results` — закрытая сводка текущих голосов по пяти номинациям,
+с прежней проверкой управления связанным событием; итоги и лидеры не публикуются.
+Приложение `AwardService.results`, хранение `JdbcAwardStore.counts`; [контракт](community-awards.md).

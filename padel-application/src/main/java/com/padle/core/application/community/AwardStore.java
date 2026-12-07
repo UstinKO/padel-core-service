@@ -12,6 +12,7 @@ public interface AwardStore {
     List<Candidate> guestCandidates(int year, Category category);
     Vote saveGuest(int year, long voterId, Category category, String guestKey, long version);
     List<Vote> votes(int year, long voterId);
+    List<CandidateCount> counts(int year);
     Vote save(int year, long voterId, Category category, long candidateId, long version);
     boolean eligible(int year, long playerId, boolean candidate);
     List<Eligibility> eligibility(int year);

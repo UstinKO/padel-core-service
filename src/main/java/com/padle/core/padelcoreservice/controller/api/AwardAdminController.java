@@ -21,6 +21,11 @@ public class AwardAdminController {
     public record Admission(boolean voter,boolean candidate) {}
     @ModelAttribute public void noStore(HttpServletResponse response) { response.setHeader("Cache-Control","no-store"); }
     private void check(Owner owner) { access.assertCanManageTournament(owner,awards.settings().tournamentId()); }
+    @GetMapping("/results")
+    public Results results(@AuthenticationPrincipal Owner owner) {
+        check(owner);
+        return awards.results();
+    }
     @GetMapping("/eligibility") public List<Eligibility> eligibility(@AuthenticationPrincipal Owner owner) {
         check(owner);return awards.eligibility();
     }
