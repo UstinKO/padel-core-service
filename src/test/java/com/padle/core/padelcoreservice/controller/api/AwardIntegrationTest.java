@@ -8,7 +8,7 @@ import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.persistence.community.JdbcAsadoStore;
+import com.padle.core.persistence.community.JdbcAwardStore;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.Tournament;
@@ -16,7 +16,10 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties={
+        "app.community.awards.tournament-id=100001843",
         "app.community.awards.open=true","app.community.awards.closes-at=2099-01-01T00:00:00Z",
         "app.community.awards.self-voting=FORBIDDEN","app.analytics.meta.enabled=false","app.analytics.meta.access-token=",
         "spring.mail.username=","spring.mail.password=","disposable-email-domains.checkers.daily-updated-domains=false",
@@ -48,11 +52,67 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class AwardIntegrationTest {
+    private static final long EVENT = 100001843;
+    private static final long ORGANIZER = 184350;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired AwardService awards;
     @Autowired PlayerRepository players;
+    @Autowired ClubRepository clubs;
+    @Autowired TournamentRepository tournaments;
     @MockitoBean EmailService email;
+    @Test void resultsRequireEventManagementAndExposeOnlyAggregatedChoices() throws Exception {
+        event();
+        var voter = player(); var target = player();
+        awards.vote(voter.getId(), Category.STABILITY, target.getId(), 0);
+        var path = "/api/admin/community/awards/results";
+        mvc.perform(get(path).accept("application/json")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(playerUser(voter)).accept("application/json")).andExpect(status().isForbidden());
+        for (var role : List.of(OwnerRole.ORGANIZER, OwnerRole.CLUB_ADMIN)) {
+            mvc.perform(get(path).with(user(owner(ORGANIZER + 1, role))).accept("application/json"))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(path).with(user(owner(ORGANIZER, OwnerRole.ORGANIZER))).accept("application/json"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.year").value(2026)).andExpect(jsonPath("$.categories.length()").value(5))
+                .andExpect(jsonPath("$.categories[0].totalVotes").value(1))
+                .andExpect(jsonPath("$.categories[0].candidates[0].candidate.id").value(target.getId()))
+                .andExpect(jsonPath("$.categories[0].candidates[0].leader").value(true))
+                .andExpect(content().string(not(containsString("voterId"))))
+                .andExpect(content().string(not(containsString("example.test"))))
+                .andExpect(content().string(not(containsString("proposals"))));
+        for (var role : List.of(OwnerRole.SUPER_ADMIN, OwnerRole.ADMIN)) {
+            mvc.perform(get(path).with(user(owner(ORGANIZER + 1, role))).accept("application/json"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/players/me/awards").with(playerUser(voter)))
+                .andExpect(jsonPath("$.categories").doesNotExist()).andExpect(jsonPath("$.totals").doesNotExist());
+        mvc.perform(get("/community/awards/2026")).andExpect(model().attributeDoesNotExist("results", "totals"));
+    }
+    @Test void resultsCountOnlyCurrentChoicesAndSeparateYearsCategoriesAndGuest() throws Exception {
+        event();
+        var first = player(); var second = player(); var target = player(); var replacement = player();
+        awards.vote(first.getId(), Category.STABILITY, target.getId(), 0);
+        awards.vote(first.getId(), Category.STABILITY, target.getId(), 0);
+        awards.vote(first.getId(), Category.STABILITY, replacement.getId(), 1);
+        awards.vote(second.getId(), Category.STABILITY, replacement.getId(), 0);
+        awards.vote(first.getId(), Category.DREAM_PARTNER, target.getId(), 0);
+        awards.vote(first.getId(), Category.DREAM_PARTNER, null, "nikita-khvostikov", 1);
+        new JdbcAwardStore(jdbc).save(2025, second.getId(), Category.STABILITY, target.getId(), 1);
+        long before = jdbc.queryForObject("SELECT count(*) FROM community_award_vote", Long.class);
+        var result = awards.results();
+        var stability = result.categories().get(0);
+        assertThat(stability.totalVotes()).isEqualTo(2);
+        assertThat(stability.candidates().get(0).candidate().id()).isEqualTo(replacement.getId());
+        assertThat(stability.candidates().get(0).votes()).isEqualTo(2);
+        assertThat(stability.candidates()).filteredOn(row -> target.getId().equals(row.candidate().id()))
+                .singleElement().satisfies(row -> assertThat(row.votes()).isZero());
+        var partners = result.categories().get(2);
+        assertThat(partners.totalVotes()).isEqualTo(1);
+        assertThat(partners.candidates().get(0).candidate().guestCandidateKey()).isEqualTo("nikita-khvostikov");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_award_vote", Long.class)).isEqualTo(before);
+        assertThat(awards.results().categories()).isEqualTo(result.categories());
+    }
     @Test void publicPageOnlyProvidesCandidatesAndAnonymousVotingIsRejected() throws Exception {
         var target=player();
         var before=jdbc.queryForObject("SELECT count(*) FROM community_award_vote",Long.class);
@@ -208,6 +268,20 @@ class AwardIntegrationTest {
         }
     }
     private String choice(long id,long version) {return "{\"candidateId\":%d,\"version\":%d}".formatted(id,version);}
+    private Owner owner(long id, OwnerRole role) {
+        return Owner.builder().id(id).email("award-owner@example.test").role(role).build();
+    }
+    private void event() {
+        jdbc.update("INSERT INTO owners_db(id,email,password,first_name,last_name,role,is_active) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                ORGANIZER, "awards-test-owner@example.test", "test-hash", "Awards", "Owner", "ORGANIZER", true);
+        var club = clubs.saveAndFlush(Club.builder().nombre("Awards test " + UUID.randomUUID()).isActive(true).build());
+        var event = tournaments.saveAndFlush(Tournament.builder().nombre("Awards linked game").clubId(club.getId())
+                .ownerId(ORGANIZER).fechaInicio(LocalDate.now().plusDays(10)).horaInicio(LocalTime.NOON)
+                .tipo(TournamentType.CANCHA_ABIERTA).modalidad(Modalidad.INDIVIDUAL).generoFormato(GenderFormat.MIXTO)
+                .categoriaNivel(Nivel.TODOS).cupoMax(28).precio(new BigDecimal("40000"))
+                .moneda("ARS").estado(TournamentStatus.REGISTRO_ABIERTO).contactoOrganizador("test@example.test").build());
+        jdbc.update("UPDATE tournaments_db SET id=? WHERE id=?", EVENT, event.getId());
+    }
     private PlayerPadel player() {
         return players.saveAndFlush(PlayerPadel.builder().nombre("Awards").apellido("Test")
                 .email(UUID.randomUUID()+"@example.test").passwordHash("test-hash").activo(true)

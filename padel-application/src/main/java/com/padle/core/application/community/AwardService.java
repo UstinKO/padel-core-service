@@ -4,8 +4,10 @@ import com.padle.core.application.community.AwardModels.*;
 import static com.padle.core.application.community.AwardException.Code.*;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -13,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Transactional(readOnly = true)
 public class AwardService {
@@ -24,6 +27,38 @@ public class AwardService {
         this.store = store; this.settings = settings; this.clock = clock;
     }
     public Settings settings() { return settings; }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Results results() {
+        var counts = store.counts(settings.year());
+        var categories = Arrays.stream(Category.values()).map(category -> result(category, counts)).toList();
+        return new Results(settings.year(), isOpen(), settings.closesAt(), clock.instant(), categories);
+    }
+    private CategoryResult result(Category category, List<CandidateCount> counts) {
+        var selected = counts.stream().filter(count -> count.category() == category).toList();
+        var totals = selected.stream().collect(Collectors.toMap(
+                count -> candidateKey(count.candidate()), CandidateCount::votes, Long::sum));
+        var candidates = Stream.concat(suggestions(OptionalLong.empty(), category).stream(),
+                        selected.stream().map(CandidateCount::candidate).map(this::canonicalCandidate))
+                .collect(Collectors.toMap(AwardService::candidateKey, Function.identity(),
+                        (first, latest) -> latest, LinkedHashMap::new));
+        long highest = totals.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        var ranked = candidates.values().stream().map(candidate -> {
+            long votes = totals.getOrDefault(candidateKey(candidate), 0L);
+            return new RankedCandidate(candidate, votes, votes > 0 && votes == highest);
+        }).sorted(Comparator.comparingLong(RankedCandidate::votes).reversed()
+                .thenComparing(row -> row.candidate().name().toLowerCase(Locale.ROOT))
+                .thenComparing(row -> candidateKey(row.candidate()))).toList();
+        return new CategoryResult(category, totals.values().stream().mapToLong(Long::longValue).sum(), ranked);
+    }
+    private Candidate canonicalCandidate(Candidate candidate) {
+        if (candidate.id() != null && canonical(candidate.id()) != candidate.id()) {
+            return store.candidate(canonical(candidate.id())).orElse(candidate);
+        }
+        return candidate;
+    }
+    private static String candidateKey(Candidate candidate) {
+        return candidate.id() != null ? "profile:" + canonical(candidate.id()) : "guest:" + candidate.guestCandidateKey();
+    }
     public List<PublicBallot> publicBallots() {
         return Arrays.stream(Category.values())
                 .map(category -> new PublicBallot(category, suggestions(OptionalLong.empty(),category))).toList();
