@@ -73,8 +73,8 @@ class AwardIntegrationTest {
         }
         mvc.perform(get(path).with(user(owner(ORGANIZER, OwnerRole.ORGANIZER))).accept("application/json"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.year").value(2026)).andExpect(jsonPath("$.categories.length()").value(5))
-                .andExpect(jsonPath("$.categories[0].totalVotes").value(1))
+                .andExpect(jsonPath("$.year").value(2026)).andExpect(jsonPath("$.categories.length()").value(5L))
+                .andExpect(jsonPath("$.categories[0].totalVotes").value(1L))
                 .andExpect(jsonPath("$.categories[0].candidates[0].candidate.id").value(target.getId()))
                 .andExpect(jsonPath("$.categories[0].candidates[0].leader").value(true))
                 .andExpect(content().string(not(containsString("voterId"))))
