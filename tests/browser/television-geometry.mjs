@@ -52,3 +52,32 @@ export function televisionGraphIssues() {
     }
     return issues;
 }
+
+/** Проверяет колонки номера, игроков и счёта в списках TV. */
+export function televisionRosterIssues(view) {
+    const screen = document.querySelector('[data-tv-screen="'+view+'"]');
+    const issues = [];
+    const starts = [[],[]];
+    const widths = [];
+    for (const label of screen.querySelectorAll('.tv-team-name')) {
+        const number = label.querySelector('.tv-team-number');
+        const names = label.querySelector('.tv-player-names');
+        const players = [...label.querySelectorAll('.tv-player')];
+        if (number && number.getBoundingClientRect().right >= names.getBoundingClientRect().left) issues.push('number-name-overlap');
+        if (number) widths.push(number.getBoundingClientRect().width);
+        for (const [index,player] of players.entries()) {
+            const box = player.getBoundingClientRect(), container = names.getBoundingClientRect();
+            if (box.left < container.left-1 || box.right > container.right+1) issues.push('player-outside-name-column');
+            if (view === 'table' && index < 2) starts[index].push(box.left);
+        }
+        if (view === 'overview' && players.some(player => Math.abs(player.getBoundingClientRect().left - players[0].getBoundingClientRect().left) > 1)) issues.push('unaligned-player-names');
+        if (view === 'table' && players.length > 1 && players[0].getBoundingClientRect().right > players[1].getBoundingClientRect().left+1) issues.push('overlapping-player-columns');
+    }
+    if (widths.length && Math.max(...widths)-Math.min(...widths)>1) issues.push('inconsistent-number-width');
+    if (view === 'table') for (const column of starts) {
+        if (column.length && Math.max(...column)-Math.min(...column)>1) issues.push('unaligned-table-player-column');
+    }
+    const scores = [...screen.querySelectorAll('.tv-score')].map(score => score.getBoundingClientRect().width);
+    if (scores.length && Math.max(...scores)-Math.min(...scores)>1) issues.push('inconsistent-score-width');
+    return issues;
+}

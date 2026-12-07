@@ -142,26 +142,30 @@ button[aria-pressed="true"] {
   overflow: visible;
 }
 .tv-match-header {
-  padding: 0.4em 0.5em;
+  padding: 0.35em 0.45em;
   background: #e6edf6;
-  border-top: 4px solid #ee632f;
+  border-top: 3px solid #ee632f;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-weight: 800;
+  font-weight: 700;
   color: #bd4215;
-  font-size: 1.1em;
+  font-size: 1em;
   border-radius: 7px 7px 0 0;
 }
 .tv-match-status {
   color: #52627a;
-  font-size: 0.6em;
+  font-size: 0.65em;
+  line-height: 1.15;
   margin-left: 6px;
+  padding: 0.25em 0.45em;
+  border-radius: 4px;
+  background: #fff;
 }
 .tv-side {
   display: flex;
   align-items: center;
-  padding: 0.45em 0.5em;
+  padding: 0.35em 0.4em;
   min-width: 0;
 }
 .tv-side + .tv-side {
@@ -169,18 +173,26 @@ button[aria-pressed="true"] {
 }
 .tv-team-name {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex: 1;
   min-width: 0;
   font-size: 1em;
-  line-height: 1.18;
+  line-height: 1.12;
 }
 .tv-team-number {
-  display: inline-block;
-  color: #52627a;
-  font-size: 0.7em;
-  line-height: 1.2;
-  margin-right: 0.4em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.45em;
+  min-height: 1.8em;
+  margin: 0 0.55em 0 0;
+  border-radius: 4px;
+  background: #edf1f7;
+  color: #40516a;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex: none;
 }
@@ -196,15 +208,22 @@ button[aria-pressed="true"] {
   word-wrap: break-word;
 }
 .tv-player + .tv-player {
-  margin-top: 0.18em;
+  margin-top: 0.05em;
 }
 .tv-score {
-  font-size: 1.3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   background: #f0f4f9;
-  border-radius: 5px;
-  min-width: 1.35em;
-  margin-left: 0.3em;
+  border-radius: 4px;
+  width: 1.6em;
+  min-width: 1.6em;
+  min-height: 1.6em;
+  margin-left: 0.25em;
   flex: none;
 }
 .tv-empty {
@@ -220,79 +239,122 @@ button[aria-pressed="true"] {
 .tv-next-columns > section {
   min-width: 0;
   flex: 1;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  padding: 0.45em;
+  background: #fff;
 }
 .tv-next-columns > section + section {
   margin-left: 16px;
 }
+.tv-next-columns > section > h2 {
+  margin-bottom: 0.4em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid #d5deea;
+}
 .tv-queue .tv-match-header {
-  font-size: 0.8em;
-  padding: 0.3em 0.5em;
+  font-size: 1em;
+  padding: 0.3em 0.4em;
 }
 .tv-queue .tv-side {
-  padding: 0.35em 0.5em;
+  padding: 0.3em 0.4em;
 }
-.tv-queue .tv-team-name {
-  font-size: 0.85em;
+.tv-queue .tv-match,
+.tv-waiting-card {
+  border: 4px solid #fff;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px #d5deea;
 }
 .tv-waiting-card {
-  border: 4px solid #f5f7fb;
-  border-radius: 8px;
-  background: #fff;
-  padding: 0.5em;
-  line-height: 1.18;
+  background: #f5f7fb;
+  padding: 0.4em;
+  line-height: 1.12;
   min-width: 0;
-  font-size: 0.85em;
-}
-.tv-waiting-card .tv-team-name {
-  border-left: 3px solid #ee632f;
-  padding-left: 0.4em;
+  font-size: 1em;
 }
 .tv-waiting-card small {
   display: block;
   color: #52627a;
-  font-size: 0.75em;
+  font-size: 0.7em;
   line-height: 1.25;
-  margin-top: 0.45em;
+  margin-top: 0.35em;
+}
+.tv-waiting-card small + small {
+  margin-top: 0.15em;
+}
+.tv-match-free {
+  display: flex;
+  flex-direction: column;
+}
+.tv-match-free .tv-match-header {
+  flex: none;
+}
+.tv-match-free .tv-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4em;
 }
 .tv-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   font-size: 1em;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  background: #fff;
 }
 .tv-table th {
-  font-size: 0.7em;
-  color: #52627a;
+  font-size: 0.74em;
+  color: #40516a;
+  background: #e6edf6;
   text-align: center;
-  font-weight: 600;
-  padding: 0.35em 0.25em;
+  font-weight: 700;
+  padding: 0.4em 0.3em;
   white-space: normal;
+  border-bottom: 1px solid #d5deea;
 }
 .tv-table th:first-child {
-  width: 4%;
+  width: 5%;
+  border-top-left-radius: 7px;
 }
 .tv-table th:nth-child(2) {
   text-align: left;
-  width: 70%;
+  width: 67%;
+}
+.tv-table th:last-child {
+  border-top-right-radius: 7px;
 }
 .tv-table td {
-  padding: 0.27em 0.3em;
+  padding: 0.23em 0.3em;
   border-bottom: 1px solid #d5deea;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  vertical-align: middle;
 }
 .tv-table td:nth-child(2) {
   text-align: left;
 }
-.tv-table tbody tr:nth-child(odd) {
-  background: #fff;
+.tv-table td:nth-child(n+3) {
+  font-weight: 600;
+}
+.tv-table tbody tr:nth-child(even) {
+  background: #f5f7fb;
+}
+.tv-table tbody tr:first-child {
+  background: #fff4ed;
+}
+.tv-table tbody tr:first-child td:first-child {
+  box-shadow: inset 3px 0 #ee632f;
+}
+.tv-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 .tv-table td:first-child {
-  font-weight: 800;
+  font-weight: 700;
   color: #bd4215;
-}
-.tv-table .tv-team-name {
-  align-items: center;
 }
 .tv-table .tv-player-names {
   display: flex;
@@ -301,16 +363,12 @@ button[aria-pressed="true"] {
 .tv-table .tv-player {
   flex: 1;
   min-width: 0;
-  padding-right: 0.8em;
+  padding-right: 0.65em;
 }
 .tv-table .tv-player + .tv-player {
   margin: 0;
   border-left: 1px solid #d5deea;
-  padding-left: 0.8em;
-}
-.tv-table .tv-team-number {
-  min-width: 2.4em;
-  margin: 0;
+  padding-left: 0.65em;
 }
 .tv-footer {
   display: flex;
@@ -398,21 +456,6 @@ button[aria-pressed="true"] {
 }
 .television .graph-team-label {
   display: block;
-}
-.television .graph-team > .tv-team-number {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.45em;
-  min-height: 1.8em;
-  margin: 0 0.55em 0 0;
-  border-radius: 4px;
-  background: #edf1f7;
-  color: #40516a;
-  font-size: 0.78em;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 .television .graph-team-label .tv-player + .tv-player {
   margin-top: 0.05em;

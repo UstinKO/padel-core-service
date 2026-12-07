@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {televisionGraphIssues} from './television-geometry.mjs';
+import {televisionGraphIssues,televisionRosterIssues} from './television-geometry.mjs';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -69,7 +69,7 @@ async function geometry(p, view) {
         if (document.documentElement.scrollHeight > innerHeight + 2) result.push('page-vertical-overflow');
         if (document.documentElement.scrollWidth > innerWidth + 2) result.push('page-horizontal-overflow');
         const screen=document.querySelector(`[data-tv-screen="${view}"]`).getBoundingClientRect();
-        const cards=[...document.querySelectorAll(view==='overview' ? '#tvCourts .tv-match' : view==='bracket' ? '.graph-positioned' : '.tv-table tbody tr')]
+        const cards=[...document.querySelectorAll(view==='overview' ? '#tvCourts .tv-match,#tvQueue .tv-match,#tvWaiting .tv-waiting-card' : view==='bracket' ? '.graph-positioned' : '.tv-table tbody tr')]
             .filter(node => node.getClientRects().length && !node.closest('[hidden],.tv-page-hidden'));
         for(const card of cards){const r=card.getBoundingClientRect();if(r.bottom>screen.bottom+2 || r.right>screen.right+2 || r.left<screen.left-2)result.push('card-outside-screen:'+card.id);}
         if(view==='bracket') for(let i=0;i<cards.length;i++) for(let j=i+1;j<cards.length;j++) {
@@ -93,6 +93,7 @@ async function geometry(p, view) {
     },view);
     assert.deepEqual(issues,[],JSON.stringify(issues));
     if(view==='bracket') assert.deepEqual(await p.evaluate(televisionGraphIssues),[]);
+    else assert.deepEqual(await p.evaluate(televisionRosterIssues,view),[]);
 }
 async function assertConnections(c,p,event) {
     const graph=await api(c,`/api/public/events/${event}/playoff-opponents`);

@@ -53,6 +53,7 @@
     function matchCard(match, title, queued = false) {
         const card = element('article', null, 'tv-match');
         if (match) card.dataset.tvMatch = match.id;
+        else card.classList.add('tv-match-free');
         const header = element('div', null, 'tv-match-header');
         header.append(element('span', title), element('span', match ? queued ? copy.queue : match.completed ? copy.saved : copy.playing : copy.free, 'tv-match-status'));
         card.append(header);
@@ -64,11 +65,11 @@
         const card = element('article', null, 'tv-waiting-card');
         card.append(pairLabel(teamDetails(waiting.team)));
         const source = waiting.source;
-        let text = source ? copy.winner + ' ' + copy.match + ' ' + source.number : copy.waiting;
-        if (source) text += ' · ' + copy.sourceCourt + ': ' + (source.court ?? copy.unassigned);
-        text += ' · ' + copy.destinationCourt + ': ' + (waiting.destinationCourt ?? copy.unassigned);
-        if (waiting.state !== 'CONFIRMED') text += ' · ' + (waiting.state === 'PRELIMINARY' ? copy.preliminary : copy.unknown);
-        card.append(element('small', text));
+        let sourceText = source ? copy.winner + ' ' + copy.match + ' ' + source.number : copy.waiting;
+        if (source) sourceText += ' · ' + copy.sourceCourt + ': ' + (source.court ?? copy.unassigned);
+        const destinationText = copy.destinationCourt + ': ' + (waiting.destinationCourt ?? copy.unassigned)
+            + (waiting.state === 'CONFIRMED' ? '' : ' · ' + (waiting.state === 'PRELIMINARY' ? copy.preliminary : copy.unknown));
+        card.append(element('small', sourceText), element('small', destinationText));
         return card;
     }
     function overview() {
@@ -78,7 +79,6 @@
         const courts = ended ? [] : Array.from({length:data.courts}, (_, index) => index + 1);
         const queued = ended ? [] : data.live.queue;
         const waiting = ended ? [] : data.bracket.waiting || [];
-        byId('tvCourts').style.gridTemplateColumns = 'repeat(' + Math.min(5, courts.length || 1) + ', minmax(0, 1fr))';
         byId('tvCourts').dataset.count = courts.length;
         byId('tvCourts').replaceChildren(...courts.map(number =>
             matchCard(active.find(match => match.court === number), copy.court + ' ' + number)));
@@ -92,7 +92,7 @@
             const list = byId(id);
             list.style.display = 'flex';
             list.style.flexWrap = 'wrap';
-            const columns = Math.min(id === 'tvCourts' ? 5 : 3, count || 1);
+            const columns = Math.min(id === 'tvCourts' ? 5 : count === 4 ? 2 : 3, count || 1);
             [...list.children].forEach(card => {card.style.width = (100 / columns) + '%';});
             if (id !== 'tvCourts') list.parentElement.style.flex = Math.max(1, count);
         }
