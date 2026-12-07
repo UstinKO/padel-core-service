@@ -1,1 +1,74 @@
-<!doctype html><html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>1-Padel · 2026</title><link rel="stylesheet" href="/css/community-awards.css"></head><body><main class="section"><div class="wrap"><h1  th:text="#{yearend.admin}">Награды — допуск и предложения</h1><p  th:text="#{yearend.adminNote}">Подтверждай профили после личной сверки. Категория D не определяет допуск. Повторное сохранение заменяет оба признака.</p><form id="award-admission"><label for="admission-id" th:text="#{yearend.playerId}">Номер профиля</label><input id="admission-id" type="number" min="1" required><label><input id="admission-voter" type="checkbox"><span  th:text="#{yearend.voter}">Подтверждённая голосующая</span></label><label><input id="admission-candidate" type="checkbox"><span  th:text="#{yearend.candidate}">Подтверждённая кандидатка</span></label><button type="submit" class="btn btn-dark" th:text="#{yearend.admit}">Сохранить допуск</button></form><p id="admin-status" role="status"></p><ul id="admission-list"></ul><h2  th:text="#{yearend.proposals}">Предложения организатору</h2><div id="proposal-list"></div><div hidden><span data-message="error" th:text="#{yearend.error}"></span><span data-message="savedOk" th:text="#{yearend.savedOk}"></span></div></div></main><script src="/js/community-awards-admin.js" defer></script></body></html>
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title th:text="#{yearend.resultsNav}"></title>
+  <link rel="stylesheet" href="/css/community-awards.css">
+  <link rel="stylesheet" href="/css/community-awards-admin.css">
+</head>
+<body class="awards-admin">
+<main class="section"><div class="wrap">
+  <nav class="awards-admin-nav">
+    <a th:href="@{/admin}" th:text="#{yearend.backToAdmin}"></a>
+    <span><a href="?lang=es" lang="es">ES</a> · <a href="?lang=ru" lang="ru">RU</a> · <a href="?lang=en" lang="en">EN</a></span>
+  </nav>
+  <h1 th:text="#{yearend.adminTitle}"></h1>
+  <section id="award-results" aria-labelledby="results-heading" aria-busy="true">
+    <div class="results-heading">
+      <h2 id="results-heading" th:text="#{yearend.resultsTitle}"></h2>
+      <button id="results-refresh" type="button" class="btn btn-dark" th:text="#{yearend.resultsRefresh}"></button>
+    </div>
+    <p th:text="#{yearend.resultsPrivate}"></p>
+    <p id="results-status" role="status" th:text="#{yearend.resultsLoading}"></p>
+    <dl id="results-meta" class="results-meta" hidden>
+      <div><dt th:text="#{yearend.resultsState}"></dt><dd id="results-state"></dd></div>
+      <div><dt th:text="#{yearend.resultsDeadline}"></dt><dd id="results-deadline"></dd></div>
+      <div><dt th:text="#{yearend.resultsUpdated}"></dt><dd id="results-updated"></dd></div>
+    </dl>
+    <div id="results-categories" class="results-categories"></div>
+  </section>
+  <section class="awards-admin-settings">
+    <h2 th:text="#{yearend.admin}"></h2>
+    <p th:text="#{yearend.adminNote}"></p>
+    <form id="award-admission">
+      <label for="admission-id" th:text="#{yearend.playerId}"></label>
+      <input id="admission-id" type="number" min="1" required>
+      <label><input id="admission-voter" type="checkbox"><span th:text="#{yearend.voter}"></span></label>
+      <label><input id="admission-candidate" type="checkbox"><span th:text="#{yearend.candidate}"></span></label>
+      <button type="submit" class="btn btn-dark" th:text="#{yearend.admit}"></button>
+    </form>
+    <p id="admin-status" role="status"></p><ul id="admission-list"></ul>
+    <h2 th:text="#{yearend.proposals}"></h2><div id="proposal-list"></div>
+  </section>
+</div></main>
+<template id="results-category-template">
+  <section class="result-card">
+    <h3 data-result-title></h3>
+    <p><span th:text="#{yearend.resultsTotal}"></span>: <strong data-result-total></strong></p>
+    <p data-result-empty hidden th:text="#{yearend.resultsEmpty}"></p>
+    <table>
+      <thead><tr><th scope="col" th:text="#{yearend.resultsCandidate}"></th><th scope="col" th:text="#{yearend.resultsVotes}"></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</template>
+<div hidden>
+  <span data-message="error" th:text="#{yearend.error}"></span>
+  <span data-message="savedOk" th:text="#{yearend.savedOk}"></span>
+  <span data-message="resultsLoading" th:text="#{yearend.resultsLoading}"></span>
+  <span data-message="resultsError" th:text="#{yearend.resultsError}"></span>
+  <span data-message="resultsOpen" th:text="#{yearend.resultsOpen}"></span>
+  <span data-message="resultsClosed" th:text="#{yearend.resultsClosed}"></span>
+  <span data-message="resultsLeader" th:text="#{yearend.resultsLeader}"></span>
+  <span data-message="resultsTied" th:text="#{yearend.resultsTied}"></span>
+  <span data-message="withoutProfile" th:text="#{yearend.withoutProfile}"></span>
+  <span data-message="STABILITY" th:text="#{yearend.STABILITY}"></span>
+  <span data-message="OPPONENTS_NIGHTMARE" th:text="#{yearend.OPPONENTS_NIGHTMARE}"></span>
+  <span data-message="DREAM_PARTNER" th:text="#{yearend.DREAM_PARTNER}"></span>
+  <span data-message="WOMEN_PLAYER_YEAR" th:text="#{yearend.WOMEN_PLAYER_YEAR}"></span>
+  <span data-message="FIRE_ON_COURT" th:text="#{yearend.FIRE_ON_COURT}"></span>
+</div>
+<script src="/js/community-awards-admin.js" defer></script>
+</body></html>

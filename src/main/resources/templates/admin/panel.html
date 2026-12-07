@@ -206,6 +206,7 @@
 
         <!-- Acciones rápidas -->
         <div class="admin-actions" style="justify-content: center; margin-top: 2rem;">
+            <a class="btn btn-outline" th:href="@{/admin/community/awards}" th:text="#{yearend.resultsNav}"></a>
         <a sec:authorize="hasRole('SUPER_ADMIN')" class="btn btn-secondary" th:href="@{/admin/telegram/messages}" th:text="#{telegram.compose.title}"></a>
             <a th:unless="${isAdminRole}" href="/admin/tournaments/new" class="btn btn-primary">
                 <i class="fas fa-plus-circle"></i>

@@ -58,7 +58,11 @@ class AwardTemplateTest {
             assertThat(html).doesNotContain("Awards <Target>","type=\"radio\"");
             var output=Path.of("target/community-awards-qa");Files.createDirectories(output);Files.writeString(output.resolve(language+".html"),html);
             var admin=engine.process("community/awards-admin",context);
-            assertThat(admin).contains("award-admission","community-awards-admin.js").doesNotContain("??yearend");
+            assertThat(admin).contains("award-admission", "community-awards-admin.js", "results-category-template",
+                    "results-refresh", "results-meta", messages.getProperty("yearend.resultsTitle"),
+                    messages.getProperty("yearend.resultsPrivate"), messages.getProperty("yearend.resultsTied"))
+                    .doesNotContain("??yearend", "th:text=");
+            Files.writeString(output.resolve("admin-"+language+".html"), admin);
         }
     }
 }
