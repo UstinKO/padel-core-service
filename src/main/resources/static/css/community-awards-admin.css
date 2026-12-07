@@ -18,6 +18,16 @@
 .result-candidate-name, .result-leader, .result-guest { display: block; }
 .result-leader { font-size: .75rem; font-weight: 700; margin-top: 6px; }
 .result-guest { font-size: .75rem; color: var(--muted); margin-top: 4px; }
+.breakdown-toggle { margin-top: 20px; max-width: 100%; white-space: normal; }
+.result-breakdown { margin-top: 16px; border-top: 1px solid var(--line); }
+.result-breakdown dl { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.result-breakdown dt, .result-profile-id { color: var(--muted); font-size: .75rem; }
+.result-breakdown dd { margin: 4px 0 0; font-weight: 700; }
+.result-profile-id { display: block; margin-top: 4px; }
+.result-breakdown table { font-size: .8125rem; }
+.result-breakdown th:last-child, .result-breakdown td:last-child { width: 28%; text-align: left; }
+.breakdown-caption { text-align: left; font-weight: 700; padding-bottom: 8px; }
+.breakdown-warning { font-weight: 700; padding: 12px; background: #fff0d5; border-radius: 8px; }
 .awards-admin-settings { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
 .awards-admin-settings form { display: grid; gap: 14px; max-width: 520px; }
 .awards-admin-settings input[type=number] { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
