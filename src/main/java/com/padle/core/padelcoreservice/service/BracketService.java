@@ -1,21 +1,28 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.BracketMatchDto;
-import com.padle.core.padelcoreservice.dto.MatchDto;
-import com.padle.core.persistence.conduct.bracket.Match;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.conduct.bracket.ClassicMatchData;
+import com.padle.core.application.conduct.bracket.ClassicMatches;
+import com.padle.core.application.conduct.bracket.ClassicMatches.NewMatch;
 import com.padle.core.application.conduct.bracket.MatchStatus;
 import com.padle.core.application.conduct.bracket.MatchType;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.bracket.MatchRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.padelcoreservice.dto.BracketMatchDto;
+import com.padle.core.padelcoreservice.mapper.MatchMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -23,225 +30,106 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class BracketService {
 
-    private final MatchRepository matchRepository;
-    private final TournamentRepository tournamentRepository;
-    private final PlayerService playerService;
+    private final ClassicMatches matches;
+    private final MatchMapper matchMapper;
+    private final PlayerProfiles playerProfiles;
 
-    /**
-     * Obtiene la bracket completa de un torneo
-     */
     public List<List<BracketMatchDto>> getTournamentBracket(Long tournamentId) {
-        log.info("Generando bracket para torneo: {}", tournamentId);
+        requireTournamentType(tournamentId);
+        Map<Integer, List<ClassicMatchData>> byRound = matches.findByTournamentId(tournamentId).stream()
+                .collect(Collectors.groupingBy(ClassicMatchData::ronda));
+        int maxRound = byRound.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new RuntimeException("Torneo no encontrado"));
-
-        List<Match> matches = matchRepository.findByTournamentId(tournamentId);
-
-        // Organizar por rondas
-        Map<Integer, List<Match>> matchesByRound = matches.stream()
-                .collect(Collectors.groupingBy(Match::getRonda));
-
-        // Determinar número de rondas
-        int maxRound = matchesByRound.keySet().stream()
-                .max(Integer::compareTo)
-                .orElse(0);
-
-        List<List<BracketMatchDto>> bracket = new ArrayList<>();
-
-        for (int ronda = 1; ronda <= maxRound; ronda++) {
-            List<Match> roundMatches = matchesByRound.getOrDefault(ronda, new ArrayList<>());
-
-            // Ordenar por número de partido
-            roundMatches.sort(Comparator.comparing(Match::getPartidoNumero));
-
-            List<BracketMatchDto> roundDto = roundMatches.stream()
-                    .map(this::convertToBracketDto)
-                    .collect(Collectors.toList());
-
-            bracket.add(roundDto);
-        }
-
-        return bracket;
+        return IntStream.rangeClosed(1, maxRound).mapToObj(round -> byRound.getOrDefault(round, List.of()).stream()
+                        .sorted(Comparator.comparing(ClassicMatchData::partidoNumero))
+                        .map(this::mapToBracketDto)
+                        .toList())
+                .toList();
     }
 
-    /**
-     * Obtiene el próximo partido de un jugador
-     */
     public Optional<BracketMatchDto> getNextMatchForPlayer(Long playerId) {
-        // Buscar partidos programados donde el jugador participa
-        List<Match> upcomingMatches = matchRepository.findAllMatchesByPlayerId(playerId).stream()
-                .filter(m -> m.getEstado() == MatchStatus.PROGRAMADO)
-                .filter(m -> m.getFechaProgramada() != null)
-                .filter(m -> m.getFechaProgramada().isAfter(java.time.LocalDateTime.now()))
-                .sorted(Comparator.comparing(Match::getFechaProgramada))
-                .collect(Collectors.toList());
-
-        if (upcomingMatches.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(convertToBracketDto(upcomingMatches.get(0)));
+        return matches.findByPlayerId(playerId).stream()
+                .filter(match -> match.estado() == MatchStatus.PROGRAMADO)
+                .filter(match -> Objects.nonNull(match.fechaProgramada())
+                        && match.fechaProgramada().isAfter(LocalDateTime.now()))
+                .min(Comparator.comparing(ClassicMatchData::fechaProgramada))
+                .map(this::mapToBracketDto);
     }
 
-    /**
-     * Genera la bracket inicial para un torneo
-     */
     @Transactional
     public void generateInitialBracket(Long tournamentId, List<Long> playerIds) {
-        log.info("Generando bracket inicial para torneo: {}", tournamentId);
+        MatchType type = requireTournamentType(tournamentId) == TournamentType.KING_OF_COURT
+                ? MatchType.INDIVIDUAL
+                : MatchType.PAREJAS;
+        List<NewMatch> initialMatches = Stream.iterate(new Round(1, playerIds.size() / 2),
+                        round -> round.matchCount() > 0, round -> new Round(round.number() + 1, round.matchCount() / 2))
+                .flatMap(round -> generateRound(tournamentId, playerIds, type, round))
+                .toList();
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new RuntimeException("Torneo no encontrado"));
-
-        int numPlayers = playerIds.size();
-        int numRondas = (int) Math.ceil(Math.log(numPlayers) / Math.log(2));
-        int totalMatches = numPlayers - 1;
-
-        // Determinar número de partidos en primera ronda
-        int matchesInFirstRound = numPlayers / 2;
-
-        // Crear partidos de primera ronda
-        for (int i = 0; i < matchesInFirstRound; i++) {
-            Long player1Id = playerIds.get(i * 2);
-            Long player2Id = playerIds.get(i * 2 + 1);
-
-            Match match = Match.builder()
-                    .tournamentId(tournamentId)
-                    .ronda(1)
-                    .partidoNumero(i + 1)
-                    .tipo(tournament.getTipo() == TournamentType.KING_OF_COURT ?
-                            MatchType.INDIVIDUAL :
-                            MatchType.PAREJAS)
-                    .player1Id(player1Id)
-                    .player2Id(player2Id)
-                    .estado(MatchStatus.PROGRAMADO)
-                    .build();
-
-            matchRepository.save(match);
-        }
-
-        // Crear partidos de rondas siguientes (vacíos, se llenarán con ganadores)
-        int partidosPorRonda = matchesInFirstRound;
-        for (int ronda = 2; ronda <= numRondas; ronda++) {
-            partidosPorRonda = partidosPorRonda / 2;
-            for (int i = 0; i < partidosPorRonda; i++) {
-                Match match = Match.builder()
-                        .tournamentId(tournamentId)
-                        .ronda(ronda)
-                        .partidoNumero(i + 1)
-                        .tipo(tournament.getTipo() == TournamentType.KING_OF_COURT ?
-                                MatchType.INDIVIDUAL :
-                                MatchType.PAREJAS)
-                        .estado(MatchStatus.PROGRAMADO)
-                        .build();
-
-                matchRepository.save(match);
-            }
-        }
-
-        log.info("Bracket inicial generado con {} partidos", totalMatches);
+        matches.create(initialMatches);
+        log.info("Сгенерирована сетка турнира {}, матчей: {}", tournamentId, initialMatches.size());
     }
 
-    /**
-     * Avanza al ganador al siguiente partido
-     */
+    private static Stream<NewMatch> generateRound(Long tournamentId, List<Long> playerIds, MatchType type, Round round) {
+        return IntStream.range(0, round.matchCount()).mapToObj(index -> new NewMatch(
+                tournamentId, round.number(), index + 1, type,
+                round.number() == 1 ? playerIds.get(index * 2) : null,
+                round.number() == 1 ? playerIds.get(index * 2 + 1) : null));
+    }
+
     @Transactional
     public void advanceWinner(Long matchId, Long winnerId) {
-        Match currentMatch = matchRepository.findById(matchId)
+        ClassicMatchData current = matches.findById(matchId)
                 .orElseThrow(() -> new RuntimeException("Partido no encontrado"));
+        findNextMatch(current).ifPresent(next -> putWinnerInFirstFreeSlot(next, winnerId));
+    }
 
-        // Buscar el siguiente partido
-        Optional<Match> nextMatch = findNextMatch(currentMatch);
-
-        if (nextMatch.isPresent()) {
-            Match next = nextMatch.get();
-
-            // Asignar el ganador al siguiente partido
-            if (next.getPlayer1Id() == null) {
-                next.setPlayer1Id(winnerId);
-            } else if (next.getPlayer2Id() == null) {
-                next.setPlayer2Id(winnerId);
-            }
-
-            matchRepository.save(next);
-            log.info("Ganador {} avanzado al siguiente partido", winnerId);
+    private void putWinnerInFirstFreeSlot(ClassicMatchData match, Long winnerId) {
+        if (match.player1Id() == null) {
+            matches.updatePlayers(match.id(), winnerId, match.player2Id());
+        } else if (match.player2Id() == null) {
+            matches.updatePlayers(match.id(), match.player1Id(), winnerId);
         }
     }
 
-    private Optional<Match> findNextMatch(Match currentMatch) {
-        int siguienteRonda = currentMatch.getRonda() + 1;
-        int partidoDestino = (int) Math.ceil(currentMatch.getPartidoNumero() / 2.0);
-
-        return matchRepository.findByTournamentIdAndRondaAndPartidoNumero(
-                currentMatch.getTournamentId(), siguienteRonda, partidoDestino);
+    private TournamentType requireTournamentType(Long tournamentId) {
+        return matches.findTournamentType(tournamentId)
+                .orElseThrow(() -> new RuntimeException("Torneo no encontrado"));
     }
 
-    private BracketMatchDto convertToBracketDto(Match match) {
-        BracketMatchDto dto = new BracketMatchDto();
-        dto.setId(match.getId());
-        dto.setTournamentId(match.getTournamentId());
-        dto.setRonda(match.getRonda());
-        dto.setPartidoNumero(match.getPartidoNumero());
-        dto.setTipo(match.getTipo().toString());
+    private Optional<ClassicMatchData> findNextMatch(ClassicMatchData match) {
+        int nextRound = match.ronda() + 1;
+        int nextMatchNumber = (int) Math.ceil(match.partidoNumero() / 2.0);
+        return matches.findByPosition(match.tournamentId(), nextRound, nextMatchNumber);
+    }
 
-        // Jugadores
-        if (match.getPlayer1Id() != null) {
-            dto.setPlayer1Id(match.getPlayer1Id());
-            playerService.getPlayerById(match.getPlayer1Id())
-                    .ifPresent(p -> {
-                        dto.setPlayer1Nombre(p.getNombre());
-                        dto.setPlayer1Apellido(p.getApellido());
-                        dto.setPlayer1NombreCompleto(p.getNombreCompleto());
-                        dto.setPlayer1Email(p.getEmail());
-                    });
-        }
+    private BracketMatchDto mapToBracketDto(ClassicMatchData match) {
+        BracketMatchDto dto = matchMapper.toBracketDto(match);
 
-        if (match.getPlayer2Id() != null) {
-            dto.setPlayer2Id(match.getPlayer2Id());
-            playerService.getPlayerById(match.getPlayer2Id())
-                    .ifPresent(p -> {
-                        dto.setPlayer2Nombre(p.getNombre());
-                        dto.setPlayer2Apellido(p.getApellido());
-                        dto.setPlayer2NombreCompleto(p.getNombreCompleto());
-                        dto.setPlayer2Email(p.getEmail());
-                    });
-        }
+        Optional.ofNullable(match.player1Id()).flatMap(playerProfiles::findById).ifPresent(player -> {
+            dto.setPlayer1Nombre(player.nombre());
+            dto.setPlayer1Apellido(player.apellido());
+            dto.setPlayer1NombreCompleto(player.getNombreCompleto());
+            dto.setPlayer1Email(player.email());
+        });
+        Optional.ofNullable(match.player2Id()).flatMap(playerProfiles::findById).ifPresent(player -> {
+            dto.setPlayer2Nombre(player.nombre());
+            dto.setPlayer2Apellido(player.apellido());
+            dto.setPlayer2NombreCompleto(player.getNombreCompleto());
+            dto.setPlayer2Email(player.email());
+        });
+        Optional.ofNullable(match.ganadorId()).flatMap(playerProfiles::findById)
+                .ifPresent(player -> dto.setGanadorNombre(player.getNombreCompleto()));
 
-        // Resultados
-        dto.setSet1Equipo1(match.getSet1Equipo1());
-        dto.setSet1Equipo2(match.getSet1Equipo2());
-        dto.setSet2Equipo1(match.getSet2Equipo1());
-        dto.setSet2Equipo2(match.getSet2Equipo2());
-        dto.setSet3Equipo1(match.getSet3Equipo1());
-        dto.setSet3Equipo2(match.getSet3Equipo2());
-        dto.setSuperSetEquipo1(match.getSuperSetEquipo1());
-        dto.setSuperSetEquipo2(match.getSuperSetEquipo2());
-
-        dto.setGanadorId(match.getGanadorId());
-        if (match.getGanadorId() != null) {
-            playerService.getPlayerById(match.getGanadorId())
-                    .ifPresent(p -> dto.setGanadorNombre(p.getNombreCompleto()));
-        }
-
-        dto.setEstado(match.getEstado().toString());
-        dto.setFechaProgramada(match.getFechaProgramada());
-        dto.setFechaInicio(match.getFechaInicio());
-        dto.setFechaFin(match.getFechaFin());
-        dto.setCancha(match.getCancha());
-
-        dto.setIsFinalizado(match.isFinalizado());
-        dto.setIsEnCurso(match.isEnCurso());
-        dto.setIsProgramado(match.getEstado() == MatchStatus.PROGRAMADO);
-        dto.setResultadoString(match.getResultadoString());
-
-        // Encontrar siguiente partido
         findNextMatch(match).ifPresent(next -> {
-            dto.setSiguientePartidoId(next.getId());
-            dto.setSiguientePartidoRonda(next.getRonda());
-            dto.setSiguientePartidoNumero(next.getPartidoNumero());
+            dto.setSiguientePartidoId(next.id());
+            dto.setSiguientePartidoRonda(next.ronda());
+            dto.setSiguientePartidoNumero(next.partidoNumero());
         });
 
         return dto;
+    }
+
+    private record Round(int number, int matchCount) {
     }
 }

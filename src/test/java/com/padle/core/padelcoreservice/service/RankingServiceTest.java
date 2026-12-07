@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.ranking.ClassicMatchScore;
 import com.padle.core.application.ranking.RankingService;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.dto.MatchDto;
-import com.padle.core.padelcoreservice.mapper.MatchMapper;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.conduct.bracket.Match;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -59,8 +59,6 @@ class RankingServiceTest {
     @Autowired
     private RankingService rankingService;
     @Autowired
-    private MatchMapper matchMapper;
-    @Autowired
     private MatchService matchService;
     @Autowired
     private RankingRepository rankingRepository;
@@ -80,9 +78,9 @@ class RankingServiceTest {
     @Test
     void registrarVictoria_jugadorSinRankingPrevio_creaRankingConRachasEnCero() {
         PlayerPadel player = createPlayer();
-        Match match = createMatch();
+        var score = new ClassicMatchScore(1, null, null, null, null, null, null);
 
-        assertThatCode(() -> rankingService.registrarVictoria(player.getId(), matchMapper.toRankingScore(match)))
+        assertThatCode(() -> rankingService.registrarVictoria(player.getId(), score))
                 .doesNotThrowAnyException();
 
         Ranking ranking = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
@@ -94,9 +92,9 @@ class RankingServiceTest {
     @Test
     void registrarDerrota_jugadorSinRankingPrevio_creaRankingConRachasEnCero() {
         PlayerPadel player = createPlayer();
-        Match match = createMatch();
+        var score = new ClassicMatchScore(1, null, null, null, null, null, null);
 
-        assertThatCode(() -> rankingService.registrarDerrota(player.getId(), matchMapper.toRankingScore(match)))
+        assertThatCode(() -> rankingService.registrarDerrota(player.getId(), score))
                 .doesNotThrowAnyException();
 
         Ranking ranking = rankingRepository.findByPlayerId(player.getId()).orElseThrow();
@@ -119,12 +117,11 @@ class RankingServiceTest {
 
     @Test
     void updateMatchResult_jugadoresSinRankingPrevio_flujoCompletoNoFalla() {
-        // Сквозной сценарий: MatchService.updateMatchResult (тот же путь, что
-        // POST /admin/tournaments/{id}/matches/{matchId}) для двух игроков, у которых ещё нет
-        // строки в ranking_db.
         PlayerPadel winner = createPlayer();
         PlayerPadel loser = createPlayer();
         Match match = createMatch(winner.getId(), loser.getId());
+        match.setCancha("Cancha 3");
+        match.setArbitro("Test Referee");
 
         MatchDto resultDto = MatchDto.builder()
                 .set1Equipo1(6)
@@ -133,12 +130,19 @@ class RankingServiceTest {
                 .set2Equipo2(3)
                 .build();
 
-        assertThatCode(() -> matchService.updateMatchResult(match.getId(), resultDto))
-                .doesNotThrowAnyException();
+        MatchDto updated = matchService.updateMatchResult(match.getId(), resultDto);
+        assertThat(updated.getResultadoString()).isEqualTo("6-2, 6-3");
+        entityManager.flush();
+        entityManager.clear();
 
         Match persisted = matchRepository.findById(match.getId()).orElseThrow();
         assertThat(persisted.getEstado()).isEqualTo(MatchStatus.FINALIZADO);
         assertThat(persisted.getGanadorId()).isEqualTo(winner.getId());
+        assertThat(persisted.getPerdedorId()).isEqualTo(loser.getId());
+        assertThat(persisted.getPuntosEquipo1()).isEqualTo(12);
+        assertThat(persisted.getPuntosEquipo2()).isEqualTo(5);
+        assertThat(persisted.getCancha()).isEqualTo("Cancha 3");
+        assertThat(persisted.getArbitro()).isEqualTo("Test Referee");
 
         Ranking winnerRanking = rankingRepository.findByPlayerId(winner.getId()).orElseThrow();
         Ranking loserRanking = rankingRepository.findByPlayerId(loser.getId()).orElseThrow();
@@ -213,10 +217,6 @@ class RankingServiceTest {
                 .preferredLocale("es")
                 .nivelJugador(Nivel.C9)
                 .build());
-    }
-
-    private Match createMatch() {
-        return createMatch(null, null);
     }
 
     private Match createMatch(Long player1Id, Long player2Id) {

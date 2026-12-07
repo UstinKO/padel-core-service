@@ -59,7 +59,8 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
     AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
 }
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
-BRACKET_CLASSES = {BRACKET_MATCH, PERSISTENCE + 'conduct/bracket/MatchRepository.class'}
+BRACKET_CLASSES = {PERSISTENCE + 'conduct/bracket/' + name + '.class' for name in (
+    'Match', 'MatchRepository', 'JpaClassicMatches', 'ClassicMatchStorageMapper', 'ClassicMatchStorageMapperImpl')}
 PARTICIPATION = PERSISTENCE + 'registration/'
 PAIR_PROPOSAL_ADAPTER = PARTICIPATION + 'JdbcPairProposalResponses'
 PAIR_NOTICE_ADAPTER = PARTICIPATION + 'JdbcPairReplacementNotices'
@@ -151,7 +152,9 @@ EMAIL_CLIENT_CONTRACTS = {
 }
 PUBLIC_LIVE_PORT = b'com/padle/core/application/conduct/live/PublicLiveData'
 HISTORY_PORT = b'com/padle/core/application/conduct/history/'
-PUBLIC_LIVE_CLIENT_CONTRACTS = {
+CLASSIC_MATCHES_PORT = b'com/padle/core/application/conduct/bracket/ClassicMatches'
+CLASSIC_MATCH_DATA = b'com/padle/core/application/conduct/bracket/ClassicMatchData'
+CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),
@@ -160,6 +163,10 @@ PUBLIC_LIVE_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'mapper/PublicLiveMapperImpl': (PUBLIC_LIVE_PORT + b'$KingPlayer',),
     CLASSES + LEGACY + 'service/conduct/TournamentConductHistory': (
         HISTORY_PORT + b'ConductResultTarget', HISTORY_PORT + b'ConductSnapshots', HISTORY_PORT + b'ConductVersions'),
+    CLASSES + LEGACY + 'service/BracketService': (CLASSIC_MATCHES_PORT, CLASSIC_MATCH_DATA),
+    CLASSES + LEGACY + 'service/MatchService': (CLASSIC_MATCHES_PORT, CLASSIC_MATCH_DATA),
+    CLASSES + LEGACY + 'mapper/MatchMapper': (CLASSIC_MATCH_DATA,),
+    CLASSES + LEGACY + 'mapper/MatchMapperImpl': (CLASSIC_MATCH_DATA,),
 }
 REGISTRATION_SCENARIOS = {CLASSES + LEGACY + name for name in (
     'service/IndividualRegistrationService', 'service/TournamentParticipationService',
@@ -338,10 +345,10 @@ def check_archive(path, source):
             path = client + '.class'
             if path not in names or any(contract not in app.read(path) for contract in contracts):
                 raise ValueError('Клиент почтовых уведомлений должен использовать прикладные контракты: ' + client)
-        for client, contracts in PUBLIC_LIVE_CLIENT_CONTRACTS.items():
+        for client, contracts in CONDUCT_CLIENT_CONTRACTS.items():
             path = client + '.class'
             if path not in names or any(contract not in app.read(path) for contract in contracts):
-                raise ValueError('Клиент публичного табло или истории должен использовать прикладные контракты: ' + client)
+                raise ValueError('Клиент проведения должен использовать прикладной контракт: ' + client)
         missing_identity = {client + '.class' for client in IDENTITY_CLIENTS}.difference(names)
         if missing_identity:
             raise ValueError('В bootstrap отсутствуют клиенты identity: ' + ', '.join(sorted(missing_identity)))
@@ -379,10 +386,10 @@ def check_archive(path, source):
                         marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL + (
                             b'org/hibernate/', b'SELECT ', b'/service/LegacyGuestPartnerNotice')):
                     raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
-                if enclosing_class in PUBLIC_LIVE_CLIENT_CONTRACTS and (
-                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/',))
+                if enclosing_class in CONDUCT_CLIENT_CONTRACTS and (
+                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/', b'matches_db'))
                         or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
-                    raise ValueError('Клиент публичного табло или истории обращается к БД в обход порта: ' + name)
+                    raise ValueError('Клиент проведения обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(
                         marker in code for marker in (b'/conduct/americano/AmericanoMatchRepository',
                                                       b'/conduct/kingofcourt/TournamentKingOfCourtRepository',

@@ -138,31 +138,6 @@ public class Match {
         return tipo == MatchType.PAREJAS;
     }
 
-    public boolean isFinalizado() {
-        return estado == MatchStatus.FINALIZADO;
-    }
-
-    public boolean isEnCurso() {
-        return estado == MatchStatus.EN_CURSO;
-    }
-
-    public String getResultadoString() {
-        StringBuilder resultado = new StringBuilder();
-        if (set1Equipo1 != null && set1Equipo2 != null) {
-            resultado.append(set1Equipo1).append("-").append(set1Equipo2);
-        }
-        if (set2Equipo1 != null && set2Equipo2 != null) {
-            resultado.append(", ").append(set2Equipo1).append("-").append(set2Equipo2);
-        }
-        if (set3Equipo1 != null && set3Equipo2 != null) {
-            resultado.append(", ").append(set3Equipo1).append("-").append(set3Equipo2);
-        }
-        if (superSetEquipo1 != null && superSetEquipo2 != null) {
-            resultado.append(", super: ").append(superSetEquipo1).append("-").append(superSetEquipo2);
-        }
-        return resultado.toString();
-    }
-
     public String getGanadorNombre() {
         if (ganadorId == null) return "Por definir";
         if (isPartidoIndividual()) {
@@ -171,14 +146,5 @@ public class Match {
             // Para parejas, habría que buscar los nombres
             return "Equipo " + ganadorId;
         }
-    }
-
-    public Integer getTotalSetsJugados() {
-        int total = 0;
-        if (set1Equipo1 != null) total++;
-        if (set2Equipo1 != null) total++;
-        if (set3Equipo1 != null) total++;
-        if (superSetEquipo1 != null) total++;
-        return total;
     }
 }

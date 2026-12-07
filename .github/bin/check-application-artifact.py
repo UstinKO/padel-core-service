@@ -68,7 +68,8 @@ REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'PlayerTournamentReads$Registration', 'PlayerTournamentReads$TournamentSnapshot',
     'TournamentEmailReminders', 'TournamentEmailReminders$Candidate', 'TournamentEmailReminders$Recipient'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
-    'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
+    'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus', 'ClassicMatchData',
+    'ClassicMatches', 'ClassicMatches$NewMatch', 'ClassicMatches$Score', 'ClassicMatches$Result'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
     'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
