@@ -17,6 +17,11 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Статистика записей Telegram: порт `PlayerTelegramBookingStatistics` в application,
+JDBC-журнал и миграция v1.106 в persistence. Существующий сценарий записи сохраняет
+факт только для CREATED в общей транзакции; контроллер выдаёт агрегаты SUPER_ADMIN.
+Контракт — `docs/endpoints/player-telegram.md`, объём — LFPT-1869.
+
 Запись Telegram: `PlayerTelegramBookings` маршрутизирует `b:`, `PlayerTelegramBookingService`
 читает `PublicTournamentCatalog` и вызывает прежний `TournamentService.registerPlayer`
 с подписанным снимком и блокировкой связи/турнира. Отдельный флаг записи выключен;

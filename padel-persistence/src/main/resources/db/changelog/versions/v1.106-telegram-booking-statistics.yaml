@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.106-telegram-booking-statistics
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE player_telegram_booking_facts (
+                registration_id BIGINT NOT NULL CHECK (registration_id > 0),
+                cancellation_version BIGINT NOT NULL CHECK (cancellation_version >= 0),
+                player_id BIGINT NOT NULL CHECK (player_id > 0),
+                placement VARCHAR(20) NOT NULL CHECK (placement IN ('CONFIRMED', 'WAITLIST')),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (registration_id, cancellation_version)
+              );
+              CREATE INDEX idx_telegram_booking_facts_created ON player_telegram_booking_facts(created_at);
