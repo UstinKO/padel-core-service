@@ -365,6 +365,9 @@
                                    th:name="'payments[' + ${iterStat.index} + '].originalAttended'"
                                    th:value="${player.attended == true}" />
                             <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalParticipationConfirmed'"
+                                   th:value="${player.participationConfirmed == true}" />
+                            <input type="hidden"
                                    th:name="'payments[' + ${iterStat.index} + '].originalPairBookingId'"
                                    th:value="${player.pairBookingId}" />
 

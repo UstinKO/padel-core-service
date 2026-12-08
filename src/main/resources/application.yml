@@ -248,6 +248,10 @@ telegram:
       enabled: ${TELEGRAM_PLAYERS_MENU_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_MENU_PILOT_ENABLED:true}
       pilot-player-id: ${TELEGRAM_PLAYERS_MENU_PILOT_PLAYER_ID:}
+    booking:
+      enabled: ${TELEGRAM_PLAYERS_BOOKING_ENABLED:false}
+      pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_PILOT_ENABLED:true}
+      pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_PILOT_PLAYER_ID:}
     receipts:
       enabled: ${TELEGRAM_PLAYERS_RECEIPTS_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_RECEIPTS_PILOT_ENABLED:true}

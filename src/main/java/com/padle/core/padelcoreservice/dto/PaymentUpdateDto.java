@@ -23,6 +23,7 @@ public class PaymentUpdateDto {
     private Boolean originalAttended;
     private UUID originalPairBookingId;
     private boolean participationConfirmed;
+    private Boolean originalParticipationConfirmed;
     private BigDecimal amount;
     private String currency;
     private PaymentStatus paymentStatus;

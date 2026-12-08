@@ -17,6 +17,11 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Запись Telegram: `PlayerTelegramBookings` маршрутизирует `b:`, `PlayerTelegramBookingService`
+читает `PublicTournamentCatalog` и вызывает прежний `TournamentService.registerPlayer`
+с подписанным снимком и блокировкой связи/турнира. Отдельный флаг записи выключен;
+парные турниры открываются на сайте. [Контракт](../docs/endpoints/player-telegram.md#запись-через-бота).
+
 Закрытая сводка наград: ссылка из `admin/panel.html` в `community/awards-admin.html`,
 `community-awards-admin.js` и отдельный CSS. Пять таблиц, ничья/ноль, статус/срок,
 очистка при отказе и обновление после закрытия. [Интерфейс](../docs/community-awards.md).
@@ -90,6 +95,13 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 Для новых потребителей отделённых сценариев используй действующий прикладной порт или сценарий. Новый storage-адаптер получает типы из application, сохраняет текущую транзакцию и общий `DataSource`. Bootstrap подключает адаптеры и может вызывать действующие переходные репозитории. Эти переходные зависимости убираются по [порядку фазы 6](../docs/modular-monolith/phase-6/README.md).
 
 После изменения владельца Java-типа проверь импорты и ссылки в JPQL, шаблонах и тестах на актуальной базе ветки. Компиляцию интеграционного дерева проверяет `./mvnw -B -DskipTests test-compile` из корня. `-DskipTests` пропускает запуск тестов, компиляция входит в сборку релиза.
+
+Принятый ответ участия в `TournamentParticipationService` также отмечает собственную
+строку оплат через `TournamentRegistrations.confirmParticipation`; явка и платежи
+не изменяются. `JpaTournamentRegistrations` очищает отметку при отмене/реактивации.
+Форма оплат передаёт `originalParticipationConfirmed`, чтобы неизменённая старая
+форма не снимала новый ответ игрока; явная ручная правка сохраняется.
+Контракт: [LFPT-1859](../specs/features/LFPT-1859-participation-checkmark.md).
 
 ## Commands
 

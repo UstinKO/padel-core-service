@@ -1,0 +1,180 @@
+package com.padle.core.padelcoreservice.telegram;
+
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.PublicTournamentCatalog;
+import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.padelcoreservice.annotation.Timed;
+import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.service.TournamentLevelPolicy;
+import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PlayerTelegramBookingService {
+    private static final long QUOTE_SECONDS = 15 * 60;
+    private final PublicTournamentCatalog catalog;
+    private final TournamentCardStore tournaments;
+    private final TournamentRegistrations registrations;
+    private final TournamentService tournamentService;
+    private final PlayerProfiles players;
+    private final PlayerTelegramStore connections;
+    private final PlayerTelegramAccess access;
+    private final PlayerTelegramMenuProperties menu;
+    private final PlayerTelegramBookingProperties properties;
+    private final PlayerTelegramProperties telegram;
+
+    public enum Category {
+        CANCHA, TRAINING, INDIVIDUAL, PAIRS;
+
+        boolean matches(Event event) {
+            boolean pair = event.modalidad() == Modalidad.DOBLES || event.tipo() == TournamentType.AMERICANO_TEAMS;
+            return switch (this) {
+                case PAIRS -> pair;
+                case CANCHA -> !pair && event.tipo() == TournamentType.CANCHA_ABIERTA;
+                case TRAINING -> !pair && event.tipo() == TournamentType.PADEL_CLINIC;
+                case INDIVIDUAL -> !pair && event.tipo() != TournamentType.CANCHA_ABIERTA
+                        && event.tipo() != TournamentType.PADEL_CLINIC;
+            };
+        }
+    }
+
+    public record Page(List<Event> events, int page, int pages) {}
+    public record Review(Profile player, Event event, boolean existing, boolean waitlist,
+                         String problemKey, String actionData) {}
+    public enum Outcome { CREATED, EXISTING, CHANGED }
+    public record Result(Outcome outcome, Event event, RegistrationStatus status, Integer waitlistPosition) {}
+
+    public Optional<Profile> actor(long userId) {
+        return linkedPlayer(userId).filter(player -> access.allowsPlayer(player.id()) && menu.allows(player.id())
+                && properties.allows(player.id()));
+    }
+
+    public Locale locale(long userId, String languageCode) {
+        return linkedPlayer(userId).map(Profile::locale)
+                .orElseGet(() -> PlayerTelegramOnboarding.language(languageCode));
+    }
+
+    private Optional<Profile> linkedPlayer(long userId) {
+        return connections.byUser(userId)
+                .filter(row -> row.enabled() && row.chatId() == userId && row.userId() == userId)
+                .flatMap(row -> players.findById(row.playerId()))
+                .filter(Profile::activo).filter(player -> !player.isGuestAccount());
+    }
+
+    @Timed(name = "telegram.booking.catalog.time", tags = {"operation=catalog"})
+    public Page page(long userId, Category category, int page) {
+        actor(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        var rows = listed().stream().filter(category::matches).toList();
+        int pages = Math.max(1, (rows.size() + 4) / 5);
+        if (page < 0 || page >= pages) throw unavailable();
+        return new Page(rows.stream().skip((long) page * 5).limit(5).toList(), page, pages);
+    }
+
+    public Review review(long userId, long eventId) {
+        return review(userId, eventId, Instant.now().getEpochSecond());
+    }
+
+    private Review review(long userId, long eventId, long issued) {
+        var player = actor(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        var event = listed().stream().filter(row -> row.id() == eventId).findFirst()
+                .orElseThrow(PlayerTelegramBookingService::unavailable);
+        var previous = registrations.forPlayer(eventId, player.id());
+        boolean existing = previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent();
+        String stamp = previous.map(row -> row.id() + ":" + row.cancellationVersion() + ":"
+                + row.status() + ":" + row.isActive() + ":" + row.registrationDate()).orElse("new");
+        String session = connections.menuSession(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        long occupied = previous.isPresent() ? registrations.confirmedCount(eventId) : registrations.activeCount(eventId);
+        String token = signature(userId + ":" + player.id() + ":" + session + ":" + issued + ":" + event + ":" + stamp + ":" + occupied);
+        String data = "b:r:" + Long.toString(eventId, 36) + ":" + Long.toString(issued, 36) + ":" + token;
+        return new Review(player, event, existing, occupied >= Objects.requireNonNullElse(event.cupoMax(), 0),
+                problem(event, player), data);
+    }
+
+    @Timed(name = "telegram.booking.register.time", tags = {"operation=register"})
+    @Transactional
+    public Result register(long userId, long eventId, long issued, String signature) {
+        connections.guardConnections();
+        var player = actor(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        tournaments.lock(eventId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        var current = review(userId, eventId, issued);
+        var previous = registrations.forPlayer(eventId, player.id());
+        var existing = previous.filter(row -> Boolean.TRUE.equals(row.isActive()));
+        if (existing.isPresent()) {
+            var row = existing.orElseThrow();
+            return new Result(Outcome.EXISTING, current.event(), row.status(), row.waitlistPosition());
+        }
+        long age = Instant.now().getEpochSecond() - issued;
+        String expected = current.actionData().substring(current.actionData().lastIndexOf(':') + 1);
+        if (age < 0 || age > QUOTE_SECONDS || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                signature.getBytes(StandardCharsets.UTF_8))) {
+            return new Result(Outcome.CHANGED, current.event(), RegistrationStatus.CANCELLED, null);
+        }
+        if (!current.problemKey().isEmpty()) throw unavailable();
+        var saved = tournamentService.registerPlayer(eventId, player.id());
+        return new Result(Outcome.CREATED, current.event(), saved.getStatus(), saved.getWaitlistPosition());
+    }
+
+    private List<Event> listed() {
+        var today = LocalDate.now(EventSchedule.zone(null)).minusDays(1);
+        var now = Instant.now();
+        return catalog.calendar(today, null).stream().filter(Event::registrationOpen)
+                .filter(row -> access.allowsEvent(row.id()))
+                .filter(row -> EventSchedule.start(row.fechaInicio(), row.horaInicio(), row.timeZone()).toInstant().isAfter(now))
+                .toList();
+    }
+
+    private String problem(Event event, Profile player) {
+        if (Category.PAIRS.matches(event)) return "booking.pairHelp";
+        if (!player.hasValidContact()) return "booking.contactRequired";
+        var category = Optional.ofNullable(event.categoriaNivel()).map(Nivel::valueOf).orElse(Nivel.SIN_ESPECIFICAR);
+        var verdict = TournamentLevelPolicy.evaluate(event.tipo(), category, player.nivelJugador()).verdict();
+        if (verdict != TournamentLevelPolicy.Verdict.ALLOWED) return "booking.levelRequired";
+        return event.cupoMax() == null || event.cupoMax() <= 0 ? "booking.unavailable" : "";
+    }
+
+    private String signature(String value) {
+        if (telegram.botToken().isBlank()) throw unavailable();
+        try {
+            var mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(telegram.botToken().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            var digest = mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, 16));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("Не удалось подписать действие записи", exception);
+        }
+    }
+
+    private static AccountException unavailable() {
+        return new AccountException(HttpStatus.CONFLICT, "TELEGRAM_BOOKING_UNAVAILABLE");
+    }
+}
