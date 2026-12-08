@@ -1,21 +1,15 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Court;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Event;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Player;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Result;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Round;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Team;
+import com.padle.core.application.conduct.points.AdditionalPoints;
 import com.padle.core.padelcoreservice.mapper.KingOfCourtMapperImpl;
-import com.padle.core.persistence.conduct.kingofcourt.CourtTeam;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourt;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResult;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStats;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRound;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtCourtRepository;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtMatchResultRepository;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStatsRepository;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtRoundRepository;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,45 +25,36 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Проверяет {@link KingOfCourtService#nextRound(Long)} на реальном графе сущностей (без
- * Spring-контекста и БД, репозитории — Mockito-моки) — что история партнёрств, построенная
+ * Проверяет {@link KingOfCourtService#nextRound(Long)} на графе проведения (без
+ * Spring-контекста и БД, порт хранения заменён Mockito-моком) — что история партнёрств, построенная
  * из фактически сыгранного раунда ({@code KingOfCourtPairingEngine}), действительно долетает до
  * выбора команд следующего раунда и позволяет избежать повтора, когда это возможно.
  */
 @ExtendWith(MockitoExtension.class)
 class KingOfCourtServiceNextRoundTest {
 
-    @Mock private TournamentKingOfCourtRepository kingRepository;
-    @Mock private KingOfCourtMatchResultRepository matchResultRepository;
-    @Mock private KingOfCourtRoundRepository roundRepository;
-    @Mock private KingOfCourtCourtRepository courtRepository;
-    @Mock private KingOfCourtPlayerStatsRepository statsRepository;
-    @Mock private TournamentRepository tournamentRepository;
-    @Mock private PlayerRepository playerRepository;
+    @Mock private KingOfCourtConduct conduct;
     @Mock private WebSocketService webSocketService;
     @Mock private TournamentAccessService tournamentAccessService;
-
-    @Mock private com.padle.core.application.conduct.points.AdditionalPoints additionalPoints;
+    @Mock private AdditionalPoints additionalPoints;
 
     private KingOfCourtService kingOfCourtService;
 
-    private PlayerPadel a, b, c, d, e, f, g, h;
-    private TournamentKingOfCourt king;
-    private KingOfCourtRound round1;
-    private List<KingOfCourtRound> persistedRounds;
+    private Player a, b, c, d, e, f, g, h;
+    private Run king;
+    private Round round1;
+    private List<Round> persistedRounds;
 
     @BeforeEach
     void setUp() {
         kingOfCourtService = new KingOfCourtService(
-                kingRepository, matchResultRepository, roundRepository, courtRepository,
-                statsRepository, tournamentRepository, playerRepository,
-                new KingOfCourtMapperImpl(), webSocketService, tournamentAccessService, additionalPoints);
+                conduct, new KingOfCourtMapperImpl(), webSocketService, tournamentAccessService, additionalPoints);
 
         a = player(1L);
         b = player(2L);
@@ -80,85 +65,87 @@ class KingOfCourtServiceNextRoundTest {
         g = player(7L);
         h = player(8L);
 
-        king = new TournamentKingOfCourt();
+        king = new Run();
         king.setId(100L);
-        king.setTournament(Tournament.builder().id(1L).build());
+        king.setTournament(new Event(1L, "", false, false, null, null, null));
         king.setMaxCourts(2);
         king.setCalibrationRounds(0);
         king.setCurrentRound(1);
         king.setIsActive(true);
         king.setIsFinished(false);
-        king.getRounds().add(round1());
-
-        round1 = king.getRounds().get(0);
+        round1 = round1();
+        round1.setTournamentKing(king);
         persistedRounds = new ArrayList<>(List.of(round1));
 
-        when(kingRepository.findById(100L)).thenReturn(Optional.of(king));
-        when(roundRepository.findByTournamentKingOrderByRoundNumberAsc(king))
-                .thenAnswer(invocation -> new ArrayList<>(persistedRounds));
-        when(roundRepository.save(any(KingOfCourtRound.class))).thenAnswer(invocation -> {
-            KingOfCourtRound savedRound = invocation.getArgument(0);
-            if (!persistedRounds.contains(savedRound)) {
-                persistedRounds.add(savedRound);
-            }
-            return savedRound;
-        });
-        when(courtRepository.allResultsEntered(eq(round1.getId()))).thenReturn(true);
-        when(statsRepository.findPlayersByTournamentKing(100L)).thenReturn(List.of(a, b, c, d, e, f, g, h));
-        when(statsRepository.findRanking(100L)).thenReturn(List.of());
+        when(conduct.run(100L)).thenReturn(Optional.of(king));
+        when(conduct.rounds(king)).thenAnswer(invocation -> List.copyOf(persistedRounds));
+        doAnswer(invocation -> {
+            Round savedRound = invocation.getArgument(0);
+            savedRound.setId(11L);
+            persistedRounds.add(savedRound);
+            return null;
+        }).when(conduct).saveRound(any(Round.class));
+        doAnswer(invocation -> {
+            Court court = invocation.getArgument(0);
+            court.getRound().getCourts().add(court);
+            return null;
+        }).when(conduct).createCourt(any(Court.class));
+        when(conduct.allResultsEntered(round1.getId())).thenReturn(true);
+        when(conduct.playerCount(100L)).thenReturn(8);
+        when(conduct.ranking(100L)).thenReturn(List.of());
     }
 
     @Test
     void nextRound_whenJustWinningPairsMeetAgain_avoidsRepeatingTheirLastPartnership() {
-        ArgumentCaptor<KingOfCourtCourt> savedCourts = ArgumentCaptor.forClass(KingOfCourtCourt.class);
+        ArgumentCaptor<Court> savedCourts = ArgumentCaptor.forClass(Court.class);
 
         kingOfCourtService.nextRound(100L);
 
-        verify(courtRepository, times(2)).save(savedCourts.capture());
-        List<KingOfCourtCourt> createdCourts = savedCourts.getAllValues();
+        verify(conduct, times(2)).createCourt(savedCourts.capture());
+        List<Court> createdCourts = savedCourts.getAllValues();
         assertThat(createdCourts).hasSize(2);
 
-        KingOfCourtCourt topCourt = createdCourts.stream()
-                .filter(court -> playersOf(court).equals(Set.of(a.getId(), b.getId(), e.getId(), f.getId())))
+        Court topCourt = createdCourts.stream()
+                .filter(court -> playersOf(court).equals(Set.of(a.id(), b.id(), e.id(), f.id())))
                 .findFirst().orElseThrow();
         assertTeamsAvoidRepeat(topCourt, a, b, e, f);
 
-        KingOfCourtCourt bottomCourt = createdCourts.stream()
-                .filter(court -> playersOf(court).equals(Set.of(c.getId(), d.getId(), g.getId(), h.getId())))
+        Court bottomCourt = createdCourts.stream()
+                .filter(court -> playersOf(court).equals(Set.of(c.id(), d.id(), g.id(), h.id())))
                 .findFirst().orElseThrow();
         assertTeamsAvoidRepeat(bottomCourt, c, d, g, h);
     }
 
-    private void assertTeamsAvoidRepeat(KingOfCourtCourt court, PlayerPadel... playersWhoJustPaired) {
+    private void assertTeamsAvoidRepeat(Court court, Player... playersWhoJustPaired) {
         assertThat(court.getTeams()).hasSize(2);
         Set<Set<Long>> newPairs = court.getTeams().stream()
-                .map(team -> Set.of(team.getPlayer1().getId(), team.getPlayer2().getId()))
+                .map(team -> Set.of(team.player1().id(), team.player2().id()))
                 .collect(Collectors.toSet());
 
         // Четверка состоит из двух пар, которые только что выиграли свои матчи вместе —
         // новое разбиение не должно быть точно тем же самым.
-        Set<Long> firstPreviousPair = Set.of(playersWhoJustPaired[0].getId(), playersWhoJustPaired[1].getId());
-        Set<Long> secondPreviousPair = Set.of(playersWhoJustPaired[2].getId(), playersWhoJustPaired[3].getId());
+        Set<Long> firstPreviousPair = Set.of(playersWhoJustPaired[0].id(), playersWhoJustPaired[1].id());
+        Set<Long> secondPreviousPair = Set.of(playersWhoJustPaired[2].id(), playersWhoJustPaired[3].id());
         assertThat(newPairs).isNotEqualTo(Set.of(firstPreviousPair, secondPreviousPair));
 
         Set<Long> coveredPlayers = newPairs.stream().flatMap(Set::stream).collect(Collectors.toSet());
         assertThat(coveredPlayers).containsExactlyInAnyOrder(
-                playersWhoJustPaired[0].getId(), playersWhoJustPaired[1].getId(),
-                playersWhoJustPaired[2].getId(), playersWhoJustPaired[3].getId());
+                playersWhoJustPaired[0].id(), playersWhoJustPaired[1].id(),
+                playersWhoJustPaired[2].id(), playersWhoJustPaired[3].id());
     }
 
-    private static Set<Long> playersOf(KingOfCourtCourt court) {
-        return court.getPlayers().stream().map(PlayerPadel::getId).collect(Collectors.toSet());
+    private static Set<Long> playersOf(Court court) {
+        return court.getPlayers().stream().map(Player::id).collect(Collectors.toSet());
     }
 
-    private KingOfCourtRound round1() {
-        KingOfCourtRound round = new KingOfCourtRound();
+    private Round round1() {
+        Round round = new Round();
         round.setId(10L);
         round.setRoundNumber(1);
         round.setIsCompleted(true);
 
-        KingOfCourtCourt court1 = courtWithResult(1001L, 1, List.of(a, b, c, d), a, b, c, d);
-        KingOfCourtCourt court2 = courtWithResult(1002L, 2, List.of(e, f, g, h), e, f, g, h);
+        Court court1 = courtWithResult(1001L, 1, List.of(a, b, c, d), a, b, c, d);
+        Court court2 = courtWithResult(1002L, 2, List.of(e, f, g, h), e, f, g, h);
         court1.setRound(round);
         court2.setRound(round);
         court1.getResult().setCourt(court1);
@@ -167,24 +154,16 @@ class KingOfCourtServiceNextRoundTest {
         return round;
     }
 
-    private KingOfCourtCourt courtWithResult(Long courtId, int courtNumber, List<PlayerPadel> players,
-            PlayerPadel winner1, PlayerPadel winner2, PlayerPadel loser1, PlayerPadel loser2) {
-        KingOfCourtCourt court = new KingOfCourtCourt();
+    private Court courtWithResult(Long courtId, int courtNumber, List<Player> players,
+            Player winner1, Player winner2, Player loser1, Player loser2) {
+        Court court = new Court();
         court.setId(courtId);
         court.setCourtNumber(courtNumber);
         court.setPlayers(new ArrayList<>(players));
 
-        CourtTeam team1 = new CourtTeam();
-        team1.setTeamNumber(1);
-        team1.setPlayer1(winner1);
-        team1.setPlayer2(winner2);
-        CourtTeam team2 = new CourtTeam();
-        team2.setTeamNumber(2);
-        team2.setPlayer1(loser1);
-        team2.setPlayer2(loser2);
-        court.setTeams(List.of(team1, team2));
+        court.setTeams(List.of(new Team(1, winner1, winner2), new Team(2, loser1, loser2)));
 
-        KingOfCourtMatchResult result = new KingOfCourtMatchResult();
+        Result result = new Result();
         result.setWinner1(winner1);
         result.setWinner2(winner2);
         result.setLoser1(loser1);
@@ -196,7 +175,7 @@ class KingOfCourtServiceNextRoundTest {
         return court;
     }
 
-    private static PlayerPadel player(Long id) {
-        return PlayerPadel.builder().id(id).nombre("Jugador").apellido(String.valueOf(id)).build();
+    private static Player player(Long id) {
+        return new Player(id, "Jugador " + id, null, null);
     }
 }

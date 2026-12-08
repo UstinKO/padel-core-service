@@ -1,8 +1,15 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.dto.*;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.RawStats;
+import com.padle.core.padelcoreservice.dto.KingOfCourtInitializationDTO;
+import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
+import com.padle.core.padelcoreservice.dto.MatchHistoryDTO;
+import com.padle.core.padelcoreservice.dto.MatchResultRequest;
+import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.mapper.KingOfCourtMapper;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
@@ -11,22 +18,22 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import org.springframework.context.MessageSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/king-of-court")
@@ -35,6 +42,7 @@ import java.util.stream.Collectors;
 public class KingOfCourtApiController {
 
     private final KingOfCourtService kingOfCourtService;
+    private final KingOfCourtMapper mapper;
     private final TournamentAccessService tournamentAccessService;
     private final TournamentConductHistory conductHistory;
     private final MessageSource messages;
@@ -44,7 +52,7 @@ public class KingOfCourtApiController {
      */
     @PostMapping("/tournaments/{tournamentId}/initialize")
     @PreAuthorize("hasAnyRole('OWNER', 'SUPER_ADMIN', 'ORGANIZER', 'ADMIN', 'CLUB_ADMIN')")
-    public ResponseEntity<TournamentKingOfCourt> initializeKingOfCourt(
+    public ResponseEntity<KingOfCourtInitializationDTO> initializeKingOfCourt(
             @PathVariable Long tournamentId,
             @Valid @RequestBody InitializeKingOfCourtRequest request,
             @AuthenticationPrincipal Owner currentOwner) {
@@ -53,14 +61,15 @@ public class KingOfCourtApiController {
                 tournamentId, request.getMaxCourts(), request.getCalibrationRounds());
 
         try {
-            TournamentKingOfCourt king = kingOfCourtService.initializeTournament(
+            var king = kingOfCourtService.initializeTournament(
                     currentOwner,
                     tournamentId,
                     request.getMaxCourts(),
                     request.getCalibrationRounds()
             );
-            return ResponseEntity.ok(king);
-        } catch (Exception e) {
+            return ResponseEntity.ok(mapper.toInitializationDTO(king));
+        } catch (InvalidStateException | ResourceNotFoundException | AccessDeniedException
+                 | ResponseStatusException | DataAccessException | TransactionException e) {
             log.error("Error initializing King of Court", e);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
@@ -198,13 +207,9 @@ public class KingOfCourtApiController {
             KingOfCourtStateDTO state = kingOfCourtService.getCurrentState(kingId);
             List<PlayerStatsDTO> stats = kingOfCourtService.getPlayerStats(kingId);
 
-            // Исправлено: getRawPlayerStats возвращает List<Object[]>
-            List<Object[]> rawStatsArray = kingOfCourtService.getRawPlayerStats(kingId);
-
-            // Конвертируем Object[] в List<Object> для совместимости с DTO
-            List<Object> rawStats = rawStatsArray.stream()
-                    .map(Arrays::asList)
-                    .collect(Collectors.toList());
+            List<List<Number>> rawStats = kingOfCourtService.getRawPlayerStats(kingId).stream()
+                    .map(this::rawStatsRow)
+                    .toList();
 
             DebugInfo info = new DebugInfo(
                     state,
@@ -217,10 +222,15 @@ public class KingOfCourtApiController {
             );
 
             return ResponseEntity.ok(info);
-        } catch (Exception e) {
+        } catch (InvalidStateException | ResourceNotFoundException | DataAccessException | TransactionException e) {
             log.error("Debug error", e);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
+    }
+
+    private List<Number> rawStatsRow(RawStats stats) {
+        return List.of(stats.id(), stats.kingId(), stats.playerId(), stats.totalPoints(), stats.bonusPoints(),
+                stats.gamesPlayed(), stats.wins(), stats.losses());
     }
 
     /**
@@ -288,7 +298,7 @@ public class KingOfCourtApiController {
     public record DebugInfo(
             KingOfCourtStateDTO state,
             List<PlayerStatsDTO> playerStats,
-            List<Object> rawPlayerStats,
+            List<List<Number>> rawPlayerStats,
             String message
     ) {
     }

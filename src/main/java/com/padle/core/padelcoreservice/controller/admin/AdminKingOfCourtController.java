@@ -1,20 +1,24 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourtRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -24,7 +28,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class AdminKingOfCourtController {
 
     private final KingOfCourtService kingOfCourtService;
-    private final TournamentKingOfCourtRepository kingRepository;
+    private final KingOfCourtConduct conduct;
     private final TournamentAccessService tournamentAccessService;
     private final TournamentConductHistory conductHistory;
 
@@ -37,15 +41,15 @@ public class AdminKingOfCourtController {
         log.info("Viewing King of Court tournament: {}", kingId);
         tournamentAccessService.assertCanManageKing(owner, kingId);
 
-        TournamentKingOfCourt kingTournament = kingRepository.findById(kingId)
-                .orElseThrow(() -> new RuntimeException("King tournament not found"));
+        Run kingTournament = conduct.run(kingId)
+                .orElseThrow(() -> new ResourceNotFoundException("King tournament not found"));
 
         // Получаем текущее состояние турнира
         KingOfCourtStateDTO state = kingOfCourtService.getCurrentState(kingId);
 
         model.addAttribute("kingTournament", kingTournament);
         model.addAttribute("tournament", kingTournament.getTournament());
-        model.addAttribute("analyticsTestTournament", kingTournament.getTournament().getTestTournament());
+        model.addAttribute("analyticsTestTournament", kingTournament.getTournament().testTournament());
         model.addAttribute("state", state);
         model.addAttribute("conductVersion", conductHistory.revision(state.getTournamentId()));
         model.addAttribute("admin", true);
@@ -62,7 +66,7 @@ public class AdminKingOfCourtController {
                                   @RequestParam Integer calibrationRounds,
                                   RedirectAttributes redirectAttributes, @AuthenticationPrincipal Owner currentOwner) {
         try {
-            TournamentKingOfCourt kingTournament = kingOfCourtService.initializeTournament(currentOwner,
+            Run kingTournament = kingOfCourtService.initializeTournament(currentOwner,
                     tournamentId, maxCourts, calibrationRounds);
 
             redirectAttributes.addFlashAttribute("successMessage",
@@ -70,7 +74,8 @@ public class AdminKingOfCourtController {
 
             return "redirect:/admin/tournaments/king-of-court/" + kingTournament.getId();
 
-        } catch (Exception e) {
+        } catch (InvalidStateException | ResourceNotFoundException | AccessDeniedException
+                 | ResponseStatusException | DataAccessException | TransactionException e) {
             log.error("Error starting King of Court tournament", e);
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Ошибка запуска турнира: " + e.getMessage());
@@ -88,17 +93,18 @@ public class AdminKingOfCourtController {
                                    @AuthenticationPrincipal Owner owner) {
         tournamentAccessService.assertCanManageKing(owner, kingId);
         try {
-            TournamentKingOfCourt kingTournament = kingRepository.findById(kingId)
-                    .orElseThrow(() -> new RuntimeException("King tournament not found"));
+            Run kingTournament = conduct.run(kingId)
+                    .orElseThrow(() -> new ResourceNotFoundException("King tournament not found"));
 
             kingOfCourtService.finishTournament(kingId);
 
             redirectAttributes.addFlashAttribute("successMessage",
                     "Турнир успешно завершен!");
 
-            return "redirect:/admin/tournaments/" + kingTournament.getTournament().getId();
+            return "redirect:/admin/tournaments/" + kingTournament.getTournament().id();
 
-        } catch (Exception e) {
+        } catch (InvalidStateException | ResourceNotFoundException | AccessDeniedException
+                 | ResponseStatusException | DataAccessException | TransactionException e) {
             log.error("Error finishing tournament", e);
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Ошибка завершения турнира: " + e.getMessage());

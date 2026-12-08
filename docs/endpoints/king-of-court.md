@@ -42,7 +42,7 @@
 | `maxCourts` | Integer | ≥1, обязательно |
 | `calibrationRounds` | Integer | ≥0, обязательно |
 
-**Response 200 OK**: объект `TournamentKingOfCourt` (entity напрямую)
+**Response 200 OK** — `KingOfCourtInitializationDTO`. Поле `id` содержит ID проведения, `tournament.id` — ID события. Также возвращаются `maxCourts`, `calibrationRounds`, `currentRound`, `isActive`, `isFinished`, `youtubeLink`, `startedAt`, `finishedAt`, `createdAt` и `updatedAt`. Повторный запуск возвращает текущее проведение с тем же ID.
 
 **Response 400 Bad Request**: сообщение об ошибке (обёрнуто в `ResponseStatusException`)
 
@@ -50,7 +50,7 @@
 
 > **[SECURITY — закрыто, сверено с кодом 2026-10-16]** `@PreAuthorize` для ролей управления + `tournamentAccessService.assertCanManageKing`. Исходное замечание: Нет `@PreAuthorize` — любой авторизованный пользователь (включая обычного игрока) может инициализировать KoC-турнир.
 
-> **[BUG/SECURITY]** Возвращается JPA-entity `TournamentKingOfCourt` напрямую. При наличии `@OneToMany`-связей возможны `LazyInitializationException` или N+1 при сериализации. Нужно использовать DTO.
+> **[закрыто, сверено с кодом 2026-12-08]** Ответ запуска формируется из прикладной модели и содержит идентификаторы и метаданные проведения.
 
 ---
 
@@ -95,7 +95,7 @@
 
 ### Замечания (ревью)
 
-> **[PERFORMANCE]** Вызывает `getCurrentState()` полностью, хотя нужен только список рейтинга. Если state дорогой — лучше отдельный запрос к сервису только за ranking.
+Рейтинг использует отдельную выборку статистики и ручных корректировок.
 
 ---
 
@@ -168,21 +168,7 @@
 
 ## POST `/api/king-of-court/tournaments/{kingId}/rollback`
 
-**Кто вызывает:** Организатор (отмена последнего раунда).  
-**Аутентификация:** `@PreAuthorize("hasAnyRole('OWNER', 'SUPER_ADMIN', 'ORGANIZER', 'ADMIN', 'CLUB_ADMIN')")` (сверено с кодом 2026-10-16).
-
-### Алгоритм
-
-1. Удаляет последний раунд.
-2. Откатывает очки (пересчитывает статистику).
-3. Возвращает предыдущий раунд в статус "не завершён".
-
-**Response 200 OK**: пустое тело  
-**Response 400**: строка ошибки при невозможности отката
-
-### Замечания (ревью)
-
-> **[SECURITY — закрыто, сверено с кодом 2026-10-16]** `@PreAuthorize` для ролей управления + `tournamentAccessService.assertCanManageKing`. Исходное замечание: Нет `@PreAuthorize` — опасная операция, доступная без авторизации.
+Прежний маршрут отвечает **409 Conflict** и просит обновить страницу. Новый запрос подтверждает сброс конкретного текущего раунда через `POST /api/king-of-court/rounds/{roundId}/reset` с `expectedConductVersion`.
 
 ---
 
@@ -233,7 +219,7 @@ Health check. Возвращает `"pong"`.
 **Назначение:** Отладочный эндпоинт — проверка игроков и статистики.  
 **Аутентификация:** `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ORGANIZER')")` (сверено с кодом 2026-10-16).
 
-**Response 200 OK**: `DebugInfo` с полями `state`, `playerStats`, `rawPlayerStats`, `message`.
+**Response 200 OK** — `DebugInfo` с полями `state`, `playerStats`, `rawPlayerStats` и `message`. Каждая строка `rawPlayerStats` содержит ID статистики, ID проведения, ID игрока, итоговые очки, бонусы, сыгранные матчи, победы и поражения в этом порядке.
 
 ### Замечания (ревью)
 
@@ -241,15 +227,9 @@ Health check. Возвращает `"pong"`.
 
 ---
 
-## WebSocket: `/topic/king-of-court/{tournamentId}`
+## WebSocket `/topic/tournament/{kingId}`
 
-Публикуется через `WebSocketService` при каждом:
-- Сохранении результата матча
-- Переходе к следующему раунду
-- Откате раунда
-- Завершении турнира
-
-Клиент получает обновлённый `KingOfCourtStateDTO` без необходимости перезагрузки страницы.
+Сохранение результата публикует `RESULT_SAVED`. При последнем результате в раунде следуют `ROUND_COMPLETED` и `STATE_UPDATED`. После перехода отправляются `NEXT_ROUND_STARTED` и `STATE_UPDATED`, после завершения — `TOURNAMENT_FINISHED` и `STATE_UPDATED`. При необходимости перед переходом или завершением сервер сначала фиксирует завершение уже сыгранного раунда и публикует соответствующие события. Публикация происходит после фиксации транзакции.
 
 ---
 

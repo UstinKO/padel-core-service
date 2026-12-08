@@ -46,7 +46,8 @@ KING_OF_COURT_ENTITIES = {KING_OF_COURT + name + '.class' for name in KING_OF_CO
 KING_OF_COURT_CLASSES = KING_OF_COURT_ENTITIES | {
     KING_OF_COURT + name + '.class'
     for name in (*KING_OF_COURT_REPOSITORIES, 'JpaKingOfCourtInstances',
-                 'KingOfCourtInstanceMapper', 'KingOfCourtInstanceMapperImpl')
+                 'KingOfCourtInstanceMapper', 'KingOfCourtInstanceMapperImpl', 'JpaKingOfCourtConduct',
+                 'KingOfCourtConductMapper', 'KingOfCourtConductMapperImpl')
 }
 AMERICANO = PERSISTENCE + 'conduct/americano/'
 AMERICANO_MODELS = ('AmericanoMatch', 'AmericanoPlayer', 'AmericanoRound', 'AmericanoTeam')
@@ -154,7 +155,14 @@ PUBLIC_LIVE_PORT = b'com/padle/core/application/conduct/live/PublicLiveData'
 HISTORY_PORT = b'com/padle/core/application/conduct/history/'
 CLASSIC_MATCHES_PORT = b'com/padle/core/application/conduct/bracket/ClassicMatches'
 CLASSIC_MATCH_DATA = b'com/padle/core/application/conduct/bracket/ClassicMatchData'
+KING_CONDUCT_PORT = b'com/padle/core/application/conduct/kingofcourt/KingOfCourtConduct'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/KingOfCourtService': (KING_CONDUCT_PORT,),
+    CLASSES + LEGACY + 'mapper/KingOfCourtMapper': (KING_CONDUCT_PORT + b'$Run', KING_CONDUCT_PORT + b'$Court'),
+    CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
+    CLASSES + LEGACY + 'controller/admin/AdminKingOfCourtController': (KING_CONDUCT_PORT,),
+    CLASSES + LEGACY + 'controller/view/KingOfCourtViewController': (KING_CONDUCT_PORT,),
+    CLASSES + LEGACY + 'controller/api/KingOfCourtApiController': (KING_CONDUCT_PORT + b'$Run',),
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),

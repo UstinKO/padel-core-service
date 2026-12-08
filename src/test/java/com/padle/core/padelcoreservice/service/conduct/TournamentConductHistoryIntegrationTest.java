@@ -37,6 +37,7 @@ import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -59,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -273,7 +275,7 @@ class TournamentConductHistoryIntegrationTest {
     }
 
     @Test
-    void kingResultHistoryAndNotificationsRollBackTogether() {
+    void kingResultSavesHistoryAndPublishesOrderedNotificationsOnlyOnCommit() {
         long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
         registerFourPlayers(event);
         long king = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
@@ -295,6 +297,18 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison().isEqualTo(before);
         assertThat(history.revision(event)).isEqualTo(revision);
         verifyNoInteractions(broker);
+
+        TestTransaction.start();
+        score(king, 12, 9);
+        verifyNoInteractions(broker);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var messages = ArgumentCaptor.forClass(WebSocketMessage.class);
+        verify(broker, times(3)).convertAndSend(eq("/topic/tournament/" + king), messages.capture());
+        assertThat(messages.getAllValues()).extracting(WebSocketMessage::getType)
+                .containsExactly("RESULT_SAVED", "ROUND_COMPLETED", "STATE_UPDATED");
+        verify(broker).convertAndSend("/topic/public/live/" + event, new Invalidation(event, "CHANGED"));
     }
 
     @Test
