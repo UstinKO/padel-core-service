@@ -210,6 +210,7 @@ public class PaymentManagementController {
         dto.setPartnerRow(row.isPartnerRow());
         dto.setAttended(row.isAttended());
         dto.setParticipationConfirmed(row.isParticipationConfirmed());
+        dto.setOriginalParticipationConfirmed(row.getOriginalParticipationConfirmed());
         dto.setAmount(parseAmountOrLog(row.getAmount(), index));
         dto.setCurrency(row.getCurrency());
         dto.setPaymentStatus(parseEnumOrNull(PaymentStatus.class, row.getPaymentStatus()));
@@ -266,6 +267,7 @@ public class PaymentManagementController {
         private Boolean originalAttended;
         private UUID originalPairBookingId;
         private boolean participationConfirmed;
+        private Boolean originalParticipationConfirmed;
         private String amount;
         private String currency;
         private String paymentStatus;

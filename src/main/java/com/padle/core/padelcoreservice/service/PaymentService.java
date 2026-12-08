@@ -473,7 +473,10 @@ public class PaymentService {
             // значение своим. Значению из каждой строки формы доверяем независимо.
             if (!dto.isPartnerRow()) {
                 registration.setAttended(attended);
-                registration.setParticipationConfirmed(dto.isParticipationConfirmed());
+                boolean confirmed = dto.getOriginalParticipationConfirmed() != null
+                        && dto.getOriginalParticipationConfirmed() == dto.isParticipationConfirmed()
+                        ? Boolean.TRUE.equals(registration.getParticipationConfirmed()) : dto.isParticipationConfirmed();
+                registration.setParticipationConfirmed(confirmed);
                 registrationRepository.save(registration);
             } else {
                 registration.setPartnerAttended(attended);

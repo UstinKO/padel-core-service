@@ -30,6 +30,14 @@ const session = async (account, mobile=false) => {
 async function go(page,path,lang='es') {
     const response = await page.goto(new URL(path+'?lang='+lang,base).href);
     assert.equal(response.status(),200,path);
+    if (path.endsWith('/payments')) {
+        const confirmations = await page.locator('#paymentForm input[name$=".participationConfirmed"]').evaluateAll(inputs =>
+            inputs.map(input => ({checked:input.checked, initial:new FormData(input.form)
+                .get(input.name.replace('.participationConfirmed','.originalParticipationConfirmed'))})));
+        assert.ok(confirmations.length > 0);
+        for (const confirmation of confirmations) assert.equal(confirmation.initial,String(confirmation.checked),
+            'Исходное подтверждение передаётся формой без изменения видимой галочки');
+    }
 }
 const formValues = page => page.locator('form').evaluateAll(forms => forms.map(form => [...new FormData(form)].filter(([,value])=>typeof value==='string')));
 async function explanation(s,topic,scope=s.page) {
