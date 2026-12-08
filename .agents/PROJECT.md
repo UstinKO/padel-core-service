@@ -22,6 +22,11 @@ JDBC-журнал и миграция v1.106 в persistence. Существую�
 факт только для CREATED в общей транзакции; контроллер выдаёт агрегаты SUPER_ADMIN.
 Контракт — `docs/endpoints/player-telegram.md`, объём — LFPT-1869.
 
+Интерфейс статистики — `telegram-booking-statistics.html`, одноимённые JS/CSS,
+подключённые рядом с telegram-connections на главной админки и в общем редакторе.
+Права SUPER_ADMIN; реальный API, периоды, ошибка/повтор и ES/RU/EN проверяются
+расширенным TelegramConnectionsBrowserTest. Объём — LFPT-1870.
+
 Запись Telegram: `PlayerTelegramBookings` маршрутизирует `b:`, `PlayerTelegramBookingService`
 читает `PublicTournamentCatalog` и вызывает прежний `TournamentService.registerPlayer`
 с подписанным снимком и блокировкой связи/турнира. Отдельный флаг записи выключен;
