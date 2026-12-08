@@ -106,3 +106,25 @@
 
 .vote-login{display:flex;align-items:center;gap:12px;width:100%;padding:16px;margin:12px 0;border:1px solid #bda3d3;border-radius:12px;background:#f6f0fc;color:#642595;font-weight:600;line-height:1.5;text-decoration:none;overflow-wrap:anywhere}
 .vote-login:hover{background:#eee3f7;border-color:#8752ad}.vote-login svg{width:22px;height:22px;flex-shrink:0}.candidate-preview{list-style:none;padding:0;margin:0;display:grid;gap:8px}.candidate-preview li{padding:12px;border-radius:10px;background:#f4f3f8;overflow-wrap:anywhere}.candidate-preview small{display:block;color:var(--muted);margin-top:4px}
+
+
+.partners-section{background:var(--paper);padding:44px 0}
+.partners-panel{padding:36px;border:1px solid #f2dfcc;border-radius:var(--radius);background:#fff8f0}
+.partners-label{display:flex;align-items:center;gap:9px;margin:0 0 16px;color:#a9411e}
+.partners-label svg{width:17px;height:17px;flex-shrink:0}
+.partners-panel h2{max-width:700px;margin:0 0 18px;font-size:clamp(1.8rem,3.4vw,2.6rem);line-height:1.18;letter-spacing:-.035em}
+.partners-intro{max-width:800px;margin:0;color:#57514b;line-height:1.75}
+.partners-context{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:20px;color:#a9411e;font-size:.875rem;font-weight:600}
+.partners-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:26px}
+.partners-option{min-width:0;padding:24px;border:1px solid #f1e5d8;border-radius:16px;background:#fff;overflow-wrap:anywhere}
+.partners-option>svg{width:26px;height:26px;margin-bottom:14px;color:var(--accent-orange)}
+.partners-option h3{margin:0 0 10px;font-size:1.125rem;line-height:1.4}
+.partners-option p,.partners-return p{margin:0;color:#57514b;font-size:.9375rem;line-height:1.75}
+.partners-note{margin:16px 0 0;color:#74685c;font-size:.875rem;line-height:1.6}
+.partners-return{margin-top:26px;padding-top:22px;border-top:1px solid #ecddce}
+.partners-return h3{margin:0 0 10px;color:#a9411e;font-size:1rem}
+.partners-actions{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;margin-top:24px}
+.partners-actions p{max-width:280px;margin:0;color:#74685c;font-size:.8125rem;line-height:1.6}
+.partners-actions .btn{white-space:normal;overflow-wrap:anywhere;text-align:center}
+@media(max-width:760px){.partners-section{padding:28px 0}.partners-panel{padding:24px}.partners-options{grid-template-columns:1fr}.partners-option{padding:20px}}
+@media(max-width:420px){.partners-panel{padding:22px 18px}.partners-actions{align-items:stretch;flex-direction:column}.partners-actions .btn{width:100%}.partners-actions p{max-width:none}}
