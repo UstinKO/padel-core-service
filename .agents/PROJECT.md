@@ -92,6 +92,13 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 После изменения владельца Java-типа проверь импорты и ссылки в JPQL, шаблонах и тестах на актуальной базе ветки. Компиляцию интеграционного дерева проверяет `./mvnw -B -DskipTests test-compile` из корня. `-DskipTests` пропускает запуск тестов, компиляция входит в сборку релиза.
 
+Принятый ответ участия в `TournamentParticipationService` также отмечает собственную
+строку оплат через `TournamentRegistrations.confirmParticipation`; явка и платежи
+не изменяются. `JpaTournamentRegistrations` очищает отметку при отмене/реактивации.
+Форма оплат передаёт `originalParticipationConfirmed`, чтобы неизменённая старая
+форма не снимала новый ответ игрока; явная ручная правка сохраняется.
+Контракт: [LFPT-1859](../specs/features/LFPT-1859-participation-checkmark.md).
+
 ## Commands
 
 ```bash
@@ -824,6 +831,6 @@ LFPT-1487: общий action-help используется на этапах Kin
 
 Телевизионный снимок Team Playoff: `TelevisionService` объединяет `PublicLiveService` и `TeamPlayoffOpponentSources` в одной read-only транзакции. `TelevisionController` — GET `/api/public/events/{eventId}/television`; `TelevisionViewController` — GET `/tournaments/team-playoff/{eventId}/tv` с безопасным возвратом к результатам до установки UI. Маппинг категории/пола — `TelevisionMapper`, права — `PublicLiveAccess`. [Контракт](../docs/endpoints/americano.md).
 
-Телевизионный UI Team Playoff — `tournaments/team-playoff/tv.html`, `television.js` / CSS. Кнопки на `tournament-details` и публичных результатах; общие `playoff-opponents :: labels` и PlayoffBracket, отдельные настройки вида TV. Поллинг 10 секунд, постраничный показ, клавиатура/пульт, последнее состояние при потере сети. [Инструкция и границы](../docs/television-mode.md). Приёмка `TelevisionBrowserTest` входит в существующую browser-playoff.
+Телевизионный UI Team Playoff — `tournaments/team-playoff/tv.html`, `television.js` / CSS. Кнопки на `tournament-details` и публичных результатах; общие `playoff-opponents :: labels` и PlayoffBracket, отдельные настройки вида TV. Поллинг 10 секунд, каждый раздел целиком без страниц и прокрутки, клавиатура/пульт, последнее состояние при потере сети. [Инструкция и границы](../docs/television-mode.md). Приёмка `TelevisionBrowserTest` входит в существующую browser-playoff.
 
 TV для старого браузера: `frontend/television/entry.js` и `compat.js` включают исходные PlayoffBracket/television, core-js и дополнения DOM. `frontend/scripts/build-television.mjs` после обычного Vite build формирует ES5 `static/js/television-tv.js` в generated-resources/frontend; Acorn и size-limit проверяют синтаксис и размер. Шаблон TV подключает только эту сборку; данные через XMLHttpRequest, светлая CSS без переменных с flex-раскладкой при отсутствии Grid. Обычные страницы сохраняют исходный компонент. [Сборка и реальный случай TV](../docs/television-mode.md).
