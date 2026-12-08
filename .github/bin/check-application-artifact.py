@@ -74,6 +74,8 @@ REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
     'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
     'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
+REQUIRED.update(PREFIX + 'conduct/kingofcourt/KingOfCourtConduct' + suffix + '.class' for suffix in (
+    '', '$Event', '$Player', '$Roster', '$Run', '$Round', '$Court', '$Team', '$Result', '$Stats', '$RawStats'))
 REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
     '', '$Event', '$KingScoreboard', '$KingRound', '$KingCourt', '$KingPlayer', '$KingTeam', '$KingResult', '$MatchLinks'))
 REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (

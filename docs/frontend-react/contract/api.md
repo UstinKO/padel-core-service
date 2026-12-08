@@ -127,7 +127,7 @@
 | POST | `/api/king-of-court/tournaments/{kingId}/rollback` | вход обязателен + OWNER/SUPER_ADMIN/ORGANIZER/ADMIN/CLUB_ADMIN | — | `?` (нетипизированный) | A-07 |
 | GET | `/api/king-of-court/tournaments/{kingId}/state` | публичный | — | `KingOfCourtStateDTO` | A-07, L-01 |
 | POST | `/api/king-of-court/tournaments/{kingId}/youtube` | вход обязателен + OWNER/SUPER_ADMIN/ORGANIZER/ADMIN/CLUB_ADMIN | query: `youtubeLink` | `?` (нетипизированный) | A-07 |
-| POST | `/api/king-of-court/tournaments/{tournamentId}/initialize` | вход обязателен + OWNER/SUPER_ADMIN/ORGANIZER/ADMIN/CLUB_ADMIN | body: `InitializeKingOfCourtRequest` | `TournamentKingOfCourt` | A-07 |
+| POST | `/api/king-of-court/tournaments/{tournamentId}/initialize` | вход обязателен + OWNER/SUPER_ADMIN/ORGANIZER/ADMIN/CLUB_ADMIN | body: `InitializeKingOfCourtRequest` | `KingOfCourtInitializationDTO` | A-07 |
 
 ### Americano
 

@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
-import com.padle.core.persistence.conduct.kingofcourt.KingOfCourtPlayerStats;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Stats;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Player;
 import com.padle.core.application.tournament.Nivel;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
@@ -19,9 +19,8 @@ class KingOfCourtMapperNivelTest {
 
     @Test
     void toPlayerStatsDTO_jugadorConNivel_mapeaPlayerNivel() {
-        PlayerPadel player = PlayerPadel.builder().id(1L).nombre("Juan").apellido("Perez")
-                .nivelJugador(Nivel.D6).build();
-        KingOfCourtPlayerStats stats = new KingOfCourtPlayerStats();
+        Player player = new Player(1L, "Juan Perez", Nivel.D6, null);
+        Stats stats = new Stats();
         stats.setPlayer(player);
         stats.setTotalPoints(10);
 
@@ -32,10 +31,8 @@ class KingOfCourtMapperNivelTest {
 
     @Test
     void toPlayerStatsDTO_jugadorSinNivel_playerNivelEsNull() {
-        // PlayerPadel.nivelJugador es NOT NULL en BD — "sin especificar" es SIN_ESPECIFICAR.
-        PlayerPadel player = PlayerPadel.builder().id(1L).nombre("Juan").apellido("Perez")
-                .nivelJugador(Nivel.SIN_ESPECIFICAR).build();
-        KingOfCourtPlayerStats stats = new KingOfCourtPlayerStats();
+        Player player = new Player(1L, "Juan Perez", Nivel.SIN_ESPECIFICAR, null);
+        Stats stats = new Stats();
         stats.setPlayer(player);
         stats.setTotalPoints(10);
 

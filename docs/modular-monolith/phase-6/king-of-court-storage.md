@@ -11,6 +11,8 @@
 
 `ConductChangeAspect` открывает прежнюю транзакционную границу. В ней `TournamentConductHistory` проверяет ключ и версию под блокировкой, выполняет JPA flush и сохраняет снимок. Действующий SQL restore читает те же таблицы и связи. Результат и соответствующие уведомления используют прежнюю границу commit.
 
+В [#1636](https://github.com/UstinKO/padel-core-service/issues/1636) сервис проведения и его HTTP- и MVC-потребители переходят на `KingOfCourtConduct` из `padel-application`. `JpaKingOfCourtConduct` читает и сохраняет проведение в общей транзакции. Подбор пар, ротация, начисление очков и уведомления остаются в сервисе. [Реестр владельцев](remaining-storage.md#проведение-king-of-court)
+
 Americano, bracket и общая реализация снимков и истории продолжают [#1445](https://github.com/UstinKO/padel-core-service/issues/1445). При переносе Americano сохраняются принятые порты чтения, позиций и завершения. Изменения очереди Team Playoff сверяются с [#1545](https://github.com/UstinKO/padel-core-service/pull/1545).
 
 ## Приёмка 29.11.2026
