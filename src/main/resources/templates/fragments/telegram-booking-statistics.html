@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<section th:fragment="statistics" sec:authorize="hasRole('SUPER_ADMIN')"
+         class="tg-connections tg-bookings" data-tg-booking-statistics
+         th:attr="data-loading=#{telegram.ui.loading},data-error=#{telegram.bookingStats.error},data-updated=#{telegram.bookingStats.updated}">
+    <h2 th:text="#{telegram.bookingStats.title}"></h2>
+    <p th:text="#{telegram.bookingStats.scope}"></p>
+    <div class="tg-booking-controls">
+        <label>
+            <span th:text="#{telegram.bookingStats.period}"></span>
+            <select data-tg-booking-period>
+                <option th:each="period : ${#strings.arraySplit('allTime,today,last7Days,last30Days', ',')}"
+                        th:value="${period}" th:text="${#messages.msg('telegram.bookingStats.' + period)}"></option>
+            </select>
+        </label>
+        <button type="button" class="btn btn-outline" data-tg-booking-refresh th:text="#{telegram.ui.refresh}"></button>
+    </div>
+    <dl class="tg-connections-grid" data-tg-booking-values hidden>
+        <div th:each="key : ${#strings.arraySplit('registrations,players,mainDraw,waitlist', ',')}">
+            <dt th:text="${#messages.msg('telegram.bookingStats.' + key)}"></dt>
+            <dd th:attr="data-tg-booking-count=${key}">—</dd>
+        </div>
+    </dl>
+    <p class="tg-connections-note" th:text="#{telegram.bookingStats.note}"></p>
+    <p class="tg-connections-note" data-tg-booking-updated hidden></p>
+    <p role="status" aria-live="polite" data-tg-booking-status th:text="#{telegram.ui.loading}"></p>
+</section>
+<th:block th:fragment="assets" sec:authorize="hasRole('SUPER_ADMIN')">
+    <link rel="stylesheet" th:href="@{/css/telegram-booking-statistics.css}">
+    <script th:src="@{/js/telegram-booking-statistics.js}" defer></script>
+</th:block>
+</body>
+</html>

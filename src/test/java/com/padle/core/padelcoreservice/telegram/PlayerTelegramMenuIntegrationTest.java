@@ -3,6 +3,9 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.application.receipts.ReceiptData.State;
 
 import com.padle.core.application.telegram.TelegramPlayer;
+import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import jakarta.persistence.EntityManager;
+import org.springframework.jdbc.core.ConnectionCallback;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -77,6 +80,8 @@ class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramBookingProperties bookingProperties;
     @Autowired PlayerTelegramProperties telegramProperties;
     @Autowired PlayerTelegramBookingService bookingService;
+    @Autowired PlayerTelegramBookingStatistics bookingStatistics;
+    @Autowired EntityManager entityManager;
     @Autowired PlayerTelegramPoller poller;
     @Autowired PlayerTelegramLinks links;
     @Autowired PlayerTelegramStore connections;
@@ -488,6 +493,7 @@ class PlayerTelegramMenuIntegrationTest {
         var player = bookingPlayer("ru");
         connect(player);
         assertThat(button("b:home").text()).isEqualTo("Записаться на мероприятие");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
         click("b:home");
         assertThat(buttons()).extracting(Button::text).contains("Канча-абьерта", "Тренировка + игры", "Турниры");
         String category = type == TournamentType.CANCHA_ABIERTA ? "CANCHA"
@@ -500,6 +506,8 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(last().text()).contains("Ты записан в основной состав");
         var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 1, 0));
         click(register);
         assertThat(last().text()).contains("уже записан");
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow().getId())
@@ -514,6 +522,11 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(telegramProperties.automaticEnabled()).isFalse();
         assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
         assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isEqualTo(1);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        click(buttonStarting("b:r:").callbackData());
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(2, 1, 2, 0));
     }
 
     @Test void changedPriceAndLastPlaceRequireNewReviewBeforeJoiningReserve() {
@@ -529,12 +542,14 @@ class PlayerTelegramMenuIntegrationTest {
         tournaments.saveAndFlush(event);
         click(old);
         assertThat(last().text()).contains("Новая запись пока не создана", "2000 ARS");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
         String current = buttonStarting("b:r:").callbackData();
         var other = player("ru");
         other.setTelefono("+5491155551235");
         players.saveAndFlush(other);
         tournamentService.registerPlayer(event.getId(), other.getId());
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
         click(current);
         assertThat(last().text()).contains("Новая запись пока не создана", "в резерв");
         assertThat(buttonStarting("b:r:").text()).isEqualTo("Встать в резерв");
@@ -543,6 +558,8 @@ class PlayerTelegramMenuIntegrationTest {
         var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(last().text()).contains("резерв · позиция 1");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 0, 1));
     }
 
     @Test void pairsOnlyOpenTheirOwnWebsiteAndNeverOfferBookingCallbacks() {
@@ -563,6 +580,7 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(buttons()).noneMatch(button -> button.callbackData() != null
                 && button.callbackData().startsWith("b:r:"));
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
     }
 
     @Test void bookingPilotRevocationForgedQuoteAndStartedEventCannotCreateRegistration() {
@@ -590,6 +608,26 @@ class PlayerTelegramMenuIntegrationTest {
         click(renewed);
         assertThat(last().text()).contains("Сейчас записаться");
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+    }
+
+    @Test void bookingFactRollsBackWithTheActualRegistration() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        connect(player);
+        var parts = bookingService.review(userId, event.getId()).actionData().split(":");
+        entityManager.flush();
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            var savepoint = connection.setSavepoint();
+            bookingService.register(userId, event.getId(), Long.parseLong(parts[3], 36), parts[4]);
+            entityManager.flush();
+            assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isEqualTo(1);
+            connection.rollback(savepoint);
+            entityManager.clear();
+            return null;
+        });
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
     }
 
     @ParameterizedTest

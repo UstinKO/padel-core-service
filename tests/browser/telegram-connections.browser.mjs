@@ -47,6 +47,7 @@ async function noOverflow(selector) {
 try {
     for(const scenario of fixture.scenarios.slice(0,3)) {
         const context=await session(scenario);
+        assert.equal(await page.locator('[data-tg-booking-statistics]').count(),0);
         const banner=page.locator('[data-tg-invitation-banner]');
         await banner.waitFor({state:'visible'});
         assert.equal(await banner.locator('[data-tg-dismiss]').innerText(),decline[scenario.language]);
@@ -107,6 +108,21 @@ try {
             const rendered=await panel.locator('[data-tg-count="'+key+'"]').innerText();
             assert.equal(Number(rendered.replace(/\D/g,'')),data[key]);
         }
+        const bookings=page.locator('[data-tg-booking-statistics]');
+        await bookings.locator('[data-tg-booking-values]').waitFor({state:'visible'});
+        const bookingResponse=await page.request.get(fixture.baseUrl+'/api/admin/telegram/bookings/statistics');
+        assert.equal(bookingResponse.status(),200);
+        assert.equal(bookingResponse.headers()['cache-control'],'no-store');
+        const bookingData=await bookingResponse.json();
+        assert.deepEqual(bookingData.allTime,{registrations:3,players:2,mainDraw:2,waitlist:1});
+        for(const period of ['today','last7Days','last30Days','allTime']) {
+            await bookings.locator('[data-tg-booking-period]').selectOption(period);
+            for(const key of ['registrations','players','mainDraw','waitlist']) {
+                assert.equal(Number((await bookings.locator('[data-tg-booking-count="'+key+'"]').innerText()).replace(/\D/g,'')),bookingData[period][key]);
+            }
+        }
+        assert.equal(await bookings.locator('[data-tg-booking-updated]').isVisible(),true);
+        await noOverflow('[data-tg-booking-statistics]');
         await noOverflow('[data-tg-connections]');
         await page.screenshot({path:output+'/'+language+'-'+width+'-statistics.png',fullPage:true});
         checks.push(language+' '+width+': real aggregate in admin, distinct groups and guests, new statistics block fits the viewport');
@@ -124,7 +140,26 @@ try {
     await page.unroute('**/api/admin/telegram/connections');
     await panel.locator('[data-tg-connections-refresh]').click();
     await panel.locator('[data-tg-connection-values]').waitFor({state:'visible'});
+    const bookings=page.locator('[data-tg-booking-statistics]');
+    await page.route('**/api/admin/telegram/bookings/statistics',route=>route.fulfill({status:503,body:'{}'}));
+    await bookings.locator('[data-tg-booking-refresh]').click();
+    await bookings.locator('[data-tg-booking-status][data-error="true"]').waitFor();
+    assert.equal(await bookings.locator('[data-tg-booking-values]').isVisible(),false);
+    assert.equal(await bookings.locator('[data-tg-booking-updated]').isVisible(),false);
+    await page.unroute('**/api/admin/telegram/bookings/statistics');
+    const zero={asOf:new Date().toISOString(),timeZone:'America/Argentina/Buenos_Aires'};
+    for(const period of ['today','last7Days','last30Days','allTime']) zero[period]={registrations:0,players:0,mainDraw:0,waitlist:0};
+    await page.route('**/api/admin/telegram/bookings/statistics',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(zero)}));
+    await bookings.locator('[data-tg-booking-refresh]').click();
+    await bookings.locator('[data-tg-booking-values]').waitFor({state:'visible'});
+    assert.equal(await bookings.locator('[data-tg-booking-count="registrations"]').innerText(),'0');
+    await page.unroute('**/api/admin/telegram/bookings/statistics');
+    await bookings.locator('[data-tg-booking-refresh]').click();
+    await bookings.locator('[data-tg-booking-values]').waitFor({state:'visible'});
+    assert.equal(await bookings.locator('[data-tg-booking-count="registrations"]').innerText(),'3');
+    checks.push('Bot booking statistics: real database counts, distinct players, four periods, three languages/mobile widths, no player access, error hides stale data, zero and retry');
     await page.goto(fixture.baseUrl+'/admin/telegram/messages');
+    await page.locator('[data-tg-booking-statistics] [data-tg-booking-values]').waitFor({state:'visible'});
     await page.locator('[data-tg-connections] [data-tg-connection-values]').waitFor({state:'visible'});
     assert.equal(await page.locator('[data-candidates] input:checked').count(),0);
     assert.equal(await page.locator('[data-message-text]').inputValue(),'');
