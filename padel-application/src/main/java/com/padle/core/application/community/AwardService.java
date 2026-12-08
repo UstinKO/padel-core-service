@@ -33,6 +33,21 @@ public class AwardService {
         var categories = Arrays.stream(Category.values()).map(category -> result(category, counts)).toList();
         return new Results(settings.year(), isOpen(), settings.closesAt(), clock.instant(), categories);
     }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public VoteBreakdown voteBreakdown(Category category) {
+        var result = result(category, store.counts(settings.year()));
+        var votes = store.voteDetails(settings.year(), category).stream()
+                .map(vote -> new VoteDetail(vote.voterId(), vote.voterName(),
+                        canonicalCandidate(vote.candidate()), vote.updatedAt())).toList();
+        long voterCount = votes.stream().mapToLong(VoteDetail::voterId).distinct().count();
+        var detailed = votes.stream().collect(Collectors.groupingBy(
+                vote -> candidateKey(vote.candidate()), Collectors.counting()));
+        var aggregated = result.candidates().stream().filter(row -> row.votes() > 0)
+                .collect(Collectors.toMap(row -> candidateKey(row.candidate()), RankedCandidate::votes));
+        boolean reconciled = voterCount == votes.size() && result.totalVotes() == votes.size()
+                && detailed.equals(aggregated);
+        return new VoteBreakdown(settings.year(), clock.instant(), result, voterCount, reconciled, votes);
+    }
     private CategoryResult result(Category category, List<CandidateCount> counts) {
         var selected = counts.stream().filter(count -> count.category() == category).toList();
         var totals = selected.stream().collect(Collectors.toMap(

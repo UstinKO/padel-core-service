@@ -67,6 +67,25 @@ public class JdbcAwardStore implements AwardStore {
                 new Candidate(rs.getObject("candidate_id", Long.class), rs.getString("name"),
                         rs.getString("guest_candidate_key")), rs.getLong("votes")), year);
     }
+    @Override
+    public List<VoteDetail> voteDetails(int year, Category category) {
+        return jdbc.query("""
+                SELECT v.voter_id, concat(voter.nombre, ' ', voter.apellido) voter_name,
+                       v.candidate_id, v.guest_candidate_key, v.updated_at,
+                       CASE WHEN v.guest_candidate_key IS NOT NULL THEN g.display_name
+                            ELSE concat(candidate.nombre, ' ', candidate.apellido) END candidate_name
+                FROM community_award_vote v
+                LEFT JOIN player_padel_db voter ON voter.id = v.voter_id
+                LEFT JOIN player_padel_db candidate ON candidate.id = v.candidate_id
+                LEFT JOIN community_award_guest_candidate g ON g.award_year = v.award_year
+                     AND g.category = v.category AND g.guest_candidate_key = v.guest_candidate_key
+                WHERE v.award_year = ? AND v.category = ?
+                ORDER BY lower(concat(voter.nombre, ' ', voter.apellido)), v.voter_id
+                """, (rs, row) -> new VoteDetail(rs.getLong("voter_id"), rs.getString("voter_name"),
+                new Candidate(rs.getObject("candidate_id", Long.class), rs.getString("candidate_name"),
+                        rs.getString("guest_candidate_key")), rs.getTimestamp("updated_at").toInstant()),
+                year, category.name());
+    }
     @Override public Vote save(int year,long voter,Category c,long target,long version) {
         jdbc.update("""
                 INSERT INTO community_award_vote(award_year,voter_id,category,candidate_id,version)

@@ -60,7 +60,9 @@ class AwardTemplateTest {
             var admin=engine.process("community/awards-admin",context);
             assertThat(admin).contains("award-admission", "community-awards-admin.js", "results-category-template",
                     "results-refresh", "results-meta", messages.getProperty("yearend.resultsTitle"),
-                    messages.getProperty("yearend.resultsPrivate"), messages.getProperty("yearend.resultsTied"))
+                    messages.getProperty("yearend.resultsPrivate"), messages.getProperty("yearend.resultsTied"),
+                    messages.getProperty("yearend.breakdownToggle"), messages.getProperty("yearend.breakdownVoter"),
+                    messages.getProperty("yearend.breakdownMismatch"), "data-breakdown-body")
                     .doesNotContain("??yearend", "th:text=");
             Files.writeString(output.resolve("admin-"+language+".html"), admin);
         }

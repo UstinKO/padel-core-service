@@ -89,7 +89,7 @@ class AwardBrowserTest {
                 .categoriaNivel(Nivel.TODOS).cupoMax(28).precio(new BigDecimal("40000"))
                 .moneda("ARS").estado(TournamentStatus.REGISTRO_ABIERTO).contactoOrganizador("test@example.test").build());
         jdbc.update("UPDATE tournaments_db SET id=226 WHERE id=?", event.getId());
-        var second = player("Second voter");
+        var second = player("Voter");
         awards.vote(second.getId(), Category.STABILITY, other.getId(), 0);
         awards.vote(second.getId(), Category.DREAM_PARTNER, target.getId(), 0);
         var fixture=new Fixture("http://127.0.0.1:"+port,voter.getEmail(),"AwardTest123!",target.getId(),other.getId(),admin.getEmail());

@@ -868,3 +868,7 @@ GET `/community/awards/2026` — публичная новогодняя стр�
 GET `/api/admin/community/awards/results` — закрытая сводка текущих голосов по пяти номинациям,
 с прежней проверкой управления связанным событием; итоги и лидеры не публикуются.
 Приложение `AwardService.results`, хранение `JdbcAwardStore.counts`; [контракт](community-awards.md).
+
+GET `/api/admin/community/awards/results/{category}/votes` — закрытая расшифровка
+текущего выбора профилей с прежней проверкой управления событием. `AwardService.voteBreakdown`
+сверяет уникальность и итоги с `JdbcAwardStore.voteDetails` в одном снимке; контактов нет.

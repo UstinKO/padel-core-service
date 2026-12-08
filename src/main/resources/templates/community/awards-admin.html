@@ -52,6 +52,22 @@
       <thead><tr><th scope="col" th:text="#{yearend.resultsCandidate}"></th><th scope="col" th:text="#{yearend.resultsVotes}"></th></tr></thead>
       <tbody></tbody>
     </table>
+    <button type="button" class="btn btn-dark breakdown-toggle" data-breakdown-toggle aria-expanded="false" th:text="#{yearend.breakdownToggle}"></button>
+    <div data-breakdown class="result-breakdown" hidden aria-busy="false">
+      <p th:text="#{yearend.breakdownNote}"></p>
+      <p data-breakdown-status role="status"></p>
+      <dl data-breakdown-meta hidden>
+        <div><dt th:text="#{yearend.breakdownRows}"></dt><dd data-breakdown-rows></dd></div>
+        <div><dt th:text="#{yearend.breakdownVoters}"></dt><dd data-breakdown-voters></dd></div>
+        <div><dt th:text="#{yearend.resultsUpdated}"></dt><dd data-breakdown-updated></dd></div>
+      </dl>
+      <p data-breakdown-state role="status"></p>
+      <table data-breakdown-table hidden>
+        <caption class="breakdown-caption" th:text="#{yearend.breakdownToggle}"></caption>
+        <thead><tr><th scope="col" th:text="#{yearend.breakdownVoter}"></th><th scope="col" th:text="#{yearend.breakdownChoice}"></th><th scope="col" th:text="#{yearend.breakdownSaved}"></th></tr></thead>
+        <tbody data-breakdown-body></tbody>
+      </table>
+    </div>
   </section>
 </template>
 <div hidden>
@@ -63,6 +79,9 @@
   <span data-message="resultsClosed" th:text="#{yearend.resultsClosed}"></span>
   <span data-message="resultsLeader" th:text="#{yearend.resultsLeader}"></span>
   <span data-message="resultsTied" th:text="#{yearend.resultsTied}"></span>
+  <span data-message="resultsEmpty" th:text="#{yearend.resultsEmpty}"></span>
+  <span data-message="breakdownMatched" th:text="#{yearend.breakdownMatched}"></span>
+  <span data-message="breakdownMismatch" th:text="#{yearend.breakdownMismatch}"></span>
   <span data-message="withoutProfile" th:text="#{yearend.withoutProfile}"></span>
   <span data-message="STABILITY" th:text="#{yearend.STABILITY}"></span>
   <span data-message="OPPONENTS_NIGHTMARE" th:text="#{yearend.OPPONENTS_NIGHTMARE}"></span>

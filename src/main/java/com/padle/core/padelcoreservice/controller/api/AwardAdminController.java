@@ -26,6 +26,11 @@ public class AwardAdminController {
         check(owner);
         return awards.results();
     }
+    @GetMapping("/results/{category}/votes")
+    public VoteBreakdown votes(@AuthenticationPrincipal Owner owner, @PathVariable Category category) {
+        check(owner);
+        return awards.voteBreakdown(category);
+    }
     @GetMapping("/eligibility") public List<Eligibility> eligibility(@AuthenticationPrincipal Owner owner) {
         check(owner);return awards.eligibility();
     }
