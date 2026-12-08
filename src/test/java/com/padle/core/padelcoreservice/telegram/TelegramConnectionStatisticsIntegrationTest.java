@@ -1,6 +1,10 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import java.time.Instant;
+import java.sql.Timestamp;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -31,6 +35,7 @@ class TelegramConnectionStatisticsIntegrationTest {
     @Autowired PlayerTelegramStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+    @Autowired PlayerTelegramBookingStatistics bookings;
     @MockitoBean PlayerTelegramProperties properties;
     @MockitoBean PlayerTelegramApi api;
 
@@ -114,6 +119,48 @@ class TelegramConnectionStatisticsIntegrationTest {
         mvc.perform(put("/api/players/me/telegram/invitation").with(playerUser(player)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"dismissed\":"+dismissed+"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.invitationDismissed").value(dismissed));
+    }
+
+    @Test void bookingStatisticsUseArgentinaCalendarDistinctPlayersAndDoNotCountFutureFacts() {
+        var asOf = Instant.parse("2026-12-08T02:30:00Z");
+        var times = java.util.List.of("2026-12-07T03:00:00Z", "2026-12-08T02:00:00Z",
+                "2026-12-07T02:59:59Z", "2026-12-01T03:00:00Z", "2026-11-08T03:00:00Z",
+                "2026-11-08T02:59:59Z", "2026-12-08T02:31:00Z");
+        java.util.stream.IntStream.range(0, times.size()).forEach(index -> jdbc.update("""
+                INSERT INTO player_telegram_booking_facts
+                  (registration_id, cancellation_version, player_id, placement, created_at)
+                VALUES (?, 0, ?, ?, ?)
+                """, 9_186_900_000L + index, 9_186_900_000L + Math.max(0, index - 1),
+                index == 1 ? "WAITLIST" : "CONFIRMED", Timestamp.from(Instant.parse(times.get(index)))));
+        var result = bookings.statistics(asOf);
+        assertThat(result.timeZone()).isEqualTo("America/Argentina/Buenos_Aires");
+        assertThat(result.asOf()).isEqualTo(asOf);
+        assertThat(result.today()).isEqualTo(new PlayerTelegramBookingStatistics.Counts(2, 1, 1, 1));
+        assertThat(result.last7Days()).isEqualTo(new PlayerTelegramBookingStatistics.Counts(4, 3, 3, 1));
+        assertThat(result.last30Days()).isEqualTo(new PlayerTelegramBookingStatistics.Counts(5, 4, 4, 1));
+        assertThat(result.allTime()).isEqualTo(new PlayerTelegramBookingStatistics.Counts(6, 5, 5, 1));
+        bookings.created(new PlayerTelegramBookingStatistics.Created(9_186_900_000L, 0, 9_186_900_000L,
+                RegistrationStatus.CONFIRMED));
+        assertThat(bookings.statistics(asOf)).isEqualTo(result);
+        verifyNoInteractions(api);
+    }
+
+    @Test void bookingStatisticsArePrivateNoStoreAndHaveNoPersonalRows() throws Exception {
+        var before = bookings.statistics(Instant.now()).allTime();
+        mvc.perform(get("/api/admin/telegram/bookings/statistics").with(user("admin").roles("SUPER_ADMIN")))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.allTime.registrations").value(before.registrations()))
+                .andExpect(jsonPath("$.allTime.players").value(before.players()))
+                .andExpect(jsonPath("$.allTime.mainDraw").value(before.mainDraw()))
+                .andExpect(jsonPath("$.playerId").doesNotExist())
+                .andExpect(jsonPath("$.chatId").doesNotExist());
+        for (String role : new String[]{"PLAYER", "OWNER", "ORGANIZER", "ADMIN", "CLUB_ADMIN"}) {
+            mvc.perform(get("/api/admin/telegram/bookings/statistics").with(user("other").roles(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/admin/telegram/bookings/statistics")).andExpect(status().isUnauthorized());
+        assertThat(bookings.statistics(Instant.now()).allTime()).isEqualTo(before);
+        verifyNoInteractions(api);
     }
 
     private void connection(PlayerPadel player, boolean enabled) {

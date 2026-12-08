@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -41,6 +43,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayerTelegramBookingService {
+    private final PlayerTelegramBookingStatistics statistics;
     private static final long QUOTE_SECONDS = 15 * 60;
     private final PublicTournamentCatalog catalog;
     private final TournamentCardStore tournaments;
@@ -141,6 +144,8 @@ public class PlayerTelegramBookingService {
         }
         if (!current.problemKey().isEmpty()) throw unavailable();
         var saved = tournamentService.registerPlayer(eventId, player.id());
+        statistics.created(new PlayerTelegramBookingStatistics.Created(saved.getId(),
+                saved.getCancellationVersion(), player.id(), saved.getStatus()));
         return new Result(Outcome.CREATED, current.event(), saved.getStatus(), saved.getWaitlistPosition());
     }
 
