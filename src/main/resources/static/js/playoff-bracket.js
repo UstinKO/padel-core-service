@@ -3,14 +3,15 @@
     if (!root) return;
     const copy = root.dataset;
     const admin = copy.admin === 'true';
+    const television = copy.context === 'television';
     const stages = ['ROUND_OF_16', 'QUARTER_FINAL', 'SEMI_FINAL', 'FINAL'];
     let host;
     let signature;
     let positions = new Map();
     const nodes = new Map();
     const mobile = window.matchMedia('(max-width:768px)');
-    const preference = 'playoff-graph-stage:' + copy.url;
-    const viewPreference = 'playoff-graph-view:' + copy.url;
+    const preference = 'playoff-graph-stage:' + copy.url + (copy.context || '');
+    const viewPreference = 'playoff-graph-view:' + copy.url + (copy.context || '');
     let selectedView;
     let views;
     let selectedStage;
@@ -21,9 +22,10 @@
     let watchingDetails = false;
     try { selectedStage = sessionStorage.getItem(preference); } catch { /* Выбор работает и без хранилища. */ }
     try { selectedView = sessionStorage.getItem(viewPreference); } catch { /* Выбор работает и без хранилища. */ }
-    function stageView() { return selectedView === 'stages' || selectedView !== 'scheme' && mobile.matches; }
+    function stageView() { return !television && (selectedView === 'stages' || selectedView !== 'scheme' && (copy.defaultView === 'stages' || mobile.matches)); }
 
     function viewControls() {
+        if (television) return;
         if (!views) {
             views = element('div', null, 'graph-view-controls');
             views.setAttribute('role', 'group');
@@ -60,6 +62,13 @@
         window.dispatchEvent(new Event('playoff-graph-layout'));
     }
     function applyMode(matches) {
+        if (television) {
+            host.classList.remove('graph-mobile');
+            host.setAttribute('role', 'group');
+            host.setAttribute('aria-label', copy.graphTitle);
+            host.querySelectorAll('[data-graph-stage]').forEach(node => { node.hidden = false; });
+            return;
+        }
         viewControls();
         const compact = stageView();
         const available = stages.filter(stage => matches.some(match => match.stage === stage));
@@ -190,10 +199,10 @@
         const ids = new Set(matches.map(match => match.matchId));
         const links = latestData.transitions.filter(link => ids.has(link.sourceMatchId) && ids.has(link.destinationMatchId));
         const cards = [...host.querySelectorAll('.graph-positioned')];
-        const height = Math.max(140, ...cards.map(card => card.offsetHeight));
+        const height = Math.max(television ? 0 : 140, ...cards.map(card => card.offsetHeight));
         positions = layout(matches, links, height);
         cards.forEach(card => { card.style.top = positions.get(Number(card.dataset.graphMatch)).y + 'px'; });
-        host.style.height = Math.max(...[...positions.values()].map(position => position.y)) + height + 28 + 'px';
+        host.style.height = Math.max(...[...positions.values()].map(position => position.y + (position.height ?? height))) + (television ? 18 : 28) + 'px';
         host.querySelector('.graph-connectors')?.remove();
         host.prepend(connections(host, links, parseFloat(host.style.width), parseFloat(host.style.height)));
         window.dispatchEvent(new Event('playoff-graph-layout'));
@@ -201,7 +210,8 @@
     function layout(matches, links, cardHeight) {
         const key = JSON.stringify([matches.map(m => [m.matchId, m.stage]).sort((a,b) => a[0]-b[0]),
             links.map(l => [l.sourceMatchId,l.destinationMatchId,l.destinationSlot,l.state]).sort((a,b)=>a[0]-b[0])]);
-        const geometryKey = key + ':' + cardHeight;
+        const measuredHeights = television ? [...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight) : [];
+        const geometryKey = key + ':' + cardHeight + (television ? ':' + televisionGeometry(matches).width + ':' + measuredHeights.join(',') : '');
         if (geometryKey === signature) return positions;
         signature = geometryKey;
         const incoming = new Map(matches.map(m => [m.matchId, links.filter(l => l.destinationMatchId === m.matchId)
@@ -218,6 +228,7 @@
             incoming.get(id).forEach(link=>{ if(indexed.has(link.sourceMatchId)) visit(link.sourceMatchId); });
         }
         [...matches].sort((a,b)=>stages.indexOf(b.stage)-stages.indexOf(a.stage) || a.matchId-b.matchId).forEach(m=>visit(m.matchId));
+        if (television) return televisionLayout(ordered, incoming, result, cardHeight, matches);
         const leafCount=Math.max(...[...ordered.values()].map(ids=>ids.length));
         for(const stage of stages) {
             const column=ordered.get(stage);
@@ -232,9 +243,40 @@
         }
         return result;
     }
+    function televisionGeometry(matches) {
+        const first = Math.min(...matches.map(match => stages.indexOf(match.stage)));
+        const last = Math.max(...matches.map(match => stages.indexOf(match.stage)));
+        const columns = last - first + 1;
+        const width = Math.max(1, document.getElementById('bracketViewport').clientWidth - 16);
+        const gap = 32;
+        return {first,last,columns,width,gap,cardWidth:(width - gap * (columns - 1)) / columns};
+    }
+    function televisionLayout(ordered, incoming, result, height, matches) {
+        const geometry = televisionGeometry(matches);
+        const heights = new Map(stages.map(stage => [stage, Math.max(0, ...[...host.querySelectorAll('.graph-positioned')]
+            .filter(card => card.dataset.graphStage === stage).map(card => card.offsetHeight)) || height]));
+        const rows = Math.max(1, ...[...ordered.values()].map(ids => ids.length));
+        const pitch = heights.get(stages[geometry.first]) + 10;
+        for (let rank = geometry.first; rank <= geometry.last; rank++) {
+            const column = ordered.get(stages[rank]);
+            const stageHeight = heights.get(stages[rank]);
+            let previous = -Infinity;
+            column.forEach((id,index) => {
+                const children = incoming.get(id).map(link => result.get(link.sourceMatchId)).filter(Boolean);
+                const fallback = 34 + (index + .5) * rows / column.length * pitch - stageHeight / 2;
+                const centers = children.map(child => child.y + child.height / 2);
+                const center = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 - stageHeight / 2 : fallback;
+                const y = Math.max(34,center,previous + stageHeight + 10);
+                result.set(id,{x:(rank - geometry.first) * (geometry.cardWidth + geometry.gap),y,height:stageHeight});
+                previous = y;
+            });
+        }
+        return result;
+    }
     function compact(match, data) {
         const card = element('article', null, 'playoff-graph-card');
         card.dataset.graphMatch = match.matchId;
+        if (television) card.style.setProperty('width', televisionGeometry(data.matches).cardWidth + 'px', 'important');
         card.setAttribute('aria-label', label(match.stage) + ' · ' + copy.matchLabel + match.number);
         const header = element('div', null, 'graph-meta');
         header.append(element('span', match.court == null ? copy.unassigned : copy.graphCourt + ' ' + match.court));
@@ -253,7 +295,15 @@
             const incoming=data.transitions.find(link=>link.destinationMatchId===match.matchId && link.destinationSlot===slot);
             const source=data.matches.find(source=>source.matchId===incoming?.sourceMatchId);
             const title=member ? team(member) : direct ? team(direct.team) : source ? copy.source+source.number : copy.graphWaiting;
-            const name = element('div', title, 'graph-team-name');
+            const name = element('div', null, 'graph-team-name');
+            const teamLabel = element('span', null, 'graph-team-label');
+            const displayedTeam = member || direct?.team;
+            if (television && displayedTeam) {
+                if (displayedTeam.number != null) row.append(element('b', '№' + displayedTeam.number, 'tv-team-number'));
+                const players = displayedTeam.players?.length ? displayedTeam.players.map(player => player.name) : displayedTeam.name.split(' / ');
+                players.forEach(player => teamLabel.append(element('span', player, 'tv-player')));
+            } else teamLabel.textContent = title;
+            name.append(teamLabel);
             if (direct) name.append(element('small', copy.graphDirect + (direct.state === 'CONFIRMED' ? '' :
                 ' · ' + (direct.state === 'PRELIMINARY' ? copy.badgePreliminary : copy.badgeUnknown)), 'graph-direct'));
             const score = element('strong', match.completed ? games : '—', 'graph-score');
@@ -332,7 +382,7 @@
             card.querySelector('.graph-meta').append(related);
             host.append(card);
         }
-        const cardHeight = Math.max(140, ...[...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight));
+        const cardHeight = Math.max(television ? 0 : 140, ...[...host.querySelectorAll('.graph-positioned')].map(card => card.offsetHeight));
         positions = layout(matches, links, cardHeight);
         const orderedCards = [...host.querySelectorAll('.graph-positioned')].sort((a,b) =>
             stages.indexOf(a.dataset.graphStage)-stages.indexOf(b.dataset.graphStage) || positions.get(Number(a.dataset.graphMatch)).y-positions.get(Number(b.dataset.graphMatch)).y);
@@ -341,8 +391,16 @@
             card.style.left = position.x+'px'; card.style.top = position.y+'px';
             host.append(card);
         });
-        const width=(Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
-        const height=Math.max(...[...positions.values()].map(p=>p.y))+cardHeight+28;
+        const width=television ? televisionGeometry(matches).width : (Math.max(...matches.map(m=>stages.indexOf(m.stage)))+1)*352+20;
+        const height=Math.max(...[...positions.values()].map(p=>p.y+(p.height ?? cardHeight)))+(television ? 18 : 28);
+        if (television) {
+            const geometry = televisionGeometry(matches);
+            host.querySelectorAll('.graph-stage-title').forEach(title => {
+                const rank = stages.indexOf(title.dataset.graphStage) - geometry.first;
+                title.style.left = rank * (geometry.cardWidth + geometry.gap) + 'px';
+                title.style.width = geometry.cardWidth + 'px';
+            });
+        }
         host.style.width=width+'px'; host.style.height=height+'px';
         applyMode(matches);
         host.querySelector('.graph-connectors')?.remove();
@@ -355,14 +413,38 @@
             host.style.minHeight = '';
             const viewport = admin ? host.parentElement : document.getElementById('bracketViewport');
             viewport.style.minHeight = '';
-            window.scrollTo({...pageScroll, behavior:'instant'});
+            if (copy.context === 'television') window.scrollTo(pageScroll.left, pageScroll.top);
+            else window.scrollTo({...pageScroll, behavior:'instant'});
         }
         pendingScroll = undefined;
     }
+    function televisionConnection(start, sourceY, end, destinationY, preliminary) {
+        const link = element('div',null,'tv-graph-link' + (preliminary ? ' preliminary' : ''));
+        const middle = (start + end) / 2;
+        for (const [x1,y1,x2,y2] of [[start,sourceY,middle,sourceY],[middle,sourceY,middle,destinationY],[middle,destinationY,end - 8,destinationY]]) {
+            const line = element('div',null,'tv-graph-line');
+            const horizontal = y1 === y2;
+            line.style.left = Math.min(x1,x2) + 'px';
+            line.style.top = Math.min(y1,y2) + 'px';
+            line.style.width = Math.abs(x2 - x1) + 'px';
+            line.style.height = Math.abs(y2 - y1) + 'px';
+            line.style.borderWidth = horizontal ? '3px 0 0' : '0 0 0 3px';
+            link.append(line);
+        }
+        const arrow = element('div',null,'tv-graph-arrow');
+        arrow.style.left = end - 8 + 'px';
+        arrow.style.top = destinationY - 5 + 'px';
+        link.append(arrow);
+        return link;
+    }
     function connections(canvas, links, width, height) {
-        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        svg.classList.add('graph-connectors');
-        svg.setAttribute('width',width);svg.setAttribute('height',height);svg.setAttribute('aria-hidden','true');
+        const layer = television ? element('div',null,'graph-connectors tv-graph-connectors') : document.createElementNS('http://www.w3.org/2000/svg','svg');
+        if (television) {
+            layer.style.width = width + 'px';layer.style.height = height + 'px';
+        } else {
+            layer.classList.add('graph-connectors');layer.setAttribute('width',width);layer.setAttribute('height',height);
+        }
+        layer.setAttribute('aria-hidden','true');
         for (const link of links) {
             const a=positions.get(link.sourceMatchId),b=positions.get(link.destinationMatchId);
             const sourceCard=canvas.querySelector(`[data-graph-match="${link.sourceMatchId}"]`);
@@ -373,14 +455,16 @@
             const scale=hostRect.width/width || 1;
             const slotRect=slot?.getBoundingClientRect();
             const sy=a.y+sourceHeight/2,dy=slotRect?.height ? (slotRect.top-hostRect.top+slotRect.height/2)/scale : b.y+destinationHeight*(link.destinationSlot===1?.33:.66);
-            const path=document.createElementNS(svg.namespaceURI,'path');
-            path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
-            path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');
+            const path = television ? televisionConnection(a.x + sourceCard.offsetWidth,sy,b.x,dy,link.state === 'PRELIMINARY') : document.createElementNS(layer.namespaceURI,'path');
+            if (!television) {
+                path.setAttribute('d',`M ${a.x+296} ${sy} H ${a.x+320} V ${dy} H ${b.x}`);
+                path.setAttribute('class',link.state==='PRELIMINARY'?'graph-line preliminary':'graph-line');
+            }
             path.dataset.graphSource=link.sourceMatchId;path.dataset.graphDestination=link.destinationMatchId;
             path.dataset.graphDestinationSlot=link.destinationSlot;path.dataset.state=link.state;
-            svg.append(path);
+            layer.append(path);
         }
-        return svg;
+        return layer;
     }
     function prepareExport(clone) {
         if (!latestData) return;
@@ -392,7 +476,9 @@
         clone.querySelector('.graph-connectors')?.remove();
         clone.prepend(connections(clone, links, parseFloat(clone.style.width), parseFloat(clone.style.height)));
     }
-    mobile.addEventListener('change', () => { if (latestData) draw(latestData); });
+    const viewportChanged = () => { if (latestData) draw(latestData); };
+    if (mobile.addEventListener) mobile.addEventListener('change', viewportChanged);
+    else mobile.addListener(viewportChanged);
     window.addEventListener('resize', () => { if (stageView()) headerOffset(); });
     window.PlayoffBracket = {render:draw, reveal, captureView, prepareExport};
 })();
