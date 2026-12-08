@@ -30,6 +30,10 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 в persistence, GET `/api/admin/community/awards/results` с правами управления событием.
 Согласованный подсчёт текущих голосов без авторов; [контракт](../docs/community-awards.md).
 
+Отдельная закрытая расшифровка `AwardService.voteBreakdown` / `JdbcAwardStore.voteDetails`
+возвращает текущие профили голосовавших и выбор с прежними правами управления событием.
+Сверяет уникальность и итоги по кандидатам в одном снимке, без контактов и записей.
+
 Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/done/LFPT-1227-dashboard-card-actions.md).
 
 Нативные окна `pair-terms.js` восстанавливают `margin:auto` после общего reset; высокая форма партнёра ограничена viewport и прокручивается. Регрессия геометрии и прежних действий — `frontend/e2e/pairTermsDialog.spec.ts`, Chromium в существующем E2E и отдельная локальная проверка WebKit. [Уточнение](../specs/done/LFPT-1679-pair-dialog-position.md).

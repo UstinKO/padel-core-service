@@ -173,7 +173,42 @@ class AwardServiceTest {
         var after=new AwardService(store,settings,Clock.fixed(deadline,ZoneOffset.UTC));
         assertThatThrownBy(()->after.vote(10,DREAM_PARTNER,null,"nikita-khvostikov",0)).hasMessage("CLOSED");
     }
+    @Test void breakdownKeepsDistinctVotersAndReconcilesCanonicalAndGuestChoices() {
+        candidate(174); candidate(383);
+        var guest = new Candidate(null, "Guest", "nikita-khvostikov");
+        store.details = List.of(new VoteDetail(10, "Same name", store.people.get(383L), now),
+                new VoteDetail(11, "Same name", store.people.get(174L), now),
+                new VoteDetail(12, "Third voter", guest, now));
+        store.counts = List.of(new CandidateCount(DREAM_PARTNER, store.people.get(383L), 1),
+                new CandidateCount(DREAM_PARTNER, store.people.get(174L), 1),
+                new CandidateCount(DREAM_PARTNER, guest, 1));
+        var result = service.voteBreakdown(DREAM_PARTNER);
+        assertThat(result.reconciled()).isTrue();
+        assertThat(result.voterCount()).isEqualTo(3);
+        assertThat(result.votes()).extracting(VoteDetail::voterId).containsExactly(10L, 11L, 12L);
+        assertThat(result.votes()).extracting(vote -> vote.candidate().id()).containsExactly(174L, 174L, null);
+        assertThat(result.result().totalVotes()).isEqualTo(3);
+        assertThat(result.updatedAt()).isEqualTo(now);
+    }
+    @Test void breakdownDetectsWrongCandidateCountsEvenWhenTheTotalsMatch() {
+        candidate(208); candidate(38);
+        store.counts = List.of(new CandidateCount(STABILITY, store.people.get(208L), 2));
+        store.details = List.of(new VoteDetail(10, "First", store.people.get(208L), now),
+                new VoteDetail(11, "Second", store.people.get(38L), now));
+        assertThat(service.voteBreakdown(STABILITY).reconciled()).isFalse();
+        store.details = List.of(new VoteDetail(10, "First", store.people.get(208L), now),
+                new VoteDetail(10, "First", store.people.get(208L), now));
+        assertThat(service.voteBreakdown(STABILITY).reconciled()).isFalse();
+    }
+    @Test void emptyBreakdownRemainsReadableAfterClosing() {
+        var result = service(true, now, SelfVoting.FORBIDDEN).voteBreakdown(STABILITY);
+        assertThat(result.reconciled()).isTrue();
+        assertThat(result.voterCount()).isZero();
+        assertThat(result.votes()).isEmpty();
+    }
     private static class Memory implements AwardStore {
+        List<VoteDetail> details = List.of();
+        public List<VoteDetail> voteDetails(int year, Category category) { return details; }
         int voteReads;
         List<CandidateCount> counts = List.of();
         final Map<Long,Candidate> people=new HashMap<>();
