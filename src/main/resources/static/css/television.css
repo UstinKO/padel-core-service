@@ -1,0 +1,587 @@
+:root {
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 18px;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body.television {
+  background: #f5f7fb;
+  color: #17243a;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px 18px;
+}
+button,
+a {
+  font: inherit;
+}
+button,
+.tv-button {
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  background: #fff;
+  color: #17243a;
+  padding: 6px 16px;
+  min-height: 38px;
+  text-decoration: none;
+  cursor: pointer;
+  font-weight: 700;
+}
+button:focus,
+a:focus {
+  outline: 3px solid #e85d2a !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #f5f7fb !important;
+}
+button[aria-pressed="true"] {
+  background: #d94d1c !important;
+  border-color: #ee632f !important;
+  color: #fff !important;
+}
+[hidden] {
+  display: none !important;
+}
+.tv-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 46px;
+  margin-bottom: 8px;
+}
+.tv-brand {
+  color: #17243a;
+  text-decoration: none;
+  font-size: 21px;
+  font-weight: 900;
+  white-space: nowrap;
+  margin-right: 24px;
+}
+.tv-brand span {
+  color: #ee632f;
+}
+.tv-heading {
+  min-width: 0;
+  flex: 1;
+}
+.tv-heading h1 {
+  font-size: 23px;
+  line-height: 1.1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-heading p {
+  font-size: 14px;
+  color: #52627a;
+  margin: 3px 0 0;
+}
+.tv-event-status {
+  color: #d94d1c;
+  font-weight: 700;
+  font-size: 16px;
+}
+.tv-navigation {
+  display: flex;
+  justify-content: space-between;
+  flex: none;
+  margin-bottom: 12px;
+}
+.tv-tabs,
+.tv-utilities {
+  display: flex;
+  align-items: center;
+}
+.tv-tabs button,
+.tv-utilities > * {
+  margin-right: 10px;
+}
+.tv-utilities > :last-child {
+  margin-right: 0;
+}
+.tv-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tv-screen {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.tv-screen h2 {
+  font-size: 0.8em;
+  line-height: 1.15;
+  color: #52627a;
+  margin: 0 0 0.5em;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+}
+.tv-courts,
+.tv-queue,
+.tv-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.tv-match {
+  background: #fff;
+  border: 4px solid #f5f7fb;
+  border-radius: 12px;
+  min-width: 0;
+  overflow: visible;
+}
+.tv-match-header {
+  padding: 0.35em 0.45em;
+  background: #e6edf6;
+  border-top: 3px solid #ee632f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #bd4215;
+  font-size: 1em;
+  border-radius: 7px 7px 0 0;
+}
+.tv-match-status {
+  color: #52627a;
+  font-size: 0.65em;
+  line-height: 1.15;
+  margin-left: 6px;
+  padding: 0.25em 0.45em;
+  border-radius: 4px;
+  background: #fff;
+}
+.tv-side {
+  display: flex;
+  align-items: center;
+  padding: 0.35em 0.4em;
+  min-width: 0;
+}
+.tv-side + .tv-side {
+  border-top: 1px solid #d5deea;
+}
+.tv-team-name {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  font-size: 1em;
+  line-height: 1.12;
+}
+.tv-team-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.45em;
+  min-height: 1.8em;
+  margin: 0 0.55em 0 0;
+  border-radius: 4px;
+  background: #edf1f7;
+  color: #40516a;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+.tv-player-names {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.tv-player {
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+.tv-player + .tv-player {
+  margin-top: 0.05em;
+}
+.tv-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: #f0f4f9;
+  border-radius: 4px;
+  width: 1.6em;
+  min-width: 1.6em;
+  min-height: 1.6em;
+  margin-left: 0.25em;
+  flex: none;
+}
+.tv-empty {
+  color: #52627a;
+  padding: 0.5em;
+  margin: 0;
+  font-size: 0.85em;
+}
+.tv-next-columns {
+  display: flex;
+  margin-top: 0.8em;
+}
+.tv-next-columns > section {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  padding: 0.45em;
+  background: #fff;
+}
+.tv-next-columns > section + section {
+  margin-left: 16px;
+}
+.tv-next-columns > section > h2 {
+  margin-bottom: 0.4em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid #d5deea;
+}
+.tv-queue .tv-match-header {
+  font-size: 1em;
+  padding: 0.3em 0.4em;
+}
+.tv-queue .tv-side {
+  padding: 0.3em 0.4em;
+}
+.tv-queue .tv-match,
+.tv-waiting-card {
+  border: 4px solid #fff;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px #d5deea;
+}
+.tv-waiting-card {
+  background: #f5f7fb;
+  padding: 0.4em;
+  line-height: 1.12;
+  min-width: 0;
+  font-size: 1em;
+}
+.tv-waiting-card small {
+  display: block;
+  color: #52627a;
+  font-size: 0.7em;
+  line-height: 1.25;
+  margin-top: 0.35em;
+}
+.tv-waiting-card small + small {
+  margin-top: 0.15em;
+}
+.tv-match-free {
+  display: flex;
+  flex-direction: column;
+}
+.tv-match-free .tv-match-header {
+  flex: none;
+}
+.tv-match-free .tv-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4em;
+}
+#tvOverview .tv-team-name {
+  font-size: 0.85em;
+}
+#tvOverview .tv-team-number {
+  font-size: 0.92em;
+}
+#tvOverview .tv-side {
+  padding: 0.25em 0.35em;
+}
+#tvOverview .tv-waiting-card {
+  padding: 0.3em;
+}
+#tvOverview[data-density="dense"] .tv-team-name {
+  font-size: 0.78em;
+}
+#tvOverview[data-density="dense"] .tv-team-number {
+  font-size: 1em;
+}
+.tv-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 1em;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  background: #fff;
+}
+.tv-table th {
+  font-size: 0.74em;
+  color: #40516a;
+  background: #e6edf6;
+  text-align: center;
+  font-weight: 700;
+  padding: 0.4em 0.3em;
+  white-space: normal;
+  border-bottom: 1px solid #d5deea;
+}
+.tv-table th:first-child {
+  width: 5%;
+  border-top-left-radius: 7px;
+}
+.tv-table th:nth-child(2) {
+  text-align: left;
+  width: 67%;
+}
+.tv-table th:last-child {
+  border-top-right-radius: 7px;
+}
+.tv-table td {
+  padding: 0.23em 0.3em;
+  border-bottom: 1px solid #d5deea;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.tv-table td:nth-child(2) {
+  text-align: left;
+}
+.tv-table td:nth-child(n+3) {
+  font-weight: 600;
+}
+.tv-table tbody tr:nth-child(even) {
+  background: #f5f7fb;
+}
+.tv-table tbody tr:first-child {
+  background: #fff4ed;
+}
+.tv-table tbody tr:first-child td:first-child {
+  box-shadow: inset 3px 0 #ee632f;
+}
+.tv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tv-table td:first-child {
+  font-weight: 700;
+  color: #bd4215;
+}
+.tv-table .tv-player-names {
+  display: flex;
+  align-items: center;
+}
+.tv-table .tv-player {
+  flex: 1;
+  min-width: 0;
+  padding-right: 0.65em;
+}
+.tv-table .tv-player + .tv-player {
+  margin: 0;
+  border-left: 1px solid #d5deea;
+  padding-left: 0.65em;
+}
+.tv-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  min-height: 18px;
+  margin-top: 8px;
+  flex: none;
+  color: #52627a;
+}
+.tv-connection {
+  display: flex;
+  align-items: center;
+}
+.tv-connection strong {
+  color: #176c3c;
+  margin-right: 12px;
+}
+.tv-offline .tv-connection strong {
+  color: #d94d1c;
+}
+.television #playoffOpponentSources {
+  display: none;
+}
+.tv-bracket-screen {
+  display: flex;
+  flex-direction: column;
+}
+.tv-bracket-viewport {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.television #bracketStage {
+  flex: none;
+  position: relative;
+}
+.television .playoff-graph {
+  background: transparent;
+  transform-origin: 0 0;
+}
+.television .graph-view-controls,
+.television .graph-stage-tabs {
+  display: none !important;
+}
+.television .playoff-graph-card {
+  background: #fff;
+  border-color: #d5deea;
+  color: #17243a;
+  font-size: 1em;
+  max-width: none;
+  overflow: visible;
+  border-radius: 6px;
+}
+.television .graph-meta {
+  background: #e6edf6;
+  color: #52627a;
+  font-size: 0.74em;
+  font-weight: 600;
+  padding: 0.15em 0.45em;
+  min-height: 0;
+  line-height: 1.15;
+  border-radius: 5px 5px 0 0;
+}
+.television .graph-team {
+  display: flex;
+  align-items: center;
+  padding: 0.15em 0.4em;
+  border-color: #d5deea;
+  gap: 0;
+}
+.television .graph-team-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 1em;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+.television .graph-team-label {
+  display: block;
+}
+.television .graph-team-label .tv-player + .tv-player {
+  margin-top: 0.05em;
+}
+.television .graph-score {
+  background: #f0f4f9;
+  color: #17243a;
+  font-size: 1.15em;
+  width: 1.6em;
+  min-width: 1.6em;
+  min-height: 1.6em;
+  margin-left: 0.25em;
+  flex: none;
+  border-radius: 4px;
+}
+.television .graph-winner .graph-team-label {
+  font-weight: 600;
+}
+.television .graph-winner .graph-score {
+  background: #e6f5eb;
+  color: #176c3c;
+}
+.television .graph-direct {
+  font-size: 0.6em;
+  color: #176c3c;
+  margin-top: 0.2em;
+}
+.television .graph-related {
+  display: none !important;
+}
+.television .graph-stage-title {
+  color: #52627a;
+  font-size: 14px;
+  top: 3px;
+  text-align: center;
+}
+.television .tv-graph-connectors {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.tv-graph-link,
+.tv-graph-line,
+.tv-graph-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.tv-graph-line {
+  border-style: solid;
+  border-color: #71839c;
+}
+.tv-graph-link.preliminary .tv-graph-line {
+  border-color: #d94d1c;
+  border-style: dashed;
+}
+.tv-graph-arrow {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid #71839c;
+}
+.tv-graph-link.preliminary .tv-graph-arrow {
+  border-left-color: #d94d1c;
+}
+.tv-denied .tv-screen {
+  display: none !important;
+}
+.tv-denied .tv-main::before {
+  content: attr(data-error);
+  font-size: 28px;
+  margin: auto;
+  text-align: center;
+}
+@media (min-height: 900px) {
+  body.television {
+    padding: 18px 26px;
+  }
+  .tv-header {
+    min-height: 60px;
+    margin-bottom: 12px;
+  }
+  .tv-brand {
+    font-size: 29px;
+  }
+  .tv-heading h1 {
+    font-size: 32px;
+  }
+  .tv-heading p {
+    font-size: 19px;
+  }
+  .tv-navigation {
+    margin-bottom: 18px;
+  }
+  .tv-navigation button,
+  .tv-button {
+    font-size: 25px;
+    min-height: 48px;
+    padding: 7px 20px;
+  }
+  .tv-footer {
+    font-size: 16px;
+    min-height: 24px;
+  }
+  .television .graph-stage-title {
+    font-size: 20px;
+  }
+}

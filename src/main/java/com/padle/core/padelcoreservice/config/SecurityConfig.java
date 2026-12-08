@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.config;
 
+import org.springframework.http.HttpMethod;
+
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.security.GuestSessionFilter;
 import com.padle.core.padelcoreservice.security.AdminSessionFilter;
@@ -135,6 +137,8 @@ public class SecurityConfig {
                                 || PREVIEW_EVENT.matcher(request.getServletPath()).matches()))
                         .hasAnyRole("PLAYER", "SUPER_ADMIN")
                         .requestMatchers("/preview", "/preview/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/tournaments/team-playoff/*/tv").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/tournaments/team-playoff/*/tv").permitAll()
                         .requestMatchers(
                                 "/",
                                 "/index",
@@ -222,7 +226,7 @@ public class SecurityConfig {
                         ).permitAll()
                         // Только GET-оболочка: контроллер перенаправляет анонимного посетителя
                         // на вход с каноническим destination; данные остаются в защищённом API.
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/community/asado", "/community/awards/2026").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/community/asado", "/community/awards/2026").permitAll()
                         .requestMatchers("/players/dashboard", "/legacy/players/dashboard").authenticated()
                         .requestMatchers("/players/lista").authenticated()
                         .requestMatchers("/players/perfil/**").authenticated()
@@ -236,11 +240,12 @@ public class SecurityConfig {
                         // Ручная проверка Telegram-интеграции шлёт сообщения в рабочую группу
                         // и напоминания игрокам — только SUPER_ADMIN, под CSRF, как любая мутация.
                         .requestMatchers("/test/telegram/**").hasRole("SUPER_ADMIN")
-                        .requestMatchers(org.springframework.http.HttpMethod.HEAD,
+                        .requestMatchers(HttpMethod.HEAD,
                                 "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/events/*/television",
                                 "/api/public/king-of-court/*/live").permitAll()
                         // Публичные GET-эндпоинты King of Court для страницы зрителей
-                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                        .requestMatchers(HttpMethod.GET,
                                 "/api/king-of-court/tournaments/*/state",
                                 "/api/king-of-court/tournaments/*/ranking",
                                 "/api/king-of-court/tournaments/*/players/*/history",
@@ -251,6 +256,7 @@ public class SecurityConfig {
                                 // анонимное чтение, те же правила видимости, что у /torneo/{id}.
                                 "/api/public/config", "/api/public/events/*", "/api/public/calendar", "/api/public/calendar/catalog",
                                 "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/events/*/television",
                                 "/api/public/king-of-court/*/live", "/api/public/home", "/api/public/catalog", "/api/public/clubs", "/api/public/clubs/*",
                                 "/api/public/tournaments",
                                 "/api/public/tournaments/*",
