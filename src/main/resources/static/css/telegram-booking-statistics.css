@@ -2,3 +2,11 @@
 .tg-booking-controls label { display: flex; flex-direction: column; gap: .4rem; max-width: 100%; }
 .tg-booking-controls select { max-width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid #adb5bd; border-radius: .5rem; background: #fff; color: inherit; font: inherit; }
 .tg-bookings [data-tg-booking-status]:empty { display: none; }
+
+.tg-booking-journey { border-top: 1px solid #e9ecef; margin-top: 1.25rem; padding-top: 1.25rem; }
+.tg-booking-journey h3 { font-size: 1.1rem; margin: 0 0 .5rem; }
+.tg-booking-journey h4 { font-size: 1rem; margin: 1.25rem 0 .75rem; }
+.tg-booking-outcomes { margin: 0; }
+.tg-booking-outcomes > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid #f1f3f5; }
+.tg-booking-outcomes dt { overflow-wrap: anywhere; }
+.tg-booking-outcomes dd { margin: 0; flex-shrink: 0; font-weight: 700; }

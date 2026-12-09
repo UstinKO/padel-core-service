@@ -115,13 +115,32 @@ try {
         assert.equal(bookingResponse.headers()['cache-control'],'no-store');
         const bookingData=await bookingResponse.json();
         assert.deepEqual(bookingData.allTime,{registrations:3,players:2,mainDraw:2,waitlist:1});
+        const journeyResponse=await page.request.get(fixture.baseUrl+'/api/admin/telegram/bookings/journey');
+        assert.equal(journeyResponse.status(),200);
+        assert.equal(journeyResponse.headers()['cache-control'],'no-store');
+        const journeyData=await journeyResponse.json();
+        assert.deepEqual(['catalogPlayers','selectedPlayers','attemptPlayers','bookedPlayers'].map(key=>journeyData.allTime[key]),[1,2,1,2]);
+        assert.equal(journeyData.allTime.outcomes.find(row=>row.reason==='CONTACT_REQUIRED').players,1);
         for(const period of ['today','last7Days','last30Days','allTime']) {
             await bookings.locator('[data-tg-booking-period]').selectOption(period);
+            for(const key of ['catalogPlayers','selectedPlayers','attemptPlayers','bookedPlayers']) {
+                assert.equal(Number((await bookings.locator('[data-tg-journey-count="'+key+'"]').innerText()).replace(/\D/g,'')),journeyData[period][key]);
+            }
+            for(const row of journeyData[period].outcomes) {
+                const element=bookings.locator('[data-tg-journey-reason="'+row.reason+'"]');
+                assert.equal(await element.isVisible(),row.players>0);
+                if(row.players>0) {
+                    assert.equal(Number(await element.locator('dd').innerText()),row.players);
+                    assert.equal((await element.locator('dt').innerText()).includes(row.reason),false);
+                }
+            }
             for(const key of ['registrations','players','mainDraw','waitlist']) {
                 assert.equal(Number((await bookings.locator('[data-tg-booking-count="'+key+'"]').innerText()).replace(/\D/g,'')),bookingData[period][key]);
             }
         }
         assert.equal(await bookings.locator('[data-tg-booking-updated]').isVisible(),true);
+        assert.equal(await bookings.locator('[data-tg-journey-updated]').isVisible(),true);
+        await bookings.screenshot({path:output+'/'+language+'-'+width+'-journey.png'});
         await noOverflow('[data-tg-booking-statistics]');
         await noOverflow('[data-tg-connections]');
         await page.screenshot({path:output+'/'+language+'-'+width+'-statistics.png',fullPage:true});
@@ -141,6 +160,18 @@ try {
     await panel.locator('[data-tg-connections-refresh]').click();
     await panel.locator('[data-tg-connection-values]').waitFor({state:'visible'});
     const bookings=page.locator('[data-tg-booking-statistics]');
+    await page.route('**/api/admin/telegram/bookings/journey',route=>route.fulfill({status:503,body:'{}'}));
+    await bookings.locator('[data-tg-booking-period]').selectOption('last30Days');
+    await bookings.locator('[data-tg-booking-refresh]').click();
+    await bookings.locator('[data-tg-booking-status][data-error="true"]').waitFor();
+    assert.equal(await bookings.locator('[data-tg-journey-values]').isVisible(),false);
+    assert.equal(await bookings.locator('[data-tg-booking-values]').isVisible(),false);
+    await page.unroute('**/api/admin/telegram/bookings/journey');
+    await bookings.locator('[data-tg-booking-refresh]').click();
+    await bookings.locator('[data-tg-journey-values]').waitFor({state:'visible'});
+    assert.equal(await bookings.locator('[data-tg-booking-period]').inputValue(),'last30Days');
+    assert.equal(await bookings.locator('[data-tg-journey-reason="CARD_CHANGED"]').isVisible(),true);
+    await bookings.locator('[data-tg-booking-period]').selectOption('allTime');
     await page.route('**/api/admin/telegram/bookings/statistics',route=>route.fulfill({status:503,body:'{}'}));
     await bookings.locator('[data-tg-booking-refresh]').click();
     await bookings.locator('[data-tg-booking-status][data-error="true"]').waitFor();
@@ -150,13 +181,22 @@ try {
     const zero={asOf:new Date().toISOString(),timeZone:'America/Argentina/Buenos_Aires'};
     for(const period of ['today','last7Days','last30Days','allTime']) zero[period]={registrations:0,players:0,mainDraw:0,waitlist:0};
     await page.route('**/api/admin/telegram/bookings/statistics',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(zero)}));
+    const zeroJourney={asOf:new Date().toISOString(),timeZone:'America/Argentina/Buenos_Aires'};
+    const reasons=['CONTACT_REQUIRED','LEVEL_REQUIRED','REGISTRATION_CLOSED','EVENT_STARTED','EVENT_UNAVAILABLE','CARD_CHANGED','TECHNICAL_ERROR','ALREADY_REGISTERED','PAIRS_ON_SITE'];
+    for(const period of ['today','last7Days','last30Days','allTime']) zeroJourney[period]={catalogPlayers:0,selectedPlayers:0,attemptPlayers:0,bookedPlayers:0,outcomes:reasons.map(reason=>({reason,players:0}))};
+    await page.route('**/api/admin/telegram/bookings/journey',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(zeroJourney)}));
     await bookings.locator('[data-tg-booking-refresh]').click();
     await bookings.locator('[data-tg-booking-values]').waitFor({state:'visible'});
     assert.equal(await bookings.locator('[data-tg-booking-count="registrations"]').innerText(),'0');
+    assert.equal(await bookings.locator('[data-tg-journey-count="catalogPlayers"]').innerText(),'0');
+    assert.equal(await bookings.locator('[data-tg-journey-empty="obstacles"]').isVisible(),true);
+    assert.equal(await bookings.locator('[data-tg-journey-empty="other"]').isVisible(),true);
+    await page.unroute('**/api/admin/telegram/bookings/journey');
     await page.unroute('**/api/admin/telegram/bookings/statistics');
     await bookings.locator('[data-tg-booking-refresh]').click();
     await bookings.locator('[data-tg-booking-values]').waitFor({state:'visible'});
     assert.equal(await bookings.locator('[data-tg-booking-count="registrations"]').innerText(),'3');
+    checks.push('Booking journey: real steps, independent player counts, repeated obstacles deduplicated by player, four periods, RU/ES/EN, mobile, API failure hides stale values, retry keeps period, genuine zero, unchanged composer');
     checks.push('Bot booking statistics: real database counts, distinct players, four periods, three languages/mobile widths, no player access, error hides stale data, zero and retry');
     await page.goto(fixture.baseUrl+'/admin/telegram/messages');
     await page.locator('[data-tg-booking-statistics] [data-tg-booking-values]').waitFor({state:'visible'});

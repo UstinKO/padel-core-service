@@ -23,6 +23,11 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 транзакции прежнего журнала. API `/api/admin/telegram/bookings/journey` только
 SUPER_ADMIN. Отправки/правила не меняются. Контракт — `docs/endpoints/player-telegram.md`.
 
+Интерфейс шагов расширяет прежний `telegram-booking-statistics` без новой страницы:
+четыре шага по разным игрокам, известные препятствия и другие исходы, ES/RU/EN.
+Оба API обновляются вместе; старые цифры скрываются при ошибке. Приёмка — прежний
+TelegramConnectionsBrowserTest с реальными наблюдениями и мобильными ширинами.
+
 Статистика записей Telegram: порт `PlayerTelegramBookingStatistics` в application,
 JDBC-журнал и миграция v1.106 в persistence. Существующий сценарий записи сохраняет
 факт только для CREATED в общей транзакции; контроллер выдаёт агрегаты SUPER_ADMIN.

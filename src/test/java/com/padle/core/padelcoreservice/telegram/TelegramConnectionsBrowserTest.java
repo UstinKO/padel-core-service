@@ -106,6 +106,20 @@ class TelegramConnectionsBrowserTest {
                 jdbc.update("INSERT INTO player_telegram_booking_facts VALUES (?,0,?, 'CONFIRMED',?)",
                         registrationId + 1, people.get(1).getId(), Timestamp.from(Instant.now().minusSeconds(35 * 86400L)));
             });
+            tx.executeWithoutResult(status -> {
+                var first = people.get(0);
+                var second = people.get(1);
+                for (String stage : List.of("CATALOG", "EVENT", "ATTEMPT", "BOOKED")) {
+                    step(first, stage, stage, "NONE", 1);
+                }
+                step(second, "selected", "EVENT", "NONE", 1);
+                step(second, "contact", "OUTCOME", "CONTACT_REQUIRED", 1);
+                step(second, "contact-again", "OUTCOME", "CONTACT_REQUIRED", 1);
+                step(second, "pair", "OUTCOME", "PAIRS_ON_SITE", 1);
+                step(first, "closed", "OUTCOME", "REGISTRATION_CLOSED", 1);
+                step(first, "changed", "OUTCOME", "CARD_CHANGED", 8 * 86400L);
+                step(second, "old-booking", "BOOKED", "NONE", 35 * 86400L);
+            });
             Files.writeString(input,json.writeValueAsString(new Fixture("http://127.0.0.1:"+port,password,admin.getEmail(),scenarios,connections.connectionStatistics())));
             Path output=Path.of("target/telegram-connections-qa");
             Files.createDirectories(output);
@@ -120,6 +134,7 @@ class TelegramConnectionsBrowserTest {
         } finally {
             tx.executeWithoutResult(status -> {
                 people.forEach(player -> {
+                    jdbc.update("DELETE FROM player_telegram_booking_steps WHERE player_id=?", player.getId());
                     jdbc.update("DELETE FROM player_telegram_booking_facts WHERE player_id=?", player.getId());
                     connections.disconnect(player.getId());players.deleteById(player.getId());
                 });
@@ -128,4 +143,10 @@ class TelegramConnectionsBrowserTest {
             Files.deleteIfExists(input);Files.deleteIfExists(folder);
         }
     }
+    private void step(PlayerPadel player, String suffix, String stage, String reason, long ageSeconds) {
+        jdbc.update("INSERT INTO player_telegram_booking_steps(action_key,player_id,step,reason,created_at) VALUES (?,?,?,?,?)",
+                "browser-journey:" + player.getId() + ":" + suffix, player.getId(), stage, reason,
+                Timestamp.from(Instant.now().minusSeconds(ageSeconds)));
+    }
+
 }
