@@ -2,9 +2,9 @@
 """Проверяет единственного владельца application-классов в исполняемом jar."""
 import argparse
 import io
-import re
-import struct
 import zipfile
+
+from java_classfile import type_references
 
 
 PREFIX = 'com/padle/core/application/'
@@ -139,47 +139,6 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
 FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
-
-
-def type_references(code):
-    """Читает имена Class и типы descriptor/signature целиком, включая generics/arrays."""
-    try:
-        count = struct.unpack_from('>H', code, 8)[0]
-        index, offset = 1, 10
-        strings, classes = {}, []
-        while index < count:
-            tag = code[offset]
-            offset += 1
-            if tag == 1:
-                length = struct.unpack_from('>H', code, offset)[0]
-                offset += 2
-                if offset + length > len(code):
-                    raise ValueError('Обрезанный constant pool')
-                strings[index] = code[offset:offset + length].decode('utf-8', errors='replace')
-                offset += length
-            elif tag == 7:
-                classes.append(struct.unpack_from('>H', code, offset)[0])
-                offset += 2
-            elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
-                offset += 4
-            elif tag in (5, 6):
-                offset += 8
-                index += 1
-            elif tag in (8, 16, 19, 20):
-                offset += 2
-            elif tag == 15:
-                offset += 3
-            else:
-                raise ValueError('Неизвестный constant pool tag')
-            if offset > len(code):
-                raise ValueError('Обрезанный constant pool')
-            index += 1
-        references = {strings[entry] for entry in classes}
-        for value in strings.values():
-            references.update(re.findall(r'L([A-Za-z_$][\w$]*(?:/[A-Za-z_$][\w$]*)+)', value))
-        return references
-    except (IndexError, KeyError, struct.error) as failure:
-        raise ValueError('Некорректный constant pool') from failure
 
 
 def check_archive(path):
