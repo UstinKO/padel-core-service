@@ -1,5 +1,6 @@
 package com.padle.core.persistence.tournament;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.EventState;
 import com.padle.core.application.tournament.AmericanoFinalOrder;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
@@ -30,7 +31,7 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 @ToString(exclude = {"infoDetallada", "registrations"})
-public class Tournament {
+public class Tournament implements EventState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

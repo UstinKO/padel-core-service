@@ -1,9 +1,10 @@
 package com.padle.core.persistence.conduct.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
-import com.padle.core.application.conduct.history.ConductResultTarget;
 import com.padle.core.application.conduct.history.ConductSubject;
 import jakarta.persistence.*;
 import lombok.*;
@@ -19,7 +20,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AmericanoMatch implements ConductResultTarget {
+public class AmericanoMatch implements MatchState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -208,5 +209,25 @@ public class AmericanoMatch implements ConductResultTarget {
 
     public boolean isTeam1Winner() {
         return team1Score != null && team2Score != null && team1Score > team2Score;
+    }
+
+    @Override
+    public void replaceTeam1Player1(Participant participant) {
+        setTeam1Player1((PlayerPadel) participant);
+    }
+
+    @Override
+    public void replaceTeam1Player2(Participant participant) {
+        setTeam1Player2((PlayerPadel) participant);
+    }
+
+    @Override
+    public void replaceTeam2Player1(Participant participant) {
+        setTeam2Player1((PlayerPadel) participant);
+    }
+
+    @Override
+    public void replaceTeam2Player2(Participant participant) {
+        setTeam2Player2((PlayerPadel) participant);
     }
 }

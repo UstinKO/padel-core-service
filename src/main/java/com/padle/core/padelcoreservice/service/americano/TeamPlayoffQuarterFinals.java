@@ -1,13 +1,12 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,12 +22,11 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 final class TeamPlayoffQuarterFinals {
-    private final AmericanoMatchRepository matches;
-    private final AmericanoTeamRepository teams;
+    private final TeamPlayoffWrites storage;
     private final PlayoffMatchingEngine engine;
 
     void refresh(long tournamentId) {
-        var quarters = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL);
+        var quarters = storage.matchesInStage(tournamentId, PlayoffStage.QUARTER_FINAL);
         var sources = slots(tournamentId);
         if (quarters.size() != 4 || sources.size() != 8) return;
         var fixed = locked(quarters);
@@ -50,7 +48,7 @@ final class TeamPlayoffQuarterFinals {
         var used = fixed.stream().flatMap(p -> java.util.stream.Stream.of(p.first(), p.second())).collect(Collectors.toSet());
         var ready = sources.stream().filter(s -> s.size() == 1).map(s -> s.get(0))
                 .filter(id -> !used.contains(id)).toList();
-        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId).stream()
+        var ranked = storage.rankedTeams(tournamentId).stream()
                 .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
         var seed = new HashMap<Long, Integer>();
         for (int i = 0; i < ranked.size(); i++) seed.put(ranked.get(i).getId(), i + 1);
@@ -88,34 +86,34 @@ final class TeamPlayoffQuarterFinals {
             engine.match(remaining, opponents, PlayoffMatchingEngine.PriorityOrder.REMATCH_FIRST).pairings()
                     .forEach(p -> selected.add(QualificationCompletion.Pair.of(p.team1Id(), p.team2Id())));
         }
-        var drafts = quarters.stream().filter(m -> !isLocked(m)).sorted(Comparator.comparing(AmericanoMatch::getMatchNumber)).toList();
-        var byId = ranked.stream().collect(Collectors.toMap(AmericanoTeam::getId, t -> t));
+        var drafts = quarters.stream().filter(m -> !isLocked(m)).sorted(Comparator.comparing(MatchState::getMatchNumber)).toList();
+        var byId = ranked.stream().collect(Collectors.toMap(TeamState::getId, t -> t));
         for (int i = 0; i < drafts.size(); i++) {
             var match = drafts.get(i);
             if (i < selected.size()) fill(match, byId.get(selected.get(i).first()), byId.get(selected.get(i).second()));
             else clear(match);
         }
-        matches.saveAll(drafts);
+        storage.saveMatches(drafts);
         if (!selected.isEmpty()) drafts.get(0).getRound().setStatus(AmericanoRoundStatus.IN_PROGRESS);
-        var destinations = new HashMap<Long, AmericanoMatch>();
+        var destinations = new HashMap<Long, MatchState>();
         quarters.stream().filter(m -> m.getTeam1Id() != null && m.getTeam2Id() != null).forEach(m -> {
             destinations.put(m.getTeam1Id(), m);
             destinations.put(m.getTeam2Id(), m);
         });
-        var incoming = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.ROUND_OF_16);
+        var incoming = storage.matchesInStage(tournamentId, PlayoffStage.ROUND_OF_16);
         for (var source : incoming) {
             Long winner = source.isCompleted() ? (source.isTeam1Winner() ? source.getTeam1Id() : source.getTeam2Id()) : null;
             var destination = destinations.get(winner);
             source.setNextMatchId(destination == null ? null : destination.getId());
             source.setNextMatchSlot(destination == null ? null : destination.getTeam1Id().equals(winner) ? 1 : 2);
         }
-        matches.saveAll(incoming);
+        storage.saveMatches(incoming);
     }
 
-    void validateConfirmation(AmericanoMatch proposed) {
+    void validateConfirmation(MatchState proposed) {
         if (proposed.getPlayoffStage() != PlayoffStage.QUARTER_FINAL) return;
         long tournamentId = proposed.getTournament().getId();
-        var quarters = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL);
+        var quarters = storage.matchesInStage(tournamentId, PlayoffStage.QUARTER_FINAL);
         if (slots(tournamentId).isEmpty()) return;
         var fixed = locked(quarters);
         fixed.add(QualificationCompletion.Pair.of(proposed.getTeam1Id(), proposed.getTeam2Id()));
@@ -128,7 +126,7 @@ final class TeamPlayoffQuarterFinals {
     boolean safeChanges(long tournamentId, Set<Long> replaced, Set<QualificationCompletion.Pair> proposed) {
         var sources = slots(tournamentId);
         if (sources.isEmpty()) return true;
-        var quarters = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL);
+        var quarters = storage.matchesInStage(tournamentId, PlayoffStage.QUARTER_FINAL);
         var current = quarters.stream()
                 .filter(m -> !replaced.contains(m.getId())).toList();
         var fixed = locked(current);
@@ -137,8 +135,8 @@ final class TeamPlayoffQuarterFinals {
     }
 
     private List<List<Long>> slots(long tournamentId) {
-        var first = matches.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.ROUND_OF_16);
-        var ranked = teams.findPlayoffRankingByTournamentId(tournamentId).stream()
+        var first = storage.matchesInStage(tournamentId, PlayoffStage.ROUND_OF_16);
+        var ranked = storage.rankedTeams(tournamentId).stream()
                 .filter(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).toList();
         if (first.isEmpty()) return ranked.size() == 8
                 ? ranked.stream().map(team -> List.of(team.getId())).toList() : List.of();
@@ -152,7 +150,7 @@ final class TeamPlayoffQuarterFinals {
         return result;
     }
 
-    private Map<Long, Set<Long>> proofHistory(long tournamentId, List<AmericanoMatch> quarters) {
+    private Map<Long, Set<Long>> proofHistory(long tournamentId, List<MatchState> quarters) {
         var history = opponents(tournamentId);
         quarters.stream().filter(this::isLocked)
                 .filter(m -> m.getPairingOverrideReason() != null && !m.getPairingOverrideReason().isBlank())
@@ -165,8 +163,8 @@ final class TeamPlayoffQuarterFinals {
 
     private Map<Long, Set<Long>> opponents(long tournamentId) {
         var result = new HashMap<Long, Set<Long>>();
-        matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
-                .filter(AmericanoMatch::isCompleted)
+        storage.matches(tournamentId).stream()
+                .filter(MatchState::isCompleted)
                 .filter(m -> m.getPlayoffStage() == null || m.getPlayoffStage() == PlayoffStage.ROUND_OF_16).filter(m -> m.getTeam1Id() != null && m.getTeam2Id() != null)
                 .forEach(m -> {
                     result.computeIfAbsent(m.getTeam1Id(), id -> new HashSet<>()).add(m.getTeam2Id());
@@ -175,23 +173,23 @@ final class TeamPlayoffQuarterFinals {
         return result;
     }
 
-    private Set<QualificationCompletion.Pair> locked(List<AmericanoMatch> quarters) {
+    private Set<QualificationCompletion.Pair> locked(List<MatchState> quarters) {
         return quarters.stream().filter(this::isLocked).filter(m -> m.getTeam1Id() != null && m.getTeam2Id() != null)
                 .map(m -> QualificationCompletion.Pair.of(m.getTeam1Id(), m.getTeam2Id())).collect(Collectors.toSet());
     }
 
-    private boolean isLocked(AmericanoMatch match) {
+    private boolean isLocked(MatchState match) {
         return match.isCompleted() || Boolean.TRUE.equals(match.getPairingConfirmed())
                 || Boolean.TRUE.equals(match.getPlayoffPlayStarted());
     }
 
-    private void fill(AmericanoMatch match, AmericanoTeam first, AmericanoTeam second) {
+    private void fill(MatchState match, TeamState first, TeamState second) {
         match.setTeam1Id(first.getId());
-        match.setTeam1Player1(first.getPlayer1());
-        match.setTeam1Player2(first.getPlayer2());
+        match.replaceTeam1Player1(first.getPlayer1());
+        match.replaceTeam1Player2(first.getPlayer2());
         match.setTeam2Id(second.getId());
-        match.setTeam2Player1(second.getPlayer1());
-        match.setTeam2Player2(second.getPlayer2());
+        match.replaceTeam2Player1(second.getPlayer1());
+        match.replaceTeam2Player2(second.getPlayer2());
         match.setNote(first.getDisplayName() + " vs " + second.getDisplayName());
         match.setCourtNumber(null);
         match.setStartedAt(null);
@@ -199,13 +197,13 @@ final class TeamPlayoffQuarterFinals {
         match.setStatus(AmericanoRoundStatus.PENDING);
     }
 
-    private void clear(AmericanoMatch match) {
+    private void clear(MatchState match) {
         match.setTeam1Id(null);
-        match.setTeam1Player1(null);
-        match.setTeam1Player2(null);
+        match.replaceTeam1Player1(null);
+        match.replaceTeam1Player2(null);
         match.setTeam2Id(null);
-        match.setTeam2Player1(null);
-        match.setTeam2Player2(null);
+        match.replaceTeam2Player1(null);
+        match.replaceTeam2Player2(null);
         match.setCourtNumber(null);
         match.setStartedAt(null);
         match.setPlayoffPlayStarted(false);

@@ -1,5 +1,6 @@
 package com.padle.core.persistence.identity;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayingSide;
@@ -24,7 +25,7 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @ToString(exclude = "passwordHash")
-public class PlayerPadel {
+public class PlayerPadel implements Participant {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

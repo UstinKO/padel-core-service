@@ -106,6 +106,12 @@ REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class' for suffix in (
     '', '$PlayerState', '$PlayerState$PlayerStateBuilder', '$RoundState', '$RoundState$RoundStateBuilder',
     '$MatchState', '$MatchState$MatchStateBuilder', '$PlayerName'))
+REQUIRED.update(PREFIX + 'conduct/playoff/' + name + '.class' for name in (
+    'TeamPlayoffWrites', 'TeamPlayoffParticipants', 'TeamPlayoffState',
+    'TeamPlayoffState$EventState', 'TeamPlayoffState$Participant', 'TeamPlayoffState$RegistrationState',
+    'TeamPlayoffState$TeamState', 'TeamPlayoffState$RoundState', 'TeamPlayoffState$MatchState',
+    'TeamPlayoffState$TeamDraft', 'TeamPlayoffState$RoundDraft', 'TeamPlayoffState$MatchDraft',
+    'TeamPlayoffState$PairMember'))
 REQUIRED.update(PREFIX + 'conduct/playoff/TeamPlayoffReads' + suffix + '.class' for suffix in (
     '', '$Round', '$Team', '$Player', '$Match', '$TeamSlot'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [

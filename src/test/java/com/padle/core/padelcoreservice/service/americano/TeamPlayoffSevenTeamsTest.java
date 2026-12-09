@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
@@ -15,7 +18,6 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.PlayoffOpponentMapper;
 import com.padle.core.padelcoreservice.mapper.TeamPlayingSideMapper;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.SoloRosterTeams;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.persistence.conduct.americano.*;
@@ -56,10 +58,13 @@ class TeamPlayoffSevenTeamsTest {
     private final TournamentCardStore cards = mock(TournamentCardStore.class);
     private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
             Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), cards);
-    private final TeamPlayoffService service = new TeamPlayoffService(readService,
-            tournaments, teams, rounds, matches, mock(PlayerRepository.class), mock(PlayerService.class),
-            mock(TournamentRegistrationRepository.class), mock(TournamentRegistrations.class), mock(WebSocketService.class), engine,
-            mock(SoloRosterTeams.class), mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads, readMapper);
+    private final JpaTeamPlayoffWrites writes = new JpaTeamPlayoffWrites(
+            tournaments, mock(PlayerRepository.class), mock(TournamentRegistrationRepository.class), teams, rounds, matches,
+            Mappers.getMapper(TeamPlayoffWriteMapper.class), readMapper);
+    private final TeamPlayoffService service = new TeamPlayoffService(
+            readService, writes, mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
+            mock(WebSocketService.class), engine, mock(SoloRosterTeams.class),
+            mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads);
     private final TeamPlayoffOpponentSources sources = new TeamPlayoffOpponentSources(matches, teams,
             Mappers.getMapper(PlayoffOpponentMapper.class), engine);
     private final Tournament event = Tournament.builder().id(1L).tipo(TournamentType.AMERICANO_TEAMS)
