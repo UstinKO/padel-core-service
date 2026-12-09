@@ -5,7 +5,6 @@ import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.tournament.GenderFormat;
@@ -92,9 +91,9 @@ class TeamPlayoffGuestPartnerDisplayTest {
         fullTeamReq.setRegistrationSource("ADMIN_MANUAL");
         fullTeamReq.setHasPaid(true);
         fullTeamReq.setAttended(true);
-        AmericanoTeam fullTeam = playoffService.addTeam(tournamentId, fullTeamReq);
+        var fullTeam = playoffService.addTeam(tournamentId, fullTeamReq);
 
-        AmericanoMatch match = playoffService.createQualificationMatch(
+        var match = playoffService.createQualificationMatch(
                 tournamentId, guestTeam.getId(), fullTeam.getId(), 1, true, "Двухкомандный сценарий проверки очереди и истории");
 
         AmericanoMatchDto dto = playoffService.toMatchDto(match);

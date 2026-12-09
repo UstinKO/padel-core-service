@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.CourtDTO;
@@ -493,7 +494,7 @@ class TournamentConductHistoryIntegrationTest {
                 .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C7).build());
     }
 
-    private AmericanoTeam addTeam(long event) {
+    private TeamState addTeam(long event) {
         var request = new TeamPlayoffAddTeamRequest();
         request.setPlayer1Id(player().getId());
         request.setPlayer2Id(player().getId());

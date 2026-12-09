@@ -77,9 +77,9 @@ class TeamPlayoffTeamNumberingTest {
         TournamentRegistration reg5 = createDoubleRegistration(tournamentId, 5);
         TournamentRegistration reg1 = createDoubleRegistration(tournamentId, 1);
 
-        AmericanoTeam team5 = playoffService.addTeamFromRegistration(tournamentId, reg5.getId(), true, true);
-        AmericanoTeam team1 = playoffService.addTeamFromRegistration(tournamentId, reg1.getId(), true, true);
-        AmericanoTeam team2 = playoffService.addTeamFromRegistration(tournamentId, reg2.getId(), true, true);
+        var team5 = playoffService.addTeamFromRegistration(tournamentId, reg5.getId(), true, true);
+        var team1 = playoffService.addTeamFromRegistration(tournamentId, reg1.getId(), true, true);
+        var team2 = playoffService.addTeamFromRegistration(tournamentId, reg2.getId(), true, true);
 
         assertThat(team1.getTeamNumber()).isEqualTo(1);
         assertThat(team2.getTeamNumber()).isEqualTo(2);
@@ -98,8 +98,8 @@ class TeamPlayoffTeamNumberingTest {
         TournamentRegistration regA = createDoubleRegistration(tournamentId, 1);
         TournamentRegistration regB = createDoubleRegistration(tournamentId, 1);
 
-        AmericanoTeam teamA = playoffService.addTeamFromRegistration(tournamentId, regA.getId(), true, true);
-        AmericanoTeam teamB = playoffService.addTeamFromRegistration(tournamentId, regB.getId(), true, true);
+        var teamA = playoffService.addTeamFromRegistration(tournamentId, regA.getId(), true, true);
+        var teamB = playoffService.addTeamFromRegistration(tournamentId, regB.getId(), true, true);
 
         assertThat(teamA.getTeamNumber()).isNotEqualTo(teamB.getTeamNumber());
         assertThat(teamA.getTeamNumber()).isIn(1, 2);
@@ -111,7 +111,7 @@ class TeamPlayoffTeamNumberingTest {
         Long tournamentId = createTournament();
         TournamentRegistration reg = createDoubleRegistration(tournamentId, null);
 
-        AmericanoTeam team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
+        var team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
 
         assertThat(team.getTeamNumber()).isEqualTo(1);
     }
@@ -136,7 +136,7 @@ class TeamPlayoffTeamNumberingTest {
                 .partnerLastName("PairRegistered")
                 .build());
 
-        AmericanoTeam team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
+        var team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
 
         assertThat(team.getTeamNumber()).isEqualTo(1);
     }
@@ -166,7 +166,7 @@ class TeamPlayoffTeamNumberingTest {
         assertThat(manualTeam.getTeamNumber()).isEqualTo(1);
 
         TournamentRegistration reg = createDoubleRegistration(tournamentId, 1);
-        AmericanoTeam team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
+        var team = playoffService.addTeamFromRegistration(tournamentId, reg.getId(), true, true);
 
         assertThat(team.getTeamNumber()).isEqualTo(2);
     }

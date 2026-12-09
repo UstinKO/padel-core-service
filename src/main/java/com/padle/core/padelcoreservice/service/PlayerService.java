@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayingSide;
 
@@ -39,7 +41,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PlayerService {
+public class PlayerService implements TeamPlayoffParticipants {
 
     private final PlayerRepository playerRepository;
     private final PlayerProfiles profiles;
@@ -373,5 +375,17 @@ public class PlayerService {
         return playerRepository.findById(AccountService.authenticatedPlayerId(authentication))
                 .filter(PlayerPadel::isActivo)
                 .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
+    }
+
+    @Override
+    @Transactional
+    public Participant resolveGuest(String firstName, String lastName, String phone) {
+        return resolverJugadorPorTelefonoOCrearInvitado(firstName, lastName, phone);
+    }
+
+    @Override
+    @Transactional
+    public Participant createHistoricalGuest(String firstName, String lastName) {
+        return crearInvitadoParaPartidoHistorico(firstName, lastName);
     }
 }

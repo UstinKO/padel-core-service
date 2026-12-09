@@ -1,18 +1,17 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -37,8 +36,7 @@ import java.util.stream.Stream;
 public class PlayoffPairExchange {
     private static final String MESSAGE = "admin.playoff.swap.";
 
-    private final AmericanoMatchRepository matches;
-    private final AmericanoTeamRepository teams;
+    private final TeamPlayoffWrites storage;
     private final TeamPlayoffService playoff;
     private final WebSocketService webSocket;
 
@@ -92,7 +90,7 @@ public class PlayoffPairExchange {
         validateSlot(request.slot());
         validateSlot(request.otherSlot());
         State state = state(matchId);
-        AmericanoMatch other = state.all().stream()
+        MatchState other = state.all().stream()
                 .filter(m -> m.getId().equals(request.otherMatchId()) && !m.getId().equals(matchId)
                         && m.getPlayoffStage() == state.source().getPlayoffStage())
                 .findFirst().orElseThrow(() -> invalid("other_match"));
@@ -111,7 +109,7 @@ public class PlayoffPairExchange {
 
         Pair before = state.pair(state.source());
         Pair otherBefore = option.current();
-        List<AmericanoMatch> links = moveLinks(state, request.slot(), other, request.otherSlot());
+        List<MatchState> links = moveLinks(state, request.slot(), other, request.otherSlot());
         updatePair(state, state.source(), option.firstAfter());
         updatePair(state, other, option.secondAfter());
         state.source().setPairingConfirmed(true);
@@ -124,8 +122,8 @@ public class PlayoffPairExchange {
             recordScore(state.source(), correction.firstScore());
             recordScore(other, correction.secondScore());
         }
-        matches.saveAll(links);
-        matches.saveAll(List.of(state.source(), other));
+        storage.saveMatches(links);
+        storage.saveMatches(List.of(state.source(), other));
         if (correction != null) playoff.advanceAfterPairCorrection(state.source());
         notifyUpdated(state.source(), other);
         return new Outcome(before, otherBefore, state.pair(state.source()), state.pair(other), !option.encounters().isEmpty());
@@ -141,7 +139,7 @@ public class PlayoffPairExchange {
         return games != null && games >= 0 && games <= 7;
     }
 
-    private void recordScore(AmericanoMatch match, Score score) {
+    private void recordScore(MatchState match, Score score) {
         if (score == null) return;
         boolean wasCompleted = match.isCompleted();
         var firstCompletion = match.getCompletedAt();
@@ -156,7 +154,7 @@ public class PlayoffPairExchange {
     @ConductChange(value = ConductAction.PLAYOFF_MATCH_STARTED, subject = ConductSubject.AMERICANO_MATCH)
     public void markStarted(Long matchId) {
         State state = state(matchId);
-        AmericanoMatch match = state.source();
+        MatchState match = state.source();
         if (Boolean.TRUE.equals(match.getPlayoffPlayStarted()) && match.getStartedAt() != null) return;
         String block = block(match);
         if (block != null) throw new InvalidStateException(block);
@@ -172,12 +170,12 @@ public class PlayoffPairExchange {
         match.setPairingConfirmed(true);
         match.start();
         match.setPlayoffPlayStarted(true);
-        matches.save(match);
+        storage.saveMatch(match);
         notifyUpdated(match);
     }
 
     private State state(Long matchId) {
-        AmericanoMatch source = matches.findById(matchId)
+        MatchState source = storage.match(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
         var tournament = source.getTournament();
         if (source.getPlayoffStage() == null || source.getRound().getPhase() != TournamentPhase.PLAYOFF
@@ -185,11 +183,11 @@ public class PlayoffPairExchange {
         if (tournament.getEstado() == TournamentStatus.FINALIZADO
                 || tournament.getEstado() == TournamentStatus.CANCELADO) throw invalid("tournament_closed");
         Long id = tournament.getId();
-        return new State(source, matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(id),
-                teams.findByTournamentId(id).stream().collect(Collectors.toMap(AmericanoTeam::getId, Function.identity())));
+        return new State(source, storage.matches(id),
+                storage.teams(id).stream().collect(Collectors.toMap(TeamState::getId, Function.identity())));
     }
 
-    private Option candidate(State state, int slot, AmericanoMatch other, int otherSlot, boolean correction) {
+    private Option candidate(State state, int slot, MatchState other, int otherSlot, boolean correction) {
         Pair current = state.pair(other);
         Team team = teamAt(current, otherSlot);
         Pair firstAfter = replace(state.pair(state.source()), slot, team);
@@ -199,7 +197,7 @@ public class PlayoffPairExchange {
             return new Option(other.getId(), otherSlot, team, current, blocked, null, null, List.of(), false, false, false, new TeamPlayoffService.PairSafety(false, List.of()));
         }
         var encounters = state.all().stream()
-                .filter(AmericanoMatch::isCompleted)
+                .filter(MatchState::isCompleted)
                 .filter(m -> sameTeams(m, firstAfter) || sameTeams(m, secondAfter))
                 .map(m -> new Encounter(m.getPlayoffStage() == null ? "QUALIFICATION" : m.getPlayoffStage().name(),
                         m.getRound().getRoundNumber(), state.pair(m)))
@@ -211,7 +209,7 @@ public class PlayoffPairExchange {
                         Set.of(state.source().getId(), other.getId()), List.of(firstAfter, secondAfter)));
     }
 
-    private String rejection(State state, AmericanoMatch other, Pair first, Pair second, boolean correction) {
+    private String rejection(State state, MatchState other, Pair first, Pair second, boolean correction) {
         String sourceBlock = block(state.source(), correction);
         if (sourceBlock != null) return sourceBlock;
         String otherBlock = block(other, correction);
@@ -233,7 +231,7 @@ public class PlayoffPairExchange {
         return null;
     }
 
-    private Stream<AmericanoMatch> laterStageMatches(State state) {
+    private Stream<MatchState> laterStageMatches(State state) {
         return state.all().stream().filter(match -> match.getPlayoffStage() != null
                 && match.getPlayoffStage().ordinal() > state.source().getPlayoffStage().ordinal()
                 && (match.getTeam1Id() != null || match.getTeam2Id() != null || scoredOrStarted(match)));
@@ -242,20 +240,20 @@ public class PlayoffPairExchange {
     private boolean eligible(State state, List<Long> affected) {
         return affected.stream().allMatch(id -> Optional.ofNullable(state.teams().get(id))
                 .map(team -> team.getStatus() == AmericanoPlayerStatus.ACTIVE).orElse(false))
-                && state.all().stream().filter(AmericanoMatch::isCompleted)
+                && state.all().stream().filter(MatchState::isCompleted)
                 .filter(m -> m.getPlayoffStage() != null && m.getPlayoffStage().ordinal() < state.source().getPlayoffStage().ordinal())
                 .map(PlayoffPairExchange::loser).filter(Objects::nonNull).noneMatch(affected::contains);
     }
 
-    private boolean uniqueStage(State state, AmericanoMatch other, List<Long> affected) {
+    private boolean uniqueStage(State state, MatchState other, List<Long> affected) {
         Set<Long> seen = new HashSet<>(affected);
         return state.all().stream().filter(m -> m.getPlayoffStage() == state.source().getPlayoffStage())
                 .filter(m -> !isSelected(m, state.source(), other) && m.getStatus() != AmericanoRoundStatus.CANCELLED)
                 .flatMap(m -> Stream.of(m.getTeam1Id(), m.getTeam2Id())).filter(Objects::nonNull).allMatch(seen::add);
     }
 
-    private boolean courtConflict(State state, AmericanoMatch other, List<Long> affected) {
-        AmericanoMatch first = state.source();
+    private boolean courtConflict(State state, MatchState other, List<Long> affected) {
+        MatchState first = state.source();
         if (first.isInProgress() && other.isInProgress() && first.getCourtNumber() != null
                 && first.getCourtNumber().equals(other.getCourtNumber())) return true;
         return state.all().stream().filter(m -> !isSelected(m, first, other) && m.isActive())
@@ -269,16 +267,16 @@ public class PlayoffPairExchange {
         return id != null && affected.contains(id);
     }
 
-    private static boolean includes(AmericanoMatch match, Long id) {
+    private static boolean includes(MatchState match, Long id) {
         return id.equals(match.getTeam1Id()) || id.equals(match.getTeam2Id());
     }
 
-    private boolean validLinks(State state, AmericanoMatch other) {
+    private boolean validLinks(State state, MatchState other) {
         if (!openDestination(state, state.source()) || !openDestination(state, other)) return false;
         Set<String> occupied = new HashSet<>();
         return state.all().stream().filter(m -> targets(m, state.source()) || targets(m, other))
                 .allMatch(m -> {
-                    AmericanoMatch target = targets(m, state.source()) ? state.source() : other;
+                    MatchState target = targets(m, state.source()) ? state.source() : other;
                     Integer slot = m.getNextMatchSlot();
                     return m.isCompleted() && m.getPlayoffStage() != null
                             && m.getPlayoffStage().ordinal() + 1 == target.getPlayoffStage().ordinal()
@@ -288,7 +286,7 @@ public class PlayoffPairExchange {
                 });
     }
 
-    private boolean openDestination(State state, AmericanoMatch source) {
+    private boolean openDestination(State state, MatchState source) {
         if (source.getNextMatchId() == null) return true;
         Integer slot = source.getNextMatchSlot();
         if (slot == null || (slot != 1 && slot != 2)) return false;
@@ -298,10 +296,10 @@ public class PlayoffPairExchange {
                         && idAt(m, slot) == null && (MESSAGE + "incomplete").equals(block(m)));
     }
 
-    private List<AmericanoMatch> moveLinks(State state, int slot, AmericanoMatch other, int otherSlot) {
-        AmericanoMatch first = state.source();
-        List<AmericanoMatch> moved = new ArrayList<>();
-        for (AmericanoMatch m : state.all()) {
+    private List<MatchState> moveLinks(State state, int slot, MatchState other, int otherSlot) {
+        MatchState first = state.source();
+        List<MatchState> moved = new ArrayList<>();
+        for (MatchState m : state.all()) {
             if (targets(m, first) && Objects.equals(m.getNextMatchSlot(), slot)) {
                 m.setNextMatchId(other.getId());
                 m.setNextMatchSlot(otherSlot);
@@ -315,30 +313,30 @@ public class PlayoffPairExchange {
         return moved;
     }
 
-    private void updatePair(State state, AmericanoMatch match, Pair pair) {
-        AmericanoTeam first = state.teams().get(pair.first().id());
-        AmericanoTeam second = state.teams().get(pair.second().id());
+    private void updatePair(State state, MatchState match, Pair pair) {
+        TeamState first = state.teams().get(pair.first().id());
+        TeamState second = state.teams().get(pair.second().id());
         match.setTeam1Id(first.getId());
-        match.setTeam1Player1(first.getPlayer1());
-        match.setTeam1Player2(first.getPlayer2());
+        match.replaceTeam1Player1(first.getPlayer1());
+        match.replaceTeam1Player2(first.getPlayer2());
         match.setTeam2Id(second.getId());
-        match.setTeam2Player1(second.getPlayer1());
-        match.setTeam2Player2(second.getPlayer2());
+        match.replaceTeam2Player1(second.getPlayer1());
+        match.replaceTeam2Player2(second.getPlayer2());
         match.setNote(first.getDisplayName() + " vs " + second.getDisplayName());
         match.setPlayoffPairChanged(true);
         if (match.getStatus() == AmericanoRoundStatus.PENDING) match.setStatus(AmericanoRoundStatus.QUEUED);
     }
 
-    private void notifyUpdated(AmericanoMatch... changed) {
+    private void notifyUpdated(MatchState... changed) {
         var payloads = Stream.of(changed).map(playoff::toMatchDto).toList();
         AfterCommit.run(() -> payloads.forEach(dto -> webSocket.notifyTeamPlayoffMatchUpdated(dto.getTournamentId(), dto)));
     }
 
-    private static String block(AmericanoMatch match) {
+    private static String block(MatchState match) {
         return block(match, false);
     }
 
-    private static String block(AmericanoMatch match, boolean correction) {
+    private static String block(MatchState match, boolean correction) {
         if (isOpenEarlyRound(match) && correction) return "team_playoff.early.fixed";
         if (!correction && hasResult(match)) return MESSAGE + "completed";
         if (!correction && Boolean.TRUE.equals(match.getPlayoffPlayStarted())) return MESSAGE + "started";
@@ -348,48 +346,48 @@ public class PlayoffPairExchange {
         return null;
     }
 
-    private static boolean isOpenEarlyRound(AmericanoMatch match) {
+    private static boolean isOpenEarlyRound(MatchState match) {
         return EarlyPlayoffSeeding.OPEN_ROUND_NOTE.equals(match.getRound().getNote());
     }
 
-    private static boolean hasResult(AmericanoMatch match) {
+    private static boolean hasResult(MatchState match) {
         return match.isCompleted() || match.getCompletedAt() != null || match.getTeam1Games() != null
                 || match.getTeam2Games() != null || match.getTeam1Score() != null || match.getTeam2Score() != null;
     }
 
-    static boolean scoredOrStarted(AmericanoMatch match) {
+    static boolean scoredOrStarted(MatchState match) {
         return hasResult(match) || Boolean.TRUE.equals(match.getPlayoffPlayStarted());
     }
 
-    private static boolean needsLegacyConfirmation(AmericanoMatch match) {
+    private static boolean needsLegacyConfirmation(MatchState match) {
         return !scoredOrStarted(match) && match.getPlayoffPlayStarted() == null;
     }
 
-    private static boolean isSelected(AmericanoMatch m, AmericanoMatch first, AmericanoMatch second) {
+    private static boolean isSelected(MatchState m, MatchState first, MatchState second) {
         return m.getId().equals(first.getId()) || m.getId().equals(second.getId());
     }
 
-    private static boolean targets(AmericanoMatch m, AmericanoMatch target) {
+    private static boolean targets(MatchState m, MatchState target) {
         return target.getId().equals(m.getNextMatchId());
     }
 
-    private static boolean sameTeams(AmericanoMatch m, Pair pair) {
+    private static boolean sameTeams(MatchState m, Pair pair) {
         return Objects.equals(m.getTeam1Id(), pair.first().id()) && Objects.equals(m.getTeam2Id(), pair.second().id())
                 || Objects.equals(m.getTeam1Id(), pair.second().id()) && Objects.equals(m.getTeam2Id(), pair.first().id());
     }
 
-    private static Long winner(AmericanoMatch m) {
+    private static Long winner(MatchState m) {
         if (m.getTeam1Games() == null || m.getTeam2Games() == null) return null;
         return m.getTeam1Games() > m.getTeam2Games() ? m.getTeam1Id() : m.getTeam2Id();
     }
 
-    private static Long loser(AmericanoMatch m) {
+    private static Long loser(MatchState m) {
         Long winner = winner(m);
         if (winner == null) return null;
         return winner.equals(m.getTeam1Id()) ? m.getTeam2Id() : m.getTeam1Id();
     }
 
-    private static Long idAt(AmericanoMatch m, int slot) {
+    private static Long idAt(MatchState m, int slot) {
         return slot == 1 ? m.getTeam1Id() : m.getTeam2Id();
     }
 
@@ -410,14 +408,14 @@ public class PlayoffPairExchange {
         return new InvalidStateException(MESSAGE + code);
     }
 
-    private record State(AmericanoMatch source, List<AmericanoMatch> all, Map<Long, AmericanoTeam> teams) {
+    private record State(MatchState source, List<MatchState> all, Map<Long, TeamState> teams) {
         Team team(Long id) {
             if (id == null) return null;
-            AmericanoTeam team = teams.get(id);
+            TeamState team = teams.get(id);
             return team == null ? new Team(id, null, "—") : new Team(id, team.getTeamNumber(), team.getDisplayName());
         }
 
-        Pair pair(AmericanoMatch m) {
+        Pair pair(MatchState m) {
             return new Pair(m.getId(), m.getMatchNumber(), m.getCourtNumber(), team(m.getTeam1Id()),
                     team(m.getTeam2Id()), m.getTeam1Games(), m.getTeam2Games());
         }

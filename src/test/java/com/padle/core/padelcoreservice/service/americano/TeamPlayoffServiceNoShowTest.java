@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
 import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
 import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffReads;
 import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
@@ -19,7 +22,6 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.SoloRosterTeams;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,22 +56,13 @@ class TeamPlayoffServiceNoShowTest {
             matchRepository, readMapper);
     private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
             Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), null);
+    private final JpaTeamPlayoffWrites writes = new JpaTeamPlayoffWrites(
+            tournamentRepository, mock(PlayerRepository.class), mock(TournamentRegistrationRepository.class), teamRepository, roundRepository, matchRepository,
+            Mappers.getMapper(TeamPlayoffWriteMapper.class), readMapper);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            readService,
-            tournamentRepository,
-            teamRepository,
-            roundRepository,
-            matchRepository,
-            mock(PlayerRepository.class),
-            mock(PlayerService.class),
-            mock(TournamentRegistrationRepository.class),
-            mock(TournamentRegistrations.class),
-            mock(WebSocketService.class),
-            mock(PlayoffMatchingEngine.class),
-            mock(SoloRosterTeams.class),
-            mock(TeamQualificationScheduling.class),
-            mock(TeamPlayoffQuarterFinals.class), reads, readMapper
-    );
+            readService, writes, mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
+            mock(WebSocketService.class), mock(PlayoffMatchingEngine.class), mock(SoloRosterTeams.class),
+            mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads);
 
     private Tournament tournament;
     private AmericanoTeam team;
@@ -94,7 +87,7 @@ class TeamPlayoffServiceNoShowTest {
         when(teamRepository.findByTournamentIdAndStatus(100L, AmericanoPlayerStatus.ACTIVE))
                 .thenReturn(List.of());
 
-        AmericanoTeam result = service.markNoShow(1L);
+        var result = service.markNoShow(1L);
 
         assertThat(result.getStatus()).isEqualTo(AmericanoPlayerStatus.NO_SHOW);
         verify(teamRepository).save(team);
@@ -124,7 +117,7 @@ class TeamPlayoffServiceNoShowTest {
     void cancelNoShow_equipoMarcadoComoNoShow_vuelveAActivo() {
         team.setStatus(AmericanoPlayerStatus.NO_SHOW);
 
-        AmericanoTeam result = service.cancelNoShow(1L);
+        var result = service.cancelNoShow(1L);
 
         assertThat(result.getStatus()).isEqualTo(AmericanoPlayerStatus.ACTIVE);
     }
