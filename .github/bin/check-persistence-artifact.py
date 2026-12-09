@@ -5,6 +5,8 @@ import io
 from pathlib import Path
 import zipfile
 
+from storage_bytecode import WIRING, check_bridges, load_bridges
+
 
 CHANGELOG = 'db/changelog/'
 AUDIT_QUERY = 'sql/tournament-audit-export.sql'
@@ -106,7 +108,8 @@ REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASS
                PERSISTENCE + 'telegram/JpaTelegramAudienceData.class', PERSISTENCE + 'telegram/JpaTelegramParticipationData.class', PERSISTENCE + 'conduct/points/JdbcAdditionalPoints.class',
                PERSISTENCE + 'results/JdbcTournamentAuditExport.class', PERSISTENCE + 'results/JdbcResultExportAudit.class',
                PERSISTENCE + 'results/JdbcResultExportSource.class', PERSISTENCE + 'results/JdbcAdminXlsxExportSource.class',
-               PERSISTENCE + 'PersistenceConfiguration.class'})
+               PERSISTENCE + 'PersistenceConfiguration.class',
+               PERSISTENCE + 'session/JdbcWebSessionConfiguration.class'})
 REQUIRED.update(PERSISTENCE + path + '.class' for path in (
     'identity/JpaPlayerDirectory', 'identity/JpaPlayerSidePreferences',
     'tournament/JpaPlayerTournamentReads', 'tournament/PlayerTournamentSnapshotMapperImpl',
@@ -276,6 +279,10 @@ TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name 
     'TestTournamentRosterController', 'TestTournamentStatsResponse', 'TestRegistrationMessages'))
 TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
                  b'admin_registration_requests_db')
+BOOTSTRAP_APPLICATION = CLASSES + WIRING[0] + '.class'
+SESSION_WEB = CLASSES + LEGACY + 'config/PersistentWebSessionConfiguration.class'
+SESSION_JDBC = PERSISTENCE + 'session/JdbcWebSessionConfiguration.class'
+BRIDGES = Path(__file__).with_name('persistence-bridges.txt')
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
@@ -342,6 +349,23 @@ def check_library(library, source):
             if any(marker in code for marker in FORBIDDEN):
                 raise ValueError('Persistence ссылается на запрещённый слой: ' + name)
 
+    session = library.read(SESSION_JDBC)
+    if not all(marker in session for marker in (b'EnableJdbcHttpSession', b'springSessionTransactionOperations',
+                                                  b'PlatformTransactionManager', b'setPropagationBehavior')):
+        raise ValueError('Persistence должна подключать JDBC-сессии с собственной транзакцией')
+    if b'CookieSerializer' in session or b'org/springframework/session/web/' in session:
+        raise ValueError('Cookie и HTTP-слой сессий принадлежат bootstrap')
+    configuration = library.read(WIRING[1] + '.class')
+    if not all(marker in configuration for marker in (b'AutoConfigurationPackage', b'ComponentScan')):
+        raise ValueError('PersistenceConfiguration должна регистрировать сканирование и пакет JPA')
+
+    resources = source.parent.parent
+    expected_sql = {path.relative_to(resources).as_posix(): path.read_bytes()
+                    for path in resources.rglob('*.sql') if path.is_file()}
+    packaged_sql = {name: library.read(name) for name in names if name.endswith('.sql')}
+    if packaged_sql != expected_sql:
+        raise ValueError('SQL в persistence должен совпадать с исходниками побайтно')
+
     packaged = {name[len(CHANGELOG):]: library.read(name) for name in changelog_names(library)}
     expected = {path.relative_to(source).as_posix(): path.read_bytes()
                 for path in source.rglob('*') if path.is_file()}
@@ -356,8 +380,16 @@ def check_archive(path, source):
         libraries = [name for name in names if name.startswith(LIB) and name.endswith('.jar')]
         persistence = [name for name in libraries if name.startswith(LIB + 'padel-persistence-')]
         liquibase = [name for name in libraries if name.startswith(LIB + 'liquibase-core-')]
-        if len(persistence) != 1 or len(liquibase) != 1:
-            raise ValueError('Требуется по одной библиотеке padel-persistence и liquibase-core')
+        jdbc_sessions = [name for name in libraries if name.startswith(LIB + 'spring-session-jdbc-')]
+        if len(persistence) != 1 or len(liquibase) != 1 or len(jdbc_sessions) != 1:
+            raise ValueError('Требуется по одной библиотеке padel-persistence, liquibase-core и spring-session-jdbc')
+        if BOOTSTRAP_APPLICATION not in names or WIRING[1].encode() not in app.read(BOOTSTRAP_APPLICATION):
+            raise ValueError('Точка запуска должна иметь явный импорт PersistenceConfiguration')
+        if SESSION_WEB not in names or b'AdminSessionCookieSerializer' not in app.read(SESSION_WEB):
+            raise ValueError('Настройка cookie сессии должна находиться в bootstrap')
+        if any(name.endswith('.sql') for name in names):
+            raise ValueError('SQL-ресурс помещён в bootstrap вне библиотеки хранения')
+        bridges = check_bridges(app, load_bridges(BRIDGES))
         if AUDIT_QUERY in names or CLASSES + AUDIT_QUERY in names:
             raise ValueError('SQL выгрузки турниров для сверки продублирован в bootstrap')
         if changelog_names(app, CLASSES) or changelog_names(app):
@@ -493,9 +525,11 @@ def check_archive(path, source):
                     count = check_library(archive, source)
                 elif AUDIT_QUERY in archive.namelist():
                     raise ValueError('SQL выгрузки турниров для сверки продублирован: ' + nested)
+                elif nested.startswith(LIB + 'padel-') and any(name.endswith('.sql') for name in archive.namelist()):
+                    raise ValueError('SQL-ресурс помещён во внутренний модуль вне persistence: ' + nested)
                 elif changelog_names(archive) or contains_storage(archive.namelist()):
                     raise ValueError('Ресурс Liquibase или перенесённый JPA продублирован: ' + nested)
-        return count
+        return count, bridges
 
 
 if __name__ == '__main__':
@@ -503,5 +537,5 @@ if __name__ == '__main__':
     parser.add_argument('--jar', type=Path, default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
     parser.add_argument('--changelog', type=Path, default=Path('padel-persistence/src/main/resources/db/changelog'))
     args = parser.parse_args()
-    files = check_archive(args.jar, args.changelog)
-    print(f'persistence-artifact: одна библиотека, один Liquibase, {files} ресурсов совпадают с исходниками')
+    files, bridges = check_archive(args.jar, args.changelog)
+    print(f'persistence-artifact: один Liquibase, {files} ресурсов совпадают, {bridges} переходных зависимостей учтены')

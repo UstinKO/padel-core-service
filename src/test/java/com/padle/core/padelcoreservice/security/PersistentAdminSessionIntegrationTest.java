@@ -21,6 +21,9 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.persistence.EntityManagerFactory;
+import javax.sql.DataSource;
+import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -72,6 +76,7 @@ class PersistentAdminSessionIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired Probe probe;
     @Autowired JdbcIndexedSessionRepository sessionRepository;
+    @Autowired ApplicationContext context;
 
     @BeforeEach
     void reset() { clock.now = START; probe.writes.set(0); }
@@ -100,6 +105,35 @@ class PersistentAdminSessionIntegrationTest {
         assertThat(probe.writes.get()).isZero();
         assertThat(get(browser, "/session-qa/probe").statusCode()).isEqualTo(302);
         assertThat(reloadedStore.findById(sid)).isNull();
+    }
+
+    @Test
+    void sessionWriteCommitsIndependentlyOfBusinessRollbackWithOneDataSource() {
+        assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
+        assertThat(context.getBeansOfType(SpringLiquibase.class)).hasSize(1);
+        assertThat(context.getBeansOfType(EntityManagerFactory.class)).hasSize(1);
+        assertSessionSurvivesRollback(sessionRepository);
+    }
+
+    private <S extends Session> void assertSessionSurvivesRollback(SessionRepository<S> repository) {
+        S session = repository.createSession();
+        session.setAttribute("probe", "independent");
+        try {
+            var owner = create(Role.ADMIN);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                var current = owners.findById(owner.getId()).orElseThrow();
+                current.setFirstName("Rolled back");
+                owners.saveAndFlush(current);
+                repository.save(session);
+                status.setRollbackOnly();
+            });
+            assertThat(owners.findById(owner.getId()).orElseThrow().getFirstName()).isEqualTo(owner.getFirstName());
+            var stored = repository.findById(session.getId());
+            assertThat(stored).isNotNull();
+            assertThat(stored.<String>getAttribute("probe")).isEqualTo("independent");
+        } finally {
+            repository.deleteById(session.getId());
+        }
     }
 
     @Test
