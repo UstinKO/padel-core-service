@@ -37,6 +37,7 @@
 | Классическая сетка и матчи | [#1635](https://github.com/UstinKO/padel-core-service/issues/1635). Порт `ClassicMatches` и снимок `ClassicMatchData` принадлежат `padel-application`, запросы и запись `JpaClassicMatches` — `padel-persistence`. [Генерация, чтение и запись результата](bracket-match-storage.md) |
 | Кабинет, события и списки игроков | [#1627](https://github.com/UstinKO/padel-core-service/issues/1627) переводит чтение кабинета и списков, операции событий и опрос о стороне на прикладные порты. [Владельцы и контракты](#кабинет-события-и-списки-игроков) |
 | Проведение индивидуального Americano | [#1637](https://github.com/UstinKO/padel-core-service/issues/1637) выделяет операции состава, раундов, матчей, результатов и сохранённого порядка итогов. [Владельцы и контракты](#проведение-индивидуального-americano) |
+| Проведение кругового Team Americano | [#1638](https://github.com/UstinKO/padel-core-service/issues/1638) выделяет операции состава, расписания, счёта и дополнительных встреч. [Владельцы и контракты](americano-storage.md#круговой-турнир) |
 
 ## Данные для проверки прав на турнир
 

@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper.americano;
 
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinStandings;
 import java.util.List;
@@ -24,14 +24,14 @@ public interface RoundRobinPointsStandingsMapper {
     @Mapping(target = "pointsScored", source = "team.pointsScored")
     @Mapping(target = "pointsConceded", source = "team.pointsConceded")
     @Mapping(target = "losses", source = "team.matchesLost")
-    RoundRobinPointsStandingsEngine.Team toTeam(AmericanoTeam team, int index);
+    RoundRobinPointsStandingsEngine.Team toTeam(Team team, int index);
 
     @Mapping(target = "team", source = "index", qualifiedByName = "originalTeam")
     RoundRobinStandings.Ranked toRanked(RoundRobinPointsStandingsEngine.Ranked ranked,
-                                       @Context List<AmericanoTeam> teams);
+                                       @Context List<Team> teams);
 
     @Named("originalTeam")
-    default AmericanoTeam originalTeam(int index, @Context List<AmericanoTeam> teams) {
+    default Team originalTeam(int index, @Context List<Team> teams) {
         return teams.get(index);
     }
 }

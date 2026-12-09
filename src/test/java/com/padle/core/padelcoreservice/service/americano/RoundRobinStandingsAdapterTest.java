@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.application.conduct.americano.TournamentPhase;
@@ -70,7 +70,7 @@ class RoundRobinStandingsAdapterTest {
         var b = team(2, 2, 2, 0);
         var placement = match(a, b, 6, 0);
         placement.getRound().setPhase(TournamentPhase.PLACEMENT);
-        var pending = AmericanoMatch.builder().status(AmericanoRoundStatus.PENDING).build();
+        var pending = Match.builder().status(AmericanoRoundStatus.PENDING).build();
         var missingFirst = match(a, b, 6, 0);
         missingFirst.setTeam1Score(null);
         var missingSecond = match(a, b, 6, 0);
@@ -162,24 +162,24 @@ class RoundRobinStandingsAdapterTest {
                 List.of(b, a), 1, 2);
     }
 
-    private List<RoundRobinStandings.Ranked> rank(List<AmericanoTeam> teams, List<AmericanoMatch> matches) {
+    private List<RoundRobinStandings.Ranked> rank(List<Team> teams, List<Match> matches) {
         return RoundRobinStandings.rank(teams, matches, RoundRobinScoringMode.SETS);
     }
 
-    private void assertOrder(List<RoundRobinStandings.Ranked> ranked, List<AmericanoTeam> teams, Integer... places) {
+    private void assertOrder(List<RoundRobinStandings.Ranked> ranked, List<Team> teams, Integer... places) {
         assertThat(ranked).hasSameSizeAs(teams);
         IntStream.range(0, teams.size())
                 .forEach(index -> assertThat(ranked.get(index).team()).isSameAs(teams.get(index)));
         assertThat(ranked.stream().map(RoundRobinStandings.Ranked::position).toList()).containsExactly(places);
     }
 
-    private AmericanoTeam team(long id, int number, int wins, int difference) {
-        return AmericanoTeam.builder().id(id).teamNumber(number).matchesWon(wins)
+    private Team team(long id, int number, int wins, int difference) {
+        return Team.builder().id(id).teamNumber(number).matchesWon(wins)
                 .gamesWon(20).gamesLost(20 - difference).build();
     }
 
-    private AmericanoMatch match(AmericanoTeam first, AmericanoTeam second, int firstScore, int secondScore) {
-        return AmericanoMatch.builder().round(AmericanoRound.builder().build())
+    private Match match(Team first, Team second, int firstScore, int secondScore) {
+        return Match.builder().round(Round.builder().build())
                 .team1Id(first.getId()).team2Id(second.getId()).team1Score(firstScore).team2Score(secondScore)
                 .status(AmericanoRoundStatus.COMPLETED).build();
     }

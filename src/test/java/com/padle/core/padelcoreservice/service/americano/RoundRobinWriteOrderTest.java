@@ -6,7 +6,7 @@ import com.padle.core.application.roundrobin.RoundRobinPositionCommand;
 import com.padle.core.application.roundrobin.RoundRobinRankingQuery;
 import com.padle.core.persistence.conduct.americano.JpaRoundRobinFinishAdapter;
 import com.padle.core.persistence.conduct.americano.JpaRoundRobinPositionAdapter;
-import com.padle.core.persistence.conduct.americano.JpaRoundRobinReadAdapter;
+import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
@@ -22,7 +22,7 @@ import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
@@ -53,10 +53,10 @@ import static org.mockito.Mockito.mock;
 class RoundRobinWriteOrderTest {
     private static final Long ID = 42L;
     @Mock RoundRobinRankingQuery query;
-    @Mock JpaRoundRobinReadAdapter read;
+    @Mock RoundRobinStorage storage;
     @Mock RoundRobinRankingMapper mapper;
     @Mock TournamentRepository tournaments;
-    @Mock TournamentRegistrationRepository registrations;
+    @Mock TournamentRegistrations registrations;
     @Mock AmericanoTeamRepository teams;
     @Mock AmericanoRoundRepository rounds;
     @Mock AmericanoMatchRepository matches;
@@ -85,8 +85,8 @@ class RoundRobinWriteOrderTest {
         var finish = new JpaRoundRobinFinishAdapter(tournaments, rounds, teams,
                 Mappers.getMapper(RoundRobinFinishMapper.class), entities);
         var finishCommand = new RoundRobinFinishCommand(finish, positions, query);
-        service = new TeamAmericanoService(null, query, positions, finishCommand, read, mapper,
-                tournaments, registrations, teams, rounds, matches);
+        service = new TeamAmericanoService(null, query, positions, finishCommand, mapper,
+                null, registrations, storage);
     }
 
     @Test
@@ -98,7 +98,7 @@ class RoundRobinWriteOrderTest {
         calls.verify(matches).findByTournamentIdOrderByRoundIdAscMatchNumberAsc(ID);
         calls.verify(teams).saveAll(List.of());
         calls.verifyNoMoreInteractions();
-        verifyNoInteractions(tournaments, registrations, query, read, mapper);
+        verifyNoInteractions(tournaments, registrations, query, storage, mapper);
     }
 
     @Test

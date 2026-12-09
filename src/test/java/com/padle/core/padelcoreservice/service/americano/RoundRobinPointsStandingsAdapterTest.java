@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import java.util.Arrays;
 import java.util.List;
@@ -17,7 +17,7 @@ class RoundRobinPointsStandingsAdapterTest {
 
     @ParameterizedTest
     @MethodSource("priorities")
-    void preservesEveryComparisonCriterion(AmericanoTeam first, AmericanoTeam second) {
+    void preservesEveryComparisonCriterion(Team first, Team second) {
         var order = RoundRobinRules.order(RoundRobinScoringMode.POINTS);
         assertThat(order.compare(first, second)).isNegative();
         assertThat(order.compare(second, first)).isPositive();
@@ -62,14 +62,14 @@ class RoundRobinPointsStandingsAdapterTest {
 
     @Test
     void doesNotCompareSingletonNullableFields() {
-        var team = AmericanoTeam.builder().id(null).teamNumber(null).totalScore(null)
+        var team = Team.builder().id(null).teamNumber(null).totalScore(null)
                 .matchesWon(null).pointsScored(null).pointsConceded(null).matchesLost(null).build();
         assertRanking(List.of(team), team);
     }
 
     @Test
     void preservesSingletonNullRow() {
-        assertRanking(Arrays.asList((AmericanoTeam) null), (AmericanoTeam) null);
+        assertRanking(Arrays.asList((Team) null), (Team) null);
     }
 
     @Test
@@ -119,7 +119,7 @@ class RoundRobinPointsStandingsAdapterTest {
     void preservesExistingIntegerDifferenceArithmetic() {
         var first = team(1, 1, 12, 1, Integer.MIN_VALUE, 1, 0);
         var second = team(2, 2, 12, 1, 0, 0, 0);
-        assertThat(first.getPointDifference()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(first.getPointsScored() - first.getPointsConceded()).isEqualTo(Integer.MAX_VALUE);
         assertRanking(List.of(second, first), first, second);
     }
 
@@ -133,13 +133,13 @@ class RoundRobinPointsStandingsAdapterTest {
         assertRanking(input, first, second);
         assertThat(input.get(0)).isSameAs(second);
         assertThat(input.get(1)).isSameAs(first);
-        assertThat(first).extracting(AmericanoTeam::getTotalScore, AmericanoTeam::getMatchesWon,
-                AmericanoTeam::getPointsScored, AmericanoTeam::getPointsConceded,
-                AmericanoTeam::getCurrentPosition, AmericanoTeam::getMatchesPlayed)
+        assertThat(first).extracting(Team::getTotalScore, Team::getMatchesWon,
+                Team::getPointsScored, Team::getPointsConceded,
+                Team::getCurrentPosition, Team::getMatchesPlayed)
                 .containsExactly(12, 1, 8, 4, 9, 7);
     }
 
-    private void assertRanking(List<AmericanoTeam> input, AmericanoTeam... expected) {
+    private void assertRanking(List<Team> input, Team... expected) {
         var ranked = RoundRobinStandings.rank(input, null, RoundRobinScoringMode.POINTS);
         assertThat(ranked).hasSize(expected.length);
         for (int index = 0; index < expected.length; index++) {
@@ -148,8 +148,8 @@ class RoundRobinPointsStandingsAdapterTest {
         }
     }
 
-    private static AmericanoTeam team(long id, int number, int score, int wins, int scored, int conceded, int losses) {
-        return AmericanoTeam.builder().id(id).teamNumber(number).totalScore(score).matchesWon(wins)
+    private static Team team(long id, int number, int score, int wins, int scored, int conceded, int losses) {
+        return Team.builder().id(id).teamNumber(number).totalScore(score).matchesWon(wins)
                 .pointsScored(scored).pointsConceded(conceded).matchesLost(losses).build();
     }
 }

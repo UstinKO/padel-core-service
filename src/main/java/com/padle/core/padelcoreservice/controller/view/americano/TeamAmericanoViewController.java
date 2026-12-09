@@ -9,15 +9,13 @@ import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.application.roundrobin.RoundRobinStorage;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,9 +41,7 @@ public class TeamAmericanoViewController {
 
     private final TeamAmericanoService teamAmericanoService;
     private final TournamentService tournamentService;
-    private final AmericanoRoundRepository roundRepository;
-    private final AmericanoMatchRepository matchRepository;
-    private final AmericanoTeamRepository teamRepository;
+    private final RoundRobinStorage storage;
     private final TournamentAccessService tournamentAccessService;
 
     // ══════════════════════════════════════════════════════════════════════
@@ -238,15 +234,15 @@ public class TeamAmericanoViewController {
     public String showResultForm(@PathVariable Long matchId,
                                  RedirectAttributes redirectAttributes) {
 
-        Optional<AmericanoMatch> match = matchRepository.findById(matchId);
+        Optional<Match> match = storage.match(matchId);
         if (match.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Partido no encontrado");
             return "redirect:/admin/tournaments";
         }
-        if (match.get().isCompleted()) {
+        if (match.orElseThrow().isCompleted()) {
             redirectAttributes.addFlashAttribute("info", "Este partido ya tiene resultado");
         }
-        return "redirect:/tournaments/team-americano/admin/" + match.get().getTournament().getId();
+        return "redirect:/tournaments/team-americano/admin/" + match.orElseThrow().getTournamentId();
     }
 
     /**
@@ -259,7 +255,7 @@ public class TeamAmericanoViewController {
                                     @RequestParam int team2Score,
                                     RedirectAttributes redirectAttributes,
                                     @AuthenticationPrincipal Owner currentOwner) {
-        Optional<AmericanoMatch> match = matchRepository.findById(matchId);
+        Optional<Match> match = storage.match(matchId);
         if (match.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Partido no encontrado");
             return "redirect:/admin/tournaments";
@@ -267,7 +263,7 @@ public class TeamAmericanoViewController {
         tournamentAccessService.assertCanManageAmericanoMatch(currentOwner, matchId);
 
         String adminUrl = "redirect:/tournaments/team-americano/admin/"
-                + match.get().getTournament().getId();
+                + match.orElseThrow().getTournamentId();
 
         try {
             teamAmericanoService.submitMatchResult(matchId, team1Score, team2Score);
@@ -350,17 +346,17 @@ public class TeamAmericanoViewController {
      * Собирает DTO для раундов с матчами (аналогично AmericanoService.getRounds).
      */
     private List<AmericanoRoundDto> getRoundsDto(Long tournamentId) {
-        return roundRepository.findByTournamentIdOrderByRoundNumberAsc(tournamentId)
+        return storage.rounds(tournamentId)
                 .stream()
                 .filter(round -> round.getPhase() == null)
                 .map(round -> {
-                    List<AmericanoMatch> matches = matchRepository.findByRoundId(round.getId());
+                    List<Match> matches = storage.roundMatches(round.getId());
 
                     AmericanoRoundDto dto = new AmericanoRoundDto();
                     dto.setId(round.getId());
                     dto.setTournamentId(tournamentId);
                     dto.setRoundNumber(round.getRoundNumber());
-                    dto.setStatus(AmericanoRoundStatus.valueOf(round.getStatus().name()));
+                    dto.setStatus(round.getStatus());
                     dto.setCourts(round.getCourts());
                     dto.setPointsPerMatch(round.getPointsPerMatch());
                     dto.setNote(round.getNote());
@@ -368,7 +364,7 @@ public class TeamAmericanoViewController {
                     dto.setCompletedAt(round.getCompletedAt());
                     dto.setTotalMatches(matches.size());
                     dto.setCompletedMatches(
-                            (int) matches.stream().filter(AmericanoMatch::isCompleted).count());
+                            (int) matches.stream().filter(Match::isCompleted).count());
 
                     // Матчи преобразуем в минимальный DTO для отображения
                     List<AmericanoMatchDto> matchDtos = matches.stream()
@@ -381,47 +377,47 @@ public class TeamAmericanoViewController {
                 .toList();
     }
 
-    private AmericanoMatchDto toMatchDto(AmericanoMatch m) {
+    private AmericanoMatchDto toMatchDto(Match m) {
         AmericanoMatchDto dto = new AmericanoMatchDto();
         dto.setId(m.getId());
         dto.setMatchNumber(m.getMatchNumber());
         dto.setCourtNumber(m.getCourtNumber());
-        dto.setStatus(AmericanoRoundStatus.valueOf(m.getStatus().name()));
+        dto.setStatus(m.getStatus());
         dto.setIsCompleted(m.isCompleted());
         dto.setTeam1Score(m.getTeam1Score());
         dto.setTeam2Score(m.getTeam2Score());
         dto.setNote(m.getNote());
 
-        Long tournamentId = m.getTournament().getId();
+        Long tournamentId = m.getTournamentId();
 
         // Команда 1
         if (m.getTeam1Player1() != null) {
-            dto.setTeam1Player1Id(m.getTeam1Player1().getId());
+            dto.setTeam1Player1Id(m.getTeam1Player1().id());
             dto.setTeam1Player1Name(
-                    m.getTeam1Player1().getNombre() + " " + m.getTeam1Player1().getApellido());
+                    m.getTeam1Player1().fullName());
         }
         if (m.getTeam1Player2() != null) {
-            dto.setTeam1Player2Id(m.getTeam1Player2().getId());
+            dto.setTeam1Player2Id(m.getTeam1Player2().id());
             dto.setTeam1Player2Name(
-                    m.getTeam1Player2().getNombre() + " " + m.getTeam1Player2().getApellido());
+                    m.getTeam1Player2().fullName());
         } else if (m.getTeam1Player1() != null) {
             // Гостевой (незарегистрированный) второй игрок: имя лежит в AmericanoTeam.player2Name,
             // FK team1Player2 на матче для него не заполняется.
-            teamRepository.findByTournamentIdAndPlayer1Id(tournamentId, m.getTeam1Player1().getId())
+            storage.teamByFirstPlayer(tournamentId, m.getTeam1Player1().id())
                     .ifPresent(t -> dto.setTeam1Player2Name(t.getPlayer2Name()));
         }
         // Команда 2
         if (m.getTeam2Player1() != null) {
-            dto.setTeam2Player1Id(m.getTeam2Player1().getId());
+            dto.setTeam2Player1Id(m.getTeam2Player1().id());
             dto.setTeam2Player1Name(
-                    m.getTeam2Player1().getNombre() + " " + m.getTeam2Player1().getApellido());
+                    m.getTeam2Player1().fullName());
         }
         if (m.getTeam2Player2() != null) {
-            dto.setTeam2Player2Id(m.getTeam2Player2().getId());
+            dto.setTeam2Player2Id(m.getTeam2Player2().id());
             dto.setTeam2Player2Name(
-                    m.getTeam2Player2().getNombre() + " " + m.getTeam2Player2().getApellido());
+                    m.getTeam2Player2().fullName());
         } else if (m.getTeam2Player1() != null) {
-            teamRepository.findByTournamentIdAndPlayer1Id(tournamentId, m.getTeam2Player1().getId())
+            storage.teamByFirstPlayer(tournamentId, m.getTeam2Player1().id())
                     .ifPresent(t -> dto.setTeam2Player2Name(t.getPlayer2Name()));
         }
 
