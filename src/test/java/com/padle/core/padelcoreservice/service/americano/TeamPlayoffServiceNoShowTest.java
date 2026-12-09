@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffReads;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.persistence.tournament.Tournament;
@@ -46,8 +49,13 @@ class TeamPlayoffServiceNoShowTest {
     private final AmericanoRoundRepository roundRepository = mock(AmericanoRoundRepository.class);
     private final TournamentRepository tournamentRepository = mock(TournamentRepository.class);
 
+    private final TeamPlayoffReadMapper readMapper = Mappers.getMapper(TeamPlayoffReadMapper.class);
+    private final JpaTeamPlayoffReads reads = new JpaTeamPlayoffReads(teamRepository, roundRepository,
+            matchRepository, readMapper);
+    private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
+            Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), null);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            Mappers.getMapper(TeamPlayingSideMapper.class),
+            readService,
             tournamentRepository,
             teamRepository,
             roundRepository,
@@ -60,7 +68,7 @@ class TeamPlayoffServiceNoShowTest {
             mock(PlayoffMatchingEngine.class),
             mock(SoloRosterTeams.class),
             mock(TeamQualificationScheduling.class),
-            mock(TeamPlayoffQuarterFinals.class)
+            mock(TeamPlayoffQuarterFinals.class), reads, readMapper
     );
 
     private Tournament tournament;
