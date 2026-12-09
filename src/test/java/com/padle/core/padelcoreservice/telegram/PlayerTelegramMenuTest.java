@@ -3,6 +3,9 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
+import org.springframework.dao.DataAccessResourceFailureException;
 import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
@@ -238,7 +241,8 @@ class PlayerTelegramMenuTest {
         when(service.actor(123L)).thenReturn(Optional.of(profile));
         when(service.page(123L, PlayerTelegramBookingService.Category.CANCHA, 0))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(), 0, 1));
-        var booking = new PlayerTelegramBookings(service, new PlayerTelegramBookingProperties(true, true, 42L), messages, delivery, api);
+        var booking = new PlayerTelegramBookings(service, new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
         booking.callback(new Callback("empty", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:CANCHA:0"));
         verify(delivery).sendOnce(eq("booking:empty"), isNull(), isNull(), eq(123L), contains("Пока нет ближайших"),
@@ -258,13 +262,36 @@ class PlayerTelegramMenuTest {
         when(event.horaInicio()).thenReturn(LocalTime.NOON);
         when(service.page(123L, PlayerTelegramBookingService.Category.INDIVIDUAL, 1))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(event), 1, 3));
-        var booking = new PlayerTelegramBookings(service, new PlayerTelegramBookingProperties(true, true, 42L), messages, delivery, api);
+        var booking = new PlayerTelegramBookings(service, new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
         booking.callback(new Callback("page", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:INDIVIDUAL:1"));
         verify(delivery).sendOnce(eq("booking:page"), isNull(), isNull(), eq(123L), contains("page 2 of 3"),
                 argThat(rows -> rows.stream().flatMap(List::stream).map(Button::callbackData).toList()
                         .containsAll(List.of("b:v:a", "b:l:INDIVIDUAL:0", "b:l:INDIVIDUAL:2", "b:tournaments"))));
         verify(service, never()).register(anyLong(), anyLong(), anyLong(), anyString());
+    }
+
+    @Test void failedBookingKeepsAttemptAndTechnicalOutcomeWithoutInventingSuccess() {
+        var service = mock(PlayerTelegramBookingService.class);
+        var tracking = mock(PlayerTelegramBookingTracking.class);
+        var profile = mock(PlayerProfiles.Profile.class);
+        when(profile.id()).thenReturn(42L);
+        when(profile.locale()).thenReturn(Locale.ENGLISH);
+        when(service.actor(123L)).thenReturn(Optional.of(profile));
+        when(service.register(123L, 10L, 1L, "signed"))
+                .thenThrow(new DataAccessResourceFailureException("fixture"));
+        var booking = new PlayerTelegramBookings(service, new PlayerTelegramBookingProperties(true, false, null),
+                messages, delivery, api, tracking);
+        assertThatThrownBy(() -> booking.callback(new Callback("failure", new User(123L),
+                new Message(8L, new User(999L), new Chat(123L, "private"), "fixture"), "b:r:a:1:signed")))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        verify(tracking).observe("booking:failure", 42L,
+                Step.ATTEMPT, Reason.NONE);
+        verify(tracking).observe("booking:failure", 42L,
+                Step.OUTCOME, Reason.TECHNICAL_ERROR);
+        verifyNoMoreInteractions(tracking);
+        verifyNoInteractions(delivery);
     }
 
     @Test void savedConnectionOfAnotherPlayerCannotOpenTheMenuDuringPilot() {

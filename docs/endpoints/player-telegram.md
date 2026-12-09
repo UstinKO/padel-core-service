@@ -27,7 +27,28 @@ GET `/api/admin/telegram/bookings/statistics` — только SUPER_ADMIN, no-s
 Загрузка/ошибка скрывают старые значения, повтор — кнопкой. Редактор и аудитория не
 меняются. [Интерфейс](../../specs/features/LFPT-1870-telegram-booking-statistics-ui.md).
 
-### Каталог и действия
+### Статистика шагов и известных исходов
+
+GET `/api/admin/telegram/bookings/journey` — SUPER_ADMIN, no-store. Независимый
+учёт с момента этой доработки, без реконструкции старых действий. Один `asOf` и
+`timeZone=America/Argentina/Buenos_Aires`, периоды как у успешных оформлений.
+В каждом: `catalogPlayers`, `selectedPlayers`, `attemptPlayers`, `bookedPlayers`,
+`outcomes[{reason,players}]`. Это разные игроки на каждом независимом шаге за период,
+а не последовательная когорта. Причины — известные препятствия и другие исходы;
+один игрок может встретить несколько. Уход без нажатия не получает выдуманную причину.
+
+CATALOG — открытие каталога; EVENT — выбор карточки; ATTEMPT — нажатие записи/резерва;
+BOOKED — новая оформленная регистрация в общей транзакции LFPT-1869. Резерв успешен.
+Callback дедуплицируется хешем+шагом, новые клики того же игрока не увеличивают
+число разных игроков. Просмотры/препятствия сохраняются независимо, их сбой не
+ломает прежнее меню. Отмена не удаляет историю. ALREADY_REGISTERED и PAIRS_ON_SITE
+не являются ошибками: последнее подтверждает только показ кнопки сайта. CONTACT_REQUIRED,
+LEVEL_REQUIRED, REGISTRATION_CLOSED, EVENT_STARTED, EVENT_UNAVAILABLE, CARD_CHANGED и
+TECHNICAL_ERROR описывают наблюдаемые препятствия. API не содержит персональных строк
+или Telegram/callback IDs. Автоматические сообщения не меняются.
+[Спецификация](../../specs/features/LFPT-1876-telegram-booking-journey.md).
+
+### Каталог и действия бота
 
 `PlayerTelegramBookings` обрабатывает callbacks `b:` через существующее личное меню.
 Каталог: Канча-абьерта, тренировка с играми, турниры → индивидуальные / парные.

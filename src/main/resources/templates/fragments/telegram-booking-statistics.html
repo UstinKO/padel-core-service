@@ -24,6 +24,35 @@
     </dl>
     <p class="tg-connections-note" th:text="#{telegram.bookingStats.note}"></p>
     <p class="tg-connections-note" data-tg-booking-updated hidden></p>
+    <div class="tg-booking-journey" data-tg-journey-values hidden>
+        <h3 th:text="#{telegram.bookingJourney.title}"></h3>
+        <p th:text="#{telegram.bookingJourney.scope}"></p>
+        <dl class="tg-connections-grid">
+            <div th:each="key : ${#strings.arraySplit('catalogPlayers,selectedPlayers,attemptPlayers,bookedPlayers', ',')}">
+                <dt th:text="${#messages.msg('telegram.bookingJourney.' + key)}"></dt>
+                <dd th:attr="data-tg-journey-count=${key}">—</dd>
+            </div>
+        </dl>
+        <h4 th:text="#{telegram.bookingJourney.obstacles}"></h4>
+        <dl class="tg-booking-outcomes">
+            <div th:each="reason : ${#strings.arraySplit('CONTACT_REQUIRED,LEVEL_REQUIRED,REGISTRATION_CLOSED,EVENT_STARTED,EVENT_UNAVAILABLE,CARD_CHANGED,TECHNICAL_ERROR', ',')}"
+                 th:attr="data-tg-journey-reason=${reason}" hidden>
+                <dt th:text="${#messages.msg('telegram.bookingJourney.' + reason)}"></dt><dd>—</dd>
+            </div>
+        </dl>
+        <p class="tg-connections-note" data-tg-journey-empty="obstacles" th:text="#{telegram.bookingJourney.empty}"></p>
+        <h4 th:text="#{telegram.bookingJourney.other}"></h4>
+        <dl class="tg-booking-outcomes">
+            <div th:each="reason : ${#strings.arraySplit('ALREADY_REGISTERED,PAIRS_ON_SITE', ',')}"
+                 th:attr="data-tg-journey-reason=${reason}" hidden>
+                <dt th:text="${#messages.msg('telegram.bookingJourney.' + reason)}"></dt><dd>—</dd>
+            </div>
+        </dl>
+        <p class="tg-connections-note" data-tg-journey-empty="other" th:text="#{telegram.bookingJourney.empty}"></p>
+        <p class="tg-connections-note" th:text="#{telegram.bookingJourney.note}"></p>
+        <p class="tg-connections-note" data-tg-journey-updated></p>
+    </div>
+
     <p role="status" aria-live="polite" data-tg-booking-status th:text="#{telegram.ui.loading}"></p>
 </section>
 <th:block th:fragment="assets" sec:authorize="hasRole('SUPER_ADMIN')">

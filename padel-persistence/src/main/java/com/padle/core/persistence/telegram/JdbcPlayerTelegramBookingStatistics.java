@@ -1,6 +1,7 @@
 package com.padle.core.persistence.telegram;
 
 import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -17,16 +18,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcPlayerTelegramBookingStatistics implements PlayerTelegramBookingStatistics {
     private static final ZoneId ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
     private final JdbcTemplate jdbc;
+    private final PlayerTelegramBookingJourney journey;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void created(Created entry) {
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO player_telegram_booking_facts
                   (registration_id, cancellation_version, player_id, placement)
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT (registration_id, cancellation_version) DO NOTHING
                 """, entry.registrationId(), entry.cancellationVersion(), entry.playerId(), entry.status().name());
+        if (inserted == 1) {
+            journey.booked(entry);
+        }
     }
 
     @Override

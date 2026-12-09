@@ -3,6 +3,10 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.ReasonCount;
+import java.util.List;
 import java.time.Instant;
 import java.sql.Timestamp;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -36,6 +40,7 @@ class TelegramConnectionStatisticsIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired PlayerTelegramBookingStatistics bookings;
+    @Autowired PlayerTelegramBookingJourney journey;
     @MockitoBean PlayerTelegramProperties properties;
     @MockitoBean PlayerTelegramApi api;
 
@@ -142,6 +147,7 @@ class TelegramConnectionStatisticsIntegrationTest {
         bookings.created(new PlayerTelegramBookingStatistics.Created(9_186_900_000L, 0, 9_186_900_000L,
                 RegistrationStatus.CONFIRMED));
         assertThat(bookings.statistics(asOf)).isEqualTo(result);
+        assertThat(journey.journey(asOf).allTime().bookedPlayers()).isZero();
         verifyNoInteractions(api);
     }
 
@@ -161,6 +167,60 @@ class TelegramConnectionStatisticsIntegrationTest {
         mvc.perform(get("/api/admin/telegram/bookings/statistics")).andExpect(status().isUnauthorized());
         assertThat(bookings.statistics(Instant.now()).allTime()).isEqualTo(before);
         verifyNoInteractions(api);
+    }
+
+    @Test void journeyCountsDistinctPlayersOnIndependentStepsAndArgentinaBoundaries() {
+        var asOf = Instant.parse("2026-12-08T02:30:00Z");
+        step("one", 9_187_600_001L, "CATALOG", "NONE", "2026-12-07T03:00:00Z");
+        step("repeat", 9_187_600_001L, "CATALOG", "NONE", "2026-12-08T02:00:00Z");
+        for (String stage : new String[]{"EVENT", "ATTEMPT", "BOOKED"}) {
+            step(stage, 9_187_600_002L, stage, "NONE", "2026-12-07T03:00:00Z");
+        }
+        step("yesterday", 9_187_600_003L, "CATALOG", "NONE", "2026-12-07T02:59:59Z");
+        step("seven", 9_187_600_004L, "CATALOG", "NONE", "2026-12-01T03:00:00Z");
+        step("thirty", 9_187_600_005L, "CATALOG", "NONE", "2026-11-08T03:00:00Z");
+        step("old", 9_187_600_006L, "CATALOG", "NONE", "2026-11-08T02:59:59Z");
+        step("future", 9_187_600_007L, "EVENT", "NONE", "2026-12-08T02:31:00Z");
+        step("contact", 9_187_600_001L, "OUTCOME", "CONTACT_REQUIRED", "2026-12-07T03:00:00Z");
+        step("contact2", 9_187_600_001L, "OUTCOME", "CONTACT_REQUIRED", "2026-12-08T02:00:00Z");
+        step("level", 9_187_600_002L, "OUTCOME", "LEVEL_REQUIRED", "2026-12-01T03:00:00Z");
+        var result = journey.journey(asOf);
+        assertThat(result.timeZone()).isEqualTo("America/Argentina/Buenos_Aires");
+        assertThat(result.asOf()).isEqualTo(asOf);
+        assertThat(List.of(result.today().catalogPlayers(), result.last7Days().catalogPlayers(),
+                result.last30Days().catalogPlayers(), result.allTime().catalogPlayers())).containsExactly(1L, 3L, 4L, 5L);
+        assertThat(List.of(result.today().selectedPlayers(), result.today().attemptPlayers(),
+                result.today().bookedPlayers())).containsExactly(1L, 1L, 1L);
+        assertThat(result.today().outcomes()).contains(new ReasonCount(Reason.CONTACT_REQUIRED, 1));
+        assertThat(result.today().outcomes()).contains(new ReasonCount(Reason.LEVEL_REQUIRED, 0));
+        assertThat(result.last7Days().outcomes()).contains(new ReasonCount(Reason.LEVEL_REQUIRED, 1));
+        verifyNoInteractions(api);
+    }
+
+    @Test void journeyApiIsPrivateNoStoreReadOnlyAndReturnsGenuineZero() throws Exception {
+        var before = journey.journey(Instant.now()).allTime();
+        assertThat(before.catalogPlayers()).isZero();
+        assertThat(before.bookedPlayers()).isZero();
+        mvc.perform(get("/api/admin/telegram/bookings/journey").with(user("admin").roles("SUPER_ADMIN")))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.allTime.catalogPlayers").value(0))
+                .andExpect(jsonPath("$.allTime.selectedPlayers").value(0))
+                .andExpect(jsonPath("$.allTime.attemptPlayers").value(0))
+                .andExpect(jsonPath("$.allTime.bookedPlayers").value(0))
+                .andExpect(jsonPath("$.playerId").doesNotExist())
+                .andExpect(jsonPath("$.callbackHash").doesNotExist());
+        for (String role : new String[]{"PLAYER", "OWNER", "ORGANIZER", "ADMIN", "CLUB_ADMIN"}) {
+            mvc.perform(get("/api/admin/telegram/bookings/journey").with(user("other").roles(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/admin/telegram/bookings/journey")).andExpect(status().isUnauthorized());
+        assertThat(journey.journey(Instant.now()).allTime()).isEqualTo(before);
+        verifyNoInteractions(api);
+    }
+
+    private void step(String key, long playerId, String stage, String reason, String instant) {
+        jdbc.update("INSERT INTO player_telegram_booking_steps(action_key,player_id,step,reason,created_at) VALUES (?,?,?,?,?)",
+                "fixture-journey-" + key, playerId, stage, reason, Timestamp.from(Instant.parse(instant)));
     }
 
     private void connection(PlayerPadel player, boolean enabled) {

@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
@@ -12,6 +13,8 @@ import com.padle.core.application.tournament.PublicTournamentCatalog;
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentVisibility;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
@@ -77,6 +80,28 @@ public class PlayerTelegramBookingService {
     public enum Outcome { CREATED, EXISTING, CHANGED }
     public record Result(Outcome outcome, Event event, RegistrationStatus status, Integer waitlistPosition) {}
 
+    public static final class Rejected extends AccountException {
+        private final Reason reason;
+
+        private Rejected(Reason reason) {
+            super(HttpStatus.CONFLICT, "TELEGRAM_BOOKING_UNAVAILABLE");
+            this.reason = reason;
+        }
+
+        public Reason reason() { return reason; }
+    }
+
+    public static Reason reason(Review review) {
+        if (Category.PAIRS.matches(review.event())) return Reason.PAIRS_ON_SITE;
+        if (review.existing()) return Reason.ALREADY_REGISTERED;
+        return switch (review.problemKey()) {
+            case "booking.contactRequired" -> Reason.CONTACT_REQUIRED;
+            case "booking.levelRequired" -> Reason.LEVEL_REQUIRED;
+            case "" -> Reason.NONE;
+            default -> Reason.EVENT_UNAVAILABLE;
+        };
+    }
+
     public Optional<Profile> actor(long userId) {
         return linkedPlayer(userId).filter(player -> access.allowsPlayer(player.id()) && menu.allows(player.id())
                 && properties.allows(player.id()));
@@ -110,7 +135,7 @@ public class PlayerTelegramBookingService {
     private Review review(long userId, long eventId, long issued) {
         var player = actor(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
         var event = listed().stream().filter(row -> row.id() == eventId).findFirst()
-                .orElseThrow(PlayerTelegramBookingService::unavailable);
+                .orElseThrow(() -> unavailableEvent(eventId));
         var previous = registrations.forPlayer(eventId, player.id());
         boolean existing = previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent();
         String stamp = previous.map(row -> row.id() + ":" + row.cancellationVersion() + ":"
@@ -142,7 +167,7 @@ public class PlayerTelegramBookingService {
                 signature.getBytes(StandardCharsets.UTF_8))) {
             return new Result(Outcome.CHANGED, current.event(), RegistrationStatus.CANCELLED, null);
         }
-        if (!current.problemKey().isEmpty()) throw unavailable();
+        if (!current.problemKey().isEmpty()) throw new Rejected(reason(current));
         var saved = tournamentService.registerPlayer(eventId, player.id());
         statistics.created(new PlayerTelegramBookingStatistics.Created(saved.getId(),
                 saved.getCancellationVersion(), player.id(), saved.getStatus()));
@@ -181,5 +206,19 @@ public class PlayerTelegramBookingService {
 
     private static AccountException unavailable() {
         return new AccountException(HttpStatus.CONFLICT, "TELEGRAM_BOOKING_UNAVAILABLE");
+    }
+
+    private Rejected unavailableEvent(long eventId) {
+        Reason reason = tournaments.find(eventId).filter(row -> Boolean.TRUE.equals(row.isActive())
+                        && row.fields().visibilidad() != TournamentVisibility.SOLO_POR_ENLACE
+                        && access.allowsEvent(row.id()))
+                .map(row -> {
+                    var fields = row.fields();
+                    if (!EventSchedule.start(fields.fechaInicio(), fields.horaInicio(), fields.timeZone())
+                            .toInstant().isAfter(Instant.now())) return Reason.EVENT_STARTED;
+                    return fields.estado() != TournamentStatus.REGISTRO_ABIERTO
+                            ? Reason.REGISTRATION_CLOSED : Reason.EVENT_UNAVAILABLE;
+                }).orElse(Reason.EVENT_UNAVAILABLE);
+        return new Rejected(reason);
     }
 }
