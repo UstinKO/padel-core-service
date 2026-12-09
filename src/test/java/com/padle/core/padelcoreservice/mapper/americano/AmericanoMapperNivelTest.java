@@ -2,12 +2,12 @@ package com.padle.core.padelcoreservice.mapper.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
+import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState;
 import com.padle.core.application.tournament.Nivel;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -23,10 +23,10 @@ class AmericanoMapperNivelTest {
     void toRankingDto_jugadorConNivel_mapeaPlayerNivel() {
         PlayerPadel player = PlayerPadel.builder().id(1L).nombre("Juan").apellido("Perez")
                 .nivelJugador(Nivel.C7).build();
-        AmericanoPlayer americanoPlayer = AmericanoPlayer.builder()
+        PlayerState americanoPlayer = PlayerState.builder()
                 .id(5L)
-                .tournament(Tournament.builder().id(100L).build())
-                .player(player)
+                .tournamentId(100L)
+                .player(profile(player))
                 .initialPosition(1)
                 .build();
 
@@ -40,10 +40,10 @@ class AmericanoMapperNivelTest {
         // PlayerPadel.nivelJugador es NOT NULL en BD — "sin especificar" es SIN_ESPECIFICAR.
         PlayerPadel player = PlayerPadel.builder().id(1L).nombre("Juan").apellido("Perez")
                 .nivelJugador(Nivel.SIN_ESPECIFICAR).build();
-        AmericanoPlayer americanoPlayer = AmericanoPlayer.builder()
+        PlayerState americanoPlayer = PlayerState.builder()
                 .id(5L)
-                .tournament(Tournament.builder().id(100L).build())
-                .player(player)
+                .tournamentId(100L)
+                .player(profile(player))
                 .initialPosition(1)
                 .build();
 

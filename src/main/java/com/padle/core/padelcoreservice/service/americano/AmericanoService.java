@@ -1,11 +1,15 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.americano.AmericanoConduct;
+import com.padle.core.application.conduct.americano.AmericanoConduct.MatchState;
+import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerName;
+import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState;
+import com.padle.core.application.conduct.americano.AmericanoConduct.RoundState;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 
-import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -15,28 +19,23 @@ import com.padle.core.padelcoreservice.dto.americano.*;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.mapper.LegacyTournamentRegistrationMapper;
 import com.padle.core.padelcoreservice.mapper.americano.AmericanoMapper;
 import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
 import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.Placement;
+import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.tournament.AmericanoFinalOrder;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.padelcoreservice.service.EmailService;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.application.conduct.points.AdditionalPoints;
 import com.padle.core.application.conduct.points.ScoreSheet;
@@ -46,10 +45,10 @@ import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
 import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -65,15 +64,13 @@ import java.util.stream.Stream;
 public class AmericanoService {
 
     private final RegistrationCancellationService cancellations;
-    private final TournamentRepository tournamentRepository;
-    private final TournamentRegistrationRepository registrationRepository;
-    private final AmericanoPlayerRepository americanoPlayerRepository;
-    private final AmericanoRoundRepository americanoRoundRepository;
-    private final AmericanoMatchRepository americanoMatchRepository;
+    private final TournamentCardStore tournaments;
+    private final TournamentRegistrations registrations;
+    private final AmericanoConduct conduct;
     private final InternalClubReadPort clubReads;
     private final AmericanoMapper americanoMapper;
-    private final LegacyTournamentRegistrationMapper registrationMapper;
-    private final PlayerService playerService;
+    private final TournamentRegistrationMapper registrationMapper;
+    private final PlayerProfiles profiles;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
     private final AdditionalPoints additionalPoints;
@@ -86,8 +83,7 @@ public class AmericanoService {
     public TournamentRegistrationDto registerForAmericano(Long tournamentId, Long playerId, Owner currentOwner) {
         log.info("Registering player {} for Americano tournament {}", playerId, tournamentId);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
 
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
@@ -95,105 +91,70 @@ public class AmericanoService {
         return registerPlayerInternal(tournamentId, playerId);
     }
 
-    private void validateTournamentForRegistration(Tournament tournament) {
-        if (tournament.getTipo() != TournamentType.AMERICANO) {
+    private void validateTournamentForRegistration(TournamentCard tournament) {
+        if (tournament.fields().tipo() != TournamentType.AMERICANO) {
             throw new TournamentRegistrationException("Este no es un torneo de tipo Americano");
         }
-        if (tournament.getModalidad() != Modalidad.INDIVIDUAL) {
+        if (tournament.fields().modalidad() != Modalidad.INDIVIDUAL) {
             throw new TournamentRegistrationException(
                     "Los torneos Americano solo están disponibles en modalidad individual");
         }
-        if (tournament.getEstado() != TournamentStatus.REGISTRO_ABIERTO &&
-                tournament.getEstado() != TournamentStatus.PUBLICADO) {
+        if (tournament.fields().estado() != TournamentStatus.REGISTRO_ABIERTO &&
+                tournament.fields().estado() != TournamentStatus.PUBLICADO) {
             throw new TournamentRegistrationException(
                     "El registro para este torneo no está abierto");
         }
-        if (tournament.getFechaInicio().isBefore(java.time.LocalDate.now())) {
+        if (tournament.fields().fechaInicio().isBefore(LocalDate.now())) {
             throw new TournamentRegistrationException("El torneo ya ha comenzado");
         }
     }
 
     private TournamentRegistrationDto registerPlayerInternal(Long tournamentId, Long playerId) {
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-
+        TournamentCard tournament = requireTournament(tournamentId);
         if (isInitialized(tournamentId)) {
             throw new TournamentRegistrationException(
                     "El torneo ya ha sido inicializado. No se pueden agregar más jugadores.");
         }
-
-        PlayerPadel player = playerService.getPlayerById(playerId)
+        Profile player = profiles.findById(playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Jugador no encontrado"));
 
-        Optional<TournamentRegistration> existingReg =
-                registrationRepository.findByTournamentIdAndPlayerId(tournamentId, playerId);
+        return registrations.forPlayer(tournamentId, playerId)
+                .map(existing -> reactivateRegistration(existing, tournament, player))
+                .orElseGet(() -> registerPlayer(tournament, player));
+    }
 
-        if (existingReg.isPresent() && existingReg.get().getIsActive()) {
-            throw new TournamentRegistrationException("Ya estás registrado en este torneo");
-        }
-        if (existingReg.isPresent() && !existingReg.get().getIsActive()) {
-            return reactivateRegistration(existingReg.get(), tournament, player);
-        }
-
-        long occupiedSpots = registrationRepository.countActiveRegistrations(tournamentId);
-        RegistrationStatus status = occupiedSpots < tournament.getCupoMax()
-                ? RegistrationStatus.CONFIRMED
-                : RegistrationStatus.WAITLIST;
-
-        int position = calculatePosition(tournament, status);
-
-        TournamentRegistration registration = TournamentRegistration.builder()
-                .tournament(tournament)
-                .player(player)
-                .registrationDate(LocalDateTime.now())
-                .status(status)
-                .position(status == RegistrationStatus.CONFIRMED ? position : null)
-                .waitlistPosition(status == RegistrationStatus.WAITLIST ? position : null)
-                .isActive(true)
-                .isDoubleRegistration(false)
-                .build();
-
-        TournamentRegistration saved = registrationRepository.save(registration);
-        sendRegistrationNotification(player, tournament, status, position);
-
-        log.info("Player registered successfully with status: {}", status);
+    private TournamentRegistrationDto registerPlayer(TournamentCard tournament, Profile player) {
+        Placement placement = placement(tournament);
+        View saved = registrations.register(tournament.id(), player.id(), placement, LocalDateTime.now());
+        sendRegistrationNotification(player, tournament, placement.status(), placementPosition(placement));
+        log.info("Player registered successfully with status: {}", placement.status());
         return registrationMapper.toDto(saved);
     }
 
-    private TournamentRegistrationDto reactivateRegistration(TournamentRegistration reg,
-                                                             Tournament tournament,
-                                                             PlayerPadel player) {
-        log.info("Reactivating cancelled registration id={}", reg.getId());
-        reg.setIsActive(true);
-        reg.setRegistrationDate(LocalDateTime.now());
-        reg.setCancellationDate(null);
-        reg.setCancellationReason(null);
-        reg.invalidateActionTokens();
-
-        long occupiedSpots = registrationRepository.countActiveRegistrations(tournament.getId());
-        if (occupiedSpots < tournament.getCupoMax()) {
-            reg.setStatus(RegistrationStatus.CONFIRMED);
-            reg.setPosition((int) registrationRepository.countByTournamentIdAndStatus(
-                    tournament.getId(), RegistrationStatus.CONFIRMED) + 1);
-            reg.setWaitlistPosition(null);
-            sendRegistrationNotification(player, tournament, RegistrationStatus.CONFIRMED, reg.getPosition());
-        } else {
-            int wlPos = registrationRepository.findMaxWaitlistPosition(tournament.getId()).orElse(0) + 1;
-            reg.setStatus(RegistrationStatus.WAITLIST);
-            reg.setWaitlistPosition(wlPos);
-            reg.setPosition(null);
-            sendRegistrationNotification(player, tournament, RegistrationStatus.WAITLIST, wlPos);
+    private TournamentRegistrationDto reactivateRegistration(View existing, TournamentCard tournament, Profile player) {
+        if (Boolean.TRUE.equals(existing.isActive())) {
+            throw new TournamentRegistrationException("Ya estás registrado en este torneo");
         }
+        log.info("Reactivating cancelled registration id={}", existing.id());
+        registrations.beginReactivation(existing.id(), LocalDateTime.now());
 
-        return registrationMapper.toDto(registrationRepository.save(reg));
+        Placement placement = placement(tournament);
+        registrations.place(existing.id(), placement);
+        sendRegistrationNotification(player, tournament, placement.status(), placementPosition(placement));
+        return registrations.find(existing.id()).map(registrationMapper::toDto)
+                .orElseThrow(() -> new ResourceNotFoundException("Registro no encontrado"));
     }
 
-    private int calculatePosition(Tournament tournament, RegistrationStatus status) {
-        if (status == RegistrationStatus.CONFIRMED) {
-            return (int) registrationRepository.countByTournamentIdAndStatus(
-                    tournament.getId(), RegistrationStatus.CONFIRMED) + 1;
+    private Placement placement(TournamentCard tournament) {
+        long tournamentId = tournament.id();
+        if (registrations.activeCount(tournamentId) < tournament.fields().cupoMax()) {
+            return Placement.confirmed(registrations.confirmedCount(tournamentId) + 1);
         }
-        return registrationRepository.findMaxWaitlistPosition(tournament.getId()).orElse(0) + 1;
+        return Placement.waiting(registrations.nextWaitlistPosition(tournamentId));
+    }
+
+    private static int placementPosition(Placement placement) {
+        return placement.status() == RegistrationStatus.CONFIRMED ? placement.position() : placement.waitlistPosition();
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -203,45 +164,40 @@ public class AmericanoService {
     @Transactional
     public void cancelRegistration(Long tournamentId, Long playerId, String reason, Owner currentOwner) {
         log.info("Cancelling registration player={} tournament={}", playerId, tournamentId);
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
+        TournamentCard tournament = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
-        TournamentRegistration registration = registrationRepository
-                .findByTournamentIdAndPlayerId(tournamentId, playerId)
+        View registration = registrations.forPlayer(tournamentId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro no encontrado"));
 
-        tournamentAccessService.assertCanManage(currentOwner, registration.getTournament().accessContext());
-
-        if (!Boolean.TRUE.equals(registration.getIsActive())) {
+        if (!Boolean.TRUE.equals(registration.isActive())) {
             return;
         }
-        validateCancellation(tournamentId);
-        if (Boolean.TRUE.equals(registration.getIsDoubleRegistration())) {
+        validateCancellation(tournament);
+        if (Boolean.TRUE.equals(registration.isDoubleRegistration())) {
             throw new TournamentRegistrationException(
                     "Este es un registro de dobles. No válido para Americano");
         }
 
-        RegistrationStatus oldStatus = registration.getStatus();
-        cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)),
+        cancellations.cancel(List.of(Candidate.from(registration)),
                 cancellations.organizer(currentOwner, Scope.PARTICIPANT, reason), reason);
-        registrationRepository.save(registration);
+        sendRegistrationCancelledEmail(registration.player(), tournament, reason);
 
-        sendRegistrationCancelledEmail(registration.getPlayer(), registration.getTournament(), reason);
-
-        if (oldStatus == RegistrationStatus.CONFIRMED) {
+        if (registration.status() == RegistrationStatus.CONFIRMED) {
             processWaitlistAfterCancellation(tournamentId);
         }
     }
 
-    private void validateCancellation(Long tournamentId) {
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-        if (!tournament.canCancelRegistration()) {
+    private void validateCancellation(TournamentCard tournament) {
+        var fields = tournament.fields();
+        var deadline = TournamentCard.effectiveCancellationDeadline(
+                fields.fechaInicio(), fields.horaInicio(), fields.deadlineCancelacion());
+        if (!LocalDateTime.now().isBefore(deadline)) {
             throw new TournamentRegistrationException(
                     "No se puede cancelar la registración después de la fecha límite");
         }
-        if (isInitialized(tournamentId)) {
+        if (isInitialized(tournament.id())) {
             throw new TournamentRegistrationException(
                     "El torneo ya ha sido inicializado. No se puede cancelar la registración.");
         }
@@ -249,28 +205,23 @@ public class AmericanoService {
 
     @Transactional
     protected void processWaitlistAfterCancellation(Long tournamentId) {
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
+        int available = tournament.fields().cupoMax() - registrations.confirmedCount(tournamentId);
+        if (available <= 0) {
+            return;
+        }
 
-        long occupied = registrationRepository.countByTournamentIdAndStatus(tournamentId, RegistrationStatus.CONFIRMED);
-        int available = tournament.getCupoMax() - (int) occupied;
-        if (available <= 0) return;
-
-        registrationRepository
-                .findByTournamentIdAndStatusOrderByWaitlistPositionAsc(tournamentId, RegistrationStatus.WAITLIST)
-                .stream()
+        registrations.waitlist(tournamentId).stream()
                 .limit(available)
+                .map(id -> registrations.find(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Registro no encontrado")))
                 .forEach(reg -> moveFromWaitlistToConfirmed(reg, tournament));
     }
 
-    private void moveFromWaitlistToConfirmed(TournamentRegistration reg, Tournament tournament) {
-        long confirmed = registrationRepository.countByTournamentIdAndStatus(
-                tournament.getId(), RegistrationStatus.CONFIRMED);
-        reg.setStatus(RegistrationStatus.CONFIRMED);
-        reg.setPosition((int) confirmed + 1);
-        reg.setWaitlistPosition(null);
-        registrationRepository.save(reg);
-        sendConfirmationFromWaitlist(reg.getPlayer(), tournament, reg.getPosition());
+    private void moveFromWaitlistToConfirmed(View registration, TournamentCard tournament) {
+        int position = registrations.confirmedCount(tournament.id()) + 1;
+        registrations.place(registration.id(), Placement.confirmed(position));
+        sendConfirmationFromWaitlist(registration.player(), tournament);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -287,27 +238,25 @@ public class AmericanoService {
     public void initializeAmericanoTournament(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
         log.info("Initializing Americano tournament={} config={}", tournamentId, config);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
 
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
-        if (tournament.getTipo() != TournamentType.AMERICANO) {
+        if (tournament.fields().tipo() != TournamentType.AMERICANO) {
             throw new InvalidStateException("Tournament is not Americano type");
         }
-        if (tournament.getModalidad() != Modalidad.INDIVIDUAL) {
+        if (tournament.fields().modalidad() != Modalidad.INDIVIDUAL) {
             throw new InvalidStateException("Americano tournaments are only available in individual mode");
         }
-        if (!americanoPlayerRepository.findByTournamentId(tournamentId).isEmpty()) {
+        if (conduct.initialized(tournamentId)) {
             throw new InvalidStateException("Tournament already initialized");
         }
-        if (tournament.getEstado() != TournamentStatus.CERRADO) {
+        if (tournament.fields().estado() != TournamentStatus.CERRADO) {
             throw new InvalidStateException(
-                    "Tournament must be in CERRADO status to initialize. Current: " + tournament.getEstado());
+                    "Tournament must be in CERRADO status to initialize. Current: " + tournament.fields().estado());
         }
 
-        List<TournamentRegistration> confirmed = registrationRepository
-                .findByTournamentIdAndStatus(tournamentId, RegistrationStatus.CONFIRMED);
+        List<Profile> confirmed = registrations.confirmedPlayers(tournamentId);
 
         int playerCount = confirmed.size();
         log.info("Found {} confirmed registrations", playerCount);
@@ -318,45 +267,25 @@ public class AmericanoService {
         }
 
         // Случайная жеребьёвка начальных позиций
-        List<TournamentRegistration> shuffled = new ArrayList<>(confirmed);
+        List<Profile> shuffled = new ArrayList<>(confirmed);
         Collections.shuffle(shuffled);
 
-        List<AmericanoPlayer> americanoPlayers = IntStream.range(0, shuffled.size())
-                .mapToObj(i -> AmericanoPlayer.builder()
-                        .tournament(tournament)
-                        .player(shuffled.get(i).getPlayer())
+        List<PlayerState> americanoPlayers = IntStream.range(0, shuffled.size())
+                .mapToObj(i -> PlayerState.builder()
+                        .tournamentId(tournamentId)
+                        .player(shuffled.get(i))
                         .initialPosition(i + 1)
                         .currentPosition(i + 1)
-                        .status(AmericanoPlayerStatus.ACTIVE)
-                        .totalScore(0)
-                        .matchesPlayed(0)
-                        .matchesWon(0)
-                        .matchesLost(0)
-                        .matchesDrawn(0)
-                        .pointsScored(0)
-                        .pointsConceded(0)
-                        .byeCount(0)
-                        .uniquePartners(0)
-                        .uniqueOpponents(0)
                         .build())
                 .collect(Collectors.toList());
 
-        americanoPlayerRepository.saveAll(americanoPlayers);
+        conduct.addPlayers(americanoPlayers);
 
         // Генерируем раунды с выбором алгоритма
         AmericanoFormatType mode = config.getGenerationMode();
         GenerationResult result = generateRounds(tournamentId, config, mode);
 
-        // Проставляем финальный статус раундам (все IN_PROGRESS — сразу начинаем)
-        List<AmericanoRound> allRounds =
-                americanoRoundRepository.findByTournamentIdOrderByRoundNumberAsc(tournamentId);
-        for (AmericanoRound round : allRounds) {
-            round.start();
-            round.getMatches().forEach(m -> m.setStatus(AmericanoRoundStatus.IN_PROGRESS));
-        }
-        americanoRoundRepository.saveAll(allRounds);
-        americanoMatchRepository.saveAll(
-                allRounds.stream().flatMap(r -> r.getMatches().stream()).collect(Collectors.toList()));
+        conduct.rounds(tournamentId).forEach(this::startRound);
 
         log.info("Americano tournament initialized: {} players, {} rounds, format={}",
                 playerCount, config.getTotalRounds(), result.formatType());
@@ -374,11 +303,8 @@ public class AmericanoService {
     public GenerationResult generateRounds(Long tournamentId, AmericanoConfigDto config,
                                            AmericanoFormatType requestedMode) {
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
-
-        List<AmericanoPlayer> players = americanoPlayerRepository
-                .findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
+        requireTournament(tournamentId);
+        List<PlayerState> players = conduct.activePlayers(tournamentId);
 
         int N = players.size();
         int courts = config.getCourts();
@@ -394,12 +320,12 @@ public class AmericanoService {
                 AmericanoScheduleEngine.generate(N, courts, totalRounds);
         validateGeneratedSchedule(N, courts, slots, perfectPossible);
 
-        List<AmericanoRound> rounds = persistRounds(tournament, players, slots, config);
+        List<RoundState> rounds = persistRounds(tournamentId, players, slots, config);
 
         // ── Пост-проверка ───────────────────────────────────────────────────
         AmericanoFormatType verified = verifyFormat(rounds, N);
         int repeatCount = countPartnerRepeats(rounds);
-        int maxByeDiff = calcMaxByeDifference(rounds, players);
+        int maxByeDiff = calcMaxByeDifference(players);
         String message = buildFormatMessage(verified, repeatCount, maxByeDiff);
 
         log.info("Format verification: requested={}, verified={}, repeats={}, maxByeDiff={}",
@@ -431,20 +357,20 @@ public class AmericanoService {
 
     /**
      * Преобразует раунды {@link AmericanoScheduleEngine.MatchSlot} в сущности и сохраняет.
-     * Игроки, не попавшие в матчи раунда, получают bye (запись в AmericanoPlayer.byeCount).
+     * Игроки, не попавшие в матчи раунда, получают bye (запись в PlayerState.byeCount).
      */
-    private List<AmericanoRound> persistRounds(Tournament tournament,
-                                               List<AmericanoPlayer> players,
+    private List<RoundState> persistRounds(Long tournamentId,
+                                               List<PlayerState> players,
                                                List<List<AmericanoScheduleEngine.MatchSlot>> allRoundSlots,
                                                AmericanoConfigDto config) {
-        List<AmericanoRound> savedRounds = new ArrayList<>();
+        List<RoundState> savedRounds = new ArrayList<>();
 
         for (int r = 0; r < allRoundSlots.size(); r++) {
             List<AmericanoScheduleEngine.MatchSlot> slots = allRoundSlots.get(r);
             int roundNumber = r + 1;
 
-            AmericanoRound round = AmericanoRound.builder()
-                    .tournament(tournament)
+            RoundState round = RoundState.builder()
+                    .tournamentId(tournamentId)
                     .roundNumber(roundNumber)
                     .status(AmericanoRoundStatus.PENDING)
                     .pointsPerMatch(config.getPointsPerMatch())
@@ -453,11 +379,11 @@ public class AmericanoService {
                     .note("Ronda " + roundNumber)
                     .build();
 
-            AmericanoRound savedRound = americanoRoundRepository.save(round);
+            RoundState savedRound = conduct.addRound(round);
             markByePlayers(players, slots, roundNumber);
 
-            List<AmericanoMatch> matches = buildMatchEntities(savedRound, tournament, players, slots);
-            americanoMatchRepository.saveAll(matches);
+            List<MatchState> matches = buildMatches(savedRound, players, slots);
+            conduct.addMatches(savedRound.getId(), matches);
             savedRound.setMatches(matches);
             savedRounds.add(savedRound);
         }
@@ -465,16 +391,16 @@ public class AmericanoService {
         return savedRounds;
     }
 
-    private void markByePlayers(List<AmericanoPlayer> players, List<AmericanoScheduleEngine.MatchSlot> slots,
+    private void markByePlayers(List<PlayerState> players, List<AmericanoScheduleEngine.MatchSlot> slots,
                                 int roundNumber) {
         Set<Integer> playingIndices = playingIndices(slots);
         IntStream.range(0, players.size())
                 .filter(i -> !playingIndices.contains(i))
                 .forEach(i -> {
-                    AmericanoPlayer ap = players.get(i);
+                    PlayerState ap = players.get(i);
                     ap.setByeCount(ap.getByeCount() + 1);
                     ap.setLastByeRound(roundNumber);
-                    americanoPlayerRepository.save(ap);
+                    conduct.savePlayer(ap);
                 });
     }
 
@@ -488,20 +414,22 @@ public class AmericanoService {
      * Строит сущности матчей раунда из слотов движка — корт берётся из {@code slot.court()},
      * а не из порядкового номера матча (назначение корта — отдельный шаг движка).
      */
-    private List<AmericanoMatch> buildMatchEntities(AmericanoRound round, Tournament tournament,
-                                                     List<AmericanoPlayer> players,
+    private List<MatchState> buildMatches(RoundState round,
+                                                     List<PlayerState> players,
                                                      List<AmericanoScheduleEngine.MatchSlot> slots) {
         return IntStream.range(0, slots.size())
                 .mapToObj(i -> {
                     AmericanoScheduleEngine.MatchSlot slot = slots.get(i);
-                    return AmericanoMatch.builder()
-                            .round(round)
-                            .tournament(tournament)
+                    return MatchState.builder()
+                            .roundId(round.getId())
+                            .roundNumber(round.getRoundNumber())
+                            .pointsPerMatch(round.getPointsPerMatch())
+                            .tournamentId(round.getTournamentId())
                             .matchNumber(i + 1)
-                            .team1Player1(players.get(slot.team1A()).getPlayer())
-                            .team1Player2(players.get(slot.team1B()).getPlayer())
-                            .team2Player1(players.get(slot.team2A()).getPlayer())
-                            .team2Player2(players.get(slot.team2B()).getPlayer())
+                            .team1Player1(PlayerName.from(players.get(slot.team1A()).getPlayer()))
+                            .team1Player2(PlayerName.from(players.get(slot.team1B()).getPlayer()))
+                            .team2Player1(PlayerName.from(players.get(slot.team2A()).getPlayer()))
+                            .team2Player2(PlayerName.from(players.get(slot.team2B()).getPlayer()))
                             .isDoubles(true)
                             .status(AmericanoRoundStatus.PENDING)
                             .courtNumber(slot.court())
@@ -516,13 +444,13 @@ public class AmericanoService {
      * Проверяет реальный результат генерации и присваивает FULL или FLEX.
      * FULL только если: каждая пара сыграла вместе ровно 1 раз, без пропусков и повторов.
      */
-    private AmericanoFormatType verifyFormat(List<AmericanoRound> rounds, int N) {
+    private AmericanoFormatType verifyFormat(List<RoundState> rounds, int N) {
         Map<String, Integer> partnerPairCount = new HashMap<>();
 
-        for (AmericanoRound round : rounds) {
-            for (AmericanoMatch match : round.getMatches()) {
-                String key1 = pairKey(match.getTeam1Player1().getId(), match.getTeam1Player2().getId());
-                String key2 = pairKey(match.getTeam2Player1().getId(), match.getTeam2Player2().getId());
+        for (RoundState round : rounds) {
+            for (MatchState match : round.getMatches()) {
+                String key1 = pairKey(match.getTeam1Player1().id(), match.getTeam1Player2().id());
+                String key2 = pairKey(match.getTeam2Player1().id(), match.getTeam2Player2().id());
                 partnerPairCount.merge(key1, 1, Integer::sum);
                 partnerPairCount.merge(key2, 1, Integer::sum);
             }
@@ -538,23 +466,23 @@ public class AmericanoService {
         return allCoveredOnce ? AmericanoFormatType.FULL : AmericanoFormatType.FLEX;
     }
 
-    private int countPartnerRepeats(List<AmericanoRound> rounds) {
+    private int countPartnerRepeats(List<RoundState> rounds) {
         Map<String, Integer> pairCount = new HashMap<>();
-        for (AmericanoRound round : rounds) {
-            for (AmericanoMatch match : round.getMatches()) {
-                pairCount.merge(pairKey(match.getTeam1Player1().getId(),
-                        match.getTeam1Player2().getId()), 1, Integer::sum);
-                pairCount.merge(pairKey(match.getTeam2Player1().getId(),
-                        match.getTeam2Player2().getId()), 1, Integer::sum);
+        for (RoundState round : rounds) {
+            for (MatchState match : round.getMatches()) {
+                pairCount.merge(pairKey(match.getTeam1Player1().id(),
+                        match.getTeam1Player2().id()), 1, Integer::sum);
+                pairCount.merge(pairKey(match.getTeam2Player1().id(),
+                        match.getTeam2Player2().id()), 1, Integer::sum);
             }
         }
         return (int) pairCount.values().stream().filter(c -> c > 1).count();
     }
 
-    private int calcMaxByeDifference(List<AmericanoRound> rounds, List<AmericanoPlayer> players) {
+    private int calcMaxByeDifference(List<PlayerState> players) {
         Map<Long, Integer> byeMap = new HashMap<>();
-        for (AmericanoPlayer ap : players) {
-            byeMap.put(ap.getPlayer().getId(), ap.getByeCount());
+        for (PlayerState ap : players) {
+            byeMap.put(ap.getPlayer().id(), ap.getByeCount());
         }
         if (byeMap.isEmpty()) return 0;
         int min = byeMap.values().stream().mapToInt(v -> v).min().orElse(0);
@@ -580,23 +508,18 @@ public class AmericanoService {
     public List<AmericanoRoundDto> previewRounds(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
         log.info("Previewing rounds tournament={} config={}", tournamentId, config);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
 
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
-        List<AmericanoPlayer> players = americanoPlayerRepository
-                .findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
+        List<PlayerState> players = conduct.activePlayers(tournamentId);
 
         if (players.isEmpty()) {
             // Турнир ещё не инициализирован — строим preview из регистраций
-            List<TournamentRegistration> registrations = registrationRepository
-                    .findByTournamentIdAndStatus(tournamentId, RegistrationStatus.CONFIRMED);
-
-            players = registrations.stream()
-                    .map(reg -> AmericanoPlayer.builder()
-                            .tournament(tournament)
-                            .player(reg.getPlayer())
+            players = registrations.confirmedPlayers(tournamentId).stream()
+                    .map(player -> PlayerState.builder()
+                            .tournamentId(tournamentId)
+                            .player(player)
                             .initialPosition(0)
                             .currentPosition(0)
                             .status(AmericanoPlayerStatus.ACTIVE)
@@ -616,13 +539,13 @@ public class AmericanoService {
         List<List<AmericanoScheduleEngine.MatchSlot>> allRoundSlots =
                 AmericanoScheduleEngine.generate(N, courts, totalRounds);
 
-        List<AmericanoPlayer> finalPlayers = players;
-        List<AmericanoRound> previewRounds = IntStream.range(0, allRoundSlots.size())
+        List<PlayerState> finalPlayers = players;
+        List<RoundState> previewRounds = IntStream.range(0, allRoundSlots.size())
                 .mapToObj(r -> {
                     List<AmericanoScheduleEngine.MatchSlot> slots = allRoundSlots.get(r);
                     int roundNumber = r + 1;
-                    AmericanoRound round = AmericanoRound.builder()
-                            .tournament(tournament)
+                    RoundState round = RoundState.builder()
+                            .tournamentId(tournamentId)
                             .roundNumber(roundNumber)
                             .status(AmericanoRoundStatus.PENDING)
                             .pointsPerMatch(config.getPointsPerMatch())
@@ -630,7 +553,7 @@ public class AmericanoService {
                             .courts(courts)
                             .note("Ronda " + roundNumber + " (preview)")
                             .build();
-                    round.setMatches(buildMatchEntities(round, tournament, finalPlayers, slots));
+                    round.setMatches(buildMatches(round, finalPlayers, slots));
                     return round;
                 })
                 .toList();
@@ -643,18 +566,18 @@ public class AmericanoService {
                     // Вычисляем ID игроков, участвующих в матчах этого раунда
                     Set<Long> playingIds = round.getMatches().stream()
                             .flatMap(m -> Stream.of(
-                                    m.getTeam1Player1() != null ? m.getTeam1Player1().getId() : null,
-                                    m.getTeam1Player2() != null ? m.getTeam1Player2().getId() : null,
-                                    m.getTeam2Player1() != null ? m.getTeam2Player1().getId() : null,
-                                    m.getTeam2Player2() != null ? m.getTeam2Player2().getId() : null
+                                    m.getTeam1Player1() != null ? m.getTeam1Player1().id() : null,
+                                    m.getTeam1Player2() != null ? m.getTeam1Player2().id() : null,
+                                    m.getTeam2Player1() != null ? m.getTeam2Player1().id() : null,
+                                    m.getTeam2Player2() != null ? m.getTeam2Player2().id() : null
                             ))
                             .filter(Objects::nonNull)
                             .collect(Collectors.toSet());
 
                     // Игроки, не участвующие в матчах → bye
                     List<String> byeNames = finalPlayers.stream()
-                            .filter(ap -> !playingIds.contains(ap.getPlayer().getId()))
-                            .map(ap -> ap.getPlayer().getNombre() + " " + ap.getPlayer().getApellido())
+                            .filter(ap -> !playingIds.contains(ap.getPlayer().id()))
+                            .map(ap -> ap.getPlayer().getNombreCompleto())
                             .collect(Collectors.toList());
 
                     dto.setByePlayerNames(byeNames);
@@ -674,50 +597,56 @@ public class AmericanoService {
     @Transactional
     @ConductChange(value = ConductAction.START_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto startRound(Long roundId, Owner currentOwner) {
-        AmericanoRound round = americanoRoundRepository.findById(roundId)
+        RoundState round = conduct.round(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
+        tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
         if (round.getStatus() != AmericanoRoundStatus.PENDING) {
             throw new InvalidStateException(
                     "Round cannot be started. Current status: " + round.getStatus());
         }
 
-        round.start();
-        round.getMatches().forEach(m -> m.setStatus(AmericanoRoundStatus.IN_PROGRESS));
-        americanoMatchRepository.saveAll(round.getMatches());
+        startRound(round);
+        return americanoMapper.toDto(round);
+    }
 
-        return americanoMapper.toDto(americanoRoundRepository.save(round));
+    private void startRound(RoundState round) {
+        round.start(LocalDateTime.now());
+        round.getMatches().forEach(match -> {
+            match.setStatus(AmericanoRoundStatus.IN_PROGRESS);
+            conduct.saveMatch(match);
+        });
+        conduct.saveRound(round);
     }
 
     @Transactional
     @ConductChange(value = ConductAction.COMPLETE_ROUND, subject = ConductSubject.AMERICANO_ROUND)
     public AmericanoRoundDto completeRound(Long roundId, Owner currentOwner) {
-        AmericanoRound round = americanoRoundRepository.findById(roundId)
+        RoundState round = conduct.round(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
+        tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
         if (round.getStatus() != AmericanoRoundStatus.IN_PROGRESS) {
             throw new InvalidStateException(
                     "Round cannot be completed. Current status: " + round.getStatus());
         }
 
-        int completed = americanoMatchRepository.countCompletedMatchesInRound(roundId);
+        int completed = conduct.completedMatchCount(roundId);
         if (completed < round.getMatches().size()) {
             throw new InvalidStateException(String.format(
                     "Cannot complete round. Only %d of %d matches are completed",
                     completed, round.getMatches().size()));
         }
 
-        round.complete();
-        AmericanoRound saved = americanoRoundRepository.save(round);
+        round.complete(LocalDateTime.now());
+        conduct.saveRound(round);
 
-        updateUniquePartnersOpponents(round.getTournament().getId());
-        updatePlayerPositions(round.getTournament().getId());
+        updateUniquePartnersOpponents(round.getTournamentId());
+        updatePlayerPositions(round.getTournamentId());
 
-        return americanoMapper.toDto(saved);
+        return americanoMapper.toDto(round);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -731,10 +660,11 @@ public class AmericanoService {
     }
 
     public AmericanoMatchDto correctFinishedScore(AmericanoMatchResultDto resultDto, Owner owner) {
-        var match = americanoMatchRepository.findById(resultDto.getMatchId())
+        var match = conduct.match(resultDto.getMatchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
-        tournamentAccessService.assertCanManage(owner, match.getTournament().accessContext());
-        if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
+        var tournament = requireTournament(match.getTournamentId());
+        tournamentAccessService.assertCanManage(owner, tournament.accessContext());
+        if (tournament.fields().estado() != TournamentStatus.FINALIZADO) {
             throw new InvalidStateException("finished.results.unavailable");
         }
         return saveResult(resultDto, owner);
@@ -742,10 +672,10 @@ public class AmericanoService {
 
     private AmericanoMatchDto saveResult(AmericanoMatchResultDto resultDto, Owner currentOwner) {
 
-        AmericanoMatch match = americanoMatchRepository.findById(resultDto.getMatchId())
+        MatchState match = conduct.match(resultDto.getMatchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, match.getTournament().accessContext());
+        tournamentAccessService.assertCanManage(currentOwner, requireTournament(match.getTournamentId()).accessContext());
 
         if (match.getStatus() == AmericanoRoundStatus.PENDING) {
             throw new InvalidStateException(
@@ -754,7 +684,7 @@ public class AmericanoService {
 
         int team1Score = resultDto.getTeam1Score();
         int team2Score = resultDto.getTeam2Score();
-        int limit = match.getRound().getPointsPerMatch();
+        int limit = match.getPointsPerMatch();
 
         // Сумма очков двух команд == лимит матча
         if (team1Score + team2Score != limit) {
@@ -769,23 +699,23 @@ public class AmericanoService {
             revertAllPlayerStats(match);
         }
 
-        match.complete(team1Score, team2Score);
-        AmericanoMatch saved = americanoMatchRepository.save(match);
+        match.complete(team1Score, team2Score, LocalDateTime.now());
+        conduct.saveMatch(match);
 
         // Начисляем очки всем 4 игрокам
         applyAllPlayerStats(match);
 
         // Автозавершение раунда если все матчи сыграны
-        tryAutoCompleteRound(match.getRound().getId(), currentOwner);
+        tryAutoCompleteRound(match.getRoundId(), currentOwner);
 
-        return americanoMapper.toDto(saved);
+        return americanoMapper.toDto(match);
     }
 
     /**
      * Начисляет результат матча всем 4 участникам.
      */
-    private void applyAllPlayerStats(AmericanoMatch match) {
-        Long tid = match.getTournament().getId();
+    private void applyAllPlayerStats(MatchState match) {
+        Long tid = match.getTournamentId();
         int t1 = match.getTeam1Score();
         int t2 = match.getTeam2Score();
 
@@ -797,20 +727,20 @@ public class AmericanoService {
         applyPlayerStat(match.getTeam2Player2(), t2, t1, tid);
     }
 
-    private void applyPlayerStat(PlayerPadel player, int scored, int conceded, Long tournamentId) {
+    private void applyPlayerStat(PlayerName player, int scored, int conceded, Long tournamentId) {
         if (player == null) return;
-        americanoPlayerRepository.findByTournamentIdAndPlayerId(tournamentId, player.getId())
+        conduct.player(tournamentId, player.id())
                 .ifPresent(ap -> {
-                    ap.addMatchResult(scored, conceded);
-                    americanoPlayerRepository.save(ap);
+                    ap.addResult(scored, conceded);
+                    conduct.savePlayer(ap);
                 });
     }
 
     /**
      * Откатывает статистику всех 4 игроков при редактировании результата.
      */
-    private void revertAllPlayerStats(AmericanoMatch match) {
-        Long tid = match.getTournament().getId();
+    private void revertAllPlayerStats(MatchState match) {
+        Long tid = match.getTournamentId();
         int t1 = match.getTeam1Score();
         int t2 = match.getTeam2Score();
 
@@ -820,12 +750,12 @@ public class AmericanoService {
         revertPlayerStat(match.getTeam2Player2(), t2, t1, tid);
     }
 
-    private void revertPlayerStat(PlayerPadel player, int scored, int conceded, Long tournamentId) {
+    private void revertPlayerStat(PlayerName player, int scored, int conceded, Long tournamentId) {
         if (player == null) return;
-        americanoPlayerRepository.findByTournamentIdAndPlayerId(tournamentId, player.getId())
+        conduct.player(tournamentId, player.id())
                 .ifPresent(ap -> {
-                    ap.revertMatchResult(scored, conceded);
-                    americanoPlayerRepository.save(ap);
+                    ap.revertResult(scored, conceded);
+                    conduct.savePlayer(ap);
                 });
     }
 
@@ -834,10 +764,10 @@ public class AmericanoService {
      * Защита от повторного вызова: проверяем статус раунда.
      */
     private void tryAutoCompleteRound(Long roundId, Owner currentOwner) {
-        americanoRoundRepository.findById(roundId)
+        conduct.round(roundId)
                 .filter(r -> r.getStatus() == AmericanoRoundStatus.IN_PROGRESS)
                 .ifPresent(round -> {
-                    int completed = americanoMatchRepository.countCompletedMatchesInRound(roundId);
+                    int completed = conduct.completedMatchCount(roundId);
                     if (completed == round.getMatches().size()) {
                         completeRound(roundId, currentOwner);
                     }
@@ -854,19 +784,18 @@ public class AmericanoService {
      */
     @Transactional
     public void updateUniquePartnersOpponents(Long tournamentId) {
-        List<AmericanoPlayer> players = americanoPlayerRepository.findByTournamentId(tournamentId);
-        List<AmericanoMatch> allMatches = americanoMatchRepository
-                .findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId)
+        List<PlayerState> players = conduct.players(tournamentId);
+        List<MatchState> allMatches = conduct.matches(tournamentId)
                 .stream()
-                .filter(AmericanoMatch::isCompleted)
+                .filter(MatchState::isCompleted)
                 .collect(Collectors.toList());
 
-        for (AmericanoPlayer ap : players) {
-            Long pid = ap.getPlayer().getId();
+        for (PlayerState ap : players) {
+            Long pid = ap.getPlayer().id();
             Set<Long> partners = new HashSet<>();
             Set<Long> opponents = new HashSet<>();
 
-            for (AmericanoMatch match : allMatches) {
+            for (MatchState match : allMatches) {
                 Long t1p1 = idOf(match.getTeam1Player1());
                 Long t1p2 = idOf(match.getTeam1Player2());
                 Long t2p1 = idOf(match.getTeam2Player1());
@@ -893,17 +822,17 @@ public class AmericanoService {
 
             ap.setUniquePartners(partners.size());
             ap.setUniqueOpponents(opponents.size());
-            americanoPlayerRepository.save(ap);
+            conduct.savePlayer(ap);
         }
     }
 
     @Transactional
     public void updatePlayerPositions(Long tournamentId) {
-        List<AmericanoPlayer> players = americanoPlayerRepository.findActiveRanking(tournamentId);
+        List<PlayerState> players = conduct.activeRanking(tournamentId);
         AtomicInteger pos = new AtomicInteger(1);
         players.forEach(p -> {
             p.setCurrentPosition(pos.getAndIncrement());
-            americanoPlayerRepository.save(p);
+            conduct.savePlayer(p);
         });
         log.info("Player positions updated for tournament {}", tournamentId);
     }
@@ -917,11 +846,10 @@ public class AmericanoService {
     public void dropOutPlayer(Long tournamentId, AmericanoDropoutDto dropoutDto, Owner currentOwner) {
         log.info("Player {} dropping out from tournament {}", dropoutDto.getPlayerId(), tournamentId);
 
-        AmericanoPlayer ap = americanoPlayerRepository
-                .findByTournamentIdAndPlayerId(tournamentId, dropoutDto.getPlayerId())
+        PlayerState ap = conduct.player(tournamentId, dropoutDto.getPlayerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found in tournament"));
 
-        tournamentAccessService.assertCanManage(currentOwner, ap.getTournament().accessContext());
+        tournamentAccessService.assertCanManage(currentOwner, requireTournament(ap.getTournamentId()).accessContext());
 
         if (ap.getStatus() != AmericanoPlayerStatus.ACTIVE) {
             throw new InvalidStateException("Player is already not active");
@@ -930,7 +858,7 @@ public class AmericanoService {
         ap.setStatus(AmericanoPlayerStatus.DROPPED_OUT);
         ap.setDroppedOutAt(LocalDateTime.now());
         ap.setDroppedOutReason(dropoutDto.getReason());
-        americanoPlayerRepository.save(ap);
+        conduct.savePlayer(ap);
 
         updatePlayerPositions(tournamentId);
     }
@@ -945,9 +873,9 @@ public class AmericanoService {
                 .stream().map(player -> playerStats(player, sheet)).toList();
     }
 
-    private AmericanoPlayerDto playerStats(AmericanoPlayer player, ScoreSheet sheet) {
+    private AmericanoPlayerDto playerStats(PlayerState player, ScoreSheet sheet) {
         AmericanoPlayerDto dto = americanoMapper.toDto(player);
-        long playerId = player.getPlayer().getId();
+        long playerId = player.getPlayer().id();
         dto.setMatchPoints(sheet.base(playerId, player.getTotalScore()));
         dto.setAdditionalPoints(sheet.points(playerId));
         dto.setTotalScore(sheet.total(playerId, player.getTotalScore()));
@@ -955,21 +883,20 @@ public class AmericanoService {
     }
 
     public AmericanoRankingDto getRankingWithDetails(Long tournamentId, RankingCriteria criteria) {
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
 
         ScoreSheet sheet = additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId));
-        List<AmericanoPlayer> players = getSortedPlayers(
+        List<PlayerState> players = getSortedPlayers(
                 tournamentId, criteria.getSortBy(), !criteria.isAscending(), sheet);
 
-        int totalRounds = americanoRoundRepository.findMaxRoundNumber(tournamentId).orElse(0);
-        int completedRounds = americanoRoundRepository.countCompletedRounds(tournamentId);
+        int totalRounds = conduct.maxRoundNumber(tournamentId);
+        int completedRounds = conduct.completedRoundCount(tournamentId);
 
         AtomicInteger pos = new AtomicInteger(1);
         List<AmericanoPlayerRankingDto> rankingDtos = players.stream()
                 .map(p -> {
                     AmericanoPlayerRankingDto dto = americanoMapper.toRankingDto(p);
-                    long playerId = p.getPlayer().getId();
+                    long playerId = p.getPlayer().id();
                     dto.setMatchPoints(sheet.base(playerId, p.getTotalScore()));
                     dto.setAdditionalPoints(sheet.points(playerId));
                     dto.setTotalScore(sheet.total(playerId, p.getTotalScore()));
@@ -979,16 +906,16 @@ public class AmericanoService {
                 .collect(Collectors.toList());
 
         // Определяем тип формата и качество сетки
-        List<AmericanoRound> rounds =
-                americanoRoundRepository.findByTournamentIdOrderByRoundNumberAsc(tournamentId);
+        List<RoundState> rounds =
+                conduct.rounds(tournamentId);
         AmericanoFormatType fmt = verifyFormat(rounds, players.size());
         int repeatCount = countPartnerRepeats(rounds);
-        int maxByeDiff = calcMaxByeDifference(rounds, players);
+        int maxByeDiff = calcMaxByeDifference(players);
         String message = buildFormatMessage(fmt, repeatCount, maxByeDiff);
 
         return AmericanoRankingDto.builder()
                 .tournamentId(tournamentId)
-                .tournamentName(tournament.getNombre())
+                .tournamentName(tournament.fields().nombre())
                 .totalRounds(totalRounds)
                 .completedRounds(completedRounds)
                 .formatType(fmt)
@@ -1004,65 +931,54 @@ public class AmericanoService {
      * Режим "по очкам":  очки → победы → разница → меньше поражений
      * Режим "по победам": победы → очки → разница → меньше поражений
      */
-    private List<AmericanoPlayer> getSortedPlayers(Long tournamentId, String sortBy, boolean descending,
+    private List<PlayerState> getSortedPlayers(Long tournamentId, String sortBy, boolean descending,
                                                    ScoreSheet sheet) {
-        List<AmericanoPlayer> players = americanoPlayerRepository.findByTournamentId(tournamentId);
-        Comparator<AmericanoPlayer> score = Comparator.comparingLong(
-                p -> sheet.total(p.getPlayer().getId(), p.getTotalScore()));
+        Comparator<PlayerState> score = Comparator.comparingLong(
+                p -> sheet.total(p.getPlayer().id(), p.getTotalScore()));
 
-        Comparator<AmericanoPlayer> cmp;
+        Comparator<PlayerState> cmp;
         if ("wins".equals(sortBy)) {
             cmp = Comparator
-                    .comparingInt(AmericanoPlayer::getMatchesWon)
+                    .comparingInt(PlayerState::getMatchesWon)
                     .thenComparing(score)
-                    .thenComparingInt(AmericanoPlayer::getPointDifference)
+                    .thenComparingInt(PlayerState::getPointDifference)
                     .thenComparingInt(ap -> -ap.getMatchesLost());
         } else {
             // default: "score"
             cmp = score
-                    .thenComparingInt(AmericanoPlayer::getMatchesWon)
-                    .thenComparingInt(AmericanoPlayer::getPointDifference)
+                    .thenComparingInt(PlayerState::getMatchesWon)
+                    .thenComparingInt(PlayerState::getPointDifference)
                     .thenComparingInt(ap -> -ap.getMatchesLost());
         }
 
         if (descending) cmp = cmp.reversed();
-        players.sort(cmp);
-        return players;
+        return conduct.players(tournamentId).stream().sorted(cmp).toList();
     }
 
     public List<AmericanoRoundDto> getRounds(Long tournamentId) {
-        var rounds = americanoRoundRepository.findByTournamentIdOrderByRoundNumberAsc(tournamentId);
-        var players = americanoPlayerRepository.findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
-        var byRound = americanoMatchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
-                .collect(Collectors.groupingBy(match -> match.getRound().getId()));
-        return rounds.stream().map(round -> {
-            var dto = americanoMapper.toDto(round);
-            dto.setByePlayerNames(calcByePlayerNames(round.getId(), players, byRound.getOrDefault(round.getId(), List.of())));
-            return dto;
-        }).toList();
+        var rounds = conduct.rounds(tournamentId);
+        var players = conduct.activePlayers(tournamentId);
+        var matchesByRound = conduct.matches(tournamentId).stream()
+                .collect(Collectors.groupingBy(MatchState::getRoundId));
+        return rounds.stream()
+                .map(round -> roundWithByePlayers(round, players, matchesByRound.getOrDefault(round.getId(), List.of())))
+                .toList();
     }
 
     public AmericanoRoundDto getRound(Long roundId) {
-        AmericanoRound round = americanoRoundRepository.findById(roundId)
+        RoundState round = conduct.round(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
-        AmericanoRoundDto dto = americanoMapper.toDto(round);
+        return roundWithByePlayers(round, conduct.activePlayers(round.getTournamentId()), round.getMatches());
+    }
 
-        List<AmericanoPlayer> allPlayers = americanoPlayerRepository
-                .findByTournamentIdAndStatus(round.getTournament().getId(), AmericanoPlayerStatus.ACTIVE);
-        dto.setByePlayerNames(calcByePlayerNames(roundId, allPlayers));
+    private AmericanoRoundDto roundWithByePlayers(RoundState round, List<PlayerState> players,
+                                                   List<MatchState> matches) {
+        var dto = americanoMapper.toDto(round);
+        dto.setByePlayerNames(calcByePlayerNames(round.getId(), players, matches));
         return dto;
     }
 
-    /**
-     * Вычисляет список игроков-bye для раунда.
-     * Использует репозиторий вместо round.getMatches() чтобы избежать
-     * LazyInitializationException вне транзакции.
-     */
-    private List<String> calcByePlayerNames(Long roundId, List<AmericanoPlayer> allPlayers) {
-        return calcByePlayerNames(roundId, allPlayers, americanoMatchRepository.findByRoundId(roundId));
-    }
-
-    private List<String> calcByePlayerNames(Long roundId, List<AmericanoPlayer> allPlayers, List<AmericanoMatch> matches) {
+    private List<String> calcByePlayerNames(Long roundId, List<PlayerState> allPlayers, List<MatchState> matches) {
         if (matches.isEmpty()) {
             log.warn("В раунде {} нет матчей — все игроки считаются отдыхающими", roundId);
         }
@@ -1070,12 +986,12 @@ public class AmericanoService {
         Set<Long> playingIds = matches.stream()
                 .flatMap(m -> Stream.of(m.getTeam1Player1(), m.getTeam1Player2(), m.getTeam2Player1(), m.getTeam2Player2()))
                 .filter(Objects::nonNull)
-                .map(PlayerPadel::getId)
+                .map(PlayerName::id)
                 .collect(Collectors.toSet());
 
         List<String> byePlayers = allPlayers.stream()
-                .filter(ap -> !playingIds.contains(ap.getPlayer().getId()))
-                .map(ap -> ap.getPlayer().getNombre() + " " + ap.getPlayer().getApellido())
+                .filter(ap -> !playingIds.contains(ap.getPlayer().id()))
+                .map(ap -> ap.getPlayer().getNombreCompleto())
                 .toList();
 
         // Вызывается на каждый раунд при каждом просмотре страницы турнира — только DEBUG
@@ -1085,41 +1001,39 @@ public class AmericanoService {
     }
 
     public List<AmericanoMatchDto> getMatches(Long tournamentId) {
-        return americanoMatchRepository
-                .findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId)
+        return conduct.matches(tournamentId)
                 .stream().map(americanoMapper::toDto).collect(Collectors.toList());
     }
 
     public List<AmericanoMatchDto> getMatchesByRound(Long roundId) {
-        return americanoMatchRepository.findByRoundIdOrderByMatchNumber(roundId)
+        return conduct.roundMatches(roundId)
                 .stream().map(americanoMapper::toDto).collect(Collectors.toList());
     }
 
     public AmericanoMatchDto getMatch(Long matchId) {
-        return americanoMatchRepository.findById(matchId)
+        return conduct.match(matchId)
                 .map(americanoMapper::toDto)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
     }
 
     public List<AmericanoMatchDto> getPlayerMatches(Long tournamentId, Long playerId) {
-        PlayerPadel player = playerService.getPlayerById(playerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Player not found"));
-        return americanoMatchRepository.findMatchesByPlayerAndTournament(player, tournamentId)
+        profiles.findById(playerId).orElseThrow(() -> new ResourceNotFoundException("Player not found"));
+        return conduct.playerMatches(tournamentId, playerId)
                 .stream().map(americanoMapper::toDto).collect(Collectors.toList());
     }
 
     public AmericanoPlayerDto getPlayerStats(Long tournamentId, Long playerId) {
-        return americanoPlayerRepository.findByTournamentIdAndPlayerId(tournamentId, playerId)
+        return conduct.player(tournamentId, playerId)
                 .map(player -> playerStats(player, additionalPoints.sheet(AdditionalPoints.Scope.forAmericano(tournamentId))))
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found in tournament"));
     }
 
     public boolean isInitialized(Long tournamentId) {
-        return !americanoPlayerRepository.findByTournamentId(tournamentId).isEmpty();
+        return conduct.initialized(tournamentId);
     }
 
     public int getActivePlayersCount(Long tournamentId) {
-        return americanoPlayerRepository.countActivePlayers(tournamentId);
+        return conduct.activePlayerCount(tournamentId);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1131,13 +1045,12 @@ public class AmericanoService {
     public AmericanoRankingDto finishTournament(Long tournamentId, RankingCriteria criteria, Owner currentOwner) {
         log.info("Finishing Americano tournament={}", tournamentId);
 
-        Tournament tournament = tournamentRepository.findById(tournamentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+        TournamentCard tournament = requireTournament(tournamentId);
 
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
-        int total = americanoRoundRepository.findMaxRoundNumber(tournamentId).orElse(0);
-        int completed = americanoRoundRepository.countCompletedRounds(tournamentId);
+        int total = conduct.maxRoundNumber(tournamentId);
+        int completed = conduct.completedRoundCount(tournamentId);
 
         if (completed < total) {
             throw new InvalidStateException(
@@ -1146,9 +1059,7 @@ public class AmericanoService {
 
         AmericanoRankingDto ranking = getRankingWithDetails(tournamentId, criteria);
 
-        tournament.setEstado(TournamentStatus.FINALIZADO);
-        tournament.setAmericanoFinalOrder(AmericanoFinalOrder.from(criteria.getSortBy(), criteria.isAscending()));
-        tournamentRepository.save(tournament);
+        conduct.finish(tournamentId, AmericanoFinalOrder.from(criteria.getSortBy(), criteria.isAscending()));
 
         AmericanoPlayerRankingDto winner = ranking.getRanking().get(0);
         log.info("Tournament finished. Winner: {} {} score={} wins={}",
@@ -1162,68 +1073,73 @@ public class AmericanoService {
     // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
     // ═══════════════════════════════════════════════════════════════════════
 
+    private TournamentCard requireTournament(Long tournamentId) {
+        return tournaments.find(tournamentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
+    }
+
     private String pairKey(Long a, Long b) {
         return a < b ? a + "_" + b : b + "_" + a;
     }
 
-    private Long idOf(PlayerPadel p) {
-        return p != null ? p.getId() : null;
+    private Long idOf(PlayerName p) {
+        return p != null ? p.id() : null;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
     // УВЕДОМЛЕНИЯ
     // ═══════════════════════════════════════════════════════════════════════
 
-    private void sendRegistrationNotification(PlayerPadel player, Tournament tournament,
+    private void sendRegistrationNotification(Profile player, TournamentCard tournament,
                                               RegistrationStatus status, int position) {
         try {
-            String clubName = getClubName(tournament.getClubId());
-            String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
+            String clubName = getClubName(tournament.fields().clubId());
+            String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            String timeStr = tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
 
             if (status == RegistrationStatus.CONFIRMED) {
                 emailService.sendTournamentConfirmationEmail(
-                        player.getEmail(), player.getNombre(), tournament.getNombre(),
-                        dateStr, timeStr, clubName, tournament.getFormattedCancellationDeadline(), tournament.getTipo(), player.getLocale());
+                        player.email(), player.nombre(), tournament.fields().nombre(),
+                        dateStr, timeStr, clubName, tournament.cancellationDeadlineFormatted(), tournament.fields().tipo(), player.locale());
             } else {
                 emailService.sendWaitlistNotificationEmail(
-                        player.getEmail(), player.getNombre(), tournament.getNombre(),
-                        dateStr, timeStr, clubName, position, player.getLocale());
+                        player.email(), player.nombre(), tournament.fields().nombre(),
+                        dateStr, timeStr, clubName, position, player.locale());
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("Error sending registration notification: {}", e.getMessage());
         }
     }
 
-    private void sendConfirmationFromWaitlist(PlayerPadel player, Tournament tournament, int position) {
+    private void sendConfirmationFromWaitlist(Profile player, TournamentCard tournament) {
         try {
-            String email = player.getEmail();
-            String name = player.getNombre();
-            var locale = player.getLocale();
-            String tournamentName = tournament.getNombre();
-            String clubName = getClubName(tournament.getClubId());
-            String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
-            String deadline = tournament.getFormattedCancellationDeadline();
+            String email = player.email();
+            String name = player.nombre();
+            var locale = player.locale();
+            String tournamentName = tournament.fields().nombre();
+            String clubName = getClubName(tournament.fields().clubId());
+            String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            String timeStr = tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
+            String deadline = tournament.cancellationDeadlineFormatted();
             AfterCommit.run(() -> emailService.sendTournamentConfirmationEmail(
-                    email, name, tournamentName, dateStr, timeStr, clubName, deadline, tournament.getTipo(), locale));
-        } catch (Exception e) {
+                    email, name, tournamentName, dateStr, timeStr, clubName, deadline, tournament.fields().tipo(), locale));
+        } catch (RuntimeException e) {
             log.error("Не удалось подготовить уведомление об изменении регистрации", e);
         }
     }
 
-    private void sendRegistrationCancelledEmail(PlayerPadel player, Tournament tournament, String reason) {
+    private void sendRegistrationCancelledEmail(Profile player, TournamentCard tournament, String reason) {
         try {
-            String email = player.getEmail();
-            String name = player.getNombre();
-            var locale = player.getLocale();
-            String tournamentName = tournament.getNombre();
-            String clubName = getClubName(tournament.getClubId());
-            String dateStr = tournament.getFechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            String timeStr = tournament.getHoraInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
+            String email = player.email();
+            String name = player.nombre();
+            var locale = player.locale();
+            String tournamentName = tournament.fields().nombre();
+            String clubName = getClubName(tournament.fields().clubId());
+            String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            String timeStr = tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"));
             AfterCommit.run(() -> emailService.sendRegistrationCancelledEmail(
                     email, name, tournamentName, dateStr, timeStr, clubName, reason, locale));
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("Не удалось подготовить уведомление об изменении регистрации", e);
         }
     }
@@ -1237,40 +1153,28 @@ public class AmericanoService {
     @Transactional
     @ConductChange(value = ConductAction.ROUND_SETTINGS, subject = ConductSubject.AMERICANO_ROUND)
     public void updateRoundPointsLimit(Long roundId, int newLimit, Owner currentOwner) {
-        AmericanoRound round = americanoRoundRepository.findById(roundId)
+        RoundState round = conduct.round(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
 
-        tournamentAccessService.assertCanManage(currentOwner, round.getTournament().accessContext());
+        tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
         // Проверяем, есть ли уже завершенные матчи в этом раунде
-        boolean hasCompleted = round.getMatches().stream().anyMatch(AmericanoMatch::isCompleted);
+        boolean hasCompleted = round.getMatches().stream().anyMatch(MatchState::isCompleted);
         if (hasCompleted) {
             throw new InvalidStateException("Cannot change points limit for completed round");
         }
 
         // Получаем все раунды турнира
-        List<AmericanoRound> allRounds = americanoRoundRepository
-                .findByTournamentIdOrderByRoundNumberAsc(round.getTournament().getId());
+        List<RoundState> allRounds = conduct.rounds(round.getTournamentId());
 
-        // Обновляем текущий и все последующие раунды
-        boolean update = false;
-        for (AmericanoRound r : allRounds) {
-            if (r.getId().equals(roundId)) {
-                update = true;
-            }
-            if (update) {
-                // Проверяем, нет ли завершенных матчей в этом раунде
-                boolean hasCompletedInRound = r.getMatches().stream().anyMatch(AmericanoMatch::isCompleted);
-                if (!hasCompletedInRound) {
-                    r.setPointsPerMatch(newLimit);
-                    log.info("Updated round {} points limit to {}", r.getRoundNumber(), newLimit);
-                } else {
-                    log.info("Skipped round {} because it has completed matches", r.getRoundNumber());
-                }
-            }
-        }
-
-        americanoRoundRepository.saveAll(allRounds);
+        allRounds.stream()
+                .dropWhile(next -> !next.getId().equals(roundId))
+                .filter(next -> next.getMatches().stream().noneMatch(MatchState::isCompleted))
+                .forEach(next -> {
+                    next.setPointsPerMatch(newLimit);
+                    conduct.saveRound(next);
+                    log.info("Updated round {} points limit to {}", next.getRoundNumber(), newLimit);
+                });
     }
 
     // ═══════════════════════════════════════════════════════════════════════

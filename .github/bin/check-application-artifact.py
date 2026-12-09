@@ -103,6 +103,9 @@ REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
     'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',
     'SoloRosterTeamStore$Pair', 'SoloRosterTeamStore$State'))
+REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class' for suffix in (
+    '', '$PlayerState', '$PlayerState$PlayerStateBuilder', '$RoundState', '$RoundState$RoundStateBuilder',
+    '$MatchState', '$MatchState$MatchStateBuilder', '$PlayerName'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinReadPort', 'RoundRobinRankingQuery', 'RoundRobinRankingComposer', 'RoundRobinNotFound',
     'RoundRobinReadSet', 'RoundRobinReadSet$Event', 'RoundRobinReadSet$Team', 'RoundRobinReadSet$Player',

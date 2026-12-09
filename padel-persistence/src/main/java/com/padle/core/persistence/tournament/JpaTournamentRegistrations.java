@@ -1,8 +1,10 @@
 package com.padle.core.persistence.tournament;
 
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.RegistrationPairPositions;
 import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.persistence.identity.PlayerProfileMapper;
 import com.padle.core.persistence.identity.PlayerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -19,6 +21,7 @@ public class JpaTournamentRegistrations implements TournamentRegistrations {
     private final TournamentRegistrationRepository registrations;
     private final PlayerRepository players;
     private final RegistrationSnapshotMapper mapper;
+    private final PlayerProfileMapper profileMapper;
 
     @Override
     public Optional<View> find(long id) {
@@ -45,6 +48,12 @@ public class JpaTournamentRegistrations implements TournamentRegistrations {
     @Override
     public List<View> roster(long tournamentId) {
         return registrations.findByTournamentId(tournamentId).stream().map(mapper::toView).toList();
+    }
+
+    @Override
+    public List<Profile> confirmedPlayers(long tournamentId) {
+        return registrations.findByTournamentIdAndStatus(tournamentId, RegistrationStatus.CONFIRMED)
+                .stream().map(row -> profileMapper.toProfile(row.getPlayer())).toList();
     }
 
     @Override
@@ -90,13 +99,22 @@ public class JpaTournamentRegistrations implements TournamentRegistrations {
     public View reactivate(long registrationId, Placement placement, LocalDateTime at) {
         var row = registrations.getReferenceById(registrationId);
         row.setInvitationAttempts(0);
+        restoreActivity(row, at);
+        place(row, placement);
+        return mapper.toView(row);
+    }
+
+    @Override
+    public void beginReactivation(long registrationId, LocalDateTime at) {
+        restoreActivity(registrations.getReferenceById(registrationId), at);
+    }
+
+    private void restoreActivity(TournamentRegistration row, LocalDateTime at) {
         row.setIsActive(true);
         row.setRegistrationDate(at);
         row.setCancellationDate(null);
         row.setCancellationReason(null);
         row.invalidateActionTokens();
-        place(row, placement);
-        return mapper.toView(row);
     }
 
     @Override

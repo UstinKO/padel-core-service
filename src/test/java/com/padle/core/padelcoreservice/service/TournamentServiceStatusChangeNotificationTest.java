@@ -59,7 +59,7 @@ class TournamentServiceStatusChangeNotificationTest {
         var cards = mock(TournamentCardStore.class);
         lenient().when(cards.lock(1L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository,
-                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()));
+                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), null);
         var cancellations = new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
                 registrations, null, null, null, null);
         var individual = new IndividualRegistrationService(cards, registrations, null, clubReads, null,

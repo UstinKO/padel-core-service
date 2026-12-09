@@ -1,6 +1,11 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.clubs.ClubDetails;
+import com.padle.core.application.conduct.americano.AmericanoConduct;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapperImpl;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -12,9 +17,7 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.JpaTournamentRegistrations;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,14 +29,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,9 +45,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AmericanoServiceCancelNotificationTest {
 
-    @Mock private TournamentRepository tournamentRepository;
+    @Mock private TournamentCardStore tournaments;
     @Mock private TournamentRegistrationRepository registrationRepository;
-    @Mock private AmericanoPlayerRepository americanoPlayerRepository;
+    @Mock private AmericanoConduct conduct;
     @Mock private InternalClubReadPort clubReads;
     @Mock private EmailService emailService;
     @Mock private TournamentAccessService tournamentAccessService;
@@ -56,12 +57,14 @@ class AmericanoServiceCancelNotificationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void cancelacionPorAdmin_conMotivo_enviaEmailConElMotivo(boolean clubExists) {
-        var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository, null, null);
+        var profiles = new PlayerProfileMapperImpl();
+        var registrations = new JpaTournamentRegistrations(null, registrationRepository, null,
+                new RegistrationSnapshotMapperImpl(profiles), profiles);
         service = new AmericanoService(
                 new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
                         registrations, null, null, null, null),
-                tournamentRepository, registrationRepository, americanoPlayerRepository,
-                null, null, clubReads, null, null, null, emailService, tournamentAccessService, null);
+                tournaments, registrations, conduct, clubReads, null, null, null,
+                emailService, tournamentAccessService, null);
 
         LocalDateTime start = LocalDateTime.now().plusDays(2);
         Tournament tournament = Tournament.builder()
@@ -76,12 +79,9 @@ class AmericanoServiceCancelNotificationTest {
                 .id(10L).tournament(tournament).player(player)
                 .status(RegistrationStatus.WAITLIST).isActive(true).isDoubleRegistration(false).build();
 
-        when(tournamentRepository.findById(1L)).thenReturn(Optional.of(tournament));
-        when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
+        when(tournaments.lock(1L)).thenReturn(Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, 2L)).thenReturn(Optional.of(reg));
         when(registrationRepository.getReferenceById(reg.getId())).thenReturn(reg);
-        lenient().when(americanoPlayerRepository.findByTournamentId(1L)).thenReturn(List.of());
-        lenient().when(registrationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         var inactiveClub = new ClubDetails(5L, "Club inactivo", null, null, false);
         when(clubReads.findById(5L)).thenReturn(clubExists ? Optional.of(inactiveClub) : Optional.empty());
 

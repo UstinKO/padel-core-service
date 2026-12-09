@@ -119,48 +119,4 @@ public class AmericanoPlayer {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // ── Вспомогательные методы ───────────────────────────────────────────────
-
-    /**
-     * Добавляет результат матча к статистике игрока.
-     * Ничья: pointsScored == pointsConceded.
-     */
-    public void addMatchResult(int pointsScored, int pointsConceded) {
-        this.pointsScored    += pointsScored;
-        this.pointsConceded  += pointsConceded;
-        this.totalScore      += pointsScored;
-        this.matchesPlayed++;
-
-        if (pointsScored > pointsConceded) {
-            this.matchesWon++;
-        } else if (pointsScored < pointsConceded) {
-            this.matchesLost++;
-        } else {
-            this.matchesDrawn++;
-        }
-    }
-
-    /**
-     * Откатывает ранее записанный результат матча.
-     * Используется при редактировании уже сохранённого результата.
-     */
-    public void revertMatchResult(int pointsScored, int pointsConceded) {
-        this.pointsScored   -= pointsScored;
-        this.pointsConceded -= pointsConceded;
-        this.totalScore     -= pointsScored;
-        this.matchesPlayed--;
-
-        if (pointsScored > pointsConceded) {
-            this.matchesWon--;
-        } else if (pointsScored < pointsConceded) {
-            this.matchesLost--;
-        } else {
-            this.matchesDrawn--;
-        }
-    }
-
-    /** Разница очков: набранные − пропущенные */
-    public Integer getPointDifference() {
-        return pointsScored - pointsConceded;
-    }
 }
