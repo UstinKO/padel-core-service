@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.view.americano;
 
 
+import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,9 @@ public class TeamAmericanoViewControllerRankingTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private RoundRobinStorage storage;
 
     @MockitoBean
     private TeamAmericanoService teamAmericanoService;

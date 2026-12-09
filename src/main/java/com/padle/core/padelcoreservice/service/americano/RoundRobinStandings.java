@@ -2,8 +2,8 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPointsStandingsMapper;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinSetStandingsMapper;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -16,8 +16,8 @@ public final class RoundRobinStandings {
 
     private RoundRobinStandings() {}
 
-    public record Ranked(AmericanoTeam team, int position) {}
-    public static List<Ranked> rank(List<AmericanoTeam> teams, List<AmericanoMatch> matches,
+    public record Ranked(Team team, int position) {}
+    public static List<Ranked> rank(List<Team> teams, List<Match> matches,
                                     RoundRobinScoringMode mode) {
         if (mode == RoundRobinScoringMode.POINTS) {
             var inputs = IntStream.range(0, teams.size())
@@ -27,7 +27,7 @@ public final class RoundRobinStandings {
         }
         if (teams.isEmpty()) { return List.of(); }
         var inputs = IntStream.range(0, teams.size()).mapToObj(index -> MAPPER.toTeam(teams.get(index), index)).toList();
-        var completed = matches.stream().filter(AmericanoMatch::isCompleted)
+        var completed = matches.stream().filter(Match::isCompleted)
                 .filter(match -> match.getRound().getPhase() == null
                         && match.getTeam1Score() != null && match.getTeam2Score() != null)
                 .map(MAPPER::toMatch).toList();

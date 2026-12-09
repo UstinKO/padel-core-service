@@ -19,12 +19,15 @@
 
 ## Круговой турнир
 
-Три порта принадлежат `padel-application`. В том же пакете persistence, что и сущности, находятся реализации и их MapStruct-мапперы.
+Порты принадлежат `padel-application`. В том же пакете persistence, что и сущности, находятся реализации и их MapStruct-мапперы.
 
 | Порт | Реализация | Операция |
 | --- | --- | --- |
+| `RoundRobinStorage` | `JpaRoundRobinStorage` | Читает и сохраняет команды, расписание, счёт и дополнительные встречи для сервиса проведения и страниц. |
 | `RoundRobinReadPort` | `JpaRoundRobinReadAdapter` | Читает состав, раунды, матчи и дополнительные встречи. При инициализации использует уже сохранённые команды и раунды в текущей транзакции. |
 | `RoundRobinPositionPort` | `JpaRoundRobinPositionAdapter` | Загружает данные расчёта и записывает позиции тех же команд через текущий EntityManager. Первый круговой раунд определяет режим. Для старого раунда без режима и при отсутствии кругового раунда используется POINTS. |
 | `RoundRobinFinishPort` | `JpaRoundRobinFinishAdapter` | Читает статус турнира и готовность раундов, затем сохраняет `FINALIZADO` в текущем контексте. |
 
 Общие перечисления проведения находятся в `application.conduct.americano`, источник регистрации — в `application.registration.RegistrationSource`. Конфигурация bootstrap связывает прикладные команды с портами. Сервисы проведения и история используют ту же транзакцию и PostgreSQL. Создание и восстановление снимков выполняет `JdbcConductSnapshots`. [Снимки и журнал проведения](conduct-history-storage.md)
+
+`TeamAmericanoService` получает карточку турнира и упорядоченный состав через `TournamentCardStore` и `TournamentRegistrations`. Правила начисления, действующие команды рейтинга и завершения и исторические маршруты используют существующую схему и транзакцию проведения. [LFPT-1638](https://github.com/UstinKO/padel-core-service/issues/1638)

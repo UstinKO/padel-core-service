@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.mapper.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinStandingDto;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinFinalOrderEngine;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinStandings;
 import org.mapstruct.Mapper;
@@ -22,11 +22,11 @@ public interface RoundRobinFinalOrderMapper {
     @Mapping(target = "secondScore", source = "team2Score")
     @Mapping(target = "completed", source = "completed")
     @Mapping(target = "placementStart", source = "placementStart")
-    RoundRobinFinalOrderEngine.Match toMatch(AmericanoMatch match);
+    RoundRobinFinalOrderEngine.Match toMatch(Match match);
 
     @Mapping(target = "teamId", source = "team.id")
     @Mapping(target = "teamNumber", source = "team.teamNumber")
     @Mapping(target = "displayName", source = "team.displayName")
     @Mapping(target = "position", source = "position")
-    RoundRobinStandingDto toDto(AmericanoTeam team, int position);
+    RoundRobinStandingDto toDto(Team team, int position);
 }

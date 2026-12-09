@@ -59,7 +59,8 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
 } | {AMERICANO + 'JpaRoundRobin' + op + 'Adapter.class' for op in ROUND_ROBIN_OPERATIONS} | {
     AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
 } | {AMERICANO + name + '.class' for name in (
-    'JpaAmericanoConduct', 'AmericanoConductMapper', 'AmericanoConductMapperImpl'
+    'JpaAmericanoConduct', 'AmericanoConductMapper', 'AmericanoConductMapperImpl',
+    'JpaRoundRobinStorage', 'RoundRobinStorageMapper', 'RoundRobinStorageMapperImpl'
 )}
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {PERSISTENCE + 'conduct/bracket/' + name + '.class' for name in (
@@ -159,7 +160,17 @@ CLASSIC_MATCHES_PORT = b'com/padle/core/application/conduct/bracket/ClassicMatch
 CLASSIC_MATCH_DATA = b'com/padle/core/application/conduct/bracket/ClassicMatchData'
 KING_CONDUCT_PORT = b'com/padle/core/application/conduct/kingofcourt/KingOfCourtConduct'
 AMERICANO_CONDUCT_PORT = b'com/padle/core/application/conduct/americano/AmericanoConduct'
+ROUND_ROBIN_STORAGE = b'com/padle/core/application/roundrobin/RoundRobinStorage'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/americano/TeamAmericanoService': (
+        ROUND_ROBIN_STORAGE, REGISTRATION_PORT, b'com/padle/core/application/tournament/TournamentCardStore'),
+    CLASSES + LEGACY + 'service/americano/RoundRobinAdditionalMatches': (ROUND_ROBIN_STORAGE,),
+    CLASSES + LEGACY + 'service/americano/RoundRobinRules': (ROUND_ROBIN_STORAGE + b'$Match',),
+    CLASSES + LEGACY + 'service/americano/RoundRobinStandings': (ROUND_ROBIN_STORAGE + b'$Team',),
+    CLASSES + LEGACY + 'mapper/americano/RoundRobinFinalOrderMapper': (ROUND_ROBIN_STORAGE + b'$Match',),
+    CLASSES + LEGACY + 'mapper/americano/RoundRobinPointsStandingsMapper': (ROUND_ROBIN_STORAGE + b'$Team',),
+    CLASSES + LEGACY + 'mapper/americano/RoundRobinSetStandingsMapper': (ROUND_ROBIN_STORAGE + b'$Team',),
+    CLASSES + LEGACY + 'controller/view/americano/TeamAmericanoViewController': (ROUND_ROBIN_STORAGE,),
     CLASSES + LEGACY + 'service/americano/AmericanoService': (
         AMERICANO_CONDUCT_PORT, REGISTRATION_PORT,
         b'com/padle/core/application/tournament/TournamentCardStore',
@@ -408,6 +419,7 @@ def check_archive(path, source):
                     raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
                 if enclosing_class in CONDUCT_CLIENT_CONTRACTS and (
                         any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/', b'matches_db', b'americano_rounds_db', b'americano_players_db'))
+                        or (ROUND_ROBIN_STORAGE in code and PERSISTENCE.encode() in code)
                         or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
                     raise ValueError('Клиент проведения обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(
