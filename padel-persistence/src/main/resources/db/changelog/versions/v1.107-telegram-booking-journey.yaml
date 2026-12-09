@@ -1,0 +1,19 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.107-telegram-booking-journey
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE player_telegram_booking_steps (
+                action_key VARCHAR(128) NOT NULL,
+                player_id BIGINT NOT NULL CHECK (player_id > 0),
+                step VARCHAR(20) NOT NULL CHECK (step IN ('CATALOG','EVENT','ATTEMPT','BOOKED','OUTCOME')),
+                reason VARCHAR(32) NOT NULL CHECK (reason IN ('CONTACT_REQUIRED','LEVEL_REQUIRED',
+                  'REGISTRATION_CLOSED','EVENT_STARTED','EVENT_UNAVAILABLE','CARD_CHANGED',
+                  'TECHNICAL_ERROR','ALREADY_REGISTERED','PAIRS_ON_SITE','NONE')),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (action_key, step),
+                CHECK ((step = 'OUTCOME') = (reason <> 'NONE'))
+              );
+              CREATE INDEX idx_telegram_booking_steps_created ON player_telegram_booking_steps(created_at);

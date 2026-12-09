@@ -17,6 +17,12 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 
 # PROJECT.md — техническая карта проекта
 
+Шаги записи Telegram: `PlayerTelegramBookingJourney` в application,
+`JdbcPlayerTelegramBookingJourney` и v1.107 в persistence. Наблюдения личных callback
+собирают `PlayerTelegramBookings`/`PlayerTelegramBookingTracking`; успех — в общей
+транзакции прежнего журнала. API `/api/admin/telegram/bookings/journey` только
+SUPER_ADMIN. Отправки/правила не меняются. Контракт — `docs/endpoints/player-telegram.md`.
+
 Статистика записей Telegram: порт `PlayerTelegramBookingStatistics` в application,
 JDBC-журнал и миграция v1.106 в persistence. Существующий сценарий записи сохраняет
 факт только для CREATED в общей транзакции; контроллер выдаёт агрегаты SUPER_ADMIN.

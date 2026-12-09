@@ -4,6 +4,10 @@ import com.padle.core.application.receipts.ReceiptData.State;
 
 import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.dao.DataAccessResourceFailureException;
 import jakarta.persistence.EntityManager;
 import org.springframework.jdbc.core.ConnectionCallback;
 import com.padle.core.application.registration.ParticipationRequestStore;
@@ -56,6 +60,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -81,6 +87,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired PlayerTelegramProperties telegramProperties;
     @Autowired PlayerTelegramBookingService bookingService;
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
+    @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
     @Autowired PlayerTelegramPoller poller;
     @Autowired PlayerTelegramLinks links;
@@ -100,6 +107,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired TournamentService tournamentService;
     private static final AtomicLong IDS = new AtomicLong(8_165_700_000L);
     private final List<Send> sent = new ArrayList<>();
+    private final Set<Long> observedPlayers = new HashSet<>();
     private long userId;
     private long initialDeliveryId;
 
@@ -120,9 +128,12 @@ class PlayerTelegramMenuIntegrationTest {
     @AfterEach void cleanupDeliveryLedgerOnlyForThisTest() {
         var cleanup = new TransactionTemplate(transactions);
         cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        cleanup.executeWithoutResult(status -> jdbc.update(
-                "DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
-                initialDeliveryId, IDS.get()));
+        cleanup.executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
+                    initialDeliveryId, IDS.get());
+            observedPlayers.forEach(playerId -> jdbc.update(
+                    "DELETE FROM player_telegram_booking_steps WHERE player_id=?", playerId));
+        });
     }
 
     @Test void expiredCancellationExplainsNextStepAndContactCommandsDoNotChangeRegistration() {
@@ -508,6 +519,9 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(bookingStatistics.statistics(Instant.now()).allTime())
                 .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 1, 0));
+        var journey = bookingJourney.journey(Instant.now()).allTime();
+        assertThat(List.of(journey.catalogPlayers(), journey.selectedPlayers(), journey.attemptPlayers(), journey.bookedPlayers()))
+                .containsExactly(1L, 1L, 1L, 1L);
         click(register);
         assertThat(last().text()).contains("уже записан");
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow().getId())
@@ -527,6 +541,9 @@ class PlayerTelegramMenuIntegrationTest {
         click(buttonStarting("b:r:").callbackData());
         assertThat(bookingStatistics.statistics(Instant.now()).allTime())
                 .isEqualTo(new PlayerTelegramBookingStatistics.Counts(2, 1, 2, 0));
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isEqualTo(1);
+        assertThat(observedOutcome(player.getId(), Reason.ALREADY_REGISTERED)).isGreaterThan(0);
+        assertThat(observedOutcome(player.getId(), Reason.CARD_CHANGED)).isGreaterThan(0);
     }
 
     @Test void changedPriceAndLastPlaceRequireNewReviewBeforeJoiningReserve() {
@@ -560,6 +577,8 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(last().text()).contains("резерв · позиция 1");
         assertThat(bookingStatistics.statistics(Instant.now()).allTime())
                 .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 0, 1));
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isEqualTo(1);
+        assertThat(observedOutcome(player.getId(), Reason.CARD_CHANGED)).isEqualTo(2);
     }
 
     @Test void pairsOnlyOpenTheirOwnWebsiteAndNeverOfferBookingCallbacks() {
@@ -581,6 +600,8 @@ class PlayerTelegramMenuIntegrationTest {
                 && button.callbackData().startsWith("b:r:"));
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
         assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(observedOutcome(player.getId(), Reason.PAIRS_ON_SITE)).isEqualTo(1);
+        assertThat(bookingJourney.journey(Instant.now()).allTime().attemptPlayers()).isZero();
     }
 
     @Test void bookingPilotRevocationForgedQuoteAndStartedEventCannotCreateRegistration() {
@@ -609,6 +630,7 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(last().text()).contains("Сейчас записаться");
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
         assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(observedOutcome(player.getId(), Reason.EVENT_STARTED)).isEqualTo(1);
     }
 
     @Test void bookingFactRollsBackWithTheActualRegistration() {
@@ -628,6 +650,67 @@ class PlayerTelegramMenuIntegrationTest {
         });
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
         assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isZero();
+    }
+
+    @Test void journeyDeduplicatesCallbacksAndIgnoresGroupsUnlinkedAndMalformedActions() {
+        var player = bookingPlayer("ru");
+        connect(player);
+        var callback = new Callback("same-journey-" + IDS.incrementAndGet(), new User(userId),
+                new Message(1, new User(999), new Chat(userId, "private"), "fixture"), "b:home");
+        poller.handle(new Update(IDS.incrementAndGet(), null, callback));
+        poller.handle(new Update(IDS.incrementAndGet(), null, callback));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM player_telegram_booking_steps WHERE player_id=? AND step='CATALOG'",
+                Long.class, player.getId())).isEqualTo(1);
+        poller.handle(new Update(IDS.incrementAndGet(), null, new Callback("group-journey", new User(userId),
+                new Message(1, new User(999), new Chat(-100, "group"), "fixture"), "b:home")));
+        click("b:v:broken!");
+        command("/stop");
+        click("b:home");
+        var counts = bookingJourney.journey(Instant.now()).allTime();
+        assertThat(List.of(counts.catalogPlayers(), counts.selectedPlayers(), counts.attemptPlayers(), counts.bookedPlayers()))
+                .containsExactly(1L, 0L, 0L, 0L);
+        assertThat(counts.outcomes()).allMatch(row -> row.players() == 0);
+    }
+
+    @Test void journeyObservesRealContactAndLevelObstaclesWithoutPretendingThePlayerAttemptedBooking() {
+        var event = row("ru").getTournament();
+        var player = player("ru");
+        when(bookingProperties.allows(player.getId())).thenReturn(true);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(last().text()).contains("контакт");
+        assertThat(observedOutcome(player.getId(), Reason.CONTACT_REQUIRED)).isEqualTo(1);
+        player.setTelefono("+5491155551234");
+        players.saveAndFlush(player);
+        event.setTipo(TournamentType.AMERICANO);
+        event.setCategoriaNivel(Nivel.C3);
+        tournaments.saveAndFlush(event);
+        click(view);
+        assertThat(observedOutcome(player.getId(), Reason.LEVEL_REQUIRED)).isEqualTo(1);
+        event.setEstado(TournamentStatus.CERRADO);
+        tournaments.saveAndFlush(event);
+        click(view);
+        assertThat(observedOutcome(player.getId(), Reason.REGISTRATION_CLOSED)).isEqualTo(1);
+        assertThat(bookingJourney.journey(Instant.now()).allTime().attemptPlayers()).isZero();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void independentObservationFailureDoesNotBreakThePreviousCatalog() {
+        var player = bookingPlayer("en");
+        connect(player);
+        doThrow(new DataAccessResourceFailureException("fixture"))
+                .when(bookingJourney).observe(any());
+        click("b:home");
+        assertThat(buttons()).extracting(Button::text).contains("Open court", "Training + games", "Tournaments");
+        verify(bookingJourney).observe(any());
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+    }
+
+    private long observedOutcome(long playerId, Reason reason) {
+        return jdbc.queryForObject("SELECT count(*) FROM player_telegram_booking_steps WHERE player_id=? AND step='OUTCOME' AND reason=?",
+                Long.class, playerId, reason.name());
     }
 
     @ParameterizedTest
@@ -684,6 +767,7 @@ class PlayerTelegramMenuIntegrationTest {
     }
 
     private void connect(PlayerPadel player) {
+        observedPlayers.add(player.getId());
         var profile = new TelegramPlayer(player.getId(), player.getNombreCompleto(),
                 player.isActivo(), player.isGuestAccount(), player.getLocale());
         String url = links.issue(profile, player.getLocale()).url();

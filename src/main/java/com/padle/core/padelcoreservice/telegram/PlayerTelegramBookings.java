@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
@@ -15,6 +17,7 @@ import com.padle.core.padelcoreservice.telegram.TelegramModels.Callback;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataAccessException;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -32,6 +35,7 @@ public class PlayerTelegramBookings {
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramDelivery delivery;
     private final PlayerTelegramApi api;
+    private final PlayerTelegramBookingTracking tracking;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -57,26 +61,36 @@ public class PlayerTelegramBookings {
             return true;
         }
         try {
-            handle(key, callback, locale, data.split(":", -1));
+            handle(key, callback, locale, data.split(":", -1), actor.orElseThrow().id());
         } catch (AccountException | IllegalArgumentException | ResourceNotFoundException
                  | TournamentRegistrationException exception) {
+            if (exception instanceof PlayerTelegramBookingService.Rejected rejected) {
+                tracking.observe(key, actor.orElseThrow().id(), Step.OUTCOME, rejected.reason());
+            } else if (!(exception instanceof IllegalArgumentException)
+                    && (data.startsWith("b:v:") || data.startsWith("b:r:"))) {
+                tracking.observe(key, actor.orElseThrow().id(), Step.OUTCOME, Reason.EVENT_UNAVAILABLE);
+            }
             send(key + ":unavailable", callback.from().id(), messages.text("booking.unavailable", locale), back(locale));
         }
         return true;
     }
 
-    private void handle(String key, Callback callback, Locale locale, String[] parts) {
+    private void handle(String key, Callback callback, Locale locale, String[] parts, long playerId) {
         long userId = callback.from().id();
         if (parts.length == 2 && parts[1].equals("home")) {
+            tracking.observe(key, playerId, Step.CATALOG, Reason.NONE);
             catalog(key, userId, locale);
         } else if (parts.length == 2 && parts[1].equals("tournaments")) {
             formats(key, userId, locale);
         } else if (parts.length == 4 && parts[1].equals("l")) {
             list(key, userId, locale, Category.valueOf(parts[2]), Integer.parseInt(parts[3]));
         } else if (parts.length == 3 && parts[1].equals("v")) {
-            card(key, userId, Long.parseLong(parts[2], 36), "");
+            long eventId = Long.parseLong(parts[2], 36);
+            if (eventId <= 0) throw new IllegalArgumentException("Неверное мероприятие");
+            tracking.observe(key, playerId, Step.EVENT, Reason.NONE);
+            card(key, userId, eventId, "", true);
         } else if (parts.length == 5 && parts[1].equals("r")) {
-            register(key, callback, locale, parts);
+            register(key, callback, locale, parts, playerId);
         } else {
             throw new IllegalArgumentException("Недопустимое действие каталога");
         }
@@ -119,8 +133,12 @@ public class PlayerTelegramBookings {
                 + " · " + name.substring(0, Math.min(name.length(), 42));
     }
 
-    private void card(String key, long userId, long eventId, String prefix) {
+    private void card(String key, long userId, long eventId, String prefix, boolean observe) {
         var review = service.review(userId, eventId);
+        Reason reason = PlayerTelegramBookingService.reason(review);
+        if (observe && reason != Reason.NONE) {
+            tracking.observe(key, review.player().id(), Step.OUTCOME, reason);
+        }
         var locale = review.player().locale();
         var event = review.event();
         String body = prefix + description(event, locale);
@@ -174,12 +192,25 @@ public class PlayerTelegramBookings {
                 ? level.name() : level.getDisplay(), locale);
     }
 
-    private void register(String key, Callback callback, Locale locale, String[] parts) {
+    private void register(String key, Callback callback, Locale locale, String[] parts, long playerId) {
         long eventId = Long.parseLong(parts[2], 36);
-        var result = service.register(callback.from().id(), eventId, Long.parseLong(parts[3], 36), parts[4]);
+        long issued = Long.parseLong(parts[3], 36);
+        if (eventId <= 0 || issued < 0 || parts[4].isBlank()) throw new IllegalArgumentException("Неверная запись");
+        tracking.observe(key, playerId, Step.ATTEMPT, Reason.NONE);
+        PlayerTelegramBookingService.Result result;
+        try {
+            result = service.register(callback.from().id(), eventId, issued, parts[4]);
+        } catch (DataAccessException exception) {
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.TECHNICAL_ERROR);
+            throw exception;
+        }
         if (result.outcome() == PlayerTelegramBookingService.Outcome.CHANGED) {
-            card(key, callback.from().id(), eventId, messages.text("booking.changed", locale) + "\n\n");
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.CARD_CHANGED);
+            card(key, callback.from().id(), eventId, messages.text("booking.changed", locale) + "\n\n", false);
             return;
+        }
+        if (result.outcome() == PlayerTelegramBookingService.Outcome.EXISTING) {
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.ALREADY_REGISTERED);
         }
         String state = result.outcome() == PlayerTelegramBookingService.Outcome.EXISTING ? "booking.already"
                 : result.status() == RegistrationStatus.WAITLIST ? "booking.reserved" : "booking.registered";
