@@ -3,7 +3,6 @@ package com.padle.core.padelcoreservice.controller.view.americano;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
@@ -34,8 +33,6 @@ class TeamPlayoffViewControllerAddTeamRedirectTest {
     @Mock
     private TournamentService tournamentService;
     @Mock
-    private AmericanoMatchRepository matchRepository;
-    @Mock
     private TournamentAccessService tournamentAccessService;
     @Mock
     private PlayerService playerService;
@@ -52,7 +49,7 @@ class TeamPlayoffViewControllerAddTeamRedirectTest {
         MockitoAnnotations.openMocks(this);
         var messages = new StaticMessageSource();
         messages.addMessage("admin.team_playoff.add_team.failure", LocaleContextHolder.getLocale(), SAVE_FAILURE);
-        controller = new TeamPlayoffViewController(playoffService, null, tournamentService, matchRepository,
+        controller = new TeamPlayoffViewController(playoffService, null, tournamentService,
                 tournamentAccessService, null, playerService, messages);
         redirectAttributes = new RedirectAttributesModelMap();
     }

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
 import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductAction;
 import ch.qos.logback.classic.Logger;
@@ -140,7 +141,7 @@ class TeamPlayoffEndToEndTest {
                 running.remove(id);
             }
             var occupied = playoffService.getActiveMatches(tournament).stream()
-                    .map(AmericanoMatch::getCourtNumber).collect(Collectors.toSet());
+                    .map(Match::getCourtNumber).collect(Collectors.toSet());
             var suggestions = playoffService.suggestSecondRoundPairings(tournament).iterator();
             for (int court = 1; court <= courts && suggestions.hasNext(); court++) {
                 if (occupied.contains(court)) continue;
@@ -157,7 +158,7 @@ class TeamPlayoffEndToEndTest {
         var active = playoffService.getActiveMatches(tournament);
         assertThat(active).hasSizeLessThanOrEqualTo(courts);
         assertThat(active).allMatch(m -> m.getCourtNumber() != null && m.getCourtNumber() >= 1 && m.getCourtNumber() <= courts);
-        assertThat(active.stream().map(AmericanoMatch::getCourtNumber).distinct().count()).isEqualTo(active.size());
+        assertThat(active.stream().map(Match::getCourtNumber).distinct().count()).isEqualTo(active.size());
         assertQuarterFinalSeedingMatchesSpecTable(tournament, count);
         playThroughPlayoff(tournament);
         assertChampionAndRunnerUpDetermined(tournament);
@@ -403,8 +404,10 @@ class TeamPlayoffEndToEndTest {
                 .filter(m -> m.getPlayoffStage() == PlayoffStage.ROUND_OF_16).findFirst().orElseThrow();
         playoffService.submitPlayoffResult(playIn.getId(), 6, 3);
         cancelUnplayedCourts(tournament);
-        Long sourceId = playIn.getNextMatchId();
-        int sourceSlot = playIn.getNextMatchSlot();
+        var routed = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getId().equals(playIn.getId())).findFirst().orElseThrow();
+        Long sourceId = routed.getNextMatchId();
+        int sourceSlot = routed.getNextMatchSlot();
         var source = matchRepository.findById(sourceId).orElseThrow();
         source.setPlayoffPlayStarted(null);
         var preview = exchange.options(sourceId, sourceSlot, false);
@@ -419,10 +422,12 @@ class TeamPlayoffEndToEndTest {
         assertThat(saved.rematchConfirmed()).isTrue();
         assertThat(saved.firstBefore()).isEqualTo(preview.current());
         assertThat(saved.firstAfter()).isEqualTo(selected.firstAfter());
-        assertThat(playIn.getNextMatchId()).isEqualTo(selected.matchId());
-        assertThat(playIn.getNextMatchSlot()).isEqualTo(selected.slot());
-        assertThat(playIn.getTeam1Games()).isEqualTo(6);
-        assertThat(playIn.getTeam2Games()).isEqualTo(3);
+        var moved = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getId().equals(playIn.getId())).findFirst().orElseThrow();
+        assertThat(moved.getNextMatchId()).isEqualTo(selected.matchId());
+        assertThat(moved.getNextMatchSlot()).isEqualTo(selected.slot());
+        assertThat(moved.getTeam1Games()).isEqualTo(6);
+        assertThat(moved.getTeam2Games()).isEqualTo(3);
         assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION))
                 .map(BracketMatch::of).containsExactlyElementsOf(oldQualification);
         var owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
@@ -482,6 +487,11 @@ class TeamPlayoffEndToEndTest {
 
     private record BracketMatch(Long id, Long first, Long second, Long next, Integer slot) {
         static BracketMatch of(AmericanoMatch match) {
+            return new BracketMatch(match.getId(), match.getTeam1Id(), match.getTeam2Id(),
+                    match.getNextMatchId(), match.getNextMatchSlot());
+        }
+
+        static BracketMatch of(Match match) {
             return new BracketMatch(match.getId(), match.getTeam1Id(), match.getTeam2Id(),
                     match.getNextMatchId(), match.getNextMatchSlot());
         }
@@ -823,7 +833,7 @@ class TeamPlayoffEndToEndTest {
                 }
             }
             for (var queued : playoffService.getQueue(tournamentId)) {
-                var occupied = playoffService.getActiveMatches(tournamentId).stream().map(AmericanoMatch::getCourtNumber).collect(Collectors.toSet());
+                var occupied = playoffService.getActiveMatches(tournamentId).stream().map(Match::getCourtNumber).collect(Collectors.toSet());
                 var free = java.util.stream.IntStream.rangeClosed(1, playoffService.getConfiguredCourts(tournamentId))
                         .filter(c -> !occupied.contains(c)).findFirst();
                 if (free.isPresent()) playoffService.assignCourtToQueuedMatch(queued.getId(), free.getAsInt());

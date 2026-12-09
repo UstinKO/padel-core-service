@@ -13,12 +13,9 @@ import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Round;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
-import com.padle.core.application.conduct.americano.TournamentPhase;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
@@ -62,7 +59,6 @@ public class TeamPlayoffViewController {
     private final TeamPlayoffService playoffService;
     private final TeamPlayoffReadService readService;
     private final TournamentService tournamentService;
-    private final AmericanoMatchRepository matchRepository;
     private final TournamentAccessService tournamentAccessService;
     private final TournamentConductHistory conductHistory;
     private final PlayerService playerService;
@@ -96,7 +92,7 @@ public class TeamPlayoffViewController {
 
         if (qualStarted) {
             TeamAmericanoRankingDto ranking = playoffService.getQualRanking(tournamentId);
-            List<AmericanoRound> qualRounds = playoffService.getQualRounds(tournamentId);
+            List<Round> qualRounds = playoffService.getQualRounds(tournamentId);
             List<AmericanoRoundDto> qualRoundDtos = buildRoundDtos(qualRounds);
             applyQualMatchOrdinals(tournamentId, qualRoundDtos);
             model.addAttribute("ranking", ranking);
@@ -105,7 +101,7 @@ public class TeamPlayoffViewController {
         }
 
         if (playoffStarted) {
-            List<AmericanoRound> playoffRounds = playoffService.getPlayoffRounds(tournamentId);
+            List<Round> playoffRounds = playoffService.getPlayoffRounds(tournamentId);
             model.addAttribute("playoffRounds", buildRoundDtos(playoffRounds));
         }
 
@@ -139,7 +135,7 @@ public class TeamPlayoffViewController {
 
         if (qualStarted) {
             TeamAmericanoRankingDto ranking = playoffService.getQualRanking(tournamentId);
-            List<AmericanoRound> qualRounds = playoffService.getQualRounds(tournamentId);
+            List<Round> qualRounds = playoffService.getQualRounds(tournamentId);
             List<AmericanoRoundDto> qualRoundDtos = buildRoundDtos(qualRounds);
             applyQualMatchOrdinals(tournamentId, qualRoundDtos);
             model.addAttribute("ranking", ranking);
@@ -150,10 +146,10 @@ public class TeamPlayoffViewController {
         }
 
         if (playoffStarted) {
-            List<AmericanoMatch> playoffMatches = playoffService.getPlayoffMatches(tournamentId);
+            List<Match> playoffMatches = playoffService.getPlayoffMatches(tournamentId);
             model.addAttribute("playoffMatches", playoffMatches.stream()
-                    .map(playoffService::toMatchDto).toList());
-            List<AmericanoRound> playoffRounds = playoffService.getPlayoffRounds(tournamentId);
+                    .map(readService::toMatchDto).toList());
+            List<Round> playoffRounds = playoffService.getPlayoffRounds(tournamentId);
             model.addAttribute("playoffRounds", buildRoundDtos(playoffRounds));
         }
 
@@ -383,7 +379,7 @@ public class TeamPlayoffViewController {
                                             RedirectAttributes ra, @AuthenticationPrincipal Owner owner) {
         Long tournamentId = tournamentAccessService.assertCanManageAmericanoMatch(owner, matchId);
         try {
-            AmericanoMatch match = playoffService.linkHistoricalParticipant(matchId, side, expectedName,
+            var match = playoffService.linkHistoricalParticipant(matchId, side, expectedName,
                     playerId, firstName, lastName);
             ra.addFlashAttribute("success", messageSource.getMessage("admin.playoff.participant.saved", null,
                     LocaleContextHolder.getLocale()));
@@ -557,7 +553,7 @@ public class TeamPlayoffViewController {
         tournamentAccessService.assertCanManageAmericanoMatch(currentOwner, matchId);
         try {
             int courtNumber = Integer.parseInt(String.valueOf(body.get("courtNumber")));
-            AmericanoMatch match = playoffService.assignCourtToQueuedMatch(matchId, courtNumber);
+            var match = playoffService.assignCourtToQueuedMatch(matchId, courtNumber);
             result.put("success", true);
             result.put("match", playoffService.toMatchDto(match));
         } catch (Exception e) {
@@ -597,7 +593,7 @@ public class TeamPlayoffViewController {
         tournamentAccessService.assertCanManageAmericanoMatch(currentOwner, matchId);
         try {
             int courtNumber = Integer.parseInt(String.valueOf(body.get("courtNumber")));
-            AmericanoMatch match = playoffService.changeMatchCourt(matchId, courtNumber);
+            var match = playoffService.changeMatchCourt(matchId, courtNumber);
             result.put("success", true);
             result.put("match", playoffService.toMatchDto(match));
         } catch (Exception e) {
@@ -695,19 +691,19 @@ public class TeamPlayoffViewController {
                                                                @AuthenticationPrincipal Owner currentOwner) {
         tournamentAccessService.assertCanManageTournament(currentOwner, tournamentId);
         int courtsCount = playoffService.getConfiguredCourts(tournamentId);
-        Map<Integer, AmericanoMatch> matchByCourt = playoffService.getActiveMatches(tournamentId).stream()
+        Map<Integer, Match> matchByCourt = playoffService.getActiveMatches(tournamentId).stream()
                 .filter(m -> m.getCourtNumber() != null)
-                .collect(Collectors.toMap(AmericanoMatch::getCourtNumber, m -> m, (a, b) -> a));
+                .collect(Collectors.toMap(Match::getCourtNumber, m -> m, (a, b) -> a));
         Iterator<AmericanoMatchSuggestionDto> suggestions =
                 playoffService.suggestSecondRoundPairings(tournamentId).iterator();
 
         List<Map<String, Object>> courts = new ArrayList<>();
         for (int courtNumber = 1; courtNumber <= courtsCount; courtNumber++) {
-            AmericanoMatch match = matchByCourt.get(courtNumber);
+            Match match = matchByCourt.get(courtNumber);
             Map<String, Object> court = new LinkedHashMap<>();
             court.put("courtNumber", courtNumber);
             court.put("occupied", match != null);
-            court.put("currentMatch", match != null ? playoffService.toMatchDto(match) : null);
+            court.put("currentMatch", match != null ? readService.toMatchDto(match) : null);
             court.put("suggestedNextMatch", match == null && suggestions.hasNext() ? suggestions.next() : null);
             courts.add(court);
         }
@@ -726,7 +722,7 @@ public class TeamPlayoffViewController {
     // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
     // ══════════════════════════════════════════════════════════════════════
 
-    private List<AmericanoRoundDto> buildRoundDtos(List<AmericanoRound> rounds) {
+    private List<AmericanoRoundDto> buildRoundDtos(List<Round> rounds) {
         return readService.rounds(rounds);
     }
 

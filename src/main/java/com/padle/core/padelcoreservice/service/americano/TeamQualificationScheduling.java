@@ -1,49 +1,48 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.application.registration.TournamentRegistrations;
-import com.padle.core.application.registration.TournamentRegistrations.View;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.application.registration.RegistrationPairPositions;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.stream.Stream;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Team;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
+import com.padle.core.application.registration.RegistrationPairPositions;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 public final class TeamQualificationScheduling {
-    private final AmericanoTeamRepository teams;
-    private final AmericanoMatchRepository matches;
+    private final TeamPlayoffReads reads;
     private final TournamentRegistrations registrations;
 
-    record Snapshot(List<AmericanoTeam> teams, List<QualificationSchedule.Team> inputs,
+    record Snapshot(List<Team> teams, List<QualificationSchedule.Team> inputs,
                     List<QualificationSchedule.Meeting> meetings, Map<Long, TeamWaiting.Waiting> waiting) {}
     public record Preview(boolean safe, boolean repeat, List<Long> affectedTeams, String reason) {}
 
     Snapshot snapshot(long tournamentId, Long excludedMatch) {
-        var roster = teams.findByTournamentIdAndStatus(tournamentId, AmericanoPlayerStatus.ACTIVE);
-        var allTeams = teams.findByTournamentId(tournamentId);
-        var all = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
+        var roster = reads.activeTeams(tournamentId);
+        var allTeams = reads.teams(tournamentId);
+        var all = reads.matches(tournamentId).stream()
                 .filter(m -> !Objects.equals(excludedMatch, m.getId())).toList();
-        var qualification = all.stream().filter(m -> m.getRound().getPhase() == TournamentPhase.QUALIFICATION)
+        var qualification = all.stream().filter(m -> m.getPhase() == TournamentPhase.QUALIFICATION)
                 .filter(m -> m.isCompleted() || m.isActive()).toList();
         var now = LocalDateTime.now();
-        var waiting = allTeams.stream().collect(Collectors.toMap(AmericanoTeam::getId,
+        var waiting = allTeams.stream().collect(Collectors.toMap(Team::getId,
                 t -> waiting(t, all, now)));
         var inputs = roster.stream().map(t -> {
             var played = qualification.stream().filter(m -> contains(m, t.getId())).toList();
@@ -51,7 +50,7 @@ public final class TeamQualificationScheduling {
             Boolean won = first.isEmpty() || !first.orElseThrow().isCompleted() ? null
                     : first.orElseThrow().getTeam1Id().equals(t.getId()) == first.orElseThrow().isTeam1Winner();
             boolean ready = Boolean.TRUE.equals(t.getAttended()) && played.size() < 2
-                    && all.stream().filter(m -> contains(m, t.getId())).noneMatch(AmericanoMatch::isActive);
+                    && all.stream().filter(m -> contains(m, t.getId())).noneMatch(Match::isActive);
             return new QualificationSchedule.Team(t.getId(), t.getTeamNumber(), ready, won,
                     Objects.requireNonNullElse(waiting.get(t.getId()).currentSeconds(), 0L));
         }).toList();
@@ -97,7 +96,7 @@ public final class TeamQualificationScheduling {
         }
     }
 
-    static TeamWaiting.Waiting waiting(AmericanoTeam team, List<AmericanoMatch> all, LocalDateTime now) {
+    static TeamWaiting.Waiting waiting(Team team, List<Match> all, LocalDateTime now) {
         long teamId = team.getId();
         var intervals = all.stream().filter(m -> contains(m, teamId)).map(m -> {
             boolean lost = (m.isCompleted() || m.getCompletedAt() != null) && m.getPlayoffStage() != null && m.getTeam1Games() != null && m.getTeam2Games() != null
@@ -107,18 +106,17 @@ public final class TeamQualificationScheduling {
                     m.getPlayoffStage() == null ? "QUALIFICATION" : m.getPlayoffStage().name(),
                     m.isCompleted() || m.getCompletedAt() != null);
         }).toList();
-        var tournament = team.getTournament();
-        var scheduled = tournament.getTeamWaitingPlannedStart();
-        var ended = tournament.getTeamWaitingFinishedAt();
-        boolean closed = tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.FINALIZADO
-                || tournament.getEstado() == com.padle.core.application.tournament.TournamentStatus.CANCELADO;
+        var scheduled = team.getPlannedStart();
+        var ended = team.getFinishedAt();
+        boolean closed = team.getTournamentStatus() == TournamentStatus.FINALIZADO
+                || team.getTournamentStatus() == TournamentStatus.CANCELADO;
         boolean eligible = team.getStatus() == AmericanoPlayerStatus.ACTIVE && !closed;
         if (!eligible && ended == null) ended = team.getWaitingStoppedAt();
         return TeamWaiting.calculate(new TeamWaiting.Context(team.getReadyAt(), scheduled, ended,
                 Boolean.TRUE.equals(team.getAttended()), eligible), intervals, now);
     }
 
-    private static boolean contains(AmericanoMatch match, long teamId) {
+    private static boolean contains(Match match, long teamId) {
         return Objects.equals(match.getTeam1Id(), teamId) || Objects.equals(match.getTeam2Id(), teamId);
     }
 }

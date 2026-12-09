@@ -60,7 +60,8 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
     AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
 } | {AMERICANO + name + '.class' for name in (
     'JpaAmericanoConduct', 'AmericanoConductMapper', 'AmericanoConductMapperImpl',
-    'JpaRoundRobinStorage', 'RoundRobinStorageMapper', 'RoundRobinStorageMapperImpl'
+    'JpaRoundRobinStorage', 'RoundRobinStorageMapper', 'RoundRobinStorageMapperImpl',
+    'JpaTeamPlayoffReads', 'TeamPlayoffReadMapper', 'TeamPlayoffReadMapperImpl'
 )}
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {PERSISTENCE + 'conduct/bracket/' + name + '.class' for name in (
@@ -161,7 +162,14 @@ CLASSIC_MATCH_DATA = b'com/padle/core/application/conduct/bracket/ClassicMatchDa
 KING_CONDUCT_PORT = b'com/padle/core/application/conduct/kingofcourt/KingOfCourtConduct'
 AMERICANO_CONDUCT_PORT = b'com/padle/core/application/conduct/americano/AmericanoConduct'
 ROUND_ROBIN_STORAGE = b'com/padle/core/application/roundrobin/RoundRobinStorage'
+TEAM_PLAYOFF_READS = b'com/padle/core/application/conduct/playoff/TeamPlayoffReads'
+PLAYOFF_MVC = CLASSES + LEGACY + 'controller/view/americano/TeamPlayoffViewController'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/americano/TeamPlayoffReadService': (TEAM_PLAYOFF_READS,),
+    CLASSES + LEGACY + 'service/americano/TeamQualificationScheduling': (TEAM_PLAYOFF_READS, REGISTRATION_PORT),
+    CLASSES + LEGACY + 'mapper/TeamPlayoffRoundMapper': (TEAM_PLAYOFF_READS + b'$Round',),
+    CLASSES + LEGACY + 'mapper/TeamPlayingSideMapper': (TEAM_PLAYOFF_READS + b'$Team',),
+    PLAYOFF_MVC: (TEAM_PLAYOFF_READS + b'$Match',),
     CLASSES + LEGACY + 'service/americano/TeamAmericanoService': (
         ROUND_ROBIN_STORAGE, REGISTRATION_PORT, b'com/padle/core/application/tournament/TournamentCardStore'),
     CLASSES + LEGACY + 'service/americano/RoundRobinAdditionalMatches': (ROUND_ROBIN_STORAGE,),
@@ -418,8 +426,11 @@ def check_archive(path, source):
                             b'org/hibernate/', b'SELECT ', b'/service/LegacyGuestPartnerNotice')):
                     raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
                 if enclosing_class in CONDUCT_CLIENT_CONTRACTS and (
-                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/', b'matches_db', b'americano_rounds_db', b'americano_players_db'))
-                        or (ROUND_ROBIN_STORAGE in code and PERSISTENCE.encode() in code)
+                        any(marker in code for marker in (
+                            DATABASE_TYPES if enclosing_class != PLAYOFF_MVC else
+                            tuple(marker for marker in DATABASE_TYPES if marker != PERSISTENCE.encode())
+                        ) + (b'org/hibernate/', b'matches_db', b'americano_rounds_db', b'americano_players_db'))
+                        or (enclosing_class == PLAYOFF_MVC and b'Repository' in code)
                         or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
                     raise ValueError('Клиент проведения обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(

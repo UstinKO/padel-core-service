@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffReads;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -29,8 +32,13 @@ import static org.mockito.Mockito.mock;
  */
 class TeamPlayoffServiceNivelTest {
 
+    private final TeamPlayoffReadMapper readMapper = Mappers.getMapper(TeamPlayoffReadMapper.class);
+    private final JpaTeamPlayoffReads reads = new JpaTeamPlayoffReads(mock(AmericanoTeamRepository.class), mock(AmericanoRoundRepository.class),
+            mock(AmericanoMatchRepository.class), readMapper);
+    private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
+            Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), null);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            Mappers.getMapper(TeamPlayingSideMapper.class),
+            readService,
             mock(TournamentRepository.class),
             mock(AmericanoTeamRepository.class),
             mock(AmericanoRoundRepository.class),
@@ -43,7 +51,7 @@ class TeamPlayoffServiceNivelTest {
             mock(PlayoffMatchingEngine.class),
             mock(SoloRosterTeams.class),
             mock(TeamQualificationScheduling.class),
-            mock(TeamPlayoffQuarterFinals.class)
+            mock(TeamPlayoffQuarterFinals.class), reads, readMapper
     );
 
     @Test

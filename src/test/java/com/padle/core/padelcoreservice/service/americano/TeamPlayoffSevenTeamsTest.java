@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffReads;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
@@ -25,6 +30,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mapstruct.factory.Mappers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -43,14 +50,20 @@ class TeamPlayoffSevenTeamsTest {
     private final AmericanoRoundRepository rounds = mock(AmericanoRoundRepository.class);
     private final AmericanoMatchRepository matches = mock(AmericanoMatchRepository.class);
     private final PlayoffMatchingEngine engine = new PlayoffMatchingEngine();
-    private final TeamPlayoffService service = new TeamPlayoffService(Mappers.getMapper(TeamPlayingSideMapper.class),
+    private final TeamPlayoffReadMapper readMapper = Mappers.getMapper(TeamPlayoffReadMapper.class);
+    private final JpaTeamPlayoffReads reads = new JpaTeamPlayoffReads(teams, rounds,
+            matches, readMapper);
+    private final TournamentCardStore cards = mock(TournamentCardStore.class);
+    private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
+            Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), cards);
+    private final TeamPlayoffService service = new TeamPlayoffService(readService,
             tournaments, teams, rounds, matches, mock(PlayerRepository.class), mock(PlayerService.class),
             mock(TournamentRegistrationRepository.class), mock(TournamentRegistrations.class), mock(WebSocketService.class), engine,
-            mock(SoloRosterTeams.class), mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class));
+            mock(SoloRosterTeams.class), mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads, readMapper);
     private final TeamPlayoffOpponentSources sources = new TeamPlayoffOpponentSources(matches, teams,
             Mappers.getMapper(PlayoffOpponentMapper.class), engine);
     private final Tournament event = Tournament.builder().id(1L).tipo(TournamentType.AMERICANO_TEAMS)
-            .estado(TournamentStatus.REGISTRO_ABIERTO).build();
+            .estado(TournamentStatus.REGISTRO_ABIERTO).fechaInicio(LocalDate.of(2026, 12, 19)).horaInicio(LocalTime.NOON).build();
     private final List<AmericanoRound> savedRounds = new ArrayList<>();
     private final List<AmericanoMatch> savedMatches = new ArrayList<>();
     private List<AmericanoTeam> ranking;
@@ -207,6 +220,8 @@ class TeamPlayoffSevenTeamsTest {
     void restoredEarlierStageDoesNotOverrideLaterElimination(boolean reverse) {
         ranking.get(0).setCurrentPosition(1);
         ranking.get(4).setCurrentPosition(2);
+        var card = TournamentStorageMapper.INSTANCE.snapshot(event);
+        when(cards.find(event.getId())).thenReturn(Optional.of(card));
         var semifinalRound = AmericanoRound.builder().id(10L).tournament(event).phase(TournamentPhase.PLAYOFF)
                 .roundNumber(3).status(AmericanoRoundStatus.COMPLETED).build();
         var quarterRound = AmericanoRound.builder().id(20L).tournament(event).phase(TournamentPhase.PLAYOFF)
