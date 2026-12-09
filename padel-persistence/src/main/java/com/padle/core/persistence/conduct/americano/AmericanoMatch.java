@@ -189,26 +189,6 @@ public class AmericanoMatch implements ConductResultTarget {
         return isInProgress() || isQueued();
     }
 
-    public String getTeam1DisplayName() {
-        if (isDoubles) {
-            return (team1Player1 != null ? team1Player1.getNombre() + " " + team1Player1.getApellido() : "?") +
-                    " / " +
-                    (team1Player2 != null ? team1Player2.getNombre() + " " + team1Player2.getApellido() : "?");
-        } else {
-            return team1Player1 != null ? team1Player1.getNombre() + " " + team1Player1.getApellido() : "?";
-        }
-    }
-
-    public String getTeam2DisplayName() {
-        if (isDoubles) {
-            return (team2Player1 != null ? team2Player1.getNombre() + " " + team2Player1.getApellido() : "?") +
-                    " / " +
-                    (team2Player2 != null ? team2Player2.getNombre() + " " + team2Player2.getApellido() : "?");
-        } else {
-            return team2Player1 != null ? team2Player1.getNombre() + " " + team2Player1.getApellido() : "?";
-        }
-    }
-
     @Override
     public ConductSubject conductSubject() {
         return ConductSubject.AMERICANO_MATCH;

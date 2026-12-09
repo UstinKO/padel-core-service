@@ -19,6 +19,8 @@ public interface TournamentRegistrations {
 
     List<View> roster(long tournamentId);
 
+    List<Profile> confirmedPlayers(long tournamentId);
+
     List<View> activeForPlayer(long playerId);
 
     boolean hasRegistrationForOwner(long ownerId, long playerId);
@@ -34,6 +36,9 @@ public interface TournamentRegistrations {
     View register(long tournamentId, long playerId, Placement placement, LocalDateTime at);
 
     View reactivate(long registrationId, Placement placement, LocalDateTime at);
+
+    /** Восстанавливает активность до подсчёта места и сохраняет число приглашений. */
+    void beginReactivation(long registrationId, LocalDateTime at);
 
     void place(long registrationId, Placement placement);
 

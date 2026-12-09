@@ -58,7 +58,9 @@ AMERICANO_CLASSES = AMERICANO_ENTITIES | {
     AMERICANO + name + 'Repository.class' for name in AMERICANO_MODELS
 } | {AMERICANO + 'JpaRoundRobin' + op + 'Adapter.class' for op in ROUND_ROBIN_OPERATIONS} | {
     AMERICANO + name + suffix + '.class' for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl')
-}
+} | {AMERICANO + name + '.class' for name in (
+    'JpaAmericanoConduct', 'AmericanoConductMapper', 'AmericanoConductMapperImpl'
+)}
 BRACKET_MATCH = PERSISTENCE + 'conduct/bracket/Match.class'
 BRACKET_CLASSES = {PERSISTENCE + 'conduct/bracket/' + name + '.class' for name in (
     'Match', 'MatchRepository', 'JpaClassicMatches', 'ClassicMatchStorageMapper', 'ClassicMatchStorageMapperImpl')}
@@ -156,7 +158,17 @@ HISTORY_PORT = b'com/padle/core/application/conduct/history/'
 CLASSIC_MATCHES_PORT = b'com/padle/core/application/conduct/bracket/ClassicMatches'
 CLASSIC_MATCH_DATA = b'com/padle/core/application/conduct/bracket/ClassicMatchData'
 KING_CONDUCT_PORT = b'com/padle/core/application/conduct/kingofcourt/KingOfCourtConduct'
+AMERICANO_CONDUCT_PORT = b'com/padle/core/application/conduct/americano/AmericanoConduct'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/americano/AmericanoService': (
+        AMERICANO_CONDUCT_PORT, REGISTRATION_PORT,
+        b'com/padle/core/application/tournament/TournamentCardStore',
+        b'com/padle/core/application/identity/PlayerProfiles'),
+    CLASSES + LEGACY + 'mapper/americano/AmericanoMapper': (
+        AMERICANO_CONDUCT_PORT + b'$PlayerState', AMERICANO_CONDUCT_PORT + b'$RoundState',
+        AMERICANO_CONDUCT_PORT + b'$MatchState'),
+    CLASSES + LEGACY + 'mapper/americano/AmericanoMapperImpl': (
+        AMERICANO_CONDUCT_PORT + b'$PlayerName',),
     CLASSES + LEGACY + 'service/KingOfCourtService': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapper': (KING_CONDUCT_PORT + b'$Run', KING_CONDUCT_PORT + b'$Court'),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
@@ -395,7 +407,7 @@ def check_archive(path, source):
                             b'org/hibernate/', b'SELECT ', b'/service/LegacyGuestPartnerNotice')):
                     raise ValueError('Клиент почтовых уведомлений обращается к БД в обход порта: ' + name)
                 if enclosing_class in CONDUCT_CLIENT_CONTRACTS and (
-                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/', b'matches_db'))
+                        any(marker in code for marker in DATABASE_TYPES + (b'org/hibernate/', b'matches_db', b'americano_rounds_db', b'americano_players_db'))
                         or any(marker in code.upper() for marker in (b'SELECT ', b'INSERT INTO ', b'UPDATE ', b'DELETE FROM '))):
                     raise ValueError('Клиент проведения обращается к БД в обход порта: ' + name)
                 if name == TOURNAMENT_SERVICE and any(

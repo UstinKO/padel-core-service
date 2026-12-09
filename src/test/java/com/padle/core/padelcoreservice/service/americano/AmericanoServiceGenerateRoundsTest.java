@@ -2,19 +2,14 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayer;
+import com.padle.core.application.conduct.americano.AmericanoConduct;
+import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.padelcoreservice.model.enums.AmericanoFormatType;
-import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoPlayerRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.Spy;
-import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.application.registration.RegistrationCancellationHistory;
 import static org.mockito.Mockito.mock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,28 +31,20 @@ class AmericanoServiceGenerateRoundsTest {
 
     private static final long TOURNAMENT_ID = 1L;
 
-    @Mock private TournamentRepository tournamentRepository;
-    @Mock private AmericanoPlayerRepository americanoPlayerRepository;
-
-    @Spy
-    private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null,null);
+    @Mock private TournamentCardStore tournaments;
+    @Mock private AmericanoConduct conduct;
 
     @InjectMocks private AmericanoService americanoService;
 
     @Test
     void fullModeRequested_onConfigurationWithUnavoidableBye_throwsBeforeGenerating() {
-        Tournament tournament = Tournament.builder().id(TOURNAMENT_ID).build();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournaments.find(TOURNAMENT_ID)).thenReturn(Optional.of(mock(TournamentCard.class)));
 
         // 7 игроков, 1 корт (playersPerRound=4) — bye неизбежен, Full невозможен.
-        List<AmericanoPlayer> players = LongStream.rangeClosed(1, 7)
-                .mapToObj(id -> AmericanoPlayer.builder()
-                        .player(PlayerPadel.builder().id(id).build())
-                        .status(AmericanoPlayerStatus.ACTIVE)
-                        .build())
+        List<PlayerState> players = LongStream.rangeClosed(1, 7)
+                .mapToObj(id -> PlayerState.builder().id(id).build())
                 .toList();
-        when(americanoPlayerRepository.findByTournamentIdAndStatus(TOURNAMENT_ID, AmericanoPlayerStatus.ACTIVE))
+        when(conduct.activePlayers(TOURNAMENT_ID))
                 .thenReturn(players);
 
         AmericanoConfigDto config = AmericanoConfigDto.builder()
