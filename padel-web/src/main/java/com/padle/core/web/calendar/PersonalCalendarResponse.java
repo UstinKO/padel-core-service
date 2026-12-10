@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto.calendar;
+package com.padle.core.web.calendar;
 
 import com.padle.core.application.registration.RegistrationStatus;
 

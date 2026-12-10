@@ -1,4 +1,4 @@
-"""Проверяет владельцев публичных веб-маршрутов и их моделей в готовом Boot JAR."""
+"""Проверяет владельцев веб-маршрутов и их моделей в готовом Boot JAR."""
 
 import argparse
 import io
@@ -12,17 +12,20 @@ TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
+    'calendar/PersonalCalendarController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
+    'calendar/PersonalCalendarResponse',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
+    'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
     'exception/PublicDiscoveryException', 'controller/api/PublicLiveController',
@@ -55,4 +58,4 @@ if __name__ == '__main__':
     parser.add_argument('--jar', type=Path,
                         default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
     check(parser.parse_args().jar)
-    print('web-artifact: один модуль, публичные контроллеры и модели Java 17, шаблоны клубов')
+    print('web-artifact: один модуль, контроллеры и модели Java 17, шаблоны клубов')
