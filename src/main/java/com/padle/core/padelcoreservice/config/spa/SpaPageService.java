@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.config.spa;
 
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
+import com.padle.core.web.live.PublicLiveException;
 import com.padle.core.padelcoreservice.service.PublicLiveService;
 import com.padle.core.web.spa.PublicPageMetadata;
 import com.padle.core.web.spa.PublicPageMetadata.Metadata;

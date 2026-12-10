@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
+import com.padle.core.web.live.PublicLiveDtos.Invalidation;
+import com.padle.core.web.live.PublicLiveTopic;
 import com.padle.core.application.conduct.live.PublicLiveData;
 import com.padle.core.application.conduct.live.PublicLiveData.Event;
 import com.padle.core.application.tournament.Modalidad;
@@ -20,7 +21,7 @@ class PublicLiveNotificationsTest {
     private final PublicLiveData data = mock(PublicLiveData.class);
     private final SimpMessagingTemplate broker=mock(SimpMessagingTemplate.class);
     private final KingOfCourtInstances kings = mock(KingOfCourtInstances.class);
-    private final PublicLiveNotifications notifications = new PublicLiveNotifications(kings, data, broker);
+    private final PublicLiveNotifications notifications = new PublicLiveNotifications(kings, data, new PublicLiveTopic(broker));
     private final TransactionTemplate transaction=new TransactionTemplate(new TestTransactionManager());
 
     @Test void oneSafeInvalidationAfterCommitEvenWithSeveralMutationPaths() {

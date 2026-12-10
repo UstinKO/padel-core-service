@@ -9,7 +9,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchSuggestionDto;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos;
+import com.padle.core.web.live.PublicLiveDtos;
 import com.padle.core.padelcoreservice.service.PublicLiveService;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;

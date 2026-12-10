@@ -7,7 +7,7 @@ import com.padle.core.padelcoreservice.dto.CourtDTO;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.WebSocketMessage;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
+import com.padle.core.web.live.PublicLiveDtos.Invalidation;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
 import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsService.Change;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;

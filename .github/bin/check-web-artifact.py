@@ -12,18 +12,22 @@ TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
+    'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
+    'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
-    'exception/PublicDiscoveryException',
+    'exception/PublicDiscoveryException', 'controller/api/PublicLiveController',
+    'security/PublicLiveChannelInterceptor', 'dto/live/PublicLiveSnapshot', 'dto/live/PublicLiveDtos',
+    'exception/PublicLiveException',
 )}
 
 def check(jar):

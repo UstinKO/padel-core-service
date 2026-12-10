@@ -9,14 +9,16 @@ import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.web.event.PublicEventResponse.Format;
 import com.padle.core.web.event.PublicEventResponse.State;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Americano;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.King;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Metadata;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Pending;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Playoff;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Round;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveSnapshot;
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
+import com.padle.core.web.live.PublicLiveDtos.Americano;
+import com.padle.core.web.live.PublicLiveDtos.King;
+import com.padle.core.web.live.PublicLiveDtos.Metadata;
+import com.padle.core.web.live.PublicLiveDtos.Pending;
+import com.padle.core.web.live.PublicLiveDtos.Playoff;
+import com.padle.core.web.live.PublicLiveDtos.Round;
+import com.padle.core.web.live.PublicLiveSnapshot;
+import com.padle.core.web.live.PublicLive;
+import com.padle.core.web.live.PublicLiveException;
+import com.padle.core.web.live.PublicLiveTopic;
 import com.padle.core.padelcoreservice.mapper.PublicLiveMapper;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffReadService;
@@ -36,7 +38,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class PublicLiveService {
+public class PublicLiveService implements PublicLive {
     private final PublicLiveAccess access;
     private final PublicLiveData data;
     private final KingOfCourtInstances kings;
@@ -50,11 +52,13 @@ public class PublicLiveService {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
+    @Override
     @Timed(name = "public.live.time", tags = {"service=public-live", "operation=snapshot"})
     public PublicLiveSnapshot snapshot(long eventId) {
         return snapshot(access.readable(eventId));
     }
 
+    @Override
     @Timed(name = "public.live.time", tags = {"service=public-live", "operation=king-alias"})
     public PublicLiveSnapshot kingAlias(long kingId) {
         if (kingId < 1) {
@@ -132,7 +136,7 @@ public class PublicLiveService {
 
     private Metadata metadata(Event event, State state, Long instanceId) {
         long eventId = event.id();
-        var topic = state.format() == Format.AMERICANO ? "" : "/topic/public/live/" + eventId;
+        var topic = state.format() == Format.AMERICANO ? "" : PublicLiveTopic.destination(eventId);
         return new Metadata(eventId, event.name(), state.phase(), event.status().name(), instanceId,
                 conduct.revision(eventId), Instant.now(), absolute(eventPath(event, state)), event.showLevels(), topic, 20);
     }
