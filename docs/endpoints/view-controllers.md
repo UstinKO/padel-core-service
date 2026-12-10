@@ -136,16 +136,16 @@ JWT-эндпоинты остаются для мобильного клиент
 ---
 
 ### `ClubViewController` → `GET /clubs`, `GET /clubs/{id}`
-**Файл:** `controller/view/ClubViewController.java`  
+**Файл:** `padel-web/src/main/java/com/padle/core/web/clubs/ClubViewController.java`
 **Шаблоны:** `clubs/list.html`, `clubs/view.html`
 
 **Данные:**
 | URL | Атрибут | Источник | REST-аналог |
 |-----|---------|----------|-------------|
-| `/clubs` | `clubs` | `ClubService.getActiveClubs()` | `GET /api/clubs/active` (уже есть) |
-| `/clubs/{id}` | `club` | `ClubService.getClubById()` | `GET /api/clubs/{id}` (уже есть) |
+| `/clubs` | `clubs` | `ClubAdminReadPort.findActive()` | `GET /api/clubs/active` |
+| `/clubs/{id}` | `club` | `ClubAdminReadPort.findProfileById()` | `GET /api/clubs/{id}` |
 
-Оба метода добавляют `isAuthenticated` из `SecurityContext`.
+Оба метода выполняются в read-only транзакции, формируют `ClubPage` и добавляют `isAuthenticated` из `SecurityContext`. HTML-карточка отображает существующий клуб, включая выключенный. При отсутствии клуба возвращается перенаправление на `/clubs`.
 
 ---
 
@@ -489,7 +489,7 @@ fragments/king-of-court-modals.html
 | `TorneosController` | `controller/view` | REST: `/api/tournaments` |
 | `TournamentViewController` | `controller/view` | REST: агрегирующий эндпоинт или несколько существующих |
 | `KingOfCourtViewController` | `controller/view` | REST: `/api/king-of-court/tournaments/{kingId}/state` |
-| `ClubViewController` | `controller/view` | REST: `/api/clubs/*` (уже есть) |
+| `ClubViewController` | `padel-web` | REST: `/api/clubs/*` (уже есть) |
 | `RankingController` | `controller/view` | REST: `GET /api/ranking` (создать) |
 | `LegalController` | `controller/view` | Статические страницы на фронте |
 | `ConfirmacionEmailController` | `controller/view` | REST: `/api/players/confirm-email` |

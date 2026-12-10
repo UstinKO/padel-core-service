@@ -3,7 +3,6 @@ package com.padle.core.padelcoreservice.controller.api;
 import com.padle.core.application.tournament.PublicCatalogFilter;
 import com.padle.core.padelcoreservice.dto.PublicCatalogPage;
 import com.padle.core.padelcoreservice.dto.PublicHomeResponse;
-import com.padle.core.contract.clubs.Club;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.Modalidad;
@@ -14,12 +13,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/public")
@@ -39,12 +36,6 @@ public class PublicDiscoveryController {
 
     @GetMapping("/home")
     public ResponseEntity<PublicHomeResponse> home() { return response(service.home()); }
-
-    @GetMapping("/clubs")
-    public ResponseEntity<List<Club>> clubs() { return response(service.clubs()); }
-
-    @GetMapping("/clubs/{id}")
-    public ResponseEntity<Club> club(@PathVariable Long id) { return response(service.club(id)); }
 
     private static <T> ResponseEntity<T> response(T body) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);

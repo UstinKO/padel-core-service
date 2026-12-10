@@ -12,6 +12,8 @@
 | `padel-integrations` | Email/Telegram/CAPI и их конфигурация, фоновые входные адаптеры/scheduler | application |
 | `padel-bootstrap` | Единственный main, связывание адаптеров, запуск, конфигурация и packaging ресурсов | application, web, persistence, integrations; contract/engines при необходимости wiring |
 
+Первый рабочий срез `padel-web` содержит HTTP и HTML публичного каталога. Bootstrap подключает его как библиотеку в единственном Boot JAR. [Спецификация LFPT-1887](../../specs/features/LFPT-1887-public-club-web.md)
+
 Основание выбора семи вместо исходных пяти — запуск и сетевые/фоновые адаптеры не разрастаются внутри модуля контроллеров. Не вводим отдельный domain-модуль сейчас: доменные пакеты в application остаются независимыми от Spring, но сценариям разрешены согласованные Spring-аннотации. Вводить все семь модулей сразу не требуется.
 
 ```mermaid

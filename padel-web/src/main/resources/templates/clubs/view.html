@@ -54,7 +54,7 @@
                     <p th:text="${club.descripcion}">Descripción</p>
                 </div>
 
-                <div class="info-section" th:if="${club.websiteUrl or club.mapaUrl}">
+                <div class="info-section" th:if="${!#strings.isEmpty(club.websiteUrl) or !#strings.isEmpty(club.mapaUrl)}">
                     <h2><i class="fas fa-link"></i> <span th:text="#{clubs.view.section.enlaces}">Enlaces</span></h2>
                     <p th:if="${club.websiteUrl}">
                         <a th:href="${club.websiteUrl}" target="_blank" class="btn btn-outline">
