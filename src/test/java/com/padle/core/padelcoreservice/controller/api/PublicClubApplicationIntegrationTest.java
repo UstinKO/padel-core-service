@@ -33,6 +33,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -208,6 +211,27 @@ class PublicClubApplicationIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PUBLIC_DATA_UNAVAILABLE"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("private database detail", "stackTrace");
+    }
+
+    @Test
+    void legacyClubPagesKeepContactsAndTheirOwnVisibility() throws Exception {
+        var active = create("Active " + UUID.randomUUID(), true);
+        var inactive = create("Inactive " + UUID.randomUUID(), false);
+
+        for (String locale : List.of("es", "ru", "en")) {
+            mvc.perform(get("/clubs").param("lang", locale))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("<html lang=\"" + locale + "\"")))
+                    .andExpect(content().string(containsString(active.getNombre())))
+                    .andExpect(content().string(not(containsString(inactive.getNombre()))));
+            mvc.perform(get("/clubs/" + inactive.getId()).param("lang", locale))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString(inactive.getNombre())))
+                    .andExpect(content().string(containsString("private@example.test")));
+        }
+        mvc.perform(get("/clubs/" + Long.MAX_VALUE))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "/clubs"));
     }
 
     private Club create(String name, boolean active) {

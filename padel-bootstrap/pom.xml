@@ -33,6 +33,10 @@
             <groupId>com.padle.core</groupId>
             <artifactId>padel-persistence</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.padle.core</groupId>
+            <artifactId>padel-web</artifactId>
+        </dependency>
         <!-- Spring Boot Starters -->
         <dependency>
             <groupId>org.springframework.session</groupId>

@@ -11,6 +11,7 @@ COPY padel-bootstrap/pom.xml padel-bootstrap/pom.xml
 COPY padel-tournament-engines/pom.xml padel-tournament-engines/pom.xml
 COPY padel-application/pom.xml padel-application/pom.xml
 COPY padel-persistence/pom.xml padel-persistence/pom.xml
+COPY padel-web/pom.xml padel-web/pom.xml
 RUN mvn dependency:go-offline -B
 
 COPY frontend ./frontend
@@ -19,6 +20,7 @@ COPY padel-bootstrap ./padel-bootstrap
 COPY padel-tournament-engines ./padel-tournament-engines
 COPY padel-application ./padel-application
 COPY padel-persistence ./padel-persistence
+COPY padel-web ./padel-web
 COPY src ./src
 RUN mvn clean package -DskipTests
 

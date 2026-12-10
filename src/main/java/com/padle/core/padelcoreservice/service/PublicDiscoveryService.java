@@ -12,6 +12,7 @@ import com.padle.core.padelcoreservice.mapper.PublicTournamentMapper;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.tournament.PublicTournamentCatalog;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
+import com.padle.core.web.clubs.PublicClubCatalog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PublicDiscoveryService {
+public class PublicDiscoveryService implements PublicClubCatalog {
     private final PublicTournamentCatalog catalog;
     private final PlayerProfiles players;
     private final PublicTournamentMapper tournamentMapper;
@@ -54,12 +55,14 @@ public class PublicDiscoveryService {
                 .map(value -> tournamentMapper.toPublicDto(value, baseUrl)).toList());
     }
 
+    @Override
     @Timed(name = "public.clubs.time", tags = {"service=public-discovery", "operation=clubs"})
     public List<Club> clubs() {
         return clubQuery.clubs().stream()
                 .map(club -> clubMapper.toPublicDto(club, baseUrl)).toList();
     }
 
+    @Override
     public Club club(Long id) {
         return clubQuery.club(id).map(club -> clubMapper.toPublicDto(club, baseUrl))
                 .orElseThrow(() -> new PublicDiscoveryException("CLUB_NOT_FOUND"));
