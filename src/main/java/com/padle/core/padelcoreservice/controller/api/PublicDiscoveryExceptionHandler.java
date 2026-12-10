@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.web.discovery.PublicDiscoveryException;
+import com.padle.core.web.calendar.PersonalCalendarController;
 import com.padle.core.web.calendar.PublicCalendarController;
 import com.padle.core.web.clubs.PublicClubController;
 import com.padle.core.web.discovery.PublicDiscoveryController;
