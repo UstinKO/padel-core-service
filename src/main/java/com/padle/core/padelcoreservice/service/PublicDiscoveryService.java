@@ -6,7 +6,7 @@ import com.padle.core.application.tournament.PublicCatalogFilter;
 import com.padle.core.web.discovery.PublicCatalogPage;
 import com.padle.core.web.discovery.PublicHomeResponse;
 import com.padle.core.contract.clubs.Club;
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.discovery.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicClubMapper;
 import com.padle.core.padelcoreservice.mapper.PublicTournamentMapper;
 import com.padle.core.application.identity.PlayerProfiles;

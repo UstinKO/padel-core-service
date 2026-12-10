@@ -1,10 +1,9 @@
 package com.padle.core.padelcoreservice.config.spa;
 
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.exception.PublicLiveException;
 import com.padle.core.padelcoreservice.service.PublicLiveService;
-import com.padle.core.padelcoreservice.service.PublicDiscoveryService;
-import com.padle.core.padelcoreservice.service.PublicEventService;
+import com.padle.core.web.spa.PublicPageMetadata;
+import com.padle.core.web.spa.PublicPageMetadata.Metadata;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,27 +18,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.Optional;
-import java.util.Objects;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
 public class SpaPageService {
-    private static final Pattern ENTITY_PATH = Pattern.compile("^(?:/preview)?/(torneo|clubs)(?:/([^/]+))?/?$");
     private static final Pattern LIVE_PATH = Pattern.compile("^/preview/(?:torneo/([^/]+)/king-of-court|tournaments/(americano|team-playoff)/([^/]+)|tournaments/king-of-court/([^/]+))(?:/(?:ranking|history))?/?$");
     private final PublicLiveService live;
-    private final PublicEventService events;
-    private final PublicDiscoveryService clubs;
+    private final PublicPageMetadata publicPages;
     private final MessageSource messages;
     private final Resource index;
     private final String baseUrl;
 
-    public SpaPageService(PublicEventService events, PublicDiscoveryService clubs, PublicLiveService live, MessageSource messages,
+    public SpaPageService(PublicPageMetadata publicPages, PublicLiveService live, MessageSource messages,
             @Value("classpath:/static/web/index.html") Resource index,
             @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
         this.live = live;
-        this.events = events;
-        this.clubs = clubs;
+        this.publicPages = publicPages;
         this.messages = messages;
         this.index = index;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
@@ -58,24 +52,10 @@ public class SpaPageService {
         }
         var preview = path.equals("/preview") || path.startsWith("/preview/");
         if (preview) { response.setHeader("X-Robots-Tag", "noindex, nofollow"); }
-        var match = ENTITY_PATH.matcher(path);
         var locale = RequestContextUtils.getLocale(request);
-        Metadata metadata;
-        if (!match.matches()) {
-            var page = previewMetadata(path, locale);
-            if (page.isEmpty()) return false;
-            metadata = page.orElseThrow();
-        } else try {
-            metadata = metadata(match.group(1), match.group(2), locale);
-        } catch (PublicDiscoveryException exception) {
-            var key = exception.getMessage().equals("CLUB_NOT_FOUND") ? "CLUB_NOT_FOUND" : "EVENT_NOT_FOUND";
-            metadata = new Metadata(messages.getMessage("public.discovery." + key, null, locale), "", "", 404);
-        } catch (NumberFormatException exception) {
-            var key = match.group(1).equals("clubs") ? "CLUB_NOT_FOUND" : "EVENT_NOT_FOUND";
-            metadata = new Metadata(messages.getMessage("public.discovery." + key, null, locale), "", "", 404);
-        } catch (DataAccessException exception) {
-            metadata = new Metadata(messages.getMessage("public.seo.unavailable", null, locale), "", "", 503);
-        }
+        var page = publicPages.resolve(path, locale).or(() -> previewMetadata(path, locale));
+        if (page.isEmpty()) return false;
+        var metadata = page.orElseThrow();
         if (!index.exists()) {
             response.sendError(503);
             return true;
@@ -145,20 +125,6 @@ public class SpaPageService {
         return Optional.of(new Metadata(title, "", "", status));
     }
 
-    private Metadata metadata(String kind, String rawId, Locale locale) {
-        if (kind.equals("clubs") && rawId == null) {
-            return new Metadata(messages.getMessage("public.seo.clubs", null, locale), "", baseUrl + "/clubs", 200);
-        }
-        if (rawId == null) { throw new PublicDiscoveryException("EVENT_NOT_FOUND"); }
-        var id = Long.parseLong(rawId);
-        if (kind.equals("torneo")) {
-            var details = events.event(id);
-            return new Metadata(details.event().name(), plain(details.event().description()), details.canonicalUrl(), 200);
-        }
-        var club = clubs.club(id);
-        return new Metadata(club.getName(), plain(club.getDescription()), club.getCanonicalUrl().toString(), 200);
-    }
-
     private String head(Metadata metadata, boolean preview, Locale locale) {
         var title = escape(metadata.title() + " · 1-Padel");
         var description = escape(metadata.description());
@@ -181,9 +147,4 @@ public class SpaPageService {
     }
 
     private static String escape(String value) { return HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name()); }
-    private static String plain(String value) {
-        var text = Objects.requireNonNullElse(value, "").replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").strip();
-        return text.substring(0, Math.min(200, text.length()));
-    }
-    private record Metadata(String title, String description, String canonical, int status) {}
 }

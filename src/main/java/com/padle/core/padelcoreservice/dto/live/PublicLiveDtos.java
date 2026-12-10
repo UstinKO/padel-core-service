@@ -3,8 +3,8 @@ package com.padle.core.padelcoreservice.dto.live;
 import com.padle.core.application.identity.PlayingSide;
 
 import com.padle.core.application.conduct.points.PointsTotal;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
+import com.padle.core.web.event.PublicEventResponse.Format;
+import com.padle.core.web.event.PublicEventResponse.Phase;
 import com.padle.core.application.tournament.Nivel;
 import java.time.Instant;
 import java.util.List;

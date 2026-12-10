@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.event;
 
 import com.padle.core.web.discovery.PublicTournamentDto;
 import java.util.List;

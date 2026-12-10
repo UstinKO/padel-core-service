@@ -10,7 +10,7 @@ import com.padle.core.web.calendar.PublicCalendarFeed.Facets;
 import com.padle.core.padelcoreservice.dto.calendar.PersonalCalendarResponse;
 import com.padle.core.web.calendar.PublicCalendarFeed.Venue;
 import com.padle.core.web.calendar.PublicCalendarFilter;
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.discovery.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicCalendarMapper;
 import com.padle.core.application.tournament.PublicTournamentCatalog;
 import com.padle.core.application.tournament.EventFormat;

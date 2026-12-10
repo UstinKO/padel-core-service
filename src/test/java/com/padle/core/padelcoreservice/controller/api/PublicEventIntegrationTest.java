@@ -1,9 +1,10 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.State;
+import com.padle.core.application.tournament.TournamentVisibility;
+import com.padle.core.web.event.PublicEventResponse.Format;
+import com.padle.core.web.event.PublicEventResponse.Phase;
+import com.padle.core.web.event.PublicEventResponse.State;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.TournamentType;
@@ -26,12 +27,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
     "app.base-url=https://public.example.test",
+    "app.spa.routes[0]=/torneo/{id}",
     "spring.mail.username=test@example.com", "spring.mail.password=test-password",
     "spring.security.oauth2.client.registration.google.client-id=test-client-id",
     "spring.security.oauth2.client.registration.google.client-secret=test-client-secret",
@@ -110,10 +114,37 @@ class PublicEventIntegrationTest {
         var html = mvc.perform(get("/preview/clubs/7").with(user("admin").roles("SUPER_ADMIN")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(html).contains("https://public.example.test/clubs/7", "Club &lt;&amp;&gt;");
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head("/preview/clubs/7")
+        mvc.perform(head("/preview/clubs/7")
                         .with(user("admin").roles("SUPER_ADMIN")))
                 .andExpect(status().isOk()).andExpect(header().string("X-Robots-Tag", "noindex, nofollow"))
                 .andExpect(content().string(""));
+    }
+
+    @Test
+    void linkOnlyEventKeepsPublicSpaCanonicalLocaleAndHead() throws Exception {
+        tournaments.getActiveTournamentById(42L).orElseThrow().setVisibilidad(TournamentVisibility.SOLO_POR_ENLACE);
+
+        mvc.perform(get("/api/public/events/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.calendarUrl").value("/api/public/tournaments/42/calendar/event.ics?download=true"))
+                .andExpect(jsonPath("$.event.club.id").value(7));
+
+        var html = mvc.perform(get("/torneo/42").locale(Locale.forLanguageTag("ru")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("rel=\"canonical\" href=\"https://public.example.test/torneo/42\"",
+                "property=\"og:locale\" content=\"ru_RU\"", "name=\"robots\" content=\"index, follow\"",
+                "Reglas públicas");
+
+        mvc.perform(head("/torneo/42").locale(Locale.forLanguageTag("ru")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().exists("Content-Length"))
+                .andExpect(content().string(""));
+        mvc.perform(get("/torneo/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("X-Robots-Tag", "noindex, nofollow"));
     }
 
     @Test

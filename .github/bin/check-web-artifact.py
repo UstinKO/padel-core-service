@@ -11,17 +11,19 @@ LEGACY = 'com/padle/core/padelcoreservice/'
 TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
-    'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController',
+    'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
+    'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
-    'dto/calendar/OrganizerOrganization',
+    'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
+    'exception/PublicDiscoveryException',
 )}
 
 def check(jar):
