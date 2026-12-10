@@ -1607,6 +1607,23 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void participationApiRechecksActivePlayerBehindExistingPrincipal() throws Exception {
+        var actor = player();
+        var principal = playerUser(actor);
+        String path = "/api/players/me/participation";
+
+        mvc.perform(get(path).with(principal))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        actor.setActivo(false);
+        players.saveAndFlush(actor);
+
+        mvc.perform(get(path).with(principal))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void onlyBookerCanConfirmForGuestAndGetDoesNotRecordAnAnswer() throws Exception {
         Tournament event = tournament(1);
         event.setTipo(TournamentType.AMERICANO);

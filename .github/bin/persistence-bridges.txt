@@ -1,8 +1,5 @@
 # Переходные зависимости из JAR fcefef37 после переноса JDBC-сессий.
 # Каждая строка задаёт класс bootstrap и точные допустимые цели.
-controller/ParticipationLinkController com/padle/core/persistence/identity/PlayerPadel
-controller/admin/AdminPlayerController com/padle/core/persistence/identity/PlayerPadel
-controller/api/ParticipationController com/padle/core/persistence/identity/PlayerPadel
 mapper/LegacyPlayerMapper com/padle/core/persistence/identity/PlayerPadel
 mapper/LegacyPlayerMapperImpl com/padle/core/persistence/identity/PlayerPadel
 mapper/LegacyTournamentRegistrationMapper com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/TournamentRegistration
