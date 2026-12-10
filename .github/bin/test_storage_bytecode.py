@@ -39,7 +39,7 @@ def archive(*classes):
 
 class StorageBytecodeTest(unittest.TestCase):
     def test_new_storage_type_is_rejected_even_in_a_generic_descriptor(self):
-        consumer = LEGACY + 'controller/Example'
+        consumer = LEGACY + 'service/Example'
         for target in ('javax/sql/DataSource', 'jakarta/persistence/EntityManager',
                        'com/padle/core/persistence/identity/PlayerPadel'):
             with self.subTest(target=target), archive((consumer, {
@@ -48,6 +48,13 @@ class StorageBytecodeTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Новые зависимости.*\n.*' + target):
                     check_bridges(app, set())
                 self.assertEqual(check_bridges(app, {(consumer, target)}), 1)
+
+    def test_controller_cannot_be_added_to_bridge_registry(self):
+        consumer = LEGACY + 'controller/Example'
+        target = 'com/padle/core/persistence/identity/PlayerPadel'
+        with archive((consumer, {'descriptors': (f'()L{target};',)})) as app:
+            with self.assertRaisesRegex(ValueError, 'Контроллеры не должны обращаться к хранению'):
+                check_bridges(app, {(consumer, target)})
 
     def test_new_consumer_of_indirect_storage_type_is_rejected(self):
         base, extended, reader = (LEGACY + name for name in ('Base', 'Extended', 'Reader'))

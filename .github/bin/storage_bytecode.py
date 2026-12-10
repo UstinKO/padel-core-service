@@ -76,6 +76,10 @@ def load_bridges(path):
 
 def check_bridges(archive, expected):
     actual = inventory(archive)
+    controllers = sorted((client, target) for client, target in actual if client.startswith(LEGACY + 'controller/'))
+    if controllers:
+        details = '\n'.join(f'{client} → {target}' for client, target in controllers)
+        raise ValueError('Контроллеры не должны обращаться к хранению напрямую:\n' + details)
     if actual - expected:
         added = '\n'.join(f'{client} → {target}' for client, target in sorted(actual - expected))
         raise ValueError('Новые зависимости bootstrap от хранения:\n' + added)

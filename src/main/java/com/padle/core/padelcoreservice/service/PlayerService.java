@@ -371,9 +371,10 @@ public class PlayerService implements TeamPlayoffParticipants {
     }
 
     @Transactional(readOnly = true)
-    public PlayerPadel authenticatedPlayerForTournament(Authentication authentication) {
-        return playerRepository.findById(AccountService.authenticatedPlayerId(authentication))
-                .filter(PlayerPadel::isActivo)
+    public long authenticatedPlayerIdForTournament(Authentication authentication) {
+        return profiles.findById(AccountService.authenticatedPlayerId(authentication))
+                .filter(PlayerProfiles.Profile::activo)
+                .map(PlayerProfiles.Profile::id)
                 .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
     }
 
