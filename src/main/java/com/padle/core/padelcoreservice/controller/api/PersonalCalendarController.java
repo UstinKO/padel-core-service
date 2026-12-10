@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Personal;
+import com.padle.core.padelcoreservice.dto.calendar.PersonalCalendarResponse;
 import com.padle.core.padelcoreservice.service.AccountService;
 import com.padle.core.padelcoreservice.service.calendar.PublicCalendarService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ public class PersonalCalendarController {
     private final AccountService accounts;
 
     @GetMapping("/api/players/me/calendar")
-    public ResponseEntity<Personal> personal(Authentication authentication, @RequestParam(required = false) String month) {
+    public ResponseEntity<PersonalCalendarResponse> personal(Authentication authentication, @RequestParam(required = false) String month) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.VARY, "Cookie, Authorization")
                 .body(calendar.personal(accounts.player(authentication).id(), month));

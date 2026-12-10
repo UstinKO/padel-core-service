@@ -1,4 +1,4 @@
-"""Проверяет владельца публичного каталога клубов в готовом Boot JAR."""
+"""Проверяет владельцев публичных веб-маршрутов и их моделей в готовом Boot JAR."""
 
 import argparse
 import io
@@ -6,10 +6,23 @@ from pathlib import Path
 import zipfile
 
 
-PACKAGE = 'com/padle/core/web/clubs/'
+PACKAGE = 'com/padle/core/web/'
+LEGACY = 'com/padle/core/padelcoreservice/'
 TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
-ROUTES = {PACKAGE + name + '.class' for name in ('ClubViewController', 'PublicClubController')}
-
+ROUTES = {PACKAGE + path + '.class' for path in (
+    'clubs/ClubViewController', 'clubs/PublicClubController',
+    'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController',
+)}
+MODELS = {PACKAGE + path + '.class' for path in (
+    'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
+    'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
+)}
+LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
+    'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
+    'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
+    'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
+    'dto/calendar/OrganizerOrganization',
+)}
 
 def check(jar):
     with zipfile.ZipFile(jar) as boot:
@@ -18,15 +31,17 @@ def check(jar):
         if len(web) != 1:
             raise ValueError('Требуется ровно одна библиотека padel-web')
         bootstrap = 'BOOT-INF/classes/'
-        moved = TEMPLATES | ROUTES | {'com/padle/core/padelcoreservice/controller/view/ClubViewController.class'}
-        if any(bootstrap + path in libraries for path in moved):
-            raise ValueError('В bootstrap осталась копия контроллера или шаблона каталога')
+        moved = TEMPLATES | ROUTES | MODELS | LEGACY_CLASSES
+        legacy_types = {path.removesuffix('.class') for path in moved if path.endswith('.class')}
+        bootstrap_entries = [path.removeprefix(bootstrap) for path in libraries if path.startswith(bootstrap)]
+        if any(path in moved or path.split('$', 1)[0] in legacy_types for path in bootstrap_entries):
+            raise ValueError('В bootstrap осталась копия контроллера, модели или шаблона')
         with zipfile.ZipFile(io.BytesIO(boot.read(web[0]))) as module:
             files = module.namelist()
-            if any(files.count(path) != 1 for path in TEMPLATES | ROUTES):
-                raise ValueError('В padel-web требуется по одному экземпляру контроллеров и шаблонов каталога')
-            if any(module.read(path)[6:8] != b'\x00\x3d' for path in ROUTES):
-                raise ValueError('Контроллеры каталога должны быть скомпилированы для Java 17')
+            if any(files.count(path) != 1 for path in TEMPLATES | ROUTES | MODELS):
+                raise ValueError('В padel-web требуется по одному экземпляру контроллеров, моделей и шаблонов')
+            if any(module.read(path)[6:8] != b'\x00\x3d' for path in ROUTES | MODELS):
+                raise ValueError('Контроллеры и модели должны быть скомпилированы для Java 17')
 
 
 if __name__ == '__main__':
@@ -34,4 +49,4 @@ if __name__ == '__main__':
     parser.add_argument('--jar', type=Path,
                         default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
     check(parser.parse_args().jar)
-    print('web-artifact: один модуль, контроллеры Java 17 и шаблоны каталога')
+    print('web-artifact: один модуль, публичные контроллеры и модели Java 17, шаблоны клубов')

@@ -1,7 +1,9 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.calendar.PublicCalendarController;
 import com.padle.core.web.clubs.PublicClubController;
+import com.padle.core.web.discovery.PublicDiscoveryController;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;

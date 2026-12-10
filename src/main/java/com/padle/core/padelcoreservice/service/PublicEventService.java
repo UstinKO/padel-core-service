@@ -5,7 +5,7 @@ import com.padle.core.padelcoreservice.dto.PublicEventResponse;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Action;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.ActionType;
 import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
-import com.padle.core.padelcoreservice.dto.PublicTournamentDto;
+import com.padle.core.web.discovery.PublicTournamentDto;
 import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicEventMapper;
 import com.padle.core.padelcoreservice.mapper.PublicParticipantsMapper;

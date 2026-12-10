@@ -1,11 +1,11 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Event;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Participation;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Venue;
+import com.padle.core.web.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.PublicCalendarFeed.Event;
+import com.padle.core.padelcoreservice.dto.calendar.PersonalCalendarResponse.Participation;
+import com.padle.core.web.calendar.PublicCalendarFeed.Venue;
 import com.padle.core.application.tournament.PublicTournamentCatalog;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.service.calendar.PublicRegistrationAvailability;
 import java.time.Instant;

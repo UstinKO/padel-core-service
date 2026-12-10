@@ -2,12 +2,12 @@ package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Event;
 import org.mapstruct.Mapper;
 import org.mapstruct.Context;
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationAccount;
 import java.util.Map;
 import org.mapstruct.Mapping;

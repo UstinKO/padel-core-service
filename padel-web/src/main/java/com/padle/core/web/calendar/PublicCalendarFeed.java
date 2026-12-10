@@ -1,10 +1,10 @@
-package com.padle.core.padelcoreservice.dto.calendar;
+package com.padle.core.web.calendar;
 
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -28,10 +28,5 @@ public record PublicCalendarFeed(String month, LocalDate today, LocalDate from, 
             clubs = List.copyOf(clubs); organizers = List.copyOf(organizers); formats = List.copyOf(formats);
             genders = List.copyOf(genders); levels = List.copyOf(levels);
         }
-    }
-
-    public record Participation(Long eventId, RegistrationStatus status) {}
-    public record Personal(Long playerId, List<Participation> registrations) {
-        public Personal { registrations = List.copyOf(registrations); }
     }
 }

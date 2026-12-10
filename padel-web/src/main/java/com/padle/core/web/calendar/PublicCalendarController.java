@@ -1,12 +1,8 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.calendar;
 
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFilter;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.padelcoreservice.service.calendar.PublicCalendarService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +13,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/public/calendar")
-@RequiredArgsConstructor
 public class PublicCalendarController {
-    private final PublicCalendarService calendar;
+    private final PublicCalendar calendar;
+
+    public PublicCalendarController(PublicCalendar calendar) {
+        this.calendar = calendar;
+    }
 
     @ModelAttribute("filters")
     public PublicCalendarFilter filters(@RequestParam(required = false) Long clubId,

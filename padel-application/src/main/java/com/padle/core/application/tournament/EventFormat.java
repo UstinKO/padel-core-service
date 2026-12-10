@@ -1,7 +1,5 @@
-package com.padle.core.padelcoreservice.model.enums;
+package com.padle.core.application.tournament;
 
-import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.tournament.TournamentType;
 public enum EventFormat {
     KING_OF_COURT,
     AMERICANO_INDIVIDUAL,

@@ -1,6 +1,6 @@
-package com.padle.core.padelcoreservice.dto.calendar;
+package com.padle.core.web.calendar;
 
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 

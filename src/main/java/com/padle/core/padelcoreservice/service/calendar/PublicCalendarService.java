@@ -3,16 +3,17 @@ package com.padle.core.padelcoreservice.service.calendar;
 import com.padle.core.application.tournament.DeclaredEventLevel;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Facets;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Personal;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Venue;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFilter;
+import com.padle.core.web.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.PublicCalendar;
+import com.padle.core.web.calendar.PublicCalendarFeed;
+import com.padle.core.web.calendar.PublicCalendarFeed.Facets;
+import com.padle.core.padelcoreservice.dto.calendar.PersonalCalendarResponse;
+import com.padle.core.web.calendar.PublicCalendarFeed.Venue;
+import com.padle.core.web.calendar.PublicCalendarFilter;
 import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicCalendarMapper;
 import com.padle.core.application.tournament.PublicTournamentCatalog;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
@@ -32,28 +33,30 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PublicCalendarService {
+public class PublicCalendarService implements PublicCalendar {
     private final PublicTournamentCatalog catalog;
     private final OrganizerOrganizationService organizations;
     private final PublicCalendarMapper mapper;
 
+    @Override
     @Timed(name = "public.calendar.month", tags = {"type=calendar"})
     public PublicCalendarFeed month(String month, PublicCalendarFilter filters) {
         var range = PublicCalendarRange.of(month);
         return feed(range.month().toString(), range.from(), range.to(), filters);
     }
 
+    @Override
     @Timed(name = "public.calendar.catalog", tags = {"type=calendar"})
     public PublicCalendarFeed catalog(PublicCalendarFilter filters) {
         return feed("", null, null, filters);
     }
 
     @Timed(name = "public.calendar.personal", tags = {"type=calendar"})
-    public Personal personal(long playerId, String month) {
+    public PersonalCalendarResponse personal(long playerId, String month) {
         var own = Optional.ofNullable(month).map(PublicCalendarRange::of)
                 .map(range -> catalog.participation(playerId, range.from(), range.to()))
                 .orElseGet(() -> catalog.participation(playerId, null, null));
-        return new Personal(playerId, own.stream().map(mapper::participation).toList());
+        return new PersonalCalendarResponse(playerId, own.stream().map(mapper::participation).toList());
     }
 
     private PublicCalendarFeed feed(String month, LocalDate from, LocalDate to, PublicCalendarFilter filters) {
