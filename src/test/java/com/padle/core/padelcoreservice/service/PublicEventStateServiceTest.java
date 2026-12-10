@@ -1,8 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
+import com.padle.core.web.event.PublicEventResponse.Format;
+import com.padle.core.web.event.PublicEventResponse.Phase;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;

@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.exception;
+package com.padle.core.web.discovery;
 
 public class PublicDiscoveryException extends RuntimeException {
     public PublicDiscoveryException(String code) { super(code); }

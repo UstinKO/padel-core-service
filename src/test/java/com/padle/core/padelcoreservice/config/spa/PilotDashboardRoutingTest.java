@@ -61,7 +61,7 @@ class PilotDashboardRoutingTest {
             beans.registerSingleton("pilot", new PilotEloRanking(mapper, properties, access, Optional.of(refresh)));
         }
         return new SpaWebConfig(new ReleaseProperties(false, "", "")).spaForwardHandlerMapping(
-                new SpaProperties(List.of("/players/dashboard")), new SpaPageService(null, null, null,
+                new SpaProperties(List.of("/players/dashboard")), new SpaPageService(null, null,
                         new StaticMessageSource(), new ByteArrayResource("<main>React</main>".getBytes()), "http://localhost"),
                 beans.getBeanProvider(PilotEloRanking.class), access);
     }

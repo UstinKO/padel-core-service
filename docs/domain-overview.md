@@ -838,7 +838,7 @@ Thymeleaf admin/qr-report, static/js/qr-report.js, static/css/qr-report.css.
 `PublicCalendarController` / `PersonalCalendarController` → `PublicCalendarService`: GET `/api/public/calendar`, `/api/public/calendar/catalog`, `/api/players/me/calendar`. Полные публичные данные периода и отдельные статусы текущего игрока без административных сведений. [Контракт](endpoints/public-calendar.md).
 
 
-`PublicEventController` → `PublicEventService`/`PublicEventStateService`: `GET /api/public/events/{id}` — типизированная карточка события, опубликованный контакт организатора, формат/фаза сохранённого проведения и read-only ссылки. [Контракт](endpoints/public-schedule.md#веб-карточка-мероприятия-и-серверный-seo-контракт).
+`PublicEventController` в `padel-web` → `PublicEvent` → `PublicEventService`/`PublicEventStateService`: `GET /api/public/events/{id}` — типизированная карточка события, опубликованный контакт организатора, формат/фаза сохранённого проведения и read-only ссылки. [Контракт](endpoints/public-schedule.md#веб-карточка-мероприятия-и-серверный-seo-контракт).
 
 
 ### LFPT-0903: публичные live-снимки

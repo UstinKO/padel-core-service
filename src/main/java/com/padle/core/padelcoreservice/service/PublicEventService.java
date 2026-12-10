@@ -1,12 +1,13 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Action;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.ActionType;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Phase;
+import com.padle.core.web.event.PublicEvent;
+import com.padle.core.web.event.PublicEventResponse;
+import com.padle.core.web.event.PublicEventResponse.Action;
+import com.padle.core.web.event.PublicEventResponse.ActionType;
+import com.padle.core.web.event.PublicEventResponse.Phase;
 import com.padle.core.web.discovery.PublicTournamentDto;
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.discovery.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicEventMapper;
 import com.padle.core.padelcoreservice.mapper.PublicParticipantsMapper;
 import com.padle.core.padelcoreservice.mapper.PublicTournamentMapper;
@@ -20,7 +21,7 @@ import java.util.ArrayList;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PublicEventService {
+public class PublicEventService implements PublicEvent {
     private final TournamentService tournaments;
     private final PublicTournamentMapper tournamentMapper;
     private final PublicParticipantsMapper participantsMapper;
@@ -28,6 +29,7 @@ public class PublicEventService {
     private final PublicEventStateService states;
     @Value("${app.base-url:http://localhost:8080}") private String baseUrl;
 
+    @Override
     @Timed(name = "public.event.time", tags = {"service=public-event", "operation=details"})
     public PublicEventResponse event(Long id) {
         if (id < 1) { throw new PublicDiscoveryException("INVALID_EVENT_ID"); }
