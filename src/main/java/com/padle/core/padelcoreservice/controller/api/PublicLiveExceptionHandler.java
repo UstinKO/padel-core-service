@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
+import com.padle.core.web.live.PublicLiveController;
+import com.padle.core.web.live.PublicLiveException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;

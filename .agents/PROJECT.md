@@ -408,6 +408,8 @@ docker compose up -d
 
 ### WebSocket
 
+Публичное табло: `PublicLiveController`, `PublicLiveChannelInterceptor` и `PublicLiveTopic` находятся в `padel-web`. Bootstrap подключает общий брокер и рабочие сценарии чтения, проверки видимости и публикации после commit. [Контракт публичного табло](../docs/endpoints/public-live.md)
+
 Восстановление истории Team Playoff после commit отправляет `STATE_UPDATED` в legacy-тему и прежний public invalidation; rollback не публикует обновление. [Доставка и проверка](../docs/endpoints/conduct-history-realtime.md).
 
 | Endpoint | Topic | Описание |

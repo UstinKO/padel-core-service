@@ -1,8 +1,10 @@
 package com.padle.core.padelcoreservice.security;
 
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
-import com.padle.core.padelcoreservice.service.PublicLiveAccess;
+import com.padle.core.web.live.PublicLiveException;
+import com.padle.core.web.live.PublicLiveChannelInterceptor;
+import com.padle.core.web.live.PublicLiveReadAccess;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -12,7 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class PublicLiveChannelInterceptorTest {
-    private final PublicLiveAccess access=mock(PublicLiveAccess.class);
+    private final PublicLiveReadAccess access=mock(PublicLiveReadAccess.class);
     private final PublicLiveChannelInterceptor interceptor=new PublicLiveChannelInterceptor(access);
 
     @Test void verifiesExactPublicSubscriptionAndPreservesLegacyDestinations() {
@@ -28,6 +30,15 @@ class PublicLiveChannelInterceptorTest {
         }
         assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.SEND,"/topic/public/live/42"),null)).isInstanceOf(AccessDeniedException.class);
     }
+    @Test
+    void rejectsSubscriptionWhenVisibilityCannotBeRead() {
+        when(access.readable(42)).thenThrow(new DataAccessResourceFailureException("storage unavailable"));
+
+        assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.SUBSCRIBE, "/topic/public/live/42"), null))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Публичный live недоступен");
+    }
+
     private Message<byte[]> message(StompCommand command,String destination) {
         var headers=StompHeaderAccessor.create(command); headers.setDestination(destination);
         return MessageBuilder.createMessage(new byte[0],headers.getMessageHeaders());

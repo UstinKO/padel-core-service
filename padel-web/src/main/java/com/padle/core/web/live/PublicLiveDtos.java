@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto.live;
+package com.padle.core.web.live;
 
 import com.padle.core.application.identity.PlayingSide;
 
