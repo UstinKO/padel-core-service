@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service.calendar;
 import com.padle.core.application.tournament.DeclaredEventLevel;
 import com.padle.core.padelcoreservice.mapper.PublicTournamentMapperImpl;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Availability;
+import com.padle.core.web.calendar.PublicCalendarFeed.Availability;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import org.junit.jupiter.api.Test;

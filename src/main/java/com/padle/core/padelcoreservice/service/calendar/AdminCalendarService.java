@@ -2,11 +2,11 @@ package com.padle.core.padelcoreservice.service.calendar;
 
 import com.padle.core.application.tournament.DeclaredEventLevel;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
 import java.util.Map;
 import java.util.function.Function;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth;
 import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Event;
 import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Venue;

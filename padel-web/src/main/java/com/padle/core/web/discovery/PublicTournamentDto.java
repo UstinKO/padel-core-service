@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.discovery;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;

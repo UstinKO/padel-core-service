@@ -1,28 +1,28 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.discovery;
 
 import com.padle.core.application.tournament.PublicCatalogFilter;
-import com.padle.core.padelcoreservice.dto.PublicCatalogPage;
-import com.padle.core.padelcoreservice.dto.PublicHomeResponse;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.service.PublicDiscoveryService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
 import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/public")
-@RequiredArgsConstructor
 public class PublicDiscoveryController {
-    private final PublicDiscoveryService service;
+    private final PublicDiscovery service;
+
+    public PublicDiscoveryController(PublicDiscovery service) {
+        this.service = service;
+    }
 
     @GetMapping("/catalog")
     public ResponseEntity<PublicCatalogPage> catalog(

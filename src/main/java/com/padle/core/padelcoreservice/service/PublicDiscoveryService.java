@@ -3,8 +3,8 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.clubs.PublicClubQuery;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.application.tournament.PublicCatalogFilter;
-import com.padle.core.padelcoreservice.dto.PublicCatalogPage;
-import com.padle.core.padelcoreservice.dto.PublicHomeResponse;
+import com.padle.core.web.discovery.PublicCatalogPage;
+import com.padle.core.web.discovery.PublicHomeResponse;
 import com.padle.core.contract.clubs.Club;
 import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
 import com.padle.core.padelcoreservice.mapper.PublicClubMapper;
@@ -13,6 +13,7 @@ import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.tournament.PublicTournamentCatalog;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.web.clubs.PublicClubCatalog;
+import com.padle.core.web.discovery.PublicDiscovery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PublicDiscoveryService implements PublicClubCatalog {
+public class PublicDiscoveryService implements PublicClubCatalog, PublicDiscovery {
     private final PublicTournamentCatalog catalog;
     private final PlayerProfiles players;
     private final PublicTournamentMapper tournamentMapper;
@@ -34,6 +35,7 @@ public class PublicDiscoveryService implements PublicClubCatalog {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
+    @Override
     @Timed(name = "public.catalog.time", tags = {"service=public-discovery", "operation=catalog"})
     public PublicCatalogPage catalog(PublicCatalogFilter filter, int page, int size) {
         if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE
@@ -47,6 +49,7 @@ public class PublicDiscoveryService implements PublicClubCatalog {
                 page, size, result.totalElements(), result.totalPages());
     }
 
+    @Override
     @Timed(name = "public.home.time", tags = {"service=public-discovery", "operation=home"})
     public PublicHomeResponse home() {
         var result = catalog.upcoming(LocalDate.now(EventSchedule.zone(null)), 6);

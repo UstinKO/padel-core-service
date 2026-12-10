@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.dto;
 
+import com.padle.core.web.discovery.PublicTournamentDto;
 import java.util.List;
 
 public record PublicEventResponse(PublicTournamentDto event, Organizer organizer, Format format,

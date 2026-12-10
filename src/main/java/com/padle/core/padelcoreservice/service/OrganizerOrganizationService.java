@@ -7,7 +7,7 @@ import java.util.Objects;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationNameRequest;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationAccount;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationSettings;
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.AdminCalendarMapper;
 import com.padle.core.padelcoreservice.model.Owner;
