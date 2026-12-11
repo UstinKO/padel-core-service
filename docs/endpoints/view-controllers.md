@@ -279,7 +279,9 @@ JWT-эндпоинты остаются для мобильного клиент
 | `historicalJson` | прошедшие турниры игрока | |
 | `myTournamentIdsJson` | `getActiveRegistrationsByPlayer()` | |
 
-Также этот контроллер содержит REST-методы (`@ResponseBody`):
+Самостоятельную запись обслуживает `IndividualRegistrationController` в `padel-web`. Bootstrap подключает проверку допуска, формирование ответа и уведомления. `padel-application` назначает место, записывает или реактивирует заявку и продвигает резерв в транзакции фасада.
+
+Связанные маршруты:
 - `POST /players/tournaments/{id}/register`
 - `POST /players/tournaments/{id}/cancel`
 - `POST /players/tournaments/{id}/cancel-double`

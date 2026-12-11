@@ -6,6 +6,7 @@ import com.padle.core.padelcoreservice.controller.view.RankingController;
 import com.padle.core.padelcoreservice.rating.EloPilotAccess;
 import com.padle.core.padelcoreservice.rating.EloPilotAudience;
 import com.padle.core.padelcoreservice.rating.EloRankingView;
+import com.padle.core.web.player.IndividualRegistrationController;
 import com.padle.core.web.player.PlayerDashboardViewController;
 import com.padle.core.web.player.PlayerProfileViewController;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-@ControllerAdvice(assignableTypes = {RankingController.class, PlayerDashboardController.class, PlayerDashboardViewController.class, PerfilController.class, PlayerProfileViewController.class})
+@ControllerAdvice(assignableTypes = {RankingController.class, PlayerDashboardController.class, IndividualRegistrationController.class, PlayerDashboardViewController.class, PerfilController.class, PlayerProfileViewController.class})
 @Profile("preview")
 @ConditionalOnProperty("app.preview.elo-snapshot")
 public class PreviewEloRanking implements EloPilotAudience {
