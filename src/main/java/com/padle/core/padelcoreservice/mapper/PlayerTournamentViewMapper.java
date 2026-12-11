@@ -20,6 +20,7 @@ public interface PlayerTournamentViewMapper {
     @Mapping(target = "waitlistCount", source = "details.waitlistCount")
     @Mapping(target = "organizerContact", ignore = true)
     @Mapping(target = "disponibles", ignore = true)
+    @Mapping(target = "canchaBookingCopySourceId", ignore = true)
     TournamentDto toDto(TournamentSnapshot snapshot, Details details);
 
     @AfterMapping

@@ -62,9 +62,19 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
 
     @Override
     public Optional<Configuration> configuration(long eventId) {
+        return readConfiguration(eventId, true);
+    }
+
+    @Override
+    public Optional<Configuration> settings(long eventId) {
+        return readConfiguration(eventId, false);
+    }
+
+    private Optional<Configuration> readConfiguration(long eventId, boolean publishedOnly) {
         return jdbc.query("""
-                SELECT * FROM cancha_booking_configurations WHERE event_id = :event ORDER BY revision DESC LIMIT 1
-                """, Map.of("event", eventId), (rs, row) -> {
+                SELECT * FROM cancha_booking_configurations WHERE event_id = :event
+                  AND (NOT :publishedOnly OR published) ORDER BY revision DESC LIMIT 1
+                """, Map.of("event", eventId, "publishedOnly", publishedOnly), (rs, row) -> {
             long revision = rs.getLong("revision");
             var tariffs = jdbc.query("""
                     SELECT * FROM cancha_booking_tariffs WHERE event_id = :event AND revision = :revision ORDER BY code
@@ -81,6 +91,17 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void configure(long eventId, long expectedRevision, Configuration configuration, long actorId, Instant at) {
+        saveConfiguration(eventId, expectedRevision, configuration, actorId, at, true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveDraft(long eventId, long expectedRevision, Configuration configuration, long actorId, Instant at) {
+        saveConfiguration(eventId, expectedRevision, configuration, actorId, at, false);
+    }
+
+    private void saveConfiguration(long eventId, long expectedRevision, Configuration configuration,
+                                   long actorId, Instant at, boolean published) {
         var allowed = jdbc.queryForList("""
                 SELECT id FROM tournaments_db WHERE id = :event AND tipo = 'CANCHA_ABIERTA'
                   AND modalidad <> 'DOBLES' FOR UPDATE
@@ -88,7 +109,7 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
         if (allowed.isEmpty() || actorId <= 0) {
             throw new IllegalArgumentException("Настройка доступна для одиночной Cancha Abierta");
         }
-        var previous = configuration(eventId);
+        var previous = settings(eventId);
         if (previous.map(Configuration::revision).orElse(0L) != expectedRevision
                 || configuration.revision() != expectedRevision + 1) {
             throw new IllegalStateException("Версия настроек изменилась");
@@ -97,7 +118,7 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
         if (previous.stream().flatMap(row -> row.tariffs().stream()).map(Tariff::code).anyMatch(code -> !codes.contains(code))) {
             throw new IllegalArgumentException("Использованный тариф можно отключить, но нельзя удалять");
         }
-        insertConfiguration(eventId, configuration, actorId, at);
+        insertConfiguration(eventId, configuration, actorId, at, published);
         configuration.tariffs().forEach(tariff -> jdbc.update("""
                 INSERT INTO cancha_booking_tariffs(event_id,revision,code,duration_minutes,amount,currency,active)
                 VALUES (:event,:revision,:code,:duration,:amount,:currency,:active)
@@ -106,18 +127,18 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
                 .addValue("currency", tariff.currency()).addValue("active", tariff.active())));
     }
 
-    private void insertConfiguration(long eventId, Configuration configuration, long actorId, Instant at) {
+    private void insertConfiguration(long eventId, Configuration configuration, long actorId, Instant at, boolean published) {
         var offer = configuration.offer();
         jdbc.update("""
                 INSERT INTO cancha_booking_configurations
-                  (event_id,revision,enabled,percentage,hours_before,ends_at,channels,tariff_codes,actor_id,created_at)
-                VALUES (:event,:revision,:enabled,:percentage,:hours,:ends,:channels,:codes,:actor,:at)
+                  (event_id,revision,enabled,percentage,hours_before,ends_at,channels,tariff_codes,actor_id,created_at,published)
+                VALUES (:event,:revision,:enabled,:percentage,:hours,:ends,:channels,:codes,:actor,:at,:published)
                 """, new MapSqlParameterSource().addValue("event", eventId).addValue("revision", configuration.revision())
                 .addValue("enabled", offer.enabled()).addValue("percentage", offer.percentage())
                 .addValue("hours", offer.hoursBefore()).addValue("ends", timestamp(offer.endsAt()))
                 .addValue("channels", offer.channels().stream().map(Enum::name).sorted().collect(Collectors.joining(",")))
                 .addValue("codes", offer.tariffCodes().stream().sorted().collect(Collectors.joining(",")))
-                .addValue("actor", actorId).addValue("at", timestamp(at)));
+                .addValue("actor", actorId).addValue("at", timestamp(at)).addValue("published", published));
     }
 
     @Override

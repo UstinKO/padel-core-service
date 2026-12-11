@@ -339,3 +339,6 @@ databaseChangeLog:
   - include:
       file: versions/v1.108-cancha-booking-prices.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.109-cancha-booking-drafts.yaml
+      relativeToChangelogFile: true
