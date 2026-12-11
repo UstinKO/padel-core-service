@@ -6,7 +6,6 @@ import com.padle.core.application.registration.CancellationHistory;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
 import com.padle.core.application.registration.PlayerEventOverview;
 import com.padle.core.application.registration.PlayerEventOverview.*;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.ContactVisibility;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.PlayerEventsMapper;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -136,10 +135,10 @@ public class PlayerEventsService {
     }
 
     @Transactional
-    public void changeContactVisibility(long playerId, long registrationId, ContactVisibility request) {
+    public void changeContactVisibility(long playerId, long registrationId, long version, boolean shareContacts) {
         var row = lockOwned(playerId, registrationId);
-        requireAction(row, request.version(), Action.CHANGE_CONTACT_VISIBILITY);
-        registrations.updateContactVisibility(row.id(), request.shareContacts());
+        requireAction(row, version, Action.CHANGE_CONTACT_VISIBILITY);
+        registrations.updateContactVisibility(row.id(), shareContacts);
     }
 
     private Registration lockOwned(long playerId, long registrationId) {
