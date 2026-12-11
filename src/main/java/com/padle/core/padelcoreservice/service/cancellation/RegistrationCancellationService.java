@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service.cancellation;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
+import com.padle.core.application.registration.CanchaBookingLifecycle;
 import com.padle.core.application.registration.CancellationHistory.Candidate;
 import com.padle.core.application.registration.CancellationHistory.Entry;
 import com.padle.core.application.registration.CancellationHistory.Result;
@@ -39,6 +40,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RegistrationCancellationService {
+    private final CanchaBookingLifecycle bookingPrices;
     private final RegistrationCancellationHistory history;
     private final TournamentRegistrations registrations;
     private final CancellationHistoryMapper mapper;
@@ -63,6 +65,7 @@ public class RegistrationCancellationService {
             long version = row.version() + 1;
             history.member(id, new Member(row.id(), version, row.playerId(), row.status(),
                     row.registrationDate(), row.pairBookingId(), row.partnerId()));
+            bookingPrices.cancelled(row.id(), row.version(), id);
             registrations.cancel(row.id(), version, at, reason);
         });
         return new Result(true, id, at);

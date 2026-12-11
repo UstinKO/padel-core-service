@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -53,7 +55,7 @@ class AmericanoServiceByePlayersTest {
 
     @Spy
     private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null,null);
+            mock(CanchaBookingLifecycle.class),mock(RegistrationCancellationHistory.class),null,null,null,null,null);
 
     @InjectMocks private AmericanoService americanoService;
 

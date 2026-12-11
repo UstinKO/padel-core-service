@@ -7,6 +7,8 @@ import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.Placement;
 import com.padle.core.application.registration.TournamentRegistrations.View;
@@ -53,11 +55,16 @@ class IndividualRegistrationService {
     private final RegistrationCancellationService cancellations;
     private final EmailService email;
     private final MessageSource messages;
+    private final CanchaRegistrationPrices prices;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
     TournamentRegistrationDto register(long tournamentId, long playerId) {
+        return register(tournamentId, playerId, Channel.WEB, null);
+    }
+
+    TournamentRegistrationDto register(long tournamentId, long playerId, Channel channel, Quote quote) {
         var event = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
         var fields = event.fields();
@@ -86,6 +93,7 @@ class IndividualRegistrationService {
         if (previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent()) {
             throw new TournamentRegistrationException("Ya estás registrado en este torneo");
         }
+        var price = prices.prepare(event, quote, channel);
         int confirmed = registrations.confirmedCount(tournamentId);
         long occupied = previous.isPresent() ? confirmed : registrations.activeCount(tournamentId);
         var placement = occupied < fields.cupoMax() ? Placement.confirmed(confirmed + 1)
@@ -93,6 +101,7 @@ class IndividualRegistrationService {
         var now = LocalDateTime.now();
         var saved = previous.map(row -> registrations.reactivate(row.id(), placement, now))
                 .orElseGet(() -> registrations.register(tournamentId, playerId, placement, now));
+        prices.registered(event, saved, channel, price);
         var dto = mapper.toDto(saved);
         notifyRegistered(player, event, placement);
         return dto;
@@ -106,6 +115,8 @@ class IndividualRegistrationService {
         }
         var waiting = registrations.waitlist(event.id());
         IntStream.range(0, Math.min(available, waiting.size())).forEach(index -> {
+            var previous = registrations.find(waiting.get(index)).orElseThrow();
+            prices.promoted(event, previous);
             var promoted = registrations.promote(waiting.get(index), registrations.confirmedCount(event.id()) + 1);
             notifyPromoted(promoted, event);
         });
@@ -119,6 +130,7 @@ class IndividualRegistrationService {
             throw new InvalidStateException("No se puede mover al último jugador. El torneo necesita al menos 4 jugadores.");
         }
         registrations.place(row.id(), Placement.waiting(registrations.nextWaitlistPosition(event.id())));
+        prices.movedToReserve(event, row);
         registrations.reorderMain(event.id());
         notifyPlayer(row, event, GuestPartnerNotice.Kind.WAITLIST, (player, details) -> email.sendMovedToReserveEmail(
                 player.email(), player.nombre(), details.name(), details.date(), details.time(),
@@ -126,6 +138,7 @@ class IndividualRegistrationService {
     }
 
     void moveToMain(TournamentCard event, View row) {
+        prices.promoted(event, row);
         int position = registrations.confirmedCount(event.id()) + 1;
         if (position > event.fields().cupoMax()) {
             registrations.setCapacity(event.id(), position);

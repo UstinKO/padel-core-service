@@ -58,6 +58,7 @@ class TournamentServiceLevelRestrictionTest {
     @Mock private PlayerProfiles profiles;
     @Mock private EmailService emailService;
     @Mock private MessageSource messageSource;
+    @Mock private CanchaRegistrationPrices prices;
 
     @InjectMocks private IndividualRegistrationService service;
 

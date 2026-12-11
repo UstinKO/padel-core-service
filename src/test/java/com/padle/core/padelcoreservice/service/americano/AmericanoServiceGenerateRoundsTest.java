@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -41,7 +43,7 @@ class AmericanoServiceGenerateRoundsTest {
 
     @Spy
     private RegistrationCancellationService cancellations = new RegistrationCancellationService(
-            mock(RegistrationCancellationHistory.class),null,null,null,null,null);
+            mock(CanchaBookingLifecycle.class),mock(RegistrationCancellationHistory.class),null,null,null,null,null);
 
     @InjectMocks private AmericanoService americanoService;
 

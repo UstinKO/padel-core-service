@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.model.Owner;
@@ -58,7 +60,7 @@ class AmericanoServiceCancelNotificationTest {
     void cancelacionPorAdmin_conMotivo_enviaEmailConElMotivo(boolean clubExists) {
         var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository, null, null);
         service = new AmericanoService(
-                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
+                new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                         registrations, null, null, null, null),
                 tournamentRepository, registrationRepository, americanoPlayerRepository,
                 null, null, clubReads, null, null, null, emailService, tournamentAccessService, null);
