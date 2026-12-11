@@ -35,7 +35,7 @@ databaseChangeLog:
                 registration_version BIGINT NOT NULL CHECK (registration_version >= 0),
                 event_id BIGINT NOT NULL CHECK (event_id > 0),
                 player_id BIGINT NOT NULL CHECK (player_id > 0),
-                registered_at TIMESTAMPTZ NOT NULL,
+                registered_at TIMESTAMPTZ,
                 starts_at TIMESTAMPTZ NOT NULL,
                 channel VARCHAR(16) NOT NULL CHECK (channel IN ('WEB','TELEGRAM','ORGANIZER','UNKNOWN')),
                 status VARCHAR(32) NOT NULL,
@@ -52,6 +52,7 @@ databaseChangeLog:
                 fixed_at TIMESTAMPTZ,
                 cancelled_at TIMESTAMPTZ,
                 PRIMARY KEY (registration_id, registration_version),
+                CHECK (registered_at IS NOT NULL OR channel = 'UNKNOWN'),
                 CHECK (standard_amount - discount_amount = final_amount),
                 CHECK (early_booking OR (discount_amount = 0 AND discount_percentage = 0))
               );

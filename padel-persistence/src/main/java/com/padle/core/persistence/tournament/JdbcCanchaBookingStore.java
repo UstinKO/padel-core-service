@@ -137,6 +137,10 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
         if (action != Action.REGISTERED && action != Action.OBSERVED) {
             throw new IllegalArgumentException("Некорректное начало истории");
         }
+        if (action == Action.REGISTERED && cycle.registeredAt() == null
+                || action == Action.OBSERVED && (cycle.registeredAt() != null || cycle.channel() != Channel.UNKNOWN)) {
+            throw new IllegalArgumentException("История не должна приписывать старой записи неизвестное время или канал");
+        }
         var parameters = price(key(cycle.registrationId(), cycle.version()), cycle.price())
                 .addValue("event", cycle.eventId()).addValue("player", cycle.playerId())
                 .addValue("registered", timestamp(cycle.registeredAt())).addValue("starts", timestamp(cycle.startsAt()))

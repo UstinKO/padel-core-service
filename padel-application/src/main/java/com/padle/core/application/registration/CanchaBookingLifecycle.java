@@ -27,7 +27,7 @@ public class CanchaBookingLifecycle {
     }
 
     public record Event(long id, Instant startsAt, BigDecimal standardAmount, String currency, int durationMinutes) { }
-    public record Registration(long id, long version, long playerId, Instant registeredAt, RegistrationStatus status) { }
+    public record Registration(long id, long version, long playerId, RegistrationStatus status) { }
     public record Prepared(Price price, Instant registeredAt) { }
 
     public Quote review(Event event, String tariffCode, Channel channel) {
@@ -90,7 +90,7 @@ public class CanchaBookingLifecycle {
         return store.cycle(registration.id(), registration.version()).orElseGet(() -> {
             var initial = CanchaBookingPricing.standard(event.standardAmount(), event.currency(), event.durationMinutes());
             var cycle = new Cycle(registration.id(), registration.version(), event.id(), registration.playerId(),
-                    registration.registeredAt(), event.startsAt(), Channel.UNKNOWN, registration.status(), initial, null, null);
+                    null, event.startsAt(), Channel.UNKNOWN, registration.status(), initial, null, null);
             store.create(cycle, Action.OBSERVED, now);
             return cycle;
         });

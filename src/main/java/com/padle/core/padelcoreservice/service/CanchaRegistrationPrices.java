@@ -47,18 +47,18 @@ class CanchaRegistrationPrices {
     }
 
     void registered(TournamentCard event, View row, Channel channel, Optional<Prepared> prepared) {
-        prepared.ifPresent(price -> pricing.registered(event(event), registration(event, row), channel, price));
+        prepared.ifPresent(price -> pricing.registered(event(event), registration(row), channel, price));
     }
 
     void promoted(TournamentCard event, View row) {
         if (supported(event)) {
-            pricing.promoted(event(event), registration(event, row));
+            pricing.promoted(event(event), registration(row));
         }
     }
 
     void movedToReserve(TournamentCard event, View row) {
         if (supported(event)) {
-            pricing.movedToReserve(event(event), registration(event, row));
+            pricing.movedToReserve(event(event), registration(row));
         }
     }
 
@@ -73,9 +73,8 @@ class CanchaRegistrationPrices {
                 Objects.requireNonNullElse(fields.durationMinutes(), 0));
     }
 
-    private Registration registration(TournamentCard event, View row) {
-        return new Registration(row.id(), row.cancellationVersion(), row.player().id(),
-                row.registrationDate().atZone(EventSchedule.zone(event.fields().timeZone())).toInstant(), row.status());
+    private Registration registration(View row) {
+        return new Registration(row.id(), row.cancellationVersion(), row.player().id(), row.status());
     }
 
     private String text(String key) { return messages.getMessage(key, null, LocaleContextHolder.getLocale()); }

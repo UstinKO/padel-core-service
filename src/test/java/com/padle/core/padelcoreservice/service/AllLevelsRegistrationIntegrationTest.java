@@ -10,6 +10,7 @@ import com.padle.core.application.registration.CanchaBookingPricing.Quote;
 import com.padle.core.application.registration.CanchaBookingPricing.Tariff;
 import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.tournament.Payment;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.application.registration.PaymentStatus;
@@ -424,6 +425,27 @@ class AllLevelsRegistrationIntegrationTest {
 
     private Quote quote(Tournament event, String tariff, Channel channel) {
         return pricing.review(CanchaRegistrationPrices.event(TournamentStorageMapper.INSTANCE.snapshot(event)), tariff, channel);
+    }
+
+    @Test
+    void canchaLegacyReserveDoesNotInventChannelOrRegistrationInstant() {
+        var event = cancha();
+        var main = player(Nivel.C6);
+        individual.registerPlayer(event.getId(), main.getId());
+        var reservePlayer = player(Nivel.C6);
+        var reserve = registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(reservePlayer)
+                .status(RegistrationStatus.WAITLIST).waitlistPosition(1).isActive(true).build());
+        configure(event, true, null);
+        individual.cancelRegistration(event.getId(), main.getId(), "QA cancellation");
+        var cycle = bookingStore.cycle(reserve.getId(), 0).orElseThrow();
+        assertThat(cycle.registeredAt()).isNull();
+        assertThat(cycle.channel()).isEqualTo(Channel.UNKNOWN);
+        assertThat(cycle.fixedAt()).isNotNull();
+        assertThat(cycle.price().earlyBooking()).isFalse();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo("30000");
+        assertThat(bookingStore.history(event.getId()).stream().filter(entry -> entry.registrationId() == reserve.getId()))
+                .extracting(CanchaBookingStore.Entry::action).containsExactly(CanchaBookingPricing.Action.OBSERVED,
+                        CanchaBookingPricing.Action.PRICE_FIXED, CanchaBookingPricing.Action.PROMOTED);
     }
 
     private void registerPair(Tournament event, PlayerPadel first, PlayerPadel second) {
