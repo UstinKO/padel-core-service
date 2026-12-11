@@ -16,8 +16,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,19 +31,6 @@ public class PerfilController {
     private final PlayerProfiles profiles;
     private final PlayerSessionAuthentication playerSessions;
     private final PlayerUserService playerUsers;
-
-    @GetMapping
-    public String verPerfil(Model model, @AuthenticationPrincipal PlayerPrincipal principal) {
-        if (principal == null) {
-            log.warn("Intento de acceso a perfil sin autenticación");
-            return "redirect:/login";
-        }
-
-        log.info("Viendo perfil de jugador: {}", principal.getEmail());
-
-        model.addAttribute("player", profiles.findById(principal.getId()).orElseThrow());
-        return "players/perfil";
-    }
 
     @PostMapping("/actualizar")
     public String actualizarPerfil(

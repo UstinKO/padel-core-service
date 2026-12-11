@@ -290,13 +290,13 @@ JWT-эндпоинты остаются для мобильного клиент
 
 ---
 
-### `PerfilController` → `GET /perfil`, `POST /perfil/actualizar`
+### Профиль игрока — GET /perfil и POST /perfil/actualizar
 **Файл:** `controller/player/PerfilController.java`  
 **Шаблон:** `players/perfil.html`
 
-**GET /perfil** — передаёт `player` (entity из principal) в шаблон.
+**GET /perfil** обслуживает `PlayerProfileViewController` в `padel-web`. Bootstrap читает `PlayerProfiles.Profile` по ID текущего игрока и добавляет действующие данные Elo. Шаблон получает профиль как `player`.
 
-**POST /perfil/actualizar** — обновляет поля профиля:
+**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он обновляет поля профиля по действующим правилам.
 - `nombre`, `apellido` — если изменились
 - `telefono` — валидация `+54`, `null` если пустой
 - `telegramUsername` — автодобавление `@`
@@ -305,7 +305,7 @@ JWT-эндпоинты остаются для мобильного клиент
 
 Все ответы — redirect на `/perfil` с flash-атрибутами.
 
-В SPA: `GET /api/auth/me` (данные) + `PATCH /api/players/me/profile` (обновление, нужно создать) + `POST /api/players/me/password` (смена пароля, нужно создать).
+SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /api/players/me/password`. [Контракт API](account.md)
 
 ---
 
