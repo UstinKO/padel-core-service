@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="editor" id="booking-settings" class="booking-settings" th:attr="data-booking-event=${tournament.id}" aria-labelledby="booking-settings-title">
+    <span hidden data-booking-name th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}"></span>
+    <div class="booking-settings-heading">
+        <div><p class="booking-settings-eyebrow" th:text="#{booking.settings.eyebrow}"></p><h2 id="booking-settings-title" th:text="#{booking.settings.title}"></h2></div>
+        <span class="booking-settings-badge" th:text="#{booking.settings.draft}"></span>
+    </div>
+    <p class="booking-settings-note" th:text="#{booking.settings.notice}"></p>
+    <p class="booking-settings-context" data-booking-context></p>
+    <form data-booking-form>
+        <fieldset data-booking-fields disabled>
+            <legend class="booking-settings-legend" th:text="#{booking.settings.tariffs}"></legend>
+            <div class="booking-settings-tariffs">
+                <div class="booking-settings-tariff">
+                    <label class="booking-settings-check"><input type="checkbox" data-booking-three-active><span th:text="#{booking.settings.three}"></span></label>
+                    <label for="booking-three-amount" th:text="#{booking.settings.amount}"></label>
+                    <div class="booking-settings-money"><input type="number" id="booking-three-amount" min="0" max="99999999.99" step="0.01" required data-booking-three-amount><span>ARS</span></div>
+                </div>
+                <div class="booking-settings-tariff">
+                    <label class="booking-settings-check"><input type="checkbox" data-booking-five-active><span th:text="#{booking.settings.five}"></span></label>
+                    <label for="booking-five-amount" th:text="#{booking.settings.amount}"></label>
+                    <div class="booking-settings-money"><input type="number" id="booking-five-amount" min="0" max="99999999.99" step="0.01" required data-booking-five-amount><span>ARS</span></div>
+                </div>
+            </div>
+            <p class="booking-settings-hint" th:text="#{booking.settings.duration_help}"></p>
+            <label class="booking-settings-check booking-settings-offer"><input type="checkbox" data-booking-enabled><span th:text="#{booking.settings.offer}"></span></label>
+            <div class="booking-settings-grid">
+                <div><label for="booking-percentage" th:text="#{booking.settings.percentage}"></label><input id="booking-percentage" type="number" min="0" max="100" step="0.01" required data-booking-percentage></div>
+                <div><label for="booking-mode" th:text="#{booking.settings.deadline_mode}"></label><select id="booking-mode" data-booking-mode><option value="relative" th:text="#{booking.settings.relative}"></option><option value="absolute" th:text="#{booking.settings.absolute}"></option></select></div>
+                <div data-booking-relative><label for="booking-hours" th:text="#{booking.settings.hours}"></label><input id="booking-hours" type="number" min="1" max="8760" step="1" data-booking-hours></div>
+                <div data-booking-absolute hidden><label for="booking-ends" th:text="#{booking.settings.ends}"></label><input id="booking-ends" type="datetime-local" step="1" data-booking-ends></div>
+            </div>
+            <div class="booking-settings-grid booking-settings-options">
+                <fieldset><legend th:text="#{booking.settings.channels}"></legend><label class="booking-settings-check"><input type="checkbox" data-booking-telegram><span>Telegram</span></label><label class="booking-settings-check"><input type="checkbox" data-booking-web><span th:text="#{booking.settings.web}"></span></label></fieldset>
+                <fieldset><legend th:text="#{booking.settings.discount_tariffs}"></legend><label class="booking-settings-check"><input type="checkbox" data-booking-three-offer><span th:text="#{booking.settings.three}"></span></label><label class="booking-settings-check"><input type="checkbox" data-booking-five-offer><span th:text="#{booking.settings.five}"></span></label></fieldset>
+            </div>
+        </fieldset>
+        <div class="booking-settings-actions"><button type="button" class="btn btn-outline" data-booking-preview disabled th:text="#{booking.settings.preview}"></button><button type="submit" class="btn btn-primary" data-booking-save disabled th:text="#{booking.settings.save}"></button><button type="button" class="btn btn-outline" data-booking-reload th:text="#{booking.settings.reload}"></button></div>
+    </form>
+    <p class="booking-settings-status" role="status" aria-live="polite" data-booking-status th:text="#{booking.settings.loading}"></p>
+    <div class="booking-settings-result" data-booking-result hidden>
+        <h3 th:text="#{booking.settings.result}"></h3>
+        <p data-booking-deadline></p>
+        <div class="booking-settings-results" data-booking-prices></div>
+        <p class="booking-settings-hint" th:text="#{booking.settings.preview_help}"></p>
+    </div>
+    <noscript><p th:text="#{booking.settings.no_script}"></p></noscript>
+    <div hidden data-booking-strings>
+        <span th:each="key : ${ {'loading','loaded','preset','dirty','calculated','calculated_saved','saved','error','session','stale','reload_confirm','leave_confirm','schedule','deadline','three','five','standard','telegram_price','web_price','inactive','invalid','uncertain'} }" th:attr="data-key=${key}" th:text="#{__${'booking.settings.' + key}__}"></span>
+    </div>
+</section>
+</body>
+</html>

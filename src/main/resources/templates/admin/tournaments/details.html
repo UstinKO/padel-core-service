@@ -430,6 +430,8 @@
                 <i class="fas fa-edit"></i>
                 <span th:text="#{admin.tournaments.details.btn.edit}">Editar Torneo</span>
             </a><th:block th:if="${(pairedHelp or individualHelp) and !isAdminRole}"><button th:replace="~{fragments/action-help :: help('edit')}"></button></th:block>
+            <a th:if="${!isAdminRole and tournament.tipo.name() == 'CANCHA_ABIERTA' and (tournament.modalidad == null or tournament.modalidad.name() != 'DOBLES')}"
+               th:href="@{/admin/tournaments/{id}/edit(id=${tournament.id},lang=${#locale.language})} + '#booking-settings'" class="btn btn-outline" th:text="#{booking.settings.title}"></a>
 
             <!-- Кнопки изменения статуса (Publicar — только для владельцев, не ADMIN) -->
             <form th:unless="${isAdminRole}"

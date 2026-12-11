@@ -21,6 +21,7 @@
     <link rel="stylesheet" th:href="@{/css/admin.css}">
     <link rel="stylesheet" th:href="@{/css/admin-forms.css}">
     <link rel="stylesheet" th:href="@{/css/organizer-contact.css}">
+    <link rel="stylesheet" th:href="@{/css/cancha-booking-settings.css}">
 </head>
 <body>
 <header th:replace="~{fragments/admin-header :: header(${tournament.id == null} ? #{admin.tournaments.form.title.create} : #{admin.tournaments.form.title.edit})}"></header>
@@ -62,6 +63,8 @@
                   id="tournamentForm">
 
                 <input type="hidden" th:if="${tournament.id != null}" name="_method" value="put" />
+                <input type="hidden" th:if="${tournament.canchaBookingCopySourceId != null}" th:field="*{canchaBookingCopySourceId}" />
+                <p th:if="${tournament.canchaBookingCopySourceId != null}" class="booking-settings-note" th:text="#{booking.settings.copy_help}"></p>
 
                 <!-- Información Básica -->
                 <div class="form-section">
@@ -429,6 +432,9 @@
                     </a>
                 </div>
             </form>
+            <th:block th:if="${tournament.id != null and tournament.tipo != null and tournament.tipo.name() == 'CANCHA_ABIERTA' and (tournament.modalidad == null or tournament.modalidad.name() != 'DOBLES')}">
+                <section th:replace="~{fragments/cancha-booking-settings :: editor}"></section>
+            </th:block>
         </div>
     </div>
 </main>
@@ -439,6 +445,7 @@
 <script th:src="@{/js/admin.js}"></script>
 <script th:src="@{/js/calendar-duration.js}"></script>
 <script th:src="@{/js/tournament-form-language.js}"></script>
+<script th:src="@{/js/cancha-booking-settings.js}" defer></script>
 
 <!-- Скрипт для автоматического расчета даты отмены -->
 <script>

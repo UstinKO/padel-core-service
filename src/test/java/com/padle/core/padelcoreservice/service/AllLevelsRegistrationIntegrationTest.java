@@ -1,6 +1,20 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+import com.padle.core.application.registration.CanchaBookingPricing;
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Configuration;
+import com.padle.core.application.registration.CanchaBookingPricing.Offer;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
+import com.padle.core.application.registration.CanchaBookingPricing.Tariff;
+import com.padle.core.application.registration.CanchaBookingStore;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.Payment;
+import com.padle.core.persistence.tournament.PaymentRepository;
+import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.testtournament.ManualTournamentRegistration;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.clubs.ClubRepository;
@@ -26,12 +40,22 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
@@ -56,6 +80,12 @@ class AllLevelsRegistrationIntegrationTest {
     @Autowired TournamentRegistrationRepository registrations;
     @Autowired PlayerRepository players;
     @Autowired ClubRepository clubs;
+    @Autowired CanchaBookingStore bookingStore;
+    @Autowired CanchaBookingLifecycle pricing;
+    @Autowired PaymentRepository payments;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ManualTournamentRegistration manual;
     @MockitoBean EmailService email;
     @MockitoBean TournamentNotificationService notifications;
 
@@ -120,6 +150,302 @@ class AllLevelsRegistrationIntegrationTest {
                 .isInstanceOf(TournamentRegistrationException.class);
         assertThatThrownBy(() -> event(TournamentType.AMERICANO, GenderFormat.MIXTO, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void canchaFixedPricesAreIndependentFromPaymentAndLaterSettings() {
+        var event = cancha();
+        configure(event, true, null);
+        var first = player(Nivel.C6);
+        var quote = quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM);
+        var saved = individual.registerPlayerFromTelegramWithPrice(event.getId(), first.getId(), quote);
+        var cycle = bookingStore.cycle(saved.getId(), 0).orElseThrow();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo("27000");
+        assertThat(cycle.fixedAt()).isNotNull();
+        assertThat(cycle.channel()).isEqualTo(Channel.TELEGRAM);
+        var row = registrations.findById(saved.getId()).orElseThrow();
+        assertThat(row.getAttended()).isFalse();
+        assertThat(row.getParticipationConfirmed()).isFalse();
+        assertThat(row.getPayments()).isEmpty();
+        configure(event, false, null);
+        event.setFechaInicio(event.getFechaInicio().plusDays(1));
+        events.saveAndFlush(event);
+        assertThat(bookingStore.cycle(saved.getId(), 0).orElseThrow().price()).isEqualTo(cycle.price());
+        assertThat(bookingStore.history(event.getId())).extracting(CanchaBookingStore.Entry::action)
+                .containsExactly(CanchaBookingPricing.Action.REGISTERED, CanchaBookingPricing.Action.PRICE_FIXED);
+    }
+
+    @Test
+    void canchaWebsiteCannotReuseTelegramDiscountAndMissingSelectionDoesNotRegister() {
+        var event = cancha();
+        configure(event, true, null);
+        var player = player(Nivel.C6);
+        var telegram = quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM);
+        assertThat(telegram.price().finalAmount()).isEqualByComparingTo("36000");
+        assertThatThrownBy(() -> individual.registerPlayerWithPrice(event.getId(), player.getId(), telegram))
+                .isInstanceOf(TournamentRegistrationException.class);
+        assertThatThrownBy(() -> individual.registerPlayer(event.getId(), player.getId()))
+                .isInstanceOf(TournamentRegistrationException.class);
+        assertThat(bookingStore.cycles(event.getId())).isEmpty();
+        var website = quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.WEB);
+        assertThat(website.price().finalAmount()).isEqualByComparingTo("40000");
+    }
+
+    @Test
+    void canchaReserveFixesCurrentPriceOnPromotionWithoutChangingQueueOrOldCycle() {
+        var event = cancha();
+        configure(event, true, null);
+        var first = player(Nivel.C6);
+        var second = player(Nivel.C6);
+        var main = individual.registerPlayerFromTelegramWithPrice(event.getId(), first.getId(),
+                quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM));
+        var reserve = individual.registerPlayerFromTelegramWithPrice(event.getId(), second.getId(),
+                quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM));
+        var waiting = bookingStore.cycle(reserve.getId(), 0).orElseThrow();
+        assertThat(waiting.status()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(waiting.price().finalAmount()).isEqualByComparingTo("36000");
+        assertThat(waiting.fixedAt()).isNull();
+        configure(event, true, Instant.now().minusSeconds(1));
+        individual.cancelRegistration(event.getId(), first.getId(), "QA cancellation");
+        var promoted = bookingStore.cycle(reserve.getId(), 0).orElseThrow();
+        assertThat(promoted.status()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(promoted.price().finalAmount()).isEqualByComparingTo("40000");
+        assertThat(promoted.price().earlyBooking()).isFalse();
+        assertThat(promoted.fixedAt()).isNotNull();
+        assertThat(bookingStore.cycle(main.getId(), 0).orElseThrow().price().finalAmount()).isEqualByComparingTo("27000");
+        assertThat(bookingStore.history(event.getId()).stream().filter(entry -> entry.registrationId() == reserve.getId()))
+                .extracting(CanchaBookingStore.Entry::action).containsExactly(CanchaBookingPricing.Action.REGISTERED,
+                        CanchaBookingPricing.Action.PRICE_FIXED, CanchaBookingPricing.Action.PROMOTED);
+    }
+
+    @Test
+    void canchaReactivationKeepsPastPriceCancellationAndPaymentInAnotherCycle() {
+        var event = cancha();
+        configure(event, true, null);
+        var player = player(Nivel.C6);
+        var first = individual.registerPlayerFromTelegramWithPrice(event.getId(), player.getId(),
+                quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM));
+        var paid = payments.saveAndFlush(Payment.builder().registration(registrations.findById(first.getId()).orElseThrow())
+                .amount(new BigDecimal("27000")).currency("ARS").status(PaymentStatus.PAID).build());
+        individual.cancelRegistration(event.getId(), player.getId(), "QA cancellation");
+        configure(event, true, Instant.now().minusSeconds(1));
+        var next = individual.registerPlayerFromTelegramWithPrice(event.getId(), player.getId(),
+                quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM));
+        assertThat(next.getId()).isEqualTo(first.getId());
+        assertThat(bookingStore.cycle(first.getId(), 0).orElseThrow().cancelledAt()).isNotNull();
+        assertThat(bookingStore.cycle(first.getId(), 0).orElseThrow().price().finalAmount()).isEqualByComparingTo("27000");
+        assertThat(bookingStore.cycle(first.getId(), 1).orElseThrow().price().finalAmount()).isEqualByComparingTo("40000");
+        assertThat(bookingStore.history(event.getId()).stream().filter(entry -> entry.action() == CanchaBookingPricing.Action.CANCELLED))
+                .singleElement().satisfies(entry -> assertThat(entry.cancellationEventId()).isNotNull());
+        assertThat(payments.findById(paid.getId()).orElseThrow().getAmount()).isEqualByComparingTo("27000");
+        assertThat(payments.findById(paid.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
+    void canchaChangedTariffRevisionOrEventRequiresNewPriceReview() {
+        var event = cancha();
+        configure(event, true, null);
+        var player = player(Nivel.C6);
+        var original = quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM);
+        var previous = bookingStore.configuration(event.getId()).orElseThrow();
+        var tariffs = List.of(new Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("32000"), "ARS", true),
+                CanchaBookingPricing.standardTariffs().get(1));
+        bookingStore.configure(event.getId(), previous.revision(), new Configuration(previous.revision() + 1, tariffs, previous.offer()),
+                1, Instant.now());
+        assertThatThrownBy(() -> individual.registerPlayerFromTelegramWithPrice(event.getId(), player.getId(), original))
+                .isInstanceOf(TournamentRegistrationException.class);
+        assertThat(bookingStore.cycles(event.getId())).isEmpty();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM).price().finalAmount())
+                .isEqualByComparingTo("28800");
+    }
+
+    @Test
+    void canchaDefaultTariffsDoNotEnableEarlyBookingAndLegacyPriceRemainsAvailable() {
+        var event = cancha();
+        var player = player(Nivel.C6);
+        var registered = individual.registerPlayer(event.getId(), player.getId());
+        var price = bookingStore.cycle(registered.getId(), 0).orElseThrow().price();
+        assertThat(price.tariffCode()).isEqualTo(CanchaBookingPricing.STANDARD);
+        assertThat(price.finalAmount()).isEqualByComparingTo("30000");
+        assertThat(price.earlyBooking()).isFalse();
+        assertThat(bookingStore.configuration(event.getId())).isEmpty();
+        var other = cancha();
+        bookingStore.configure(other.getId(), 0, new Configuration(1, CanchaBookingPricing.standardTariffs(), Offer.disabled()), 1, Instant.now());
+        assertThat(quote(other, CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM).price().finalAmount())
+                .isEqualByComparingTo("40000");
+        assertThat(bookingStore.configuration(other.getId()).orElseThrow().offer().enabled()).isFalse();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void canchaRegistrationPriceAndHistoryRollBackTogether() {
+        var id = new AtomicLong();
+        var tx = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(() -> tx.execute(status -> {
+            var event = cancha();
+            id.set(event.getId());
+            configure(event, true, null);
+            var player = player(Nivel.C6);
+            var registered = individual.registerPlayerFromTelegramWithPrice(event.getId(), player.getId(),
+                    quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM));
+            assertThat(bookingStore.cycle(registered.getId(), 0)).isPresent();
+            throw new IllegalStateException("Rollback registration and price");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(events.findById(id.get())).isEmpty();
+        assertThat(bookingStore.cycles(id.get())).isEmpty();
+        assertThat(bookingStore.history(id.get())).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void canchaConcurrentLastPlaceKeepsOneMainAndOneReserveWithTheirPrices() throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        var fixture = tx.execute(status -> {
+            var event = cancha();
+            configure(event, true, null);
+            return new CanchaRace(event, player(Nivel.C6).getId(), player(Nivel.C6).getId(),
+                    quote(event, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM),
+                    quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM));
+        });
+        var pool = Executors.newFixedThreadPool(2);
+        var start = new CountDownLatch(1);
+        try {
+            var first = pool.submit(() -> { start.await(); return individual.registerPlayerFromTelegramWithPrice(
+                    fixture.event().getId(), fixture.first(), fixture.three()); });
+            var second = pool.submit(() -> { start.await(); return individual.registerPlayerFromTelegramWithPrice(
+                    fixture.event().getId(), fixture.second(), fixture.five()); });
+            start.countDown();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS).getStatus(), second.get(30, TimeUnit.SECONDS).getStatus()))
+                    .containsExactlyInAnyOrder(RegistrationStatus.CONFIRMED, RegistrationStatus.WAITLIST);
+            var cycles = bookingStore.cycles(fixture.event().getId());
+            assertThat(cycles).hasSize(2);
+            assertThat(cycles.stream().filter(row -> row.fixedAt() != null)).hasSize(1);
+            assertThat(cycles).extracting(row -> row.price().finalAmount().intValueExact()).containsExactlyInAnyOrder(27000, 36000);
+        } finally {
+            pool.shutdownNow();
+            tx.executeWithoutResult(status -> cleanCanchaRace(fixture));
+        }
+    }
+
+    private void cleanCanchaRace(CanchaRace fixture) {
+        long eventId = fixture.event().getId();
+        jdbc.update("DELETE FROM cancha_booking_history WHERE registration_id IN (SELECT registration_id FROM cancha_booking_cycles WHERE event_id=?)", eventId);
+        jdbc.update("DELETE FROM cancha_booking_cycles WHERE event_id=?", eventId);
+        jdbc.update("DELETE FROM cancha_booking_tariffs WHERE event_id=?", eventId);
+        jdbc.update("DELETE FROM cancha_booking_configurations WHERE event_id=?", eventId);
+        jdbc.update("DELETE FROM admin_registration_requests_db WHERE tournament_id=?", eventId);
+        jdbc.update("DELETE FROM marketing_events_db WHERE tournament_id=?", eventId);
+        jdbc.update("DELETE FROM marketing_registrations_db WHERE registration_id IN (SELECT id FROM tournament_registrations_db WHERE tournament_id=?)", eventId);
+        jdbc.update("DELETE FROM tournament_registrations_db WHERE tournament_id=?", eventId);
+        jdbc.update("DELETE FROM tournaments_db WHERE id=?", eventId);
+        jdbc.update("DELETE FROM player_padel_db WHERE id IN (?,?)", fixture.first(), fixture.second());
+        jdbc.update("DELETE FROM club_db WHERE id=?", fixture.event().getClubId());
+    }
+
+    private record CanchaRace(Tournament event, long first, long second, Quote three, Quote five) { }
+
+    @Test
+    void canchaPriceReviewCannotBeTransferredToAnotherEvent() {
+        var first = cancha();
+        var second = cancha();
+        configure(first, true, null);
+        configure(second, true, null);
+        var player = player(Nivel.C6);
+        var reviewed = quote(first, CanchaBookingPricing.THREE_HOURS, Channel.TELEGRAM);
+        assertThatThrownBy(() -> individual.registerPlayerFromTelegramWithPrice(second.getId(), player.getId(), reviewed))
+                .isInstanceOf(TournamentRegistrationException.class);
+        assertThat(bookingStore.cycles(second.getId())).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void canchaManualRegistrationAndItsRepeatKeepOneStandardPriceCycle() {
+        var tx = new TransactionTemplate(transactionManager);
+        var fixture = tx.execute(status -> new CanchaRace(cancha(), player(Nivel.C6).getId(), player(Nivel.C6).getId(), null, null));
+        try {
+            var request = List.of(ManualTournamentRegistration.Player.existing(fixture.first()));
+            assertThat(manual.register(fixture.event().getId(), request, null, () -> "unused"))
+                    .isInstanceOf(ManualTournamentRegistration.Registered.class);
+            assertThat(manual.register(fixture.event().getId(), request, null, () -> "unused"))
+                    .isInstanceOf(ManualTournamentRegistration.Registered.class);
+            assertThat(bookingStore.cycles(fixture.event().getId())).singleElement().satisfies(cycle -> {
+                assertThat(cycle.channel()).isEqualTo(Channel.ORGANIZER);
+                assertThat(cycle.price().tariffCode()).isEqualTo(CanchaBookingPricing.STANDARD);
+                assertThat(cycle.price().finalAmount()).isEqualByComparingTo("30000");
+                assertThat(cycle.price().earlyBooking()).isFalse();
+                assertThat(cycle.fixedAt()).isNotNull();
+            });
+            assertThat(bookingStore.history(fixture.event().getId())).hasSize(2);
+            tx.executeWithoutResult(status -> individual.cancelRegistration(fixture.event().getId(), fixture.first(), "QA cancellation"));
+            assertThat(manual.register(fixture.event().getId(), request, null, () -> "unused"))
+                    .isInstanceOf(ManualTournamentRegistration.Registered.class);
+            assertThat(bookingStore.cycles(fixture.event().getId())).hasSize(2);
+            assertThat(bookingStore.history(fixture.event().getId())).hasSize(5);
+        } finally {
+            tx.executeWithoutResult(status -> cleanCanchaRace(fixture));
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void canchaManualFailureAfterSavingPriceRollsBackRegistrationAndHistory() {
+        var tx = new TransactionTemplate(transactionManager);
+        var fixture = tx.execute(status -> new CanchaRace(cancha(), player(Nivel.C6).getId(), player(Nivel.C6).getId(), null, null));
+        String constraint = "qa_booking_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("ALTER TABLE admin_registration_requests_db ADD CONSTRAINT " + constraint
+                + " CHECK (tournament_id <> " + fixture.event().getId() + ") NOT VALID");
+        try {
+            var result = manual.register(fixture.event().getId(), List.of(ManualTournamentRegistration.Player.existing(fixture.first())),
+                    UUID.randomUUID(), () -> "unused");
+            assertThat(result).isInstanceOf(ManualTournamentRegistration.Failed.class);
+            assertThat(registrations.findByTournamentIdAndPlayerId(fixture.event().getId(), fixture.first())).isEmpty();
+            assertThat(bookingStore.cycles(fixture.event().getId())).isEmpty();
+            assertThat(bookingStore.history(fixture.event().getId())).isEmpty();
+        } finally {
+            jdbc.execute("ALTER TABLE admin_registration_requests_db DROP CONSTRAINT " + constraint);
+            tx.executeWithoutResult(status -> cleanCanchaRace(fixture));
+        }
+    }
+
+    private Tournament cancha() {
+        var event = event(TournamentType.CANCHA_ABIERTA, GenderFormat.MIXTO, Nivel.TODOS);
+        event.setPrecio(new BigDecimal("30000"));
+        event.setDurationMinutes(300);
+        return events.saveAndFlush(event);
+    }
+
+    private void configure(Tournament event, boolean enabled, Instant deadline) {
+        long revision = bookingStore.configuration(event.getId()).map(Configuration::revision).orElse(0L);
+        var offer = new Offer(enabled, BigDecimal.TEN, deadline == null ? 48 : null, deadline,
+                Set.of(Channel.TELEGRAM), Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
+        bookingStore.configure(event.getId(), revision, new Configuration(revision + 1, CanchaBookingPricing.standardTariffs(), offer),
+                1, Instant.now());
+    }
+
+    private Quote quote(Tournament event, String tariff, Channel channel) {
+        return pricing.review(CanchaRegistrationPrices.event(TournamentStorageMapper.INSTANCE.snapshot(event)), tariff, channel);
+    }
+
+    @Test
+    void canchaLegacyReserveDoesNotInventChannelOrRegistrationInstant() {
+        var event = cancha();
+        var main = player(Nivel.C6);
+        individual.registerPlayer(event.getId(), main.getId());
+        var reservePlayer = player(Nivel.C6);
+        var reserve = registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(reservePlayer)
+                .status(RegistrationStatus.WAITLIST).waitlistPosition(1).isActive(true).build());
+        configure(event, true, null);
+        individual.cancelRegistration(event.getId(), main.getId(), "QA cancellation");
+        var cycle = bookingStore.cycle(reserve.getId(), 0).orElseThrow();
+        assertThat(cycle.registeredAt()).isNull();
+        assertThat(cycle.channel()).isEqualTo(Channel.UNKNOWN);
+        assertThat(cycle.fixedAt()).isNotNull();
+        assertThat(cycle.price().earlyBooking()).isFalse();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo("30000");
+        assertThat(bookingStore.history(event.getId()).stream().filter(entry -> entry.registrationId() == reserve.getId()))
+                .extracting(CanchaBookingStore.Entry::action).containsExactly(CanchaBookingPricing.Action.OBSERVED,
+                        CanchaBookingPricing.Action.PRICE_FIXED, CanchaBookingPricing.Action.PROMOTED);
     }
 
     private void registerPair(Tournament event, PlayerPadel first, PlayerPadel second) {

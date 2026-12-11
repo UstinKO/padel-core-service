@@ -1,7 +1,32 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.107
+> **Версия схемы:** v1.109
+
+## Цена и история Cancha Abierta
+
+Миграция v1.108 создаёт четыре таблицы без изменения прежних регистраций и платежей.
+Миграция v1.109 добавляет published: API настроек сохраняет новые версии как
+черновики (false), не меняя опубликованное предложение. Прежние конфигурации
+сохраняют публикацию. settings читает последнюю версию, configuration — опубликованную.
+
+| Таблица | Колонки и назначение |
+|---|---|
+| `cancha_booking_configurations` | PK `event_id/revision`; `enabled` с DEFAULT false, `percentage`, ровно одно из `hours_before/ends_at`; `channels`, `tariff_codes`, `actor_id`, `created_at`. Настройки каждой версии неизменяемы, FK на мероприятие |
+| `cancha_booking_tariffs` | PK `event_id/revision/code`; `duration_minutes`, `amount`, `currency`, `active`; FK на версию конфигурации. Использованный код сохраняется при отключении тарифа |
+| `cancha_booking_cycles` | PK `registration_id/registration_version`; `event_id`, `player_id`, `registered_at`, `starts_at`, `channel`, `status`; снимок `tariff_code/duration_minutes/standard_amount/currency/discount_percentage/discount_amount/final_amount/configuration_revision/early_booking/offer_deadline`; `fixed_at` NULL у предварительной цены резерва, `cancelled_at` NULL у действующего цикла |
+| `cancha_booking_history` | PK `id`; FK `registration_id/registration_version` на цикл; `action`, `occurred_at`, `starts_at` на момент действия, `status`, полный снимок цены с теми же колонками, `cancellation_event_id` только для CANCELLED. Отмена ссылается на канонический прежний журнал |
+
+Моменты — TIMESTAMPTZ, денежные суммы — NUMERIC(10,2), процент — NUMERIC(5,2).
+Проверяется равенство standard_amount − discount_amount = final_amount.
+Каналы: WEB, TELEGRAM, ORGANIZER, UNKNOWN. Действия: REGISTERED, OBSERVED,
+PROMOTED, MOVED_TO_RESERVE, PRICE_FIXED, CANCELLED. Индексы по событию/времени
+цикла и регистрационной строке/версии/ID события истории. FK на текущую регистрацию,
+профиль и событие у циклов нет: удаление текущего состава не стирает историю.
+Старые циклы автоматически не восстанавливаются. У OBSERVED значение registered_at
+остаётся NULL: прежнее локальное время без достоверной зоны не превращается в
+выдуманный абсолютный момент; новый факт REGISTERED требует известного времени.
+[Контракт](early-booking.md).
 
 `player_telegram_booking_steps` хранит наблюдаемые шаги и исходы записи через бота:
 технический ID игрока, тип шага, причину, время и ключ дедупликации. Callback хранится

@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.109-cancha-booking-drafts
+      author: codex
+      changes:
+        - addColumn:
+            tableName: cancha_booking_configurations
+            columns:
+              - column:
+                  name: published
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false

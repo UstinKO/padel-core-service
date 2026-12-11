@@ -1,3 +1,11 @@
+Early Booking Cancha Abierta: CanchaBookingPricing/CanchaBookingLifecycle/CanchaBookingStore в application,
+CanchaBookingSettingsService и защищённый API черновика в bootstrap, published/configuration/settings и v1.109 в persistence. AdminTournamentCreationService копирует черновик вместе с новым событием. [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
+Редактор черновика в fragments/cancha-booking-settings.html, cancha-booking-settings.js/CSS; ссылка из карточки и источник копии в форме. Серверный контракт #1906, UI #1907. [Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md).
+JdbcCanchaBookingStore и v1.108 в persistence, CanchaRegistrationPrices в bootstrap.
+Собственная запись и продвижение сохраняют цену и журнал в прежней транзакции;
+отмена ссылается на каноническое событие отмены. Интерфейсы выбора и активация
+в первый этап не входят. [Контракт](../docs/early-booking.md).
+
 Блок связи турнира: видимые счётчики/действия в player-telegram :: admin, правка и финальная проверка запросов в player-telegram-confirmations.js. Редактор мероприятия начинает с MAIN. [Интерфейс](../docs/player-telegram-interface.md).
 
 Ручной запрос участия: TelegramConfirmationComposer готовит короткоживущий предпросмотр и проверяет утверждённые тексты/снимок перед прежней доставкой. [Контракт](../docs/endpoints/player-telegram.md).
@@ -570,7 +578,7 @@ model/
 
 ### Database Migrations
 
-Все изменения схемы — YAML-файлы в `padel-persistence/src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия v1.101. `ddl-auto = none` оставляет управление схемой Liquibase. Новые файлы добавлять со следующим номером и регистрировать в `changelog-master.yaml`.
+Все изменения схемы — YAML-файлы в `padel-persistence/src/main/resources/db/changelog/versions/`, подключены через `changelog-master.yaml`. Текущая версия v1.108. `ddl-auto = none` оставляет управление схемой Liquibase. Новые файлы добавлять со следующим номером и регистрировать в `changelog-master.yaml`.
 
 ### Email Templates
 

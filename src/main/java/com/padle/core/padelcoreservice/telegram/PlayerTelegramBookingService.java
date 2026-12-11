@@ -168,7 +168,7 @@ public class PlayerTelegramBookingService {
             return new Result(Outcome.CHANGED, current.event(), RegistrationStatus.CANCELLED, null);
         }
         if (!current.problemKey().isEmpty()) throw new Rejected(reason(current));
-        var saved = tournamentService.registerPlayer(eventId, player.id());
+        var saved = tournamentService.registerPlayerFromTelegram(eventId, player.id());
         statistics.created(new PlayerTelegramBookingStatistics.Created(saved.getId(),
                 saved.getCancellationVersion(), player.id(), saved.getStatus()));
         return new Result(Outcome.CREATED, current.event(), saved.getStatus(), saved.getWaitlistPosition());

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {checkBookingSettings} from './cancha-booking-settings.mjs';
 const fixture = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const base = new URL(fixture.baseUrl);
 assert.equal(base.hostname, '127.0.0.1');
@@ -37,6 +38,7 @@ try {
         await context.route('**/*',route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort());
         await context.addCookies([{name:'cookieConsent',value:'rejected',url:base.href}]);
         const page=await context.newPage();const errors=[];
+        let canchaId;
         page.on('pageerror',error=>errors.push(error.message));
         await go(page,'/login');
         await page.locator('#username').fill(account.email);await page.locator('#password').fill(fixture.password);
@@ -45,6 +47,7 @@ try {
             const lang=['ru','es','en'][eventIndex%3];
             await go(page,`/admin/tournaments/${id}/edit`,lang);
             const originalType=await page.locator('#tipo').inputValue();
+            if(originalType==='CANCHA_ABIERTA') canchaId=id;
             const originalModality=await page.locator('#modalidad').inputValue();
             for(const gender of genders) {
                 await page.locator('#generoFormato').selectOption(gender);
@@ -141,6 +144,8 @@ try {
                 {headers:{Accept:'application/json'}});
             assert.equal(response.status(),403);
         }
+        assert.ok(canchaId);
+        await checkBookingSettings(page,base,canchaId,account.role,output,save);
         assert.deepEqual(errors,[]);await context.close();
     }
     await writeFile(resolve(output,'result.json'),JSON.stringify({ok:true,scenarios:report.length,report},null,2));

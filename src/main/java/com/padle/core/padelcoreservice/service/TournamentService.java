@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
+
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
@@ -185,6 +188,27 @@ public class TournamentService {
     @Transactional
     public TournamentRegistrationDto registerPlayer(Long tournamentId, Long playerId) {
         return individual.register(tournamentId, playerId);
+    }
+
+    /** Вызов после проверки личной Telegram-связи; канал не принимается из HTTP-запроса. */
+    @Transactional
+    public TournamentRegistrationDto registerPlayerFromTelegram(Long tournamentId, Long playerId) {
+        return individual.register(tournamentId, playerId,
+                Channel.TELEGRAM, null);
+    }
+
+    @Transactional
+    public TournamentRegistrationDto registerPlayerWithPrice(Long tournamentId, Long playerId,
+            Quote quote) {
+        return individual.register(tournamentId, playerId,
+                Channel.WEB, quote);
+    }
+
+    @Transactional
+    public TournamentRegistrationDto registerPlayerFromTelegramWithPrice(Long tournamentId, Long playerId,
+            Quote quote) {
+        return individual.register(tournamentId, playerId,
+                Channel.TELEGRAM, quote);
     }
 
     @Timed(

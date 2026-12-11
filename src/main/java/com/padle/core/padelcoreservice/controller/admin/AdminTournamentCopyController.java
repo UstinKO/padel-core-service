@@ -52,6 +52,10 @@ public class AdminTournamentCopyController {
 
         // Создаем новый DTO с данными из исходного турнира
         TournamentDto newTournament = new TournamentDto();
+        if (sourceTournament.getTipo() == TournamentType.CANCHA_ABIERTA
+                && sourceTournament.getModalidad() != Modalidad.DOBLES) {
+            newTournament.setCanchaBookingCopySourceId(id);
+        }
 
         // Копируем все поля, кроме ID и дат создания/обновления
         newTournament.setClubId(sourceTournament.getClubId());
