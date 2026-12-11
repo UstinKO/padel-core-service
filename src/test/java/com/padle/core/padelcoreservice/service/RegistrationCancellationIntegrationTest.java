@@ -696,6 +696,48 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void completingPairRollsBackBothMembersAndProposalJournalTogether() {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        pair(registration(tournament, RegistrationStatus.CONFIRMED),
+                registration(tournament, RegistrationStatus.CONFIRMED));
+        var main = registration(tournament, RegistrationStatus.SOLO_ADD_LATER);
+        var partner = registration(tournament, RegistrationStatus.SOLO_SEARCH);
+        String token = "PP_" + UUID.randomUUID();
+        partner.setPartnerRegistrationToken(token);
+        partner.setPartnerTokenExpiry(LocalDateTime.now().plusHours(1));
+        partner.setPairProposerRegId(main.getId());
+        var input = PartnerRegistrationDto.builder().existingUserId(partner.getPlayer().getId()).build();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(doubles.addPartnerToSoloRegistration(tournament.getId(), main.getPlayer().getId(), input)
+                .getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        entities.flush();
+        var savedMain = registrations.findById(main.getId()).orElseThrow();
+        var savedPartner = registrations.findById(partner.getId()).orElseThrow();
+        assertThat(savedMain.getPairBookingId()).isNotNull().isEqualTo(savedPartner.getPairBookingId());
+        assertThat(savedMain.getWaitlistPosition()).isNotNull().isEqualTo(savedPartner.getWaitlistPosition());
+        assertThat(jdbc.queryForObject("SELECT response FROM pair_proposal_responses_db WHERE token = ?",
+                String.class, token)).isEqualTo("PAIR_FORMED");
+        verifyNoInteractions(email);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(registrations.findById(main.getId()).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
+        var restoredPartner = registrations.findById(partner.getId()).orElseThrow();
+        assertThat(restoredPartner.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
+        assertThat(restoredPartner.getPartnerRegistrationToken()).isEqualTo(token);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pair_proposal_responses_db WHERE token = ?",
+                Long.class, token)).isZero();
+        verifyNoInteractions(email);
+    }
+
+    @Test
     void agreedPartnerReusesBothRowsAndInheritsEarlierQueueTime() {
         var tournament = tournament(1);
         tournament.setModalidad(Modalidad.DOBLES);

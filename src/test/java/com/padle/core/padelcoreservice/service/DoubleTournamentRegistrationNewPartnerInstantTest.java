@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.TournamentRegistrations;
@@ -26,7 +27,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -76,13 +76,17 @@ class DoubleTournamentRegistrationNewPartnerInstantTest {
 
     private static final PlayerProfileMapper PROFILES = Mappers.getMapper(PlayerProfileMapper.class);
 
-    @InjectMocks private DoubleTournamentRegistrationService service;
+    private DoubleTournamentRegistrationService service;
 
     private TournamentDto tournamentDto;
     private PlayerPadel mainPlayer;
 
     @BeforeEach
     void setUp() {
+        var command = new PairRegistrationCommand(tournaments, registrations, pairs, proposalResponses);
+        service = new DoubleTournamentRegistrationService(cancellations, players, contacts, pairs, registrations,
+                command, registrationMapper, notificationService, emailService, tournaments, pairTerms,
+                participationRequests, proposalResponses, null, messageSource, tournamentService, clubReads, passwordEncoder);
         tournamentDto = TournamentDto.builder()
                 .id(TOURNAMENT_ID)
                 .modalidad(Modalidad.DOBLES)
