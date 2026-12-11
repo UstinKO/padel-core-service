@@ -1,0 +1,166 @@
+package com.padle.core.application.registration;
+
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairProposalResponses.Response;
+import com.padle.core.application.registration.PairRegistration.Terms;
+import com.padle.core.application.registration.TournamentRegistrations.Placement;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
+
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/** Сохраняет состав пары внутри транзакции после блокировки турнира. */
+public class PairRegistrationCommand {
+    private final TournamentCardStore tournaments;
+    private final TournamentRegistrations registrations;
+    private final PairRegistrations pairs;
+    private final PairProposalResponses proposalResponses;
+
+    public PairRegistrationCommand(TournamentCardStore tournaments, TournamentRegistrations registrations,
+                                   PairRegistrations pairs, PairProposalResponses proposalResponses) {
+        this.tournaments = tournaments;
+        this.registrations = registrations;
+        this.pairs = pairs;
+        this.proposalResponses = proposalResponses;
+    }
+
+    public Enrollment enroll(TournamentCard event, Profile mainPlayer, Profile partner, Optional<Terms> terms) {
+        long occupied = tournaments.occupiedPairCount(event.id());
+        var placement = occupied < event.fields().cupoMax() ? Placement.confirmed((int) occupied + 1)
+                : Placement.waiting(registrations.nextWaitlistPosition(event.id()));
+        var bookingId = UUID.randomUUID();
+        var bookedAt = LocalDateTime.now();
+        var main = newMember(event, mainPlayer, partner, mainPlayer.id(), bookingId, bookedAt, placement);
+        var teammate = newMember(event, partner, mainPlayer, mainPlayer.id(), bookingId, bookedAt, placement);
+        terms.ifPresent(accepted -> {
+            main.setTerms(accepted);
+            teammate.setTerms(accepted);
+        });
+
+        var savedPartner = pairs.saveOrReactivate(teammate);
+        var savedMain = pairs.saveOrReactivate(main);
+        return new Enrollment(savedMain, savedPartner, placement);
+    }
+
+    public PairRegistration enrollSolo(TournamentCard event, Profile player, RegistrationStatus status,
+                                       boolean shareContacts) {
+        var candidate = PairRegistration.builder()
+                .tournament(event)
+                .player(player)
+                .status(status)
+                .queuedAt(LocalDateTime.now())
+                .isActive(true)
+                .isDoubleRegistration(false)
+                .shareContacts(shareContacts)
+                .partnerActionToken(PartnerActionTokens.generate())
+                .build();
+        return pairs.saveOrReactivate(candidate);
+    }
+
+    public Members addPartner(PairRegistration solo, Profile profile, Optional<PairRegistration> existingSolo,
+                              boolean keepConfirmedPlace, Optional<Terms> terms) {
+        var tournament = solo.getTournament();
+        var partner = existingSolo.orElseGet(() -> PairRegistration.builder()
+                .tournament(tournament).player(profile).isActive(true).build());
+        var bookingId = solo.getPairBookingId() == null ? UUID.randomUUID() : solo.getPairBookingId();
+        var bookedBy = solo.getPairBookedBy() == null ? solo.getPlayer().id() : solo.getPairBookedBy();
+        linkQueuedPair(solo, partner, bookingId, bookedBy);
+        terms.ifPresent(solo::setTerms);
+
+        if (keepConfirmedPlace) {
+            partner.confirm();
+            partner.setPosition(solo.getPosition());
+        } else {
+            moveToWaitlist(solo, partner, registrations.nextWaitlistPosition(tournament.id()));
+        }
+
+        var savedMain = pairs.save(solo);
+        copyAcceptedTerms(solo, partner);
+        var savedPartner = pairs.saveOrReactivate(partner);
+        return new Members(savedMain, savedPartner);
+    }
+
+    public void queuePairFromSolo(PairRegistration main, PairRegistration partner, Long bookedBy) {
+        var bookingId = UUID.randomUUID();
+        int position = registrations.nextWaitlistPosition(main.getTournament().id());
+        linkQueuedPair(main, partner, bookingId, bookedBy);
+        moveToWaitlist(main, partner, position);
+        pairs.savePair(main, partner);
+    }
+
+    public void linkPair(PairRegistration main, PairRegistration partner, UUID bookingId) {
+        long mainPlayerId = main.getPlayer().id();
+        linkMember(main, partner.getPlayer(), mainPlayerId, bookingId);
+        linkMember(partner, main.getPlayer(), mainPlayerId, bookingId);
+    }
+
+    private void linkQueuedPair(PairRegistration main, PairRegistration partner, UUID bookingId, Long bookedBy) {
+        LocalDateTime queuedAt = Stream.of(main.queueTime(), partner.queueTime()).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
+        linkPair(main, partner, bookingId);
+        main.setPairBookedBy(bookedBy);
+        partner.setPairBookedBy(bookedBy);
+        main.setQueuedAt(queuedAt);
+        partner.setQueuedAt(queuedAt);
+    }
+
+    private static void moveToWaitlist(PairRegistration main, PairRegistration partner, int position) {
+        main.moveToWaitlist(position);
+        partner.moveToWaitlist(position);
+    }
+
+    private static PairRegistration newMember(TournamentCard tournament, Profile player, Profile partner,
+                                              long mainPlayerId, UUID bookingId, LocalDateTime bookedAt,
+                                              Placement placement) {
+        var row = PairRegistration.builder()
+                .tournament(tournament)
+                .player(player)
+                .registrationDate(bookedAt)
+                .queuedAt(bookedAt)
+                .isActive(true)
+                .pairBookedBy(mainPlayerId)
+                .status(placement.status())
+                .position(placement.position())
+                .waitlistPosition(placement.waitlistPosition())
+                .build();
+        setPartner(row, partner, mainPlayerId, bookingId);
+        return row;
+    }
+
+    private void linkMember(PairRegistration row, Profile partner, long mainPlayerId, UUID bookingId) {
+        setPartner(row, partner, mainPlayerId, bookingId);
+        proposalResponses.record(row.getPartnerRegistrationToken(), Response.PAIR_FORMED);
+        row.setReplacementSearch(false);
+        row.setPartnerRegistrationToken(null);
+        row.setPartnerTokenExpiry(null);
+        row.setPairProposerRegId(null);
+        row.setPartnerActionToken(null);
+    }
+
+    private static void setPartner(PairRegistration row, Profile partner, long mainPlayerId, UUID bookingId) {
+        row.setPartner(partner);
+        row.setIsDoubleRegistration(true);
+        row.setMainPlayerId(mainPlayerId);
+        row.setPairBookingId(bookingId);
+        row.setPartnerFirstName(partner.nombre());
+        row.setPartnerLastName(partner.apellido());
+        row.setPartnerPhone(partner.telefono());
+        row.setPartnerEmail(partner.email());
+        row.setPartnerTelegram(partner.telegramUsername());
+    }
+
+    public static void copyAcceptedTerms(PairRegistration main, PairRegistration partner) {
+        if (main.hasAcceptedPairTerms()) {
+            partner.setTerms(main.getTerms());
+        }
+    }
+
+    public record Enrollment(PairRegistration main, PairRegistration partner, Placement placement) {}
+
+    public record Members(PairRegistration main, PairRegistration partner) {}
+}

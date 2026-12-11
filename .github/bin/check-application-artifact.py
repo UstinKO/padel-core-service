@@ -14,6 +14,8 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
                          'ClubTournamentUsage']}
 REQUIRED.update(PREFIX + 'registration/IndividualRegistrationCommand' + suffix + '.class'
                 for suffix in ('', '$Enrollment'))
+REQUIRED.update(PREFIX + 'registration/PairRegistrationCommand' + suffix + '.class'
+                for suffix in ('', '$Enrollment', '$Members'))
 REQUIRED.update(PREFIX + 'registration/PlayerEventOverview' + suffix + '.class'
                 for suffix in ('', '$Action', '$Mode', '$ParticipationAction', '$Event', '$Entry', '$Participation'))
 REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (

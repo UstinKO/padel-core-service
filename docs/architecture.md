@@ -167,7 +167,8 @@ com.padle.core.padelcoreservice
 | Сервис | Ответственность |
 |--------|----------------|
 | `TournamentService` | CRUD турниров + регистрация/отмена + waitlist |
-| `DoubleTournamentRegistrationService` | Парная регистрация, токены партнёра |
+| `DoubleTournamentRegistrationService` | Допуск, гостевой профиль, транзакция, токены и уведомления парной регистрации |
+| `PairRegistrationCommand` (`padel-application`) | Запись готовой пары и неполной заявки, связывание партнёров, место, очередь и журнал завершённых предложений |
 | `KingOfCourtService` | Логика формата King of Court, расчёт очков |
 | `AmericanoService` | Americano: генерация раундов, статистика |
 | `TeamAmericanoService` | Round Robin для фиксированных пар |
