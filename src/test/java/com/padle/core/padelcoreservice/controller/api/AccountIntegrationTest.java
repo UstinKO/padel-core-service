@@ -190,6 +190,11 @@ class AccountIntegrationTest {
         assertThat(login.getResponse().getCookie("remember-me")).isNotNull();
         mvc.perform(put("/api/players/me").session(session).with(csrf()).contentType("application/json").content(update(p)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.nombre").value("Changed"));
+        mvc.perform(get("/api/players/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.id").value(p.getId()))
+                .andExpect(jsonPath("$.nombre").value("Changed"));
         mvc.perform(get("/api/auth/session").session(session)).andExpect(jsonPath("$.fullName").value("Changed Garcia"));
         mvc.perform(post("/logout").session(session).with(csrf()).accept("application/json"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("LOGGED_OUT"));
@@ -311,6 +316,19 @@ class AccountIntegrationTest {
         var owner=Owner.builder().id(p.getId()).email("owner@example.test").build();
         mvc.perform(get("/api/players/me").with(user(owner))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PLAYER_REQUIRED"));
     }
+    @Test void inactivePlayerKeepsPrivateProfileError() throws Exception {
+        var p = player();
+        var authenticated = playerUser(p);
+        p.setActivo(false);
+        players.saveAndFlush(p);
+
+        mvc.perform(get("/api/players/me").with(authenticated))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("SESSION_REQUIRED"));
+    }
+
     @Test void googlePrincipalCanReadOwnProfileWithoutKnownPassword() throws Exception {
         var player = player();
         var originalHash = player.getPasswordHash();

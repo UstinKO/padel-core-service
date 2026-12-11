@@ -5,6 +5,7 @@ import com.padle.core.padelcoreservice.controller.player.PlayerDashboardControll
 import com.padle.core.padelcoreservice.controller.view.RankingController;
 import com.padle.core.padelcoreservice.preview.PilotEloRefresh;
 import com.padle.core.padelcoreservice.preview.PreviewEloRanking;
+import com.padle.core.web.player.PlayerProfileViewController;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.annotation.PostConstruct;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,7 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-@ControllerAdvice(assignableTypes = {RankingController.class, PlayerDashboardController.class, PerfilController.class})
+@ControllerAdvice(assignableTypes = {RankingController.class, PlayerDashboardController.class, PerfilController.class, PlayerProfileViewController.class})
 @Profile("!preview")
 @ConditionalOnProperty(name = "app.rating.pilot.enabled", havingValue = "true")
 public class PilotEloRanking implements EloPilotAudience {
