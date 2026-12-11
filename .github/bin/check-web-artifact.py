@@ -12,7 +12,7 @@ TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
-    'calendar/PersonalCalendarController',
+    'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (

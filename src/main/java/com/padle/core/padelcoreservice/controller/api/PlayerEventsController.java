@@ -1,7 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.PlayerEvents.ContactVisibility;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.Overview;
 import com.padle.core.padelcoreservice.dto.PlayerEvents.Withdrawal;
 import com.padle.core.padelcoreservice.service.AccountService;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
@@ -24,11 +23,6 @@ public class PlayerEventsController {
     @ModelAttribute
     public void noStore(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-    }
-
-    @GetMapping
-    public Overview overview(Authentication authentication) {
-        return events.overview(account.player(authentication).id());
     }
 
     @PostMapping("/{registrationId}/withdraw")

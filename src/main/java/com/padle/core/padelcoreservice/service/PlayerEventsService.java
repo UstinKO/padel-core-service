@@ -3,9 +3,10 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.CancellationHistory;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.*;
+import com.padle.core.application.registration.PlayerEventOverview;
+import com.padle.core.application.registration.PlayerEventOverview.*;
+import com.padle.core.padelcoreservice.dto.PlayerEvents.ContactVisibility;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.PlayerEventsMapper;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -45,9 +46,9 @@ public class PlayerEventsService {
     private final TournamentService registrationService;
     private final PlayerEventsMapper mapper;
 
-    public Overview overview(long playerId) {
+    public PlayerEventOverview overview(long playerId) {
         var rows = registrations.forPlayer(playerId);
-        if (rows.isEmpty()) return new Overview(List.of(), List.of());
+        if (rows.isEmpty()) return new PlayerEventOverview(List.of(), List.of());
 
         var clubsById = clubReads.findByIds(rows.stream().map(row -> row.tournament().clubId()).distinct().toList());
         var paymentsByRow = registrations.activePayments(rows.stream().map(Registration::id).toList())
@@ -63,7 +64,7 @@ public class PlayerEventsService {
         var upcoming = timeline.stream().filter(TimelineEntry::upcoming)
                 .map(TimelineEntry::entry).sorted(BY_START).toList();
         var history = timeline.stream().flatMap(this::historyEntries).sorted(BY_START.reversed()).toList();
-        return new Overview(upcoming, history);
+        return new PlayerEventOverview(upcoming, history);
     }
 
     private TimelineEntry timelineEntry(Registration row, Map<Long, ClubDetails> clubs,
@@ -195,7 +196,7 @@ public class PlayerEventsService {
     }
 
     private Participation participation(Review review) {
-        var actions = Stream.of(review.canRespond() ? Decision.CONFIRM : null, review.canDecline() ? Decision.DECLINE : null)
+        var actions = Stream.of(review.canRespond() ? ParticipationAction.CONFIRM : null, review.canDecline() ? ParticipationAction.DECLINE : null)
                 .filter(Objects::nonNull).toList();
         return new Participation(review.requestId(), review.playerName(), review.status(), review.delegated(), actions);
     }
