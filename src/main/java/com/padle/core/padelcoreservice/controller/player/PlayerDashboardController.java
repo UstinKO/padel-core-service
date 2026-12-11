@@ -1,8 +1,6 @@
 package com.padle.core.padelcoreservice.controller.player;
 
-import com.padle.core.application.community.AsadoService;
 import com.padle.core.application.identity.PlayerProfiles;
-import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
@@ -12,13 +10,10 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.logging.AlertSeverity;
 import com.padle.core.padelcoreservice.logging.StructuredAlert;
-import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
-import com.padle.core.padelcoreservice.service.PlayerTournamentViews;
 import com.padle.core.padelcoreservice.service.TournamentService;
-import com.padle.core.padelcoreservice.util.SecurityUtils;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -28,14 +23,11 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 @Controller
 @RequiredArgsConstructor
@@ -47,71 +39,6 @@ public class PlayerDashboardController {
     private final ObjectMapper objectMapper;
     private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
     private final PlayerProfiles profiles;
-    private final PlayerTournamentViews tournamentViews;
-    private final AsadoService asado;
-
-    @Timed(
-            name = "player.dashboard.time",
-            description = "Time taken to render player dashboard",
-            tags = {"service=player", "operation=dashboard"}
-    )
-    @GetMapping({"/players/dashboard", "/legacy/players/dashboard"})
-    public String dashboard(Model model, @AuthenticationPrincipal Object principal) {
-        log.info("Accessing dashboard with principal type: {}",
-                principal != null ? principal.getClass().getName() : "null");
-
-        var playerPrincipal = SecurityUtils.playerPrincipal(principal);
-
-        if (playerPrincipal.isEmpty()) {
-            // Если principal — это Owner (SUPER_ADMIN или ORGANIZER),
-            // редиректим на админ-панель, а не на /login
-            if (principal instanceof Owner) {
-                log.info("Principal is Owner, redirecting to admin panel");
-                return "redirect:/admin";
-            }
-            log.warn("Player is null, redirecting to login");
-            return "redirect:/login";
-        }
-
-        var player = playerPrincipal.orElseThrow();
-        log.info("Dashboard accessed by player: {} (ID: {})", player.getEmail(), player.getId());
-
-        try {
-            // Турниры, в которых игрок уже участвовал, и id турниров с активной регистрацией —
-            // из одного запроса регистраций
-            var dashboardTournaments =
-                    tournamentViews.getHistoricalAndActiveTournamentsByPlayer(player.getId());
-            List<TournamentDto> historicalTournaments = dashboardTournaments.historical();
-            List<Long> myTournamentIds = dashboardTournaments.activeTournamentIds();
-            List<TournamentDto> upcomingTournaments =
-                    tournamentViews.getVisibleTournamentsForPlayer(Set.copyOf(myTournamentIds));
-
-            model.addAttribute("player", profiles.findById(player.getId()).orElseThrow());
-            model.addAttribute("torneosInscritos", myTournamentIds.size());
-            model.addAttribute("asadoHasSignup", asado.overview(player.getId()).signup().isPresent());
-
-            // Передаем данные турниров в JSON для JavaScript
-            try {
-                String tournamentsJson = objectMapper.writeValueAsString(upcomingTournaments);
-                String historicalJson = objectMapper.writeValueAsString(historicalTournaments);
-                String myTournamentIdsJson = objectMapper.writeValueAsString(myTournamentIds);
-                model.addAttribute("tournamentsJson", tournamentsJson);
-                model.addAttribute("historicalJson", historicalJson);
-                model.addAttribute("myTournamentIdsJson", myTournamentIdsJson);
-            } catch (RuntimeException e) {
-                log.error("Error converting to JSON", e);
-                model.addAttribute("tournamentsJson", "[]");
-                model.addAttribute("historicalJson", "[]");
-                model.addAttribute("myTournamentIdsJson", "[]");
-            }
-
-            return "players/dashboard";
-
-        } catch (RuntimeException e) {
-            log.error("Error loading dashboard: {}", e.getMessage(), e);
-            return "redirect:/?error";
-        }
-    }
 
     @PostMapping("/players/tournaments/{tournamentId}/register")
     @ResponseBody

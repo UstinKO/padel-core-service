@@ -13,13 +13,13 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController',
-    'player/PlayerProfileController', 'player/PlayerProfileViewController',
+    'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
-    'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse',
+    'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
 )}
