@@ -6,6 +6,7 @@ import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
+import com.padle.core.application.registration.IndividualRegistrationCommand;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.Placement;
@@ -35,7 +36,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.function.BiConsumer;
-import java.util.stream.IntStream;
 
 /** Операции индивидуального состава в транзакции турнирного сценария. */
 @Service
@@ -47,6 +47,7 @@ class IndividualRegistrationService {
 
     private final TournamentCardStore tournaments;
     private final TournamentRegistrations registrations;
+    private final IndividualRegistrationCommand registrationCommand;
     private final PlayerProfiles players;
     private final InternalClubReadPort clubs;
     private final TournamentRegistrationMapper mapper;
@@ -86,29 +87,20 @@ class IndividualRegistrationService {
         if (previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent()) {
             throw new TournamentRegistrationException("Ya estás registrado en este torneo");
         }
-        int confirmed = registrations.confirmedCount(tournamentId);
-        long occupied = previous.isPresent() ? confirmed : registrations.activeCount(tournamentId);
-        var placement = occupied < fields.cupoMax() ? Placement.confirmed(confirmed + 1)
-                : Placement.waiting(registrations.nextWaitlistPosition(tournamentId));
-        var now = LocalDateTime.now();
-        var saved = previous.map(row -> registrations.reactivate(row.id(), placement, now))
-                .orElseGet(() -> registrations.register(tournamentId, playerId, placement, now));
+        var enrollment = registrationCommand.enroll(event, playerId, previous);
+        var saved = enrollment.registration();
+        var placement = enrollment.placement();
         var dto = mapper.toDto(saved);
         notifyRegistered(player, event, placement);
         return dto;
     }
 
     void promote(TournamentCard event) {
-        int confirmed = registrations.confirmedCount(event.id());
-        int available = event.fields().cupoMax() - confirmed;
-        if (available <= 0) {
-            return;
-        }
-        var waiting = registrations.waitlist(event.id());
-        IntStream.range(0, Math.min(available, waiting.size())).forEach(index -> {
-            var promoted = registrations.promote(waiting.get(index), registrations.confirmedCount(event.id()) + 1);
+        var waiting = registrationCommand.promotionCandidates(event);
+        for (long registrationId : waiting) {
+            var promoted = registrationCommand.promote(event.id(), registrationId);
             notifyPromoted(promoted, event);
-        });
+        }
         if (!waiting.isEmpty()) {
             registrations.reorderMain(event.id());
         }

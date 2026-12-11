@@ -9,21 +9,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // Классификация серьёзности Telegram-алерта на регистрации — бизнес-исключение
 // TournamentService vs непредвиденная ошибка. Чистая функция, без Spring-контекста.
-class PlayerDashboardControllerTest {
+class IndividualRegistrationWebAdapterTest {
 
     @Test
     void isBusinessRegistrationError_excepcionesDeNegocioConocidas_sonErrorDeNegocio() {
-        assertThat(PlayerDashboardController.isBusinessRegistrationError(
+        assertThat(IndividualRegistrationWebAdapter.isBusinessRegistrationError(
                 new TournamentRegistrationException("Ya estás registrado en este torneo"))).isTrue();
-        assertThat(PlayerDashboardController.isBusinessRegistrationError(
+        assertThat(IndividualRegistrationWebAdapter.isBusinessRegistrationError(
                 new InvalidStateException("Tournament is not active"))).isTrue();
-        assertThat(PlayerDashboardController.isBusinessRegistrationError(
+        assertThat(IndividualRegistrationWebAdapter.isBusinessRegistrationError(
                 new ResourceNotFoundException("Registro no encontrado"))).isTrue();
     }
 
     @Test
     void isBusinessRegistrationError_excepcionImprevista_noEsErrorDeNegocio() {
-        assertThat(PlayerDashboardController.isBusinessRegistrationError(new NullPointerException())).isFalse();
-        assertThat(PlayerDashboardController.isBusinessRegistrationError(new RuntimeException("boom"))).isFalse();
+        assertThat(IndividualRegistrationWebAdapter.isBusinessRegistrationError(new NullPointerException())).isFalse();
+        assertThat(IndividualRegistrationWebAdapter.isBusinessRegistrationError(new RuntimeException("boom"))).isFalse();
     }
 }

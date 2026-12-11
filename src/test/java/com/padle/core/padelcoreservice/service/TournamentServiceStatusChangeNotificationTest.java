@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.IndividualRegistrationCommand;
+
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
@@ -62,7 +64,8 @@ class TournamentServiceStatusChangeNotificationTest {
                 null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), null);
         var cancellations = new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
                 registrations, null, null, null, null);
-        var individual = new IndividualRegistrationService(cards, registrations, null, clubReads, null,
+        var individual = new IndividualRegistrationService(cards, registrations, new IndividualRegistrationCommand(registrations),
+                null, clubReads, null,
                 cancellations, emailService, null);
         service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
                 clubReads, emailService, null, null, null, null,

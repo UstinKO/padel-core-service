@@ -1421,6 +1421,30 @@ class RegistrationCancellationIntegrationTest {
         verifyNoInteractions(email);
     }
 
+    @Test
+    void individualRegistrationRouteUsesTheSameConfirmedAndReserveContract() throws Exception {
+        var event = tournament(1);
+        var first = playerWithPhone();
+        var second = playerWithPhone();
+        String route = "/players/tournaments/" + event.getId() + "/register";
+
+        mvc.perform(post(route).with(playerUser(first)))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/error/403"));
+        mvc.perform(post(route).with(playerUser(first)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.position").value(1));
+        mvc.perform(post(route).with(playerUser(second)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WAITLIST"))
+                .andExpect(jsonPath("$.waitlistPosition").value(1));
+        mvc.perform(post(route).with(playerUser(second)).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void concurrentRegistrationUsesOneLastPositionAndNotifiesOncePerNewRow(boolean repeat) throws Exception {

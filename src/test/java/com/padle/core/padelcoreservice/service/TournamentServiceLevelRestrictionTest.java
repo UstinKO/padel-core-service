@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.IndividualRegistrationCommand;
+
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.registration.TournamentRegistrations;
@@ -21,7 +23,6 @@ import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import static org.mockito.Mockito.mock;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -59,13 +60,15 @@ class TournamentServiceLevelRestrictionTest {
     @Mock private EmailService emailService;
     @Mock private MessageSource messageSource;
 
-    @InjectMocks private IndividualRegistrationService service;
+    private IndividualRegistrationService service;
 
     private Tournament tournament;
     private PlayerPadel player;
 
     @BeforeEach
     void setUp() {
+        service = new IndividualRegistrationService(tournaments, registrations, new IndividualRegistrationCommand(registrations),
+                profiles, clubReads, registrationMapper, null, emailService, messageSource);
         tournament = Tournament.builder()
                 .id(TOURNAMENT_ID)
                 .modalidad(Modalidad.INDIVIDUAL)
