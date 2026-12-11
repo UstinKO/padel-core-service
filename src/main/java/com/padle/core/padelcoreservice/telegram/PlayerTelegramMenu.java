@@ -4,10 +4,10 @@ import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.Action;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.Entry;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.Mode;
+import com.padle.core.application.registration.PlayerEventOverview.ParticipationAction;
+import com.padle.core.application.registration.PlayerEventOverview.Action;
+import com.padle.core.application.registration.PlayerEventOverview.Entry;
+import com.padle.core.application.registration.PlayerEventOverview.Mode;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
@@ -222,14 +222,14 @@ public class PlayerTelegramMenu {
 
     private boolean canDecline(Entry entry) {
         return participationOpen(entry) && entry.participation().stream().anyMatch(row -> !row.delegated()
-                && row.availableActions().contains(Decision.DECLINE));
+                && row.availableActions().contains(ParticipationAction.DECLINE));
     }
 
     private List<List<Button>> cardButtons(PlayerPadel player, Entry entry, String session) {
         var locale = player.getLocale();
         boolean partner = hasPartner(player, entry);
         var confirm = entry.participation().stream().filter(row -> participationOpen(entry) && !row.delegated())
-                .filter(row -> row.availableActions().contains(Decision.CONFIRM))
+                .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM))
                 .map(row -> List.of(Button.action(messages.text("confirm", locale), data("c", entry, session))));
         var decline = canDecline(entry) ? Stream.of(List.of(partner
                 ? Button.action(messages.text("menu.decline", locale), data("d", entry, session))
@@ -278,7 +278,7 @@ public class PlayerTelegramMenu {
 
     private void decline(String key, Callback callback, PlayerPadel player, Entry entry) {
         var request = entry.participation().stream().filter(row -> !row.delegated())
-                .filter(row -> row.availableActions().contains(Decision.DECLINE))
+                .filter(row -> row.availableActions().contains(ParticipationAction.DECLINE))
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
         participation.declineTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
@@ -292,7 +292,7 @@ public class PlayerTelegramMenu {
 
     private void confirm(String key, Callback callback, PlayerPadel player, Entry entry) {
         var request = entry.participation().stream().filter(row -> !row.delegated())
-                .filter(row -> row.availableActions().contains(Decision.CONFIRM)
+                .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM)
                         || row.status() == ParticipationStatus.CONFIRMED)
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
         var review = participation.confirmTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());

@@ -6,7 +6,8 @@ import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos;
-import com.padle.core.padelcoreservice.dto.PlayerEvents.*;
+import com.padle.core.application.registration.PlayerEventOverview;
+import com.padle.core.application.registration.PlayerEventOverview.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import com.padle.core.padelcoreservice.service.PairTermsService;
@@ -62,7 +63,7 @@ class PlayerTelegramMenuTest {
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
         when(players.findById(42L)).thenReturn(Optional.of(player));
-        when(events.overview(player.getId())).thenReturn(new Overview(List.of(entry(20L)), List.of()));
+        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(List.of(entry(20L)), List.of()));
     }
 
     private Entry entry(long id) {
@@ -71,7 +72,7 @@ class PlayerTelegramMenuTest {
                 Nivel.TODOS, start, "Fixture club");
         return new Entry(event, id, 0L, RegistrationStatus.WAITLIST, Mode.INDIVIDUAL, null,
                 null, 2, ParticipationStatus.PENDING, List.of(new Participation(requestId, "Fixture Player",
-                ParticipationStatus.PENDING, false, List.of(ParticipationDtos.Decision.CONFIRM))),
+                ParticipationStatus.PENDING, false, List.of(ParticipationAction.CONFIRM))),
                 false, false, false, null, List.of(Action.WITHDRAW), List.of(), false);
     }
 
@@ -126,7 +127,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void emptyEventsIsHelpfulWithoutMutations() {
-        when(events.overview(player.getId())).thenReturn(new Overview(List.of(), List.of()));
+        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(List.of(), List.of()));
         menu.list("empty", 123L);
         verify(delivery).sendOnce(eq("empty"), isNull(), isNull(), eq(123L),
                 contains("нет предстоящих"), anyList());
@@ -144,7 +145,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void paginationLimitsFiveChoicesAndRejectsInvalidPage() {
-        when(events.overview(player.getId())).thenReturn(new Overview(IntStream.range(20, 27)
+        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(IntStream.range(20, 27)
                 .mapToObj(this::entry).toList(), List.of()));
         menu.list("page", 123L);
         verify(delivery).sendOnce(eq("page"), isNull(), isNull(), eq(123L), anyString(),

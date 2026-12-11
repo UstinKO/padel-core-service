@@ -178,6 +178,13 @@ class RegistrationCancellationIntegrationTest {
         mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
                         .contentType("application/json").content(version))
                 .andExpect(status().isConflict());
+        row.getPlayer().setActivo(false);
+        players.saveAndFlush(row.getPlayer());
+        mvc.perform(get(base).with(playerUser(row.getPlayer())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("SESSION_REQUIRED"));
         var clubAdmin = Owner.builder().id(9001L).role(OwnerRole.CLUB_ADMIN).build();
         mvc.perform(get(base).with(user(clubAdmin))).andExpect(status().isForbidden());
         mvc.perform(get(base)).andExpect(status().isUnauthorized());
