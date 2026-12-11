@@ -157,10 +157,18 @@ class RegistrationCancellationIntegrationTest {
                 .andExpect(status().isNotFound());
         mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).contentType("application/json").content(version))
                 .andExpect(status().isForbidden());
+        for (String invalid : List.of("{}", "{\"version\":-1}")) {
+            mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
+                            .contentType("application/json").content(invalid))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
                             .contentType("application/json").content(version))
-                    .andExpect(status().isNoContent());
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
         }
         mvc.perform(get(base).with(playerUser(row.getPlayer())))
                 .andExpect(status().isOk())
@@ -203,8 +211,14 @@ class RegistrationCancellationIntegrationTest {
         String show = "{\"version\":0,\"shareContacts\":true}";
         mvc.perform(put(path).with(playerUser(player())).with(csrf()).contentType("application/json").content(show))
                 .andExpect(status().isNotFound());
+        mvc.perform(put(path).with(playerUser(row.getPlayer())).with(csrf())
+                        .contentType("application/json").content("{\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
         mvc.perform(put(path).with(playerUser(row.getPlayer())).with(csrf()).contentType("application/json").content(show))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
         assertThat(doubles.getLookingForPartnerPlayers(event.getId()).get(0).getTelefono())
                 .isEqualTo(row.getPlayer().getTelefono());
 

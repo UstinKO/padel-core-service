@@ -296,7 +296,7 @@ IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
     'controller/api/PlayerContactController')}
 PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
     'controller/PlayerPadelController', 'controller/player/PerfilController',
-    'controller/player/PlayerDashboardController', 'controller/api/PlayerEventsController',
+    'controller/player/PlayerDashboardController',
     'service/PlayerDirectoryService', 'service/PlayingSideService', 'service/ParticipantPreferences',
     'service/PlayerEventsService', 'service/PlayerParticipationReviews', 'service/PlayerTournamentViews',
     'dto/PlayerPage', 'mapper/PlayerEventsMapper', 'mapper/PlayerEventsMapperImpl',
