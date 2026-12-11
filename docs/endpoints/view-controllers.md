@@ -265,8 +265,9 @@ JWT-эндпоинты остаются для мобильного клиент
 
 ## Страницы игрока (`ROLE_PLAYER`)
 
-### `PlayerDashboardController` → `GET /players/dashboard`
-**Файл:** `controller/player/PlayerDashboardController.java`  
+### `PlayerDashboardViewController` — серверный кабинет
+`padel-web` обслуживает страницу. Bootstrap подготавливает типизированную модель, дополняет Elo и обслуживает операции записи в `PlayerDashboardController`.
+
 **Шаблон:** `players/dashboard.html`
 
 **Данные:**
