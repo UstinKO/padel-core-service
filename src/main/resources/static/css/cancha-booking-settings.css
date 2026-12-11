@@ -1,0 +1,40 @@
+.booking-settings { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--admin-border); scroll-margin-top: 8rem; }
+.booking-settings-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+.booking-settings-heading h2 { margin: .25rem 0 .75rem; color: var(--admin-dark); font-size: 1.6rem; }
+.booking-settings-eyebrow { margin: 0; color: var(--admin-primary); font-weight: 700; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+.booking-settings-badge { padding: .4rem .75rem; border-radius: 2rem; color: #994019; background: #fff1e8; font-size: .85rem; font-weight: 600; }
+.booking-settings-note { padding: 1rem; background: #fff8f3; border-left: 3px solid var(--admin-primary); line-height: 1.6; }
+.booking-settings-context, .booking-settings-hint { font-size: .9rem; color: #64748b; line-height: 1.5; overflow-wrap: anywhere; }
+.booking-settings fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.booking-settings-legend { font-size: 1.1rem; font-weight: 700; margin-bottom: .75rem; }
+.booking-settings-tariffs, .booking-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.booking-settings-tariff { padding: 1rem; border: 1px solid var(--admin-border); border-radius: .75rem; background: #fff; }
+.booking-settings label { display: block; margin-bottom: .5rem; font-weight: 600; font-size: .95rem; }
+.booking-settings input:not([type=checkbox]), .booking-settings select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--admin-border); border-radius: .5rem; padding: .65rem .75rem; background: #fff; color: var(--admin-dark); font: inherit; }
+.booking-settings input:focus-visible, .booking-settings select:focus-visible, .booking-settings button:focus-visible { outline: 3px solid var(--admin-primary); outline-offset: 2px; }
+.booking-settings .booking-settings-check { display: flex; align-items: center; gap: .6rem; min-height: 36px; }
+.booking-settings-check input { width: 19px; height: 19px; accent-color: var(--admin-primary); flex-shrink: 0; }
+.booking-settings-money { display: flex; align-items: center; gap: .6rem; }
+.booking-settings-money span { font-size: .85rem; color: #64748b; }
+.booking-settings .booking-settings-offer { margin: 1.25rem 0; font-size: 1.05rem; }
+.booking-settings-options { margin: 1.25rem 0; }
+.booking-settings-options legend { font-weight: 700; margin-bottom: .5rem; }
+.booking-settings-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
+.booking-settings-actions .btn { min-height: 44px; white-space: normal; }
+.booking-settings button:disabled { opacity: .5; cursor: default; }
+.booking-settings-status { min-height: 1.5rem; overflow-wrap: anywhere; }
+.booking-settings-status[data-error=true] { color: #b42318; }
+.booking-settings-result { padding: 1rem; border: 1px solid var(--admin-border); border-radius: .75rem; background: #f8fafc; }
+.booking-settings-result h3 { margin: 0 0 .75rem; }
+.booking-settings-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.booking-settings-price { background: #fff; border-radius: .5rem; padding: 1rem; }
+.booking-settings-price h4 { margin: 0 0 .75rem; }
+.booking-settings-price p { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; font-size: .9rem; }
+.booking-settings-price strong { white-space: nowrap; }
+.booking-settings [hidden] { display: none !important; }
+@media (max-width: 560px) {
+    .booking-settings-tariffs, .booking-settings-grid, .booking-settings-results { grid-template-columns: minmax(0, 1fr); }
+    .booking-settings-actions { flex-direction: column; }
+    .booking-settings-actions .btn { width: 100%; }
+    .booking-settings-heading h2 { font-size: 1.35rem; }
+}

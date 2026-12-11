@@ -1,5 +1,6 @@
 Early Booking Cancha Abierta: CanchaBookingPricing/CanchaBookingLifecycle/CanchaBookingStore в application,
 CanchaBookingSettingsService и защищённый API черновика в bootstrap, published/configuration/settings и v1.109 в persistence. AdminTournamentCreationService копирует черновик вместе с новым событием. [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
+Редактор черновика в fragments/cancha-booking-settings.html, cancha-booking-settings.js/CSS; ссылка из карточки и источник копии в форме. Серверный контракт #1906, UI #1907. [Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md).
 JdbcCanchaBookingStore и v1.108 в persistence, CanchaRegistrationPrices в bootstrap.
 Собственная запись и продвижение сохраняют цену и журнал в прежней транзакции;
 отмена ссылается на каноническое событие отмены. Интерфейсы выбора и активация
