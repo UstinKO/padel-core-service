@@ -56,6 +56,7 @@ public class PlayerTelegramMenu {
     private final PlayerTelegramMenuProperties properties;
     private final PlayerTelegramOrganizerContact organizerContact;
     private final PlayerTelegramBookings bookings;
+    private final PlayerTelegramTariffs tariffs;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -199,6 +200,8 @@ public class PlayerTelegramMenu {
                 entry.event().startsAt().format(DATE), Objects.requireNonNullElse(entry.event().clubName(), "—"),
                 messages.text("menu.registration." + entry.registrationStatus(), locale),
                 messages.text("menu.participation." + entry.participationStatus(), locale));
+        text += tariffs.saved(entry.registrationId(), entry.version(), player.getId(), locale)
+                .map(price -> "\n\n" + price).orElse("");
         if (entry.mode() != Mode.INDIVIDUAL) {
             String partner = entry.replacementNeeded() ? messages.text("menu.replacementNeeded", locale)
                     : Objects.requireNonNullElse(entry.partnerName(), messages.text("menu.noPartner", locale));

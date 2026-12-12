@@ -1,3 +1,9 @@
+Тарифы в боте: PlayerTelegramTariffs читает опубликованные цены через CanchaBookingStore;
+PlayerTelegramBookingService.registerTariff проверяет подписанный выбор и вызывает общую регистрацию.
+PlayerTelegramTariffProperties задаёт закрытый по умолчанию допуск и явный список семейной подсказки.
+Все три класса — bootstrap; расчёт и журнал остаются в application/persistence.
+[Контракт](../docs/endpoints/player-telegram.md#тарифы-cancha-abierta), [правила](../docs/early-booking.md#выбор-тарифа-в-telegram).
+
 Early Booking Cancha Abierta: CanchaBookingPricing/CanchaBookingLifecycle/CanchaBookingStore в application,
 CanchaBookingSettingsService и защищённый API черновика в bootstrap, published/configuration/settings и v1.109 в persistence. AdminTournamentCreationService копирует черновик вместе с новым событием. [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
 Редактор черновика в fragments/cancha-booking-settings.html, cancha-booking-settings.js/CSS; ссылка из карточки и источник копии в форме. Серверный контракт #1906, UI #1907. [Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md).

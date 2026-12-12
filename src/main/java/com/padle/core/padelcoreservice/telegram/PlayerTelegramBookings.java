@@ -31,6 +31,7 @@ import java.util.stream.Stream;
 public class PlayerTelegramBookings {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'xxx");
     private final PlayerTelegramBookingService service;
+    private final PlayerTelegramTariffs tariffs;
     private final PlayerTelegramBookingProperties properties;
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramDelivery delivery;
@@ -67,9 +68,10 @@ public class PlayerTelegramBookings {
             if (exception instanceof PlayerTelegramBookingService.Rejected rejected) {
                 tracking.observe(key, actor.orElseThrow().id(), Step.OUTCOME, rejected.reason());
             } else if (!(exception instanceof IllegalArgumentException)
-                    && (data.startsWith("b:v:") || data.startsWith("b:r:"))) {
+                    && (data.startsWith("b:v:") || data.startsWith("b:r:") || data.startsWith("b:q:"))) {
                 tracking.observe(key, actor.orElseThrow().id(), Step.OUTCOME, Reason.EVENT_UNAVAILABLE);
             }
+            if (data.startsWith("b:q:") && refreshTariffs(key, callback, locale, data)) return true;
             send(key + ":unavailable", callback.from().id(), messages.text("booking.unavailable", locale), back(locale));
         }
         return true;
@@ -89,6 +91,10 @@ public class PlayerTelegramBookings {
             if (eventId <= 0) throw new IllegalArgumentException("Неверное мероприятие");
             tracking.observe(key, playerId, Step.EVENT, Reason.NONE);
             card(key, userId, eventId, "", true);
+        } else if (parts.length == 4 && parts[1].equals("p")) {
+            pricedCard(key, userId, Long.parseLong(parts[2], 36), parts[3]);
+        } else if (parts.length == 6 && parts[1].equals("q")) {
+            registerTariff(key, callback, locale, parts, playerId);
         } else if (parts.length == 5 && parts[1].equals("r")) {
             register(key, callback, locale, parts, playerId);
         } else {
@@ -141,12 +147,19 @@ public class PlayerTelegramBookings {
         }
         var locale = review.player().locale();
         var event = review.event();
-        String body = prefix + description(event, locale);
-        var actions = registrationButtons(review, locale);
+        var choices = service.tariffChoices(review);
+        String body = prefix + description(event, locale, tariffs.configured(event));
+        var actions = choices.isEmpty() ? registrationButtons(review, locale) : choices.stream()
+                .map(choice -> List.of(Button.action(tariffs.label(choice.quote().price(), locale) + " — "
+                        + tariffs.amount(choice.quote().price()), "b:p:" + Long.toString(eventId, 36) + ":" + choice.selector())))
+                .toList();
+        if (!choices.isEmpty()) body += "\n\n" + messages.text("booking.tariff.choose", locale)
+                + tariffs.familyHint(event, choices, locale);
         if (Category.PAIRS.matches(event)) {
             body += "\n\n" + messages.text("booking.pairHelp", locale);
         } else if (review.existing()) {
-            body += "\n\n" + messages.text("booking.already", locale);
+            body += "\n\n" + messages.text("booking.already", locale)
+                    + service.savedTariff(review).map(price -> "\n\n" + price).orElse("");
         } else {
             body += "\n\n" + messages.text(review.waitlist() ? "booking.full" : "booking.places", locale,
                     Math.max(0, event.available()));
@@ -169,6 +182,10 @@ public class PlayerTelegramBookings {
     }
 
     private String description(Event event, Locale locale) {
+        return description(event, locale, false);
+    }
+
+    private String description(Event event, Locale locale, boolean choosingTariff) {
         var start = EventSchedule.start(event.fechaInicio(), event.horaInicio(), event.timeZone());
         String category = category(event, locale);
         if (Category.PAIRS.matches(event)) {
@@ -179,7 +196,7 @@ public class PlayerTelegramBookings {
         }
         String deadline = event.deadlineCancelacion() == null
                 ? start.minusHours(24).format(DATE) : event.deadlineCancelacion().atZone(start.getZone()).format(DATE);
-        return messages.text("booking.card", locale, messages.eventName(event.nombre(), locale), start.format(DATE),
+        return messages.text(choosingTariff ? "booking.tariff.card" : "booking.card", locale, messages.eventName(event.nombre(), locale), start.format(DATE),
                 Objects.requireNonNullElse(event.details().clubNombre(), "—"), category,
                 event.precio() == null ? "—" : event.precio().stripTrailingZeros().toPlainString(),
                 Objects.requireNonNullElse(event.moneda(), "ARS"), deadline);
@@ -218,6 +235,65 @@ public class PlayerTelegramBookings {
                 + description(result.event(), locale) + "\n\n" + messages.text("booking.resultHelp", locale);
         send(key, callback.from().id(), body, back(locale));
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(locale));
+    }
+
+    private void pricedCard(String key, long userId, long eventId, String selector) {
+        var priced = service.pricedReview(userId, eventId, selector);
+        var review = priced.registration();
+        if (review.existing() || !review.problemKey().isEmpty()) {
+            card(key, userId, eventId, "", false);
+            return;
+        }
+        var locale = review.player().locale();
+        String body = description(review.event(), locale, true) + "\n\n"
+                + tariffs.reviewSummary(priced.choice().quote().price(), review.waitlist(), locale) + "\n\n"
+                + messages.text(review.waitlist() ? "booking.tariff.reserveHelp" : "booking.tariff.review", locale);
+        send(key, userId, body, List.of(
+                List.of(Button.action(messages.text(review.waitlist() ? "booking.joinReserve" : "booking.tariff.register",
+                        locale, tariffs.amount(priced.choice().quote().price())), priced.actionData())),
+                List.of(button("booking.tariff.change", locale, "b:v:" + Long.toString(eventId, 36))),
+                List.of(Button.link(messages.text("view", locale), eventUrl(review.event())))));
+    }
+
+    private void registerTariff(String key, Callback callback, Locale locale, String[] parts, long playerId) {
+        long eventId = Long.parseLong(parts[2], 36);
+        long issued = Long.parseLong(parts[4], 36);
+        if (eventId <= 0 || issued < 0 || parts[5].isBlank()) throw new IllegalArgumentException("Неверная запись");
+        tracking.observe(key, playerId, Step.ATTEMPT, Reason.NONE);
+        PlayerTelegramBookingService.PricedResult priced;
+        try {
+            priced = service.registerTariff(callback.from().id(), eventId, parts[3], issued, parts[5]);
+        } catch (DataAccessException exception) {
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.TECHNICAL_ERROR);
+            throw exception;
+        }
+        var result = priced.result();
+        if (result.outcome() == PlayerTelegramBookingService.Outcome.CHANGED) {
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.CARD_CHANGED);
+            card(key, callback.from().id(), eventId, messages.text("booking.changed", locale) + "\n\n", false);
+            return;
+        }
+        if (result.outcome() == PlayerTelegramBookingService.Outcome.EXISTING) {
+            tracking.observe(key, playerId, Step.OUTCOME, Reason.ALREADY_REGISTERED);
+        }
+        String state = result.outcome() == PlayerTelegramBookingService.Outcome.EXISTING ? "booking.already"
+                : result.status() == RegistrationStatus.WAITLIST ? "booking.reserved" : "booking.registered";
+        String body = messages.text(state, locale, result.waitlistPosition()) + "\n\n"
+                + description(result.event(), locale, true) + "\n\n"
+                + tariffs.saved(priced.registrationId(), priced.version(), playerId, locale).orElse("") + "\n\n"
+                + messages.text("booking.resultHelp", locale);
+        send(key, callback.from().id(), body, back(locale));
+        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(locale));
+    }
+
+    private boolean refreshTariffs(String key, Callback callback, Locale locale, String data) {
+        try {
+            long eventId = Long.parseLong(data.split(":", -1)[2], 36);
+            card(key + ":updated", callback.from().id(), eventId, messages.text("booking.changed", locale) + "\n\n", false);
+            return true;
+        } catch (AccountException | IllegalArgumentException | ResourceNotFoundException exception) {
+            return false;
+        }
     }
 
     private String eventUrl(Event event) {

@@ -1,0 +1,103 @@
+package com.padle.core.padelcoreservice.telegram;
+
+import com.padle.core.application.registration.CanchaBookingPricing;
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Price;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
+import com.padle.core.application.registration.CanchaBookingStore;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
+import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PlayerTelegramTariffs {
+    private final CanchaBookingStore prices;
+    private final PlayerTelegramTariffProperties properties;
+    private final PlayerTelegramMessages messages;
+
+    public record Choice(String selector, Quote quote) { }
+
+    public boolean configured(Event event) {
+        return PlayerTelegramBookingService.Category.CANCHA.matches(event) && prices.configuration(event.id()).isPresent();
+    }
+
+    public List<Choice> choices(Event event, long playerId, long issued) {
+        if (!properties.allows(playerId) || !PlayerTelegramBookingService.Category.CANCHA.matches(event)) {
+            return List.of();
+        }
+        var at = Instant.ofEpochSecond(issued);
+        var starts = EventSchedule.start(event.fechaInicio(), event.horaInicio(), event.timeZone()).toInstant();
+        return prices.configuration(event.id()).stream().flatMap(configuration -> configuration.tariffs().stream()
+                .filter(row -> row.active() && supported(row.code()))
+                .map(row -> new Choice(selector(row.code()), new Quote(event.id(), Channel.TELEGRAM,
+                        CanchaBookingPricing.calculate(configuration, row.code(), Channel.TELEGRAM, starts, at, true), at))))
+                .toList();
+    }
+
+    public Choice choice(Event event, long playerId, String selector, long issued) {
+        return choices(event, playerId, issued).stream().filter(row -> row.selector().equals(selector))
+                .findFirst().orElseThrow(() -> new AccountException(HttpStatus.CONFLICT, "TELEGRAM_BOOKING_UNAVAILABLE"));
+    }
+
+    public String label(Price price, Locale locale) {
+        return messages.text("booking.tariff." + selector(price.tariffCode()), locale);
+    }
+
+    public String amount(Price price) {
+        return price.finalAmount().stripTrailingZeros().toPlainString() + " " + price.currency();
+    }
+
+    public String reviewSummary(Price price, boolean preliminary, Locale locale) {
+        return summary(price, preliminary ? "booking.tariff.preliminary" : "booking.tariff.quote", locale);
+    }
+
+    public String summary(Price price, boolean preliminary, Locale locale) {
+        return summary(price, preliminary ? "booking.tariff.preliminary" : "booking.tariff.fixed", locale);
+    }
+
+    private String summary(Price price, String key, Locale locale) {
+        String text = messages.text(key, locale, label(price, locale), amount(price));
+        if (price.earlyBooking()) {
+            text += "\n" + messages.text("booking.tariff.discount", locale,
+                    price.standardAmount().stripTrailingZeros().toPlainString() + " " + price.currency());
+        }
+        return text;
+    }
+
+    public Optional<String> saved(long registrationId, long version, long playerId, Locale locale) {
+        return prices.cycle(registrationId, version).filter(cycle -> cycle.playerId() == playerId)
+                .filter(cycle -> supported(cycle.price().tariffCode()))
+                .map(cycle -> summary(cycle.price(), cycle.fixedAt() == null
+                        && cycle.status() == RegistrationStatus.WAITLIST, locale));
+    }
+
+    public String familyHint(Event event, List<Choice> choices, Locale locale) {
+        return properties.familyHintFor(event.id()) && choices.stream().anyMatch(row -> row.selector().equals("5"))
+                ? "\n\n" + messages.text("booking.tariff.family", locale) : "";
+    }
+
+    private static boolean supported(String code) {
+        return CanchaBookingPricing.THREE_HOURS.equals(code) || CanchaBookingPricing.FIVE_HOURS.equals(code);
+    }
+
+    private static String selector(String code) {
+        return switch (code) {
+            case CanchaBookingPricing.THREE_HOURS -> "3";
+            case CanchaBookingPricing.FIVE_HOURS -> "5";
+            default -> throw new IllegalArgumentException("Неподдерживаемый тариф Telegram");
+        };
+    }
+}
