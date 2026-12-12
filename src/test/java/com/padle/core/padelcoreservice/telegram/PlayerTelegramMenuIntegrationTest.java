@@ -13,6 +13,9 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.CanchaBookingStore;
+import com.padle.core.application.registration.CanchaBookingPricing;
+import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -86,6 +89,8 @@ class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramBookingProperties bookingProperties;
     @Autowired PlayerTelegramProperties telegramProperties;
     @Autowired PlayerTelegramBookingService bookingService;
+    @Autowired CanchaBookingStore prices;
+    @MockitoBean PlayerTelegramTariffProperties tariffProperties;
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
     @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
@@ -756,6 +761,232 @@ class PlayerTelegramMenuIntegrationTest {
         click(valid);
         assertThat(last().text()).contains("Сейчас записаться");
         assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3,THREE_HOURS,30000,3 часа", "5,FIVE_HOURS,40000,5 часов"})
+    void selectedTariffIsFixedInRealRegistrationAndShownInOwnMenu(String selector, String code, String amount, String label) {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(last().text()).contains("Семейный тариф", "50 000 песо");
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null && button.callbackData().startsWith("b:r:"));
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        assertThat(last().text()).contains(label, amount + " ARS").doesNotContain("1000 ARS", "Стоимость зафиксирована");
+        String action = buttonStarting("b:q:").callbackData();
+        assertThat(action.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(64);
+        click(action);
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().tariffCode()).isEqualTo(code);
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo(amount);
+        assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
+        assertThat(cycle.fixedAt()).isNotNull();
+        assertThat(last().text()).contains(label, amount + " ARS");
+        assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        click(view);
+        assertThat(last().text()).contains(label, amount + " ARS").doesNotContain("1000 ARS");
+        click(action);
+        assertThat(last().text()).contains("уже записан");
+        assertThat(prices.cycles(event.getId())).hasSize(1);
+        click("m:events:0");
+        click(buttonStarting("m:v:" + Long.toString(saved.getId(), 36) + ":").callbackData());
+        assertThat(last().text()).contains(label, amount + " ARS");
+        tournamentService.cancelRegistration(event.getId(), player.getId(), "fixture cancellation");
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(saved.getIsActive()).isFalse();
+        click(view);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(prices.cycles(event.getId())).hasSize(2);
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+        assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
+    }
+
+    @Test void draftDoesNotEnableTariffSelectionOrChangeLegacyPrice() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), true);
+        connect(player);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null && button.callbackData().startsWith("b:p:"));
+        click(buttonStarting("b:r:").callbackData());
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        assertThat(prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow().price().tariffCode())
+                .isEqualTo(CanchaBookingPricing.STANDARD);
+        assertThat(prices.configuration(event.getId())).isEmpty();
+    }
+
+    @Test void tariffPriceChangeAndTamperedSelectionRequireAnotherReview() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        String action = buttonStarting("b:q:").callbackData();
+        click(action.replace(":5:", ":3:"));
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        var revised = new CanchaBookingPricing.Configuration(2, List.of(
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("30000"), "ARS", true),
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal("45000"), "ARS", true)),
+                CanchaBookingPricing.Offer.disabled());
+        prices.configure(event.getId(), 1, revised, event.getOwnerId(), Instant.now());
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(buttons()).anyMatch(button -> button.text().contains("45000 ARS"));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        click(view);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(last().text()).contains("45000 ARS");
+    }
+
+    @Test void tariffQuoteCannotBeForwardedAndInactiveTariffCannotBeBooked() {
+        var event = row("ru").getTournament();
+        var first = bookingPlayer("ru");
+        enableTariffs(event, first, CanchaBookingPricing.Offer.disabled(), false);
+        connect(first);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":5";
+        click(select);
+        String action = buttonStarting("b:q:").callbackData();
+        var second = bookingPlayer("ru");
+        when(tariffProperties.allows(second.getId())).thenReturn(true);
+        userId = IDS.incrementAndGet();
+        connect(second);
+        assertThat(bookingService.actor(userId)).hasValueSatisfying(profile -> assertThat(profile.id()).isEqualTo(second.getId()));
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        click(select);
+        String ownAction = buttonStarting("b:q:").callbackData();
+        click(ownAction.substring(0, ownAction.lastIndexOf(':') + 1) + "forged-signature");
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        var tariffs = List.of(
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("30000"), "ARS", true),
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal("40000"), "ARS", false));
+        prices.configure(event.getId(), 1, new CanchaBookingPricing.Configuration(2, tariffs,
+                CanchaBookingPricing.Offer.disabled()), event.getOwnerId(), Instant.now());
+        click(ownAction);
+        assertThat(buttons()).noneMatch(button -> select.equals(button.callbackData()));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), first.getId())).isEmpty();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), second.getId())).isEmpty();
+    }
+
+    @Test void eligibleEarlyPriceIsSavedWithTelegramChannelWithoutChangingPayment() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = new CanchaBookingPricing.Offer(true, new BigDecimal("10"), null,
+                Instant.now().plusSeconds(3600), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
+        enableTariffs(event, player, offer, false);
+        connect(player);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertThat(last().text()).contains("36000 ARS", "40000 ARS").doesNotContain("Стоимость зафиксирована");
+        click(buttonStarting("b:q:").callbackData());
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo("36000");
+        assertThat(cycle.price().earlyBooking()).isTrue();
+        assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
+        assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS");
+    }
+
+    @Test void tariffDeadlineAndOldQuoteAreRecheckedWithoutClientPrice() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = new CanchaBookingPricing.Offer(true, new BigDecimal("10"), null,
+                Instant.now().minusSeconds(5), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
+        enableTariffs(event, player, offer, false);
+        connect(player);
+        var target = AopTestUtils.getUltimateTargetObject(bookingService);
+        PlayerTelegramBookingService.PricedReview old = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
+                event.getId().longValue(), "3", Instant.now().minusSeconds(10).getEpochSecond());
+        assertThat(old).isNotNull();
+        assertThat(old.choice().quote().price().finalAmount()).isEqualByComparingTo("27000");
+        click(old.actionData());
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        PlayerTelegramBookingService.PricedReview expired = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
+                event.getId().longValue(), "3", Instant.now().minusSeconds(901).getEpochSecond());
+        assertThat(expired).isNotNull();
+        click(expired.actionData());
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void tariffPilotAndLinkSessionAreCheckedAgainAndNoLegacyButtonIsOffered() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":3";
+        click(select);
+        String action = buttonStarting("b:q:").callbackData();
+        jdbc.update("UPDATE player_telegram_connections SET linked_at=linked_at+INTERVAL '1 second' WHERE player_id=?", player.getId());
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        click(select);
+        action = buttonStarting("b:q:").callbackData();
+        when(tariffProperties.allows(player.getId())).thenReturn(false);
+        click(action);
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && (button.callbackData().startsWith("b:r:") || button.callbackData().startsWith("b:q:")));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void reserveTariffPriceIsPreliminaryAndRegistrationRollsBackWithPriceAndStatistics() {
+        var event = row("ru").getTournament();
+        event.setCupoMax(1);
+        tournaments.saveAndFlush(event);
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertThat(last().text()).contains("Предварительная стоимость", "по очереди");
+        var parts = buttonStarting("b:q:").callbackData().split(":");
+        entityManager.flush();
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            var savepoint = connection.setSavepoint();
+            var result = bookingService.registerTariff(userId, event.getId(), parts[3], Long.parseLong(parts[4], 36), parts[5]);
+            entityManager.flush();
+            assertThat(result.result().status()).isEqualTo(RegistrationStatus.WAITLIST);
+            assertThat(prices.cycle(result.registrationId(), result.version()).orElseThrow().fixedAt()).isNull();
+            connection.rollback(savepoint);
+            entityManager.clear();
+            // ConnectionCallback<Void> требует null после проверки отката.
+            return null;
+        });
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(prices.cycles(event.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"es,3 horas,Tarifa familiar", "en,3 hours,Family rate"})
+    void tariffLanguageComesFromProfileAndFamilyHintIsExplicitlyScoped(String language, String label, String hint) {
+        var event = row(language).getTournament();
+        var player = bookingPlayer(language);
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(buttons()).anyMatch(button -> button.text().contains(label));
+        assertThat(last().text()).doesNotContain(hint);
+        when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
+        click(view);
+        assertThat(last().text()).contains(hint);
+    }
+
+    private void enableTariffs(Tournament event, PlayerPadel player, CanchaBookingPricing.Offer offer, boolean draft) {
+        when(tariffProperties.allows(player.getId())).thenReturn(true);
+        var configuration = new CanchaBookingPricing.Configuration(1, CanchaBookingPricing.standardTariffs(), offer);
+        if (draft) prices.saveDraft(event.getId(), 0, configuration, event.getOwnerId(), Instant.now());
+        else prices.configure(event.getId(), 0, configuration, event.getOwnerId(), Instant.now());
     }
 
     private PlayerPadel bookingPlayer(String language) {

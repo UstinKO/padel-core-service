@@ -252,6 +252,11 @@ telegram:
       enabled: ${TELEGRAM_PLAYERS_BOOKING_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_PILOT_ENABLED:true}
       pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_PILOT_PLAYER_ID:}
+      tariffs:
+        enabled: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_ENABLED:false}
+        pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_PILOT_ENABLED:true}
+        pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_PILOT_PLAYER_ID:}
+        family-event-ids: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_FAMILY_EVENT_IDS:}
     receipts:
       enabled: ${TELEGRAM_PLAYERS_RECEIPTS_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_RECEIPTS_PILOT_ENABLED:true}

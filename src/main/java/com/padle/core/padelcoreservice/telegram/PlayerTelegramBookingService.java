@@ -6,6 +6,7 @@ import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -47,6 +48,7 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class PlayerTelegramBookingService {
     private final PlayerTelegramBookingStatistics statistics;
+    private final PlayerTelegramTariffs tariffs;
     private static final long QUOTE_SECONDS = 15 * 60;
     private final PublicTournamentCatalog catalog;
     private final TournamentCardStore tournaments;
@@ -77,6 +79,8 @@ public class PlayerTelegramBookingService {
     public record Page(List<Event> events, int page, int pages) {}
     public record Review(Profile player, Event event, boolean existing, boolean waitlist,
                          String problemKey, String actionData) {}
+    public record PricedReview(Review registration, PlayerTelegramTariffs.Choice choice, String actionData) { }
+    public record PricedResult(Result result, long registrationId, long version) { }
     public enum Outcome { CREATED, EXISTING, CHANGED }
     public record Result(Outcome outcome, Event event, RegistrationStatus status, Integer waitlistPosition) {}
 
@@ -174,6 +178,76 @@ public class PlayerTelegramBookingService {
         return new Result(Outcome.CREATED, current.event(), saved.getStatus(), saved.getWaitlistPosition());
     }
 
+    public List<PlayerTelegramTariffs.Choice> tariffChoices(Review review) {
+        if (review.existing() || !review.problemKey().isEmpty()) return List.of();
+        return tariffs.choices(review.event(), review.player().id(), Instant.now().getEpochSecond());
+    }
+
+    public Optional<String> savedTariff(Review review) {
+        if (!review.existing()) return Optional.empty();
+        return registrations.forPlayer(review.event().id(), review.player().id())
+                .filter(row -> Boolean.TRUE.equals(row.isActive()))
+                .flatMap(row -> tariffs.saved(row.id(), row.cancellationVersion(), review.player().id(), review.player().locale()));
+    }
+
+    public PricedReview pricedReview(long userId, long eventId, String selector) {
+        return pricedReview(userId, eventId, selector, Instant.now().getEpochSecond());
+    }
+
+    private PricedReview pricedReview(long userId, long eventId, String selector, long issued) {
+        var review = review(userId, eventId, issued);
+        var choice = tariffs.choice(review.event(), review.player().id(), selector, issued);
+        String token = signature(review.actionData() + ":" + choice.quote());
+        String data = "b:q:" + Long.toString(eventId, 36) + ":" + selector + ":"
+                + Long.toString(issued, 36) + ":" + token;
+        return new PricedReview(review, choice, data);
+    }
+
+    @Transactional
+    public PricedResult registerTariff(long userId, long eventId, String selector, long issued, String token) {
+        connections.guardConnections();
+        var player = actor(userId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        tournaments.lock(eventId).orElseThrow(PlayerTelegramBookingService::unavailable);
+        var current = review(userId, eventId, issued);
+        var existing = registrations.forPlayer(eventId, player.id()).filter(row -> Boolean.TRUE.equals(row.isActive()));
+        if (existing.isPresent()) {
+            var row = existing.orElseThrow();
+            return new PricedResult(new Result(Outcome.EXISTING, current.event(), row.status(), row.waitlistPosition()),
+                    row.id(), row.cancellationVersion());
+        }
+        long age = Instant.now().getEpochSecond() - issued;
+        if (age < 0 || age > QUOTE_SECONDS) return changed(current.event());
+        var priced = pricedReview(userId, eventId, selector, issued);
+        if (!matchesCurrentQuote(priced, token)) return changed(current.event());
+        if (!current.problemKey().isEmpty()) throw new Rejected(reason(current));
+        var saved = tournamentService.registerPlayerFromTelegramWithPrice(eventId, player.id(), priced.choice().quote());
+        statistics.created(new PlayerTelegramBookingStatistics.Created(saved.getId(), saved.getCancellationVersion(),
+                player.id(), saved.getStatus()));
+        return new PricedResult(new Result(Outcome.CREATED, current.event(), saved.getStatus(), saved.getWaitlistPosition()),
+                saved.getId(), saved.getCancellationVersion());
+    }
+
+    private boolean matchesCurrentQuote(PricedReview priced, String token) {
+        String expected = priced.actionData().substring(priced.actionData().lastIndexOf(':') + 1);
+        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+            return false;
+        }
+        var now = Instant.now();
+        var review = priced.registration();
+        var latest = tariffs.choice(review.event(), review.player().id(), priced.choice().selector(),
+                now.getEpochSecond()).quote();
+        try {
+            priced.choice().quote().requireCurrent(latest.price(), now);
+            return true;
+        } catch (CanchaBookingPricing.Rejected rejected) {
+            return false;
+        }
+    }
+
+    private PricedResult changed(Event event) {
+        return new PricedResult(new Result(Outcome.CHANGED, event, RegistrationStatus.CANCELLED, null), 0, 0);
+    }
+
     private List<Event> listed() {
         var today = LocalDate.now(EventSchedule.zone(null)).minusDays(1);
         var now = Instant.now();
@@ -189,6 +263,9 @@ public class PlayerTelegramBookingService {
         var category = Optional.ofNullable(event.categoriaNivel()).map(Nivel::valueOf).orElse(Nivel.SIN_ESPECIFICAR);
         var verdict = TournamentLevelPolicy.evaluate(event.tipo(), category, player.nivelJugador()).verdict();
         if (verdict != TournamentLevelPolicy.Verdict.ALLOWED) return "booking.levelRequired";
+        if (tariffs.configured(event) && tariffs.choices(event, player.id(), Instant.now().getEpochSecond()).isEmpty()) {
+            return "booking.tariff.unavailable";
+        }
         return event.cupoMax() == null || event.cupoMax() <= 0 ? "booking.unavailable" : "";
     }
 
