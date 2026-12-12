@@ -263,7 +263,7 @@ public class PlayerTelegramBookingService {
         var category = Optional.ofNullable(event.categoriaNivel()).map(Nivel::valueOf).orElse(Nivel.SIN_ESPECIFICAR);
         var verdict = TournamentLevelPolicy.evaluate(event.tipo(), category, player.nivelJugador()).verdict();
         if (verdict != TournamentLevelPolicy.Verdict.ALLOWED) return "booking.levelRequired";
-        if (tariffs.configured(event) && tariffs.choices(event, player.id(), Instant.now().getEpochSecond()).isEmpty()) {
+        if (tariffs.configured(event, player.id()) && tariffs.choices(event, player.id(), Instant.now().getEpochSecond()).isEmpty()) {
             return "booking.tariff.unavailable";
         }
         return event.cupoMax() == null || event.cupoMax() <= 0 ? "booking.unavailable" : "";

@@ -30,8 +30,8 @@ public class PlayerTelegramTariffs {
 
     public record Choice(String selector, Quote quote) { }
 
-    public boolean configured(Event event) {
-        return PlayerTelegramBookingService.Category.CANCHA.matches(event) && prices.configuration(event.id()).isPresent();
+    public boolean configured(Event event, long playerId) {
+        return PlayerTelegramBookingService.Category.CANCHA.matches(event) && prices.configuration(event.id(), playerId, Channel.TELEGRAM).isPresent();
     }
 
     public List<Choice> choices(Event event, long playerId, long issued) {
@@ -40,7 +40,7 @@ public class PlayerTelegramTariffs {
         }
         var at = Instant.ofEpochSecond(issued);
         var starts = EventSchedule.start(event.fechaInicio(), event.horaInicio(), event.timeZone()).toInstant();
-        return prices.configuration(event.id()).stream().flatMap(configuration -> configuration.tariffs().stream()
+        return prices.configuration(event.id(), playerId, Channel.TELEGRAM).stream().flatMap(configuration -> configuration.tariffs().stream()
                 .filter(row -> row.active() && supported(row.code()))
                 .map(row -> new Choice(selector(row.code()), new Quote(event.id(), Channel.TELEGRAM,
                         CanchaBookingPricing.calculate(configuration, row.code(), Channel.TELEGRAM, starts, at, true), at))))

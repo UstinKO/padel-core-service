@@ -1,3 +1,9 @@
+Персональная публикация тарифов: CanchaBookingStore.configuration(event,player,channel)
+и publishPilot; JdbcCanchaBookingStore / v1.110 хранят точную версию отдельно от
+общего published. CanchaBookingLifecycle проверяет доверенный профиль и исходный
+канал, PlayerTelegramTariffs читает ту же область. WEB/другие игроки не меняются.
+[Правила](../docs/early-booking.md#персональная-публикация-пилота).
+
 Тарифы в боте: PlayerTelegramTariffs читает опубликованные цены через CanchaBookingStore;
 PlayerTelegramBookingService.registerTariff проверяет подписанный выбор и вызывает общую регистрацию.
 PlayerTelegramTariffProperties задаёт закрытый по умолчанию допуск и явный список семейной подсказки.

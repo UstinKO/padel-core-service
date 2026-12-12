@@ -808,6 +808,37 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
     }
 
+    @Test void personalPublicationShowsTariffsOnlyToItsTelegramProfile() {
+        var event = row("ru").getTournament();
+        var target = bookingPlayer("ru");
+        enableTariffs(event, target, CanchaBookingPricing.Offer.disabled(), true);
+        prices.publishPilot(event.getId(), 1, target.getId(), event.getOwnerId(), Instant.now());
+        connect(target);
+        long targetUser = userId;
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":5";
+        click(view);
+        assertThat(buttons()).anyMatch(button -> select.equals(button.callbackData()));
+        click(select);
+        String targetAction = buttonStarting("b:q:").callbackData();
+        var other = bookingPlayer("ru");
+        when(tariffProperties.allows(other.getId())).thenReturn(true);
+        userId = IDS.incrementAndGet();
+        connect(other);
+        click(targetAction);
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), other.getId())).isEmpty();
+        click(view);
+        assertThat(buttons()).noneMatch(button -> select.equals(button.callbackData()));
+        click(buttonStarting("b:r:").callbackData());
+        var normal = registrations.findByTournamentIdAndPlayerId(event.getId(), other.getId()).orElseThrow();
+        assertThat(prices.cycle(normal.getId(), 0).orElseThrow().price().tariffCode()).isEqualTo(CanchaBookingPricing.STANDARD);
+        userId = targetUser;
+        click(select);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(last().text()).contains("5 часов", "40000 ARS");
+        assertThat(prices.configuration(event.getId())).isEmpty();
+    }
+
     @Test void draftDoesNotEnableTariffSelectionOrChangeLegacyPrice() {
         var event = row("ru").getTournament();
         var player = bookingPlayer("ru");

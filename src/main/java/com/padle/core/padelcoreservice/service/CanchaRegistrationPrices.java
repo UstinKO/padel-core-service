@@ -27,7 +27,7 @@ class CanchaRegistrationPrices {
     private final CanchaBookingLifecycle pricing;
     private final MessageSource messages;
 
-    Optional<Prepared> prepare(TournamentCard event, Quote quote, Channel channel) {
+    Optional<Prepared> prepare(TournamentCard event, Quote quote, Channel channel, long playerId) {
         if (!supported(event)) {
             if (quote != null) {
                 throw new TournamentRegistrationException(text("registration.pricing.unavailable"));
@@ -35,7 +35,7 @@ class CanchaRegistrationPrices {
             return Optional.empty();
         }
         try {
-            return Optional.of(pricing.prepare(event(event), quote, channel));
+            return Optional.of(pricing.prepare(event(event), quote, channel, playerId));
         } catch (Rejected rejected) {
             String key = switch (rejected.problem()) {
                 case SELECTION_REQUIRED -> "registration.pricing.selectionRequired";

@@ -74,18 +74,52 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
         return jdbc.query("""
                 SELECT * FROM cancha_booking_configurations WHERE event_id = :event
                   AND (NOT :publishedOnly OR published) ORDER BY revision DESC LIMIT 1
-                """, Map.of("event", eventId, "publishedOnly", publishedOnly), (rs, row) -> {
-            long revision = rs.getLong("revision");
-            var tariffs = jdbc.query("""
-                    SELECT * FROM cancha_booking_tariffs WHERE event_id = :event AND revision = :revision ORDER BY code
-                    """, Map.of("event", eventId, "revision", revision), (tariff, index) -> new Tariff(
-                    tariff.getString("code"), tariff.getInt("duration_minutes"), tariff.getBigDecimal("amount"),
-                    tariff.getString("currency"), tariff.getBoolean("active")));
-            Set<Channel> channels = csv(rs.getString("channels")).stream().map(Channel::valueOf).collect(Collectors.toSet());
-            return new Configuration(revision, tariffs, new Offer(rs.getBoolean("enabled"), rs.getBigDecimal("percentage"),
-                    rs.getObject("hours_before", Integer.class), instant(rs, "ends_at"), channels,
-                    csv(rs.getString("tariff_codes"))));
-        }).stream().findFirst();
+                """, Map.of("event", eventId, "publishedOnly", publishedOnly),
+                (rs, row) -> configuration(rs, eventId)).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Configuration> configuration(long eventId, long playerId, Channel channel) {
+        if (channel != Channel.TELEGRAM || playerId <= 0) return configuration(eventId);
+        return jdbc.query("""
+                SELECT c.* FROM cancha_booking_configurations c
+                JOIN cancha_booking_pilot_publications p ON p.event_id=c.event_id AND p.revision=c.revision
+                WHERE p.event_id=:event AND p.player_id=:player ORDER BY p.revision DESC LIMIT 1
+                """, Map.of("event", eventId, "player", playerId), (rs, row) -> configuration(rs, eventId))
+                .stream().findFirst().or(() -> configuration(eventId));
+    }
+
+    private Configuration configuration(ResultSet rs, long eventId) throws SQLException {
+        long revision = rs.getLong("revision");
+        var tariffs = jdbc.query("""
+                SELECT * FROM cancha_booking_tariffs WHERE event_id = :event AND revision = :revision ORDER BY code
+                """, Map.of("event", eventId, "revision", revision), (tariff, index) -> new Tariff(
+                tariff.getString("code"), tariff.getInt("duration_minutes"), tariff.getBigDecimal("amount"),
+                tariff.getString("currency"), tariff.getBoolean("active")));
+        Set<Channel> channels = csv(rs.getString("channels")).stream().map(Channel::valueOf).collect(Collectors.toSet());
+        return new Configuration(revision, tariffs, new Offer(rs.getBoolean("enabled"), rs.getBigDecimal("percentage"),
+                rs.getObject("hours_before", Integer.class), instant(rs, "ends_at"), channels,
+                csv(rs.getString("tariff_codes"))));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publishPilot(long eventId, long expectedRevision, long playerId, long actorId, Instant at) {
+        var event = jdbc.queryForList("""
+                SELECT id FROM tournaments_db WHERE id=:event AND tipo='CANCHA_ABIERTA'
+                  AND modalidad<>'DOBLES' FOR UPDATE
+                """, Map.of("event", eventId), Long.class);
+        if (event.isEmpty() || playerId <= 0 || actorId <= 0 || expectedRevision <= 0) {
+            throw new IllegalArgumentException("Некорректная персональная публикация");
+        }
+        if (settings(eventId).map(Configuration::revision).orElse(0L) != expectedRevision) {
+            throw new IllegalStateException("Версия настроек изменилась");
+        }
+        jdbc.update("""
+                INSERT INTO cancha_booking_pilot_publications(event_id,player_id,revision,actor_id,published_at)
+                VALUES (:event,:player,:revision,:actor,:at) ON CONFLICT DO NOTHING
+                """, new MapSqlParameterSource().addValue("event", eventId).addValue("player", playerId)
+                .addValue("revision", expectedRevision).addValue("actor", actorId).addValue("at", timestamp(at)));
     }
 
     @Override

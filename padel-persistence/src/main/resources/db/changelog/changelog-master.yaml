@@ -342,3 +342,6 @@ databaseChangeLog:
   - include:
       file: versions/v1.109-cancha-booking-drafts.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.110-cancha-personal-publication.yaml
+      relativeToChangelogFile: true

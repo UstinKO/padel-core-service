@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.110-cancha-personal-publication
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE cancha_booking_pilot_publications (
+                event_id BIGINT NOT NULL,
+                player_id BIGINT NOT NULL CHECK (player_id > 0),
+                revision BIGINT NOT NULL CHECK (revision > 0),
+                actor_id BIGINT NOT NULL CHECK (actor_id > 0),
+                published_at TIMESTAMPTZ NOT NULL,
+                PRIMARY KEY (event_id, player_id, revision),
+                FOREIGN KEY (event_id, revision) REFERENCES cancha_booking_configurations(event_id, revision)
+              );
