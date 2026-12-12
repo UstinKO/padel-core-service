@@ -13,7 +13,9 @@ import java.util.UUID;
 /** Хранение цены и истории цикла в транзакции изменения состава. */
 public interface CanchaBookingStore {
     Optional<Configuration> configuration(long eventId);
+    Optional<Configuration> configuration(long eventId, long playerId, Channel channel);
     Optional<Configuration> settings(long eventId);
+    void publishPilot(long eventId, long expectedRevision, long playerId, long actorId, Instant at);
     void configure(long eventId, long expectedRevision, Configuration configuration, long actorId, Instant at);
     void saveDraft(long eventId, long expectedRevision, Configuration configuration, long actorId, Instant at);
     Optional<Cycle> cycle(long registrationId, long version);

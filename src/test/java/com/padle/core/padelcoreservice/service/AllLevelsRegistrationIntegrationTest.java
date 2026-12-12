@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.application.registration.CanchaBookingLifecycle;
 import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
@@ -37,6 +38,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
@@ -150,6 +152,91 @@ class AllLevelsRegistrationIntegrationTest {
                 .isInstanceOf(TournamentRegistrationException.class);
         assertThatThrownBy(() -> event(TournamentType.AMERICANO, GenderFormat.MIXTO, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void personalPublicationDoesNotChangeWebsiteOrAnotherTelegramPlayer() {
+        var event = cancha();
+        var target = player(Nivel.C6);
+        var other = player(Nivel.C6);
+        pilotDraft(event, 1, "40000");
+        bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now());
+        assertThat(bookingStore.configuration(event.getId())).isEmpty();
+        assertThat(bookingStore.configuration(event.getId(), target.getId(), Channel.WEB)).isEmpty();
+        assertThat(bookingStore.configuration(event.getId(), other.getId(), Channel.TELEGRAM)).isEmpty();
+        var selected = pricing.review(priceEvent(event), CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM, target.getId());
+        assertThatThrownBy(() -> individual.registerPlayerFromTelegramWithPrice(event.getId(), other.getId(), selected))
+                .isInstanceOf(TournamentRegistrationException.class);
+        assertThatThrownBy(() -> individual.registerPlayerWithPrice(event.getId(), target.getId(), selected))
+                .isInstanceOf(TournamentRegistrationException.class);
+        var web = individual.registerPlayer(event.getId(), target.getId());
+        assertThat(bookingStore.cycle(web.getId(), web.getCancellationVersion()).orElseThrow().price().tariffCode())
+                .isEqualTo(CanchaBookingPricing.STANDARD);
+        individual.cancelRegistration(event.getId(), target.getId(), "fixture cancellation");
+        var normal = individual.registerPlayerFromTelegram(event.getId(), other.getId());
+        assertThat(bookingStore.cycle(normal.getId(), 0).orElseThrow().price().tariffCode())
+                .isEqualTo(CanchaBookingPricing.STANDARD);
+        var own = individual.registerPlayerFromTelegramWithPrice(event.getId(), target.getId(), selected);
+        assertThat(bookingStore.cycle(own.getId(), own.getCancellationVersion()).orElseThrow().price().finalAmount())
+                .isEqualByComparingTo("40000");
+        assertThat(payments.findByRegistrationId(own.getId())).isEmpty();
+    }
+
+    @Test
+    void newDraftDoesNotChangePersonalPublicationAndRepublishingChangesQuote() {
+        var event = cancha();
+        var target = player(Nivel.C6);
+        pilotDraft(event, 1, "40000");
+        bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now());
+        bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cancha_booking_pilot_publications WHERE event_id=?",
+                Long.class, event.getId())).isEqualTo(1);
+        var selected = pricing.review(priceEvent(event), CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM, target.getId());
+        pilotDraft(event, 2, "45000");
+        assertThat(pricing.prepare(priceEvent(event), selected, Channel.TELEGRAM, target.getId()).price().finalAmount())
+                .isEqualByComparingTo("40000");
+        bookingStore.publishPilot(event.getId(), 2, target.getId(), 1, Instant.now());
+        assertThatThrownBy(() -> pricing.prepare(priceEvent(event), selected, Channel.TELEGRAM, target.getId()))
+                .isInstanceOf(CanchaBookingPricing.Rejected.class);
+        assertThat(bookingStore.configuration(event.getId(), target.getId(), Channel.TELEGRAM).orElseThrow().revision())
+                .isEqualTo(2);
+        assertThat(bookingStore.configuration(event.getId())).isEmpty();
+        assertThatThrownBy(() -> bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now()))
+                .isInstanceOf(InvalidDataAccessApiUsageException.class).hasRootCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void personalReserveUsesItsOwnPublishedPriceOnPromotion() {
+        var event = cancha();
+        event.setCupoMax(1);
+        events.saveAndFlush(event);
+        var main = player(Nivel.C6);
+        var target = player(Nivel.C6);
+        pilotDraft(event, 1, "40000");
+        bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now());
+        individual.registerPlayer(event.getId(), main.getId());
+        var selected = pricing.review(priceEvent(event), CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM, target.getId());
+        var reserve = individual.registerPlayerFromTelegramWithPrice(event.getId(), target.getId(), selected);
+        assertThat(bookingStore.cycle(reserve.getId(), 0).orElseThrow().fixedAt()).isNull();
+        pilotDraft(event, 2, "45000");
+        bookingStore.publishPilot(event.getId(), 2, target.getId(), 1, Instant.now());
+        individual.cancelRegistration(event.getId(), main.getId(), "fixture cancellation");
+        var promoted = bookingStore.cycle(reserve.getId(), 0).orElseThrow();
+        assertThat(promoted.status()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(promoted.price().finalAmount()).isEqualByComparingTo("45000");
+        assertThat(promoted.fixedAt()).isNotNull();
+        assertThat(payments.findByRegistrationId(reserve.getId())).isEmpty();
+    }
+
+    private void pilotDraft(Tournament event, long revision, String fiveAmount) {
+        var tariffs = List.of(new Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("30000"), "ARS", true),
+                new Tariff(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal(fiveAmount), "ARS", true));
+        bookingStore.saveDraft(event.getId(), revision - 1, new Configuration(revision, tariffs, Offer.disabled()), 1, Instant.now());
+    }
+
+    private CanchaBookingLifecycle.Event priceEvent(Tournament event) {
+        return new CanchaBookingLifecycle.Event(event.getId(), EventSchedule.start(event.getFechaInicio(),
+                event.getHoraInicio(), event.getTimeZone()).toInstant(), event.getPrecio(), event.getMoneda(), 300);
     }
 
     @Test

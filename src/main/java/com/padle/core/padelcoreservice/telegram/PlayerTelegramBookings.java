@@ -148,7 +148,7 @@ public class PlayerTelegramBookings {
         var locale = review.player().locale();
         var event = review.event();
         var choices = service.tariffChoices(review);
-        String body = prefix + description(event, locale, tariffs.configured(event));
+        String body = prefix + description(event, locale, tariffs.configured(event, review.player().id()));
         var actions = choices.isEmpty() ? registrationButtons(review, locale) : choices.stream()
                 .map(choice -> List.of(Button.action(tariffs.label(choice.quote().price(), locale) + " — "
                         + tariffs.amount(choice.quote().price()), "b:p:" + Long.toString(eventId, 36) + ":" + choice.selector())))

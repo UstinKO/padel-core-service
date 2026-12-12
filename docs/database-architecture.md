@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.109
+> **Версия схемы:** v1.110
 
 ## Цена и история Cancha Abierta
 
@@ -9,11 +9,14 @@
 Миграция v1.109 добавляет published: API настроек сохраняет новые версии как
 черновики (false), не меняя опубликованное предложение. Прежние конфигурации
 сохраняют публикацию. settings читает последнюю версию, configuration — опубликованную.
+Миграция v1.110 добавляет отдельные персональные публикации: точная версия только
+для одного игрока и канала TELEGRAM, без изменения общего published.
 
 | Таблица | Колонки и назначение |
 |---|---|
 | `cancha_booking_configurations` | PK `event_id/revision`; `enabled` с DEFAULT false, `percentage`, ровно одно из `hours_before/ends_at`; `channels`, `tariff_codes`, `actor_id`, `created_at`. Настройки каждой версии неизменяемы, FK на мероприятие |
 | `cancha_booking_tariffs` | PK `event_id/revision/code`; `duration_minutes`, `amount`, `currency`, `active`; FK на версию конфигурации. Использованный код сохраняется при отключении тарифа |
+| `cancha_booking_pilot_publications` | PK `event_id/player_id/revision`; FK на точную версию настроек, `actor_id`, `published_at`. Последний опубликованный факт одного игрока применяется только к TELEGRAM; новый черновик не меняет его |
 | `cancha_booking_cycles` | PK `registration_id/registration_version`; `event_id`, `player_id`, `registered_at`, `starts_at`, `channel`, `status`; снимок `tariff_code/duration_minutes/standard_amount/currency/discount_percentage/discount_amount/final_amount/configuration_revision/early_booking/offer_deadline`; `fixed_at` NULL у предварительной цены резерва, `cancelled_at` NULL у действующего цикла |
 | `cancha_booking_history` | PK `id`; FK `registration_id/registration_version` на цикл; `action`, `occurred_at`, `starts_at` на момент действия, `status`, полный снимок цены с теми же колонками, `cancellation_event_id` только для CANCELLED. Отмена ссылается на канонический прежний журнал |
 

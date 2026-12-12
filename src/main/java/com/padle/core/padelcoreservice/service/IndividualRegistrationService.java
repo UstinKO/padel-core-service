@@ -93,7 +93,7 @@ class IndividualRegistrationService {
         if (previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent()) {
             throw new TournamentRegistrationException("Ya estás registrado en este torneo");
         }
-        var price = prices.prepare(event, quote, channel);
+        var price = prices.prepare(event, quote, channel, playerId);
         int confirmed = registrations.confirmedCount(tournamentId);
         long occupied = previous.isPresent() ? confirmed : registrations.activeCount(tournamentId);
         var placement = occupied < fields.cupoMax() ? Placement.confirmed(confirmed + 1)
