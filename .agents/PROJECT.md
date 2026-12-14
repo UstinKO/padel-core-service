@@ -70,6 +70,7 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
 | Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
 | Публичный каталог клубов | HTTP/MVC, модель страницы и шаблоны списка/карточки находятся в `padel-web`. Bootstrap подключает `WebConfiguration`, предоставляет JSON-фасад и общий обработчик ошибок. [Маршруты](../docs/endpoints/view-controllers.md#clubviewcontroller--get-clubs-get-clubsid) |
+| Личный календарь, профиль, кабинет и участие | HTTP-чтение календаря и профиля, обзор и личные действия участия, GET кабинета и профиля находятся в `padel-web`. Типизированные сценарии записи и отмены находятся в `padel-application`. Bootstrap связывает текущего игрока, сессии, транзакции и старые HTTP-маршруты записи. [Карта владельцев фазы 8](../docs/modular-monolith/phase-8/acceptance.md#границы-после-фазы-8) |
 | Схема БД | `padel-persistence/src/main/resources/db/changelog/`. Новый changeset добавляется в `versions/` и включается в `changelog-master.yaml` |
 | Тесты | Тесты чистого движка, сценария или контракта размещаются в `src/test/java` соответствующего модуля. Интеграционные проверки собранного приложения, HTTP и браузера остаются в корневом `src/test/java`, который компилирует bootstrap |
 | Клиенты | React в `frontend/`, Expo в `mobile-app/`. Сборка мобильного сайта публикуется из `src/main/resources/static/app/` |
@@ -673,7 +674,7 @@ React #907: `EventPage`, `ClubsPage`, `ClubPage`; типы/URL-проверки 
 
 ### Аккаунт UI v2
 
-`AccountController` / `AccountService` / `AccountMapper`: регистрация, свой профиль, смена/reset пароля; `PublicAccountConfigController`: публичная конфигурация. Spring `/login` и `/logout` отвечают JSON по Accept, mobile JWT сохранён. Методозависимый RateLimitFilter не эскалирует обычную валидацию. [Контракт](../docs/endpoints/account.md).
+`PlayerProfileController` в `padel-web` обслуживает чтение своего профиля. `AccountController` / `AccountService` / `AccountMapper` в bootstrap обслуживают регистрацию, запись профиля и смену/reset пароля. `PublicAccountConfigController` обслуживает публичную конфигурацию. Spring `/login` и `/logout` отвечают JSON по Accept, mobile JWT сохранён. Методозависимый RateLimitFilter не эскалирует обычную валидацию. [Контракт](../docs/endpoints/account.md).
 
 ### React: аккаунт UI v2
 
