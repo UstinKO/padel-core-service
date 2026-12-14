@@ -28,7 +28,6 @@ class SshListener(socketserver.ThreadingTCPServer):
 
 
 class CentralRequest(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
     def do_GET(self):
         self.forward()
 
@@ -41,7 +40,7 @@ class CentralRequest(BaseHTTPRequestHandler):
             return
         headers = {key: self.headers[key] for key in ("Range", "If-Modified-Since", "If-None-Match")
                    if key in self.headers}
-        headers["Accept-Encoding"] = "identity"
+        headers.update({"Accept-Encoding": "identity", "Connection": "close"})
         with closing(HTTPConnection("127.0.0.1", 18882, timeout=30)) as upstream:
             try:
                 upstream.request(self.command, self.path, headers=headers)
