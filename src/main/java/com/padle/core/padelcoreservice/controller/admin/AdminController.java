@@ -29,6 +29,7 @@ import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
 import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.padelcoreservice.service.AdminTournamentCreationService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
@@ -70,6 +71,7 @@ import java.util.stream.Collectors;
 public class AdminController {
 
     private final TournamentService tournamentService;
+    private final AdminTournamentCreationService tournamentCreation;
     private final KingOfCourtInstances kingRuns;
     private final ClubService clubService;
     private final PlayerService playerService;
@@ -290,7 +292,7 @@ public class AdminController {
 
         clubAccounts.assertCanCreateAt(owner, tournamentDto.getClubId());
         try {
-            TournamentDto created = tournamentService.createTournament(tournamentDto, owner.getId());
+            TournamentDto created = tournamentCreation.create(tournamentDto, owner);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Турнир \"" + created.getNombre() + "\" успешно создан");
             return "redirect:/admin/tournaments/" + created.getId();

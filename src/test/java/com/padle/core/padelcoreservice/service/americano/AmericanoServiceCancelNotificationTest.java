@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.conduct.americano.AmericanoConduct;
 import com.padle.core.application.tournament.TournamentCardStore;
@@ -61,7 +63,7 @@ class AmericanoServiceCancelNotificationTest {
         var registrations = new JpaTournamentRegistrations(null, registrationRepository, null,
                 new RegistrationSnapshotMapperImpl(profiles), profiles);
         service = new AmericanoService(
-                new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
+                new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                         registrations, null, null, null, null),
                 tournaments, registrations, conduct, clubReads, null, null, null,
                 emailService, tournamentAccessService, null);

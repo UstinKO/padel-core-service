@@ -14,6 +14,7 @@
 | [player-actions.md](player-actions.md) | Действия игрока: дашборд, регистрация/отмена на турнир |
 | [player-contact.md](player-contact.md) | Контактные данные игрока (телефон/Telegram) |
 | [tournaments.md](tournaments.md) | CRUD турниров |
+| [cancha-booking.md](cancha-booking.md) | Черновик тарифов Cancha Abierta, серверный расчёт и копирование |
 | [double-registration.md](double-registration.md) | Парная регистрация с приглашением партнёра |
 | [king-of-court.md](king-of-court.md) | Турнир "King of Court" — управление в реальном времени + WebSocket |
 | [americano.md](americano.md) | Americano и Team Americano — раунды, матчи, рейтинг |

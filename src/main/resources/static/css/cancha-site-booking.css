@@ -1,0 +1,43 @@
+.cancha-site-booking { display: grid; gap: .75rem; margin: .75rem 0; min-width: 0; }
+.cancha-site-booking[hidden], .cancha-site-booking [hidden], .cancha-tariffs-legacy[hidden] { display: none !important; }
+.cancha-site-booking p { margin: 0; }
+.cancha-site-booking fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cancha-site-booking legend { font-size: .95rem; font-weight: 600; margin-bottom: .5rem; }
+.cancha-site-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+.cancha-site-option { display: grid; grid-template-columns: 18px 1fr; gap: .3rem .45rem; align-items: center; padding: .65rem .6rem; min-height: 44px; border: 1px solid #dce3eb; border-radius: 9px; background: #fff; min-width: 0; cursor: pointer; }
+.cancha-site-option:has(input:checked) { border: 2px solid #ff6b35; padding: calc(.65rem - 1px) calc(.6rem - 1px); background: #fff3ed; }
+.cancha-site-option input { width: 17px; height: 17px; accent-color: #ff6b35; margin: 0; }
+.cancha-site-option span { font-size: .95rem; font-weight: 600; }
+.cancha-site-option strong { grid-column: 1/-1; font-size: .95rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cancha-site-family { border-left: 3px solid #ff6b35; padding-left: .6rem; font-size: .85rem; line-height: 1.5; color: #526277; }
+.cancha-site-booking button { min-height: 44px; padding: .7rem .8rem; border-radius: 9px; font: inherit; font-weight: 600; white-space: normal; }
+.cancha-site-continue { font-size: .95rem !important; }
+.cancha-site-booking button:disabled { opacity: .65; cursor: default; }
+.cancha-site-status { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cancha-site-status:empty { display: none; }
+.cancha-site-status[data-error=true] { color: #a92323; }
+.cancha-site-context { display: none; font-size: .9rem; color: #526277; }
+.cancha-site-dialog { max-width: min(480px,calc(100% - 24px)); padding: 1.25rem; border: 1px solid #dce3eb; border-radius: 14px; color: #1e293b; background: #fff; }
+.cancha-site-dialog::backdrop { background: #17202c70; }
+.cancha-site-dialog h3 { margin: 0 0 .75rem; font-size: 1.2rem; }
+.cancha-site-review-context { font-size: .9rem; color: #526277; margin-top: .35rem !important; }
+.cancha-site-dialog dl { display: grid; gap: .6rem; margin: 1rem 0; }
+.cancha-site-dialog dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
+.cancha-site-dialog dt { color: #526277; }
+.cancha-site-dialog dd { margin: 0; font-weight: 600; }
+.cancha-site-dialog-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.cancha-site-dialog-actions button { flex: 1; }
+.cancha-site-deadline { margin-top: .75rem !important; font-size: .85rem; color: #526277; }
+.cancha-site-saved, .cancha-owned-price { font-size: .95rem; line-height: 1.5; color: #1e293b; overflow-wrap: anywhere; }
+.cancha-owned-price { margin: .5rem 0; }
+.cancha-owned-price[data-error=true] { color: #a92323; }
+.cancha-payment-price { display: block; margin-top: .3rem; font-size: .85rem; color: #526277; }
+@media (max-width:1024px) {
+    .tournament-content.has-cancha-tariffs .tournament-sidebar { order: -1; }
+    .has-cancha-tariffs .tournament-sidebar > .registration-card { display: flex; flex-direction: column; }
+    .has-cancha-tariffs .tournament-sidebar > .registration-card > .registration-card { order: 20; }
+    .cancha-site-context { display: block; }
+}
+@media (max-width:400px) { .cancha-site-dialog-actions button { flex-basis: 100%; } }
+
+.cancha-base-price[hidden] { display: none !important; }

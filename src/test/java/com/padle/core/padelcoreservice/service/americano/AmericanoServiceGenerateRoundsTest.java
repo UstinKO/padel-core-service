@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.application.conduct.americano.AmericanoConduct;
@@ -33,7 +34,6 @@ class AmericanoServiceGenerateRoundsTest {
 
     @Mock private TournamentCardStore tournaments;
     @Mock private AmericanoConduct conduct;
-
     @InjectMocks private AmericanoService americanoService;
 
     @Test

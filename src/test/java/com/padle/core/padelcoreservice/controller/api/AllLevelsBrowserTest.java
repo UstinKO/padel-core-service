@@ -1,6 +1,9 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.model.Owner;
@@ -23,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -31,6 +35,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -40,10 +45,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfSystemProperty(named = "browser.qa", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
-        "spring.datasource.url=jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:5432/padel_browser_qa",
-        "spring.datasource.username=epadel_user", "spring.datasource.password=test", "app.scheduling.enabled=false", "recaptcha.enabled=false",
+        "spring.datasource.url=${BROWSER_QA_DB_URL:jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:5432/padel_browser_qa}",
+        "spring.datasource.username=${BROWSER_QA_DB_USERNAME:epadel_user}", "spring.datasource.password=${BROWSER_QA_DB_PASSWORD:test}", "app.scheduling.enabled=false", "recaptcha.enabled=false",
         "app.security.whitelisted-ips=127.0.0.1", "app.auth.google-enabled=false",
-        "telegram.enabled=false", "telegram.players.enabled=false", "app.analytics.meta.enabled=false",
+        "cancha.booking.web.enabled=true", "telegram.players.booking.tariffs.enabled=true",
+        "telegram.players.booking.tariffs.pilot-enabled=false", "telegram.enabled=false", "telegram.players.enabled=false", "app.analytics.meta.enabled=false",
         "app.analytics.ga4-id=", "app.analytics.clarity-id=",
         "disposable-email-domains.checkers.daily-updated-domains=false",
         "disposable-email-domains.checkers.reload.enabled=false", "spring.mail.username=", "spring.mail.password=",
@@ -54,15 +60,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AllLevelsBrowserTest {
     @LocalServerPort int port;
     @Autowired OwnerFixtures owners;
+    @Autowired PlayerRepository players;
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     @Autowired PasswordEncoder passwords;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
+    @Autowired NamedParameterJdbcTemplate jdbc;
     @MockitoBean EmailService email;
     @MockitoBean TournamentNotificationService notifications;
     record Account(String email, String role, List<Long> events, long invalidEvent) {}
-    record Fixture(String baseUrl, String password, long clubId, List<Account> accounts) {}
+    record Fixture(String baseUrl, String password, long clubId, List<Account> accounts, String playerEmail, long playerId) {}
 
     @Test void allLevelsWorksAcrossRolesFormatsLanguagesAndWidths() throws Exception {
         Fixture fixture = new TransactionTemplate(transactions).execute(status -> seed());
@@ -83,11 +91,22 @@ class AllLevelsBrowserTest {
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 var ownerIds = fixture.accounts().stream().map(account -> owners.findByEmail(account.email()).orElseThrow().getId()).toList();
                 var events = tournaments.findAll().stream().filter(event -> ownerIds.contains(event.getOwnerId())).toList();
+                var parameters = Map.of("events", events.stream().map(Tournament::getId).toList());
+                jdbc.update("DELETE FROM cancha_booking_history WHERE registration_id IN (SELECT registration_id FROM cancha_booking_cycles WHERE event_id IN (:events))", parameters);
+                jdbc.update("DELETE FROM cancha_booking_cycles WHERE event_id IN (:events)", parameters);
+                var registrationFilter = " WHERE registration_id IN (SELECT id FROM tournament_registrations_db WHERE tournament_id IN (:events))";
+                for (var table : List.of("marketing_events_db", "marketing_paid_slots_db", "marketing_registrations_db")) {
+                    jdbc.update("DELETE FROM " + table + registrationFilter, parameters);
+                }
+                jdbc.update("DELETE FROM tournament_registrations_db WHERE tournament_id IN (:events)", parameters);
+                jdbc.update("DELETE FROM cancha_booking_tariffs WHERE event_id IN (:events)", parameters);
+                jdbc.update("DELETE FROM cancha_booking_configurations WHERE event_id IN (:events)", parameters);
                 tournaments.deleteAll(events);
                 tournaments.flush();
                 owners.deleteAllById(ownerIds);
                 owners.flush();
                 clubs.deleteById(fixture.clubId());
+                players.deleteById(fixture.playerId());
             });
         }
     }
@@ -109,7 +128,11 @@ class AllLevelsBrowserTest {
                     var allIds = Stream.concat(ids.stream(), Stream.of(roundRobin.getId())).toList();
                     return new Account(owner.getEmail(), role.name(), allIds, invalid);
                 }).toList();
-        return new Fixture("http://127.0.0.1:" + port, password, club.getId(), accounts);
+        var player = players.saveAndFlush(PlayerPadel.builder().nombre("Cancha QA").apellido("Player")
+                .email("cancha-player-" + suffix + "@example.test").passwordHash(passwords.encode(password))
+                .telegramUsername("@CanchaQaPlayer").activo(true).emailConfirmado(true).preferredLocale("ru")
+                .nivelJugador(Nivel.C7).playingSide(PlayingSide.EITHER).build());
+        return new Fixture("http://127.0.0.1:" + port, password, club.getId(), accounts, player.getEmail(), player.getId());
     }
 
     private Tournament event(Club club, Owner owner, TournamentType type, String raw) {

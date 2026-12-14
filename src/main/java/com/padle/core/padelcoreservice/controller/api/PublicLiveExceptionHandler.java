@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.web.live.PublicLiveController;
 import com.padle.core.web.live.PublicLiveException;
+import com.padle.core.padelcoreservice.controller.view.americano.TelevisionViewController;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -15,7 +16,8 @@ import java.net.URI;
 import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={PublicLiveController.class, PlayoffOpponentController.class})
+@RestControllerAdvice(assignableTypes={PublicLiveController.class, PlayoffOpponentController.class, TelevisionController.class,
+        TelevisionViewController.class})
 @RequiredArgsConstructor
 public class PublicLiveExceptionHandler {
     private final MessageSource messages;

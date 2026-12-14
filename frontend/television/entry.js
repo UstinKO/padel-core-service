@@ -1,0 +1,17 @@
+import 'core-js/es/array/from';
+import 'core-js/es/array/find';
+import 'core-js/es/array/includes';
+import 'core-js/es/array/flat-map';
+import 'core-js/es/array/iterator';
+import 'core-js/es/number/is-integer';
+import 'core-js/es/string/starts-with';
+import 'core-js/es/object/assign';
+import 'core-js/es/object/entries';
+import 'core-js/es/map';
+import 'core-js/es/set';
+import 'core-js/es/promise';
+import 'core-js/modules/web.dom-collections.iterator';
+import 'core-js/modules/web.dom-collections.for-each';
+import './compat.js';
+import '../../src/main/resources/static/js/playoff-bracket.js';
+import '../../src/main/resources/static/js/television.js';

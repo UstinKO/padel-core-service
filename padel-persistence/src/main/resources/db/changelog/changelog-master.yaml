@@ -330,3 +330,18 @@ databaseChangeLog:
   - include:
       file: versions/v1.105-award-suggestions.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.106-telegram-booking-statistics.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.107-telegram-booking-journey.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.108-cancha-booking-prices.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.109-cancha-booking-drafts.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.110-cancha-personal-publication.yaml
+      relativeToChangelogFile: true

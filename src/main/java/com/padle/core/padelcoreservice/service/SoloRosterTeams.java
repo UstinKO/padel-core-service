@@ -5,10 +5,12 @@ import com.padle.core.application.conduct.americano.SoloRosterTeamStore.Match;
 import com.padle.core.application.conduct.americano.SoloRosterTeamStore.Pair;
 import com.padle.core.application.conduct.americano.SoloRosterTeamStore.State;
 import com.padle.core.application.conduct.americano.SoloRosterTeamStore.Team;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.SoloRosterPayments;
 import com.padle.core.application.registration.SoloRosterPayments.Payment;
 import com.padle.core.padelcoreservice.exception.SoloRosterException;
@@ -95,15 +97,52 @@ public class SoloRosterTeams {
         refresh(tournamentId, presenceChanges, false);
     }
 
+    public void refreshImported(long tournamentId, Set<Long> importedTeams) {
+        if (!importedTeams.isEmpty()) {
+            var selected = store.teams(tournamentId).stream().filter(team -> importedTeams.contains(team.id())).toList();
+            refresh(tournamentId, selected, Set.of(), true);
+        }
+    }
+
+    public void recordAttendance(TeamState team, boolean attended) {
+        var rows = registrations.roster(team.getTournament().getId()).stream()
+                .filter(row -> Boolean.TRUE.equals(row.getIsActive()))
+                .collect(Collectors.toMap(row -> row.getPlayer().id(), Function.identity()));
+        var statuses = Set.of(RegistrationStatus.CONFIRMED, RegistrationStatus.PARTNER_INVITED,
+                RegistrationStatus.PAIR_REGISTERED);
+        var first = rows.get(team.getPlayer1().getId());
+        if (first == null || !Boolean.TRUE.equals(first.getIsDoubleRegistration()) || !statuses.contains(first.getStatus())) {
+            return;
+        }
+        if (team.getPlayer2() == null) {
+            if (team.getPlayer2Name() != null && first.getPartner() == null
+                    && first.getPartnerFirstName() != null && !first.getPartnerFirstName().isBlank()) {
+                registrations.setPlayerAttendance(first.getId(), attended, Boolean.TRUE.equals(first.getParticipationConfirmed()));
+                registrations.setGuestAttendance(first.getId(), attended);
+            }
+            return;
+        }
+        var second = rows.get(team.getPlayer2().getId());
+        if (second != null && Boolean.TRUE.equals(second.getIsDoubleRegistration()) && statuses.contains(second.getStatus())
+                && Objects.equals(first.getPairBookingId(), second.getPairBookingId())
+                && first.getPartner() != null && first.getPartner().id().equals(second.getPlayer().id())) {
+            registrations.setPlayerAttendance(first.getId(), attended, Boolean.TRUE.equals(first.getParticipationConfirmed()));
+            registrations.setPlayerAttendance(second.getId(), attended, Boolean.TRUE.equals(second.getParticipationConfirmed()));
+        }
+    }
+
     private void refresh(long tournamentId, Set<Long> presenceChanges, boolean allPresence) {
+        refresh(tournamentId, store.teams(tournamentId), presenceChanges, allPresence);
+    }
+
+    private void refresh(long tournamentId, List<Team> selectedTeams, Set<Long> presenceChanges, boolean allPresence) {
         var rows = registrations.roster(tournamentId).stream().filter(row -> Boolean.TRUE.equals(row.getIsActive()))
                 .collect(Collectors.toMap(row -> row.getPlayer().id(), Function.identity()));
         var money = payments.forTournament(tournamentId).stream()
                 .collect(Collectors.groupingBy(Payment::registrationId));
-        var teams = store.teams(tournamentId);
-        var matches = teams.isEmpty() || (!allPresence && presenceChanges.isEmpty())
+        var matches = selectedTeams.isEmpty() || (!allPresence && presenceChanges.isEmpty())
                 ? List.<Match>of() : store.matches(tournamentId);
-        for (var team : teams) {
+        for (var team : selectedTeams) {
             var first = Optional.ofNullable(rows.get(team.player1Id()));
             var second = Optional.ofNullable(team.player2Id()).map(rows::get);
             boolean updatePresence = allPresence || Stream.of(first, second).flatMap(Optional::stream)
