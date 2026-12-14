@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.receipts.ReceiptData.Player;

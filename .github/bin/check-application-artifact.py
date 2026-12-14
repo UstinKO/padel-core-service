@@ -20,6 +20,8 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class'
                 for name in ('PairMembershipCommand', 'PlayerCancellationPolicy', 'PlayerCancellationPolicy$RosterUpdate'))
 REQUIRED.update(PREFIX + 'registration/PlayerEventOverview' + suffix + '.class'
                 for suffix in ('', '$Action', '$Mode', '$ParticipationAction', '$Event', '$Entry', '$Participation'))
+REQUIRED.update(PREFIX + 'registration/PlayerParticipation' + suffix + '.class'
+                for suffix in ('', '$Decision', '$RequestSummary', '$Review'))
 REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (
     'PreviewDatabaseVerifier', 'PreviewFixtureState', 'PreviewFixtureStorage', 'PreviewFixtureStorage$Player',
     'PlayoffPilotResults'))
