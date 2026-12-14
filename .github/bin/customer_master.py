@@ -2,8 +2,9 @@
 
 import argparse
 import os
+from subprocess import CalledProcessError
 
-from release_flow import PREFIX, api, check_halt, contains, tags, tip
+from release_flow import PREFIX, api, check_halt, contains, git, tags, tip
 
 CUSTOMER_ID = 226348735
 CUSTOMER_LOGIN = "eugenegwork-coder"
@@ -32,11 +33,36 @@ def candidate(number):
     parents = api("git/commits/" + merge)["parents"]
     if [p["sha"] for p in parents] != [master, head["sha"]]:
         raise ValueError("GitHub ещё не подготовил слияние текущих ревизий")
-    return merge, head["sha"]
+    return merge, head["sha"], head["ref"]
+
+
+def delete_merged_branch(branch, head):
+    ref = f"refs/heads/{branch}"
+    try:
+        repository = api("")
+        if not repository["delete_branch_on_merge"] or branch == repository["default_branch"]:
+            return
+        current = git("ls-remote", "--heads", "origin", ref)
+        if not current:
+            print(f"Ветка {branch} уже удалена")
+            return
+        if current != f"{head}\t{ref}":
+            print(f"Ветка {branch} сохранена: вершина изменилась после проверки")
+            return
+        query = ("--method", "GET", "-f", "state=open", "-F", "per_page=1")
+        owner = os.environ["GITHUB_REPOSITORY"].split("/")[0]
+        if (api("pulls", *query, "-f", f"base={branch}")
+                or api("pulls", *query, "-f", f"head={owner}:{branch}")):
+            print(f"Ветка {branch} используется открытым PR")
+            return
+        git("push", f"--force-with-lease={ref}:{head}", "origin", f":{ref}")
+        print(f"Ветка {branch} удалена")
+    except CalledProcessError:
+        print(f"::warning::PR влит, не удалось подтвердить удаление ветки {branch}")
 
 
 def merge_checked(number, tested):
-    merge, head = candidate(number)
+    merge, head, branch = candidate(number)
     current = api("git/commits/" + merge)
     verified = api("git/commits/" + tested)
     if (current["tree"]["sha"] != verified["tree"]["sha"]
@@ -48,6 +74,7 @@ def merge_checked(number, tested):
     result = api(f"pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", "sha=" + head)
     if not result["merged"]:
         raise ValueError(result["message"])
+    delete_merged_branch(branch, head)
 
 
 if __name__ == "__main__":

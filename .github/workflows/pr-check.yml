@@ -94,7 +94,7 @@ jobs:
           python3 .github/bin/docs-drift.py
           python3 -m unittest discover -s .github/bin -p 'test_*.py'
           python3 .github/bin/check-agent-migration.py
-          for suite in telegram-relay codex-worker ui-preview releases swarm; do
+          for suite in telegram-relay codex-worker ui-preview releases swarm openapi-probe; do
             python3 -m unittest discover -s "automation/$suite" -p 'test_*.py'
           done
       - id: runtime
@@ -118,7 +118,7 @@ jobs:
     outputs:
       artifact: ${{ steps.files.outputs.artifact-id }}
       hashes: ${{ steps.archives.outputs.hashes }}
-      maven_cache_key: ${{ steps.revision.outputs.maven_cache_key }}
+      maven_cache_key: ${{ steps.maven-cache.outputs.key }}
       image: ${{ steps.revision.outputs.image }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -127,11 +127,9 @@ jobs:
       - id: revision
         env:
           REVISION: ${{ needs.plan.outputs.revision }}
-          MAVEN_CACHE_KEY: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
         run: |
           [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
           echo "sha=$REVISION" >> "$GITHUB_OUTPUT"
-          echo "maven_cache_key=$MAVEN_CACHE_KEY" >> "$GITHUB_OUTPUT"
           bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
       - name: runtime ${{ steps.revision.outputs.image }}
         run: echo 'Версии инструментов зафиксированы'
@@ -139,13 +137,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
-      # Сохраняем репозиторий после разрешения динамического провайдера Surefire.
-      # При первом исполнении используем уже загруженные зависимости тех же POM.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ env.CI_MAVEN_REPOSITORY }}
-          key: ${{ steps.revision.outputs.maven_cache_key }}
-          restore-keys: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-
+      - id: maven-cache
+        uses: ./.github/actions/maven-reactor-cache
       - name: Собрать приложение, фронтенд и классы тестов
         run: mvn -B -Pci-defer-surefire clean install
       - name: Проверить состав JAR и повторяемость генерации
@@ -176,6 +169,11 @@ jobs:
         env:
           CI_MAVEN: mvn
         run: python3 .github/bin/verify-club-generation.py
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.maven-cache.outputs.hit != 'true'
+        with:
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ${{ steps.maven-cache.outputs.key }}
   package:
     needs: [plan, assemble]
     if: >-
@@ -296,6 +294,7 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
       DB_URL: jdbc:postgresql://localhost:5432/admin_session_soak
       DB_USERNAME: epadel_user
       DB_PASSWORD: test
@@ -307,10 +306,10 @@ jobs:
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: 21
-          cache: maven
+          java-version: '21.0.13+2'
+      - uses: ./.github/actions/maven-reactor-cache
       - name: Проверить пять реальных часов и час бездействия для четырёх ролей
-        run: ./mvnw -B -Dskip.frontend=true -Dsession.soak.qa=true -Dtest=AdminSessionSoakTest -Dsurefire.failIfNoSpecifiedTests=false test
+        run: mvn -B -Dskip.frontend=true -Dsession.soak.qa=true -Dtest=AdminSessionSoakTest -Dsurefire.failIfNoSpecifiedTests=false test
       - name: Сохранить результат длительной проверки без учётных данных
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -361,17 +360,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.13+2'
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: matrix.batch == 'bootstrap'
         with:
           path: ${{ env.CI_MAVEN_REPOSITORY }}
           key: ${{ needs.assemble.outputs.maven_cache_key }}
-      # Проба OpenAPI использует плагины, которые не входят в сборку приложения.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: matrix.batch == 'libraries'
-        with:
-          path: ${{ env.CI_MAVEN_REPOSITORY }}
-          key: ci-openapi-v1-${{ needs.assemble.outputs.maven_cache_key }}
-          restore-keys: ${{ needs.assemble.outputs.maven_cache_key }}
       - uses: ./.github/actions/ci-build-input
         with:
           revision: ${{ needs.plan.outputs.revision }}
@@ -404,9 +395,7 @@ jobs:
 
       - name: Проверить генерацию Java DTO из OpenAPI
         if: matrix.batch == 'libraries'
-        env:
-          CI_MAVEN: mvn
-        run: python3 automation/openapi-probe/verify.py
+        uses: ./.github/actions/openapi-probe
 
       - name: Сохранить результаты пробы OpenAPI
         if: always() && matrix.batch == 'libraries'
