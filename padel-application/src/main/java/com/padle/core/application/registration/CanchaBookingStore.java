@@ -24,6 +24,7 @@ public interface CanchaBookingStore {
     void fix(long registrationId, long version, Price price, Instant at);
     void cancel(long registrationId, long version, UUID cancellationEventId, Instant at);
     List<Cycle> cycles(long eventId);
+    List<Cycle> activeCyclesForPlayer(long playerId);
     List<Entry> history(long eventId);
 
     record Cycle(long registrationId, long version, long eventId, long playerId, Instant registeredAt,

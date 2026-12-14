@@ -11,6 +11,9 @@ import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.dto.CanchaBookingSettings;
+import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.Publication;
+import com.padle.core.padelcoreservice.config.CanchaSiteBookingProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.Input;
 import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.View;
 import com.padle.core.padelcoreservice.exception.CanchaSettingsException;
@@ -38,6 +41,8 @@ public class CanchaBookingSettingsService {
     private final CanchaBookingStore store;
     private final TournamentCardStore events;
     private final TournamentAccessService access;
+    private final CanchaSiteBookingProperties web;
+    private final PlayerTelegramTariffProperties telegram;
 
     public View read(long eventId, Owner actor) {
         var event = event(eventId, actor, false);
@@ -59,6 +64,24 @@ public class CanchaBookingSettingsService {
         requireCurrent(event, input);
         store.saveDraft(eventId, input.revision(), configuration(event, input), actor.getId(), Instant.now());
         return read(eventId, actor);
+    }
+
+    @Transactional
+    public View publish(long eventId, Publication input, Owner actor) {
+        var event = event(eventId, actor, true);
+        var draft = store.settings(eventId).orElseThrow(() -> new CanchaSettingsException(Code.CONFLICT));
+        if (input.revision() != draft.revision() || !startsAt(event).equals(input.startsAt())
+                || !EventSchedule.zone(event.fields().timeZone()).getId().equals(input.timeZone())) {
+            throw new CanchaSettingsException(Code.CONFLICT);
+        }
+        if (!canPublish(draft)) { throw new CanchaSettingsException(Code.INVALID); }
+        var published = new Configuration(draft.revision() + 1, draft.tariffs(), draft.offer());
+        store.configure(eventId, draft.revision(), published, actor.getId(), Instant.now());
+        return read(eventId, actor);
+    }
+
+    private boolean canPublish(Configuration config) {
+        return web.enabled() && telegram.enabled() && !telegram.pilotEnabled() && !config.offer().enabled();
     }
 
     /** Вызывается внутри создания копии, чтобы событие и черновик фиксировались вместе. */
@@ -165,7 +188,7 @@ public class CanchaBookingSettingsService {
                 config, row.code(), Channel.WEB, startsAt(event), now, true)).toList();
         return new View(event.id(), event.fields().nombre(), EventSchedule.zone(event.fields().timeZone()).getId(), saved,
                 store.configuration(event.id()).map(Configuration::revision).orElse(0L), input,
-                config.offer().deadline(startsAt(event)), now, prices, webPrices);
+                config.offer().deadline(startsAt(event)), now, prices, webPrices, saved && canPublish(config));
     }
 
     private Instant startsAt(TournamentCard event) { return CanchaRegistrationPrices.event(event).startsAt(); }

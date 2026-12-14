@@ -33,6 +33,15 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import com.padle.core.application.identity.PlayerIdentity;
+import com.padle.core.padelcoreservice.security.PlayerPrincipal;
+import com.padle.core.padelcoreservice.exception.CanchaSiteBookingException;
+import tools.jackson.databind.json.JsonMapper;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -66,6 +75,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "app.scheduling.enabled=false", "app.analytics.meta.enabled=false",
+        "cancha.booking.web.enabled=true", "telegram.players.booking.tariffs.enabled=true",
+        "telegram.players.booking.tariffs.pilot-enabled=false",
         "disposable-email-domains.checkers.daily-updated-domains=false",
         "disposable-email-domains.checkers.reload.enabled=false",
         "spring.mail.username=test", "spring.mail.password=test",
@@ -74,6 +85,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "recaptcha.site-key=test", "recaptcha.secret-key=test"
 })
 @Transactional
+@AutoConfigureMockMvc
 class AllLevelsRegistrationIntegrationTest {
     private static final AtomicLong PHONES = new AtomicLong(1110000000L);
     @Autowired TournamentService individual;
@@ -84,6 +96,9 @@ class AllLevelsRegistrationIntegrationTest {
     @Autowired ClubRepository clubs;
     @Autowired CanchaBookingStore bookingStore;
     @Autowired CanchaBookingLifecycle pricing;
+    @Autowired CanchaSiteBookingService siteBooking;
+    @Autowired MockMvc mvc;
+    @Autowired JsonMapper json;
     @Autowired PaymentRepository payments;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbc;
@@ -493,6 +508,185 @@ class AllLevelsRegistrationIntegrationTest {
             jdbc.execute("ALTER TABLE admin_registration_requests_db DROP CONSTRAINT " + constraint);
             tx.executeWithoutResult(status -> cleanCanchaRace(fixture));
         }
+    }
+
+    @Test
+    void siteTariffsExposeOnlyPublishedPricesAndOwnCurrentCycle() throws Exception {
+        var event = cancha();
+        var target = player(Nivel.C6);
+        var other = player(Nivel.C6);
+        pilotDraft(event, 1, "40000");
+        mvc.perform(get(siteUrl(event))).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.configured").value(false)).andExpect(jsonPath("$.tariffs.length()").value(0L));
+        bookingStore.configure(event.getId(), 1, new Configuration(2, CanchaBookingPricing.standardTariffs(), Offer.disabled()), 1, Instant.now());
+        mvc.perform(get(siteUrl(event))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.tariffs.length()").value(2L))
+                .andExpect(jsonPath("$.registrationPrices.length()").value(0L));
+        var reviewed = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.FIVE_HOURS);
+        assertThat(reviewed.price().finalAmount()).isEqualByComparingTo("40000");
+        assertThat(reviewed.price().earlyBooking()).isFalse();
+        var confirmed = siteBooking.confirm(event.getId(), target.getId(), reviewed.token());
+        assertThat(confirmed.registrationPrice().preliminary()).isFalse();
+        assertThat(payments.findByRegistrationId(confirmed.registrationPrice().registrationId())).isEmpty();
+        mvc.perform(get(siteUrl(event))).andExpect(status().isOk()).andExpect(jsonPath("$.registrationPrices.length()").value(0L));
+        mvc.perform(get(siteUrl(event)).with(user(principal(other)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationPrices.length()").value(0L));
+        mvc.perform(get(siteUrl(event)).with(user(principal(target)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationPrices[0].price.finalAmount").value(40000));
+        mvc.perform(get("/players/booking-prices").param("playerId", other.getId().toString()).with(user(principal(target))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1L))
+                .andExpect(jsonPath("$[0].price.tariffCode").value("FIVE_HOURS"));
+    }
+
+    @Test
+    void siteReviewAndConfirmRequireCsrfAndTrustedPlayer() throws Exception {
+        var event = cancha();
+        configure(event, false, null);
+        var target = player(Nivel.C6);
+        var other = player(Nivel.C6);
+        String reviewUrl = "/players/tournaments/" + event.getId() + "/booking-review";
+        mvc.perform(post(reviewUrl).accept("application/json").with(user(principal(target))).contentType("application/json")
+                        .content("{\"tariffCode\":\"THREE_HOURS\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(reviewUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
+                        .content("{\"tariffCode\":\"STANDARD\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        var response = mvc.perform(post(reviewUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
+                        .content("{\"tariffCode\":\"THREE_HOURS\",\"amount\":1,\"channel\":\"TELEGRAM\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price.finalAmount").value(30000))
+                .andReturn().getResponse().getContentAsString();
+        var token = json.readTree(response).get("token").asText();
+        String confirmUrl = "/players/tournaments/" + event.getId() + "/booking-confirm";
+        mvc.perform(post(confirmUrl).accept("application/json").with(user(principal(other))).with(csrf()).contentType("application/json")
+                        .content("{\"token\":\"" + token + "\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(post(confirmUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
+                        .content("{\"token\":\"" + token + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.registrationPrice.price.finalAmount").value(30000));
+        mvc.perform(post(confirmUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
+                        .content("{\"token\":\"" + token + "\"}"))
+                .andExpect(status().isConflict());
+        assertThat(bookingStore.cycles(event.getId())).singleElement().satisfies(cycle -> {
+            assertThat(cycle.channel()).isEqualTo(Channel.WEB);
+            assertThat(cycle.price().earlyBooking()).isFalse();
+        });
+    }
+
+    @Test
+    void siteOldReviewCannotRegisterAfterCancellationOrIntoAnotherEvent() {
+        var event = cancha();
+        var another = cancha();
+        configure(event, false, null);
+        configure(another, false, null);
+        var target = player(Nivel.C6);
+        var reviewed = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.THREE_HOURS);
+        assertThatThrownBy(() -> siteBooking.confirm(another.getId(), target.getId(), reviewed.token()))
+                .isInstanceOf(CanchaSiteBookingException.class);
+        var first = siteBooking.confirm(event.getId(), target.getId(), reviewed.token());
+        individual.cancelRegistration(event.getId(), target.getId(), "QA cancellation");
+        assertThat(siteBooking.ownPrices(target.getId())).isEmpty();
+        assertThatThrownBy(() -> siteBooking.confirm(event.getId(), target.getId(), reviewed.token()))
+                .isInstanceOf(CanchaSiteBookingException.class);
+        event.setCupoMax(1);
+        events.saveAndFlush(event);
+        registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(player(Nivel.C6))
+                .status(RegistrationStatus.WAITLIST).waitlistPosition(1).isActive(true).build());
+        var next = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.FIVE_HOURS);
+        assertThat(next.status()).isEqualTo(RegistrationStatus.CONFIRMED);
+        var second = siteBooking.confirm(event.getId(), target.getId(), next.token());
+        assertThat(second.status()).isEqualTo(next.status());
+        assertThat(second.registrationPrice().registrationId()).isEqualTo(first.registrationPrice().registrationId());
+        assertThat(second.registrationPrice().version()).isGreaterThan(first.registrationPrice().version());
+        assertThat(bookingStore.cycles(event.getId())).hasSize(2);
+        assertThat(siteBooking.ownPrices(target.getId())).singleElement()
+                .satisfies(price -> assertThat(price.price().finalAmount()).isEqualByComparingTo("40000"));
+    }
+
+    @Test
+    void siteReserveKeepsPreliminaryPriceAndFixesItOnPromotion() {
+        var event = cancha();
+        configure(event, false, null);
+        var main = player(Nivel.C6);
+        var waiting = player(Nivel.C6);
+        var first = siteBooking.review(event.getId(), main.getId(), CanchaBookingPricing.THREE_HOURS);
+        siteBooking.confirm(event.getId(), main.getId(), first.token());
+        var review = siteBooking.review(event.getId(), waiting.getId(), CanchaBookingPricing.FIVE_HOURS);
+        assertThat(review.status()).isEqualTo(RegistrationStatus.WAITLIST);
+        var reserve = siteBooking.confirm(event.getId(), waiting.getId(), review.token());
+        assertThat(reserve.registrationPrice().preliminary()).isTrue();
+        individual.cancelRegistration(event.getId(), main.getId(), "QA cancellation");
+        assertThat(siteBooking.ownPrices(waiting.getId())).singleElement().satisfies(price -> {
+            assertThat(price.preliminary()).isFalse();
+            assertThat(price.price().finalAmount()).isEqualByComparingTo("40000");
+        });
+    }
+
+    @Test
+    void siteChangedPriceCapacityOrScheduleRequiresNewReview() {
+        var event = cancha();
+        configure(event, false, null);
+        var target = player(Nivel.C6);
+        var oldPrice = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.THREE_HOURS);
+        configure(event, false, null);
+        assertThatThrownBy(() -> siteBooking.confirm(event.getId(), target.getId(), oldPrice.token()))
+                .isInstanceOf(TournamentRegistrationException.class);
+        var oldCapacity = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.THREE_HOURS);
+        var other = player(Nivel.C6);
+        var otherQuote = quote(event, CanchaBookingPricing.FIVE_HOURS, Channel.WEB);
+        individual.registerPlayerWithPrice(event.getId(), other.getId(), otherQuote);
+        assertThatThrownBy(() -> siteBooking.confirm(event.getId(), target.getId(), oldCapacity.token()))
+                .isInstanceOf(CanchaSiteBookingException.class);
+        var oldSchedule = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.THREE_HOURS);
+        event.setHoraInicio(LocalTime.of(15, 0)); events.saveAndFlush(event);
+        assertThatThrownBy(() -> siteBooking.confirm(event.getId(), target.getId(), oldSchedule.token()))
+                .isInstanceOf(CanchaSiteBookingException.class);
+        assertThat(bookingStore.cycles(event.getId())).hasSize(1);
+    }
+
+    @Test
+    void generalPublicationReplacesOlderPersonalPilotForBothChannels() {
+        var event = cancha();
+        var target = player(Nivel.C6);
+        pilotDraft(event, 1, "40000");
+        bookingStore.publishPilot(event.getId(), 1, target.getId(), 1, Instant.now());
+        var old = pricing.review(priceEvent(event), CanchaBookingPricing.FIVE_HOURS, Channel.TELEGRAM, target.getId());
+        bookingStore.configure(event.getId(), 1, new Configuration(2, CanchaBookingPricing.standardTariffs(), Offer.disabled()), 1, Instant.now());
+        assertThat(bookingStore.configuration(event.getId(), target.getId(), Channel.TELEGRAM).orElseThrow().revision()).isEqualTo(2);
+        assertThat(bookingStore.configuration(event.getId(), target.getId(), Channel.WEB).orElseThrow().revision()).isEqualTo(2);
+        assertThatThrownBy(() -> pricing.prepare(priceEvent(event), old, Channel.TELEGRAM, target.getId()))
+                .isInstanceOf(CanchaBookingPricing.Rejected.class);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void siteRegistrationAndPriceRollBackTogetherAndCanBeRetried() {
+        var tx = new TransactionTemplate(transactionManager);
+        var fixture = tx.execute(status -> {
+            var event = cancha();
+            configure(event, false, null);
+            return new CanchaRace(event, player(Nivel.C6).getId(), player(Nivel.C6).getId(), null, null);
+        });
+        try {
+            var reviewed = siteBooking.review(fixture.event().getId(), fixture.first(), CanchaBookingPricing.THREE_HOURS);
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                siteBooking.confirm(fixture.event().getId(), fixture.first(), reviewed.token());
+                throw new IllegalStateException("QA rollback");
+            })).isInstanceOf(IllegalStateException.class);
+            assertThat(bookingStore.cycles(fixture.event().getId())).isEmpty();
+            assertThat(siteBooking.ownPrices(fixture.first())).isEmpty();
+            var saved = siteBooking.confirm(fixture.event().getId(), fixture.first(), reviewed.token());
+            assertThat(saved.registrationPrice().price().finalAmount()).isEqualByComparingTo("30000");
+        } finally {
+            tx.executeWithoutResult(status -> cleanCanchaRace(fixture));
+        }
+    }
+
+    private String siteUrl(Tournament event) { return "/api/tournaments/" + event.getId() + "/booking-prices"; }
+
+    private PlayerPrincipal principal(PlayerPadel player) {
+        return new PlayerPrincipal(new PlayerIdentity(player.getId(), player.getEmail()), player.getNombre(), player.getApellido(),
+                player.getPasswordHash(), true, true, true, "ru");
     }
 
     private Tournament cancha() {

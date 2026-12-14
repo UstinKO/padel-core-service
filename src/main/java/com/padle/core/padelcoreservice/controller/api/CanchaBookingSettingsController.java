@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.Input;
+import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.Publication;
 import com.padle.core.padelcoreservice.dto.CanchaBookingSettings.View;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.CanchaBookingSettingsService;
@@ -29,6 +30,12 @@ public class CanchaBookingSettingsController {
     @PostMapping("/preview")
     public View preview(@PathVariable long eventId, @Valid @RequestBody Input input, @AuthenticationPrincipal Owner owner) {
         return settings.preview(eventId, input, owner);
+    }
+
+    @PostMapping("/publish")
+    public View publish(@PathVariable long eventId, @Valid @RequestBody Publication input,
+                        @AuthenticationPrincipal Owner owner) {
+        return settings.publish(eventId, input, owner);
     }
 
     @PutMapping

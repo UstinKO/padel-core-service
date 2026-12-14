@@ -251,6 +251,7 @@ public class SecurityConfig {
                                 "/api/king-of-court/tournaments/*/players/*/history",
                                 "/api/king-of-court/ping",
                                 "/api/tournaments/double/*/looking-for-partner",
+                                "/api/tournaments/*/booking-prices",
                                 "/api/internal/telegram-pipeline/status",
                                 // Публичное расписание для мобильного приложения —
                                 // анонимное чтение, те же правила видимости, что у /torneo/{id}.

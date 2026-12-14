@@ -48,6 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "app.scheduling.enabled=false", "app.analytics.meta.enabled=false",
+        "cancha.booking.web.enabled=true", "telegram.players.booking.tariffs.enabled=true",
+        "telegram.players.booking.tariffs.pilot-enabled=false",
         "disposable-email-domains.checkers.daily-updated-domains=false",
         "disposable-email-domains.checkers.reload.enabled=false",
         "spring.mail.username=test", "spring.mail.password=test",
@@ -82,6 +84,43 @@ class CanchaBookingSettingsIntegrationTest {
                 .generoFormato(GenderFormat.MIXTO).categoriaNivel(Nivel.TODOS).tipo(TournamentType.CANCHA_ABIERTA)
                 .modalidad(Modalidad.INDIVIDUAL).cupoMax(16).precio(new BigDecimal("35000")).moneda("ARS")
                 .contactoOrganizador("+5491123456789").estado(TournamentStatus.REGISTRO_ABIERTO).isActive(true).build());
+    }
+
+    @Test
+    void publicationRequiresSavedDisabledOfferAndExactRevisionAndRights() throws Exception {
+        var base = settings.read(event.getId(), actor).input();
+        var offer = base.offer();
+        var disabled = new Input(base.revision(), base.startsAt(), base.timeZone(), base.tariffs(),
+                new CanchaBookingSettings.Offer(false, offer.percentage(), offer.hoursBefore(), offer.endsAtLocal(), offer.channels(), offer.tariffCodes()));
+        var saved = settings.save(event.getId(), disabled, actor);
+        var input = new CanchaBookingSettings.Publication(saved.input().revision(), saved.input().startsAt(), saved.input().timeZone());
+        mvc.perform(post(url() + "/publish").with(user(actor)).contentType("application/json").content(body(input)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url() + "/publish").with(user(owner(OwnerRole.ORGANIZER))).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.publishedRevision").value(2)).andExpect(jsonPath("$.input.offer.enabled").value(false));
+        assertThat(store.configuration(event.getId()).orElseThrow().offer().enabled()).isFalse();
+        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/admin/tournaments/" + event.getId() + "/booking-prices").with(user(actor)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/admin/tournaments/" + event.getId() + "/booking-prices").with(user(owner(OwnerRole.ORGANIZER))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publicationNeverEnablesDiscountAndRejectsChangedSchedule() throws Exception {
+        var saved = settings.save(event.getId(), input(), actor);
+        var input = new CanchaBookingSettings.Publication(saved.input().revision(), saved.input().startsAt(), saved.input().timeZone());
+        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(store.configuration(event.getId())).isEmpty();
+        event.setHoraInicio(LocalTime.of(16, 0)); events.saveAndFlush(event);
+        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isConflict());
+        assertThat(store.configuration(event.getId())).isEmpty();
     }
 
     @Test
@@ -239,7 +278,7 @@ class CanchaBookingSettingsIntegrationTest {
         return new Input(base.revision(), base.startsAt(), base.timeZone(), base.tariffs(), offer);
     }
     private String url() { return "/api/admin/tournaments/" + event.getId() + "/booking-settings"; }
-    private String body(Input input) { return json.writeValueAsString(input); }
+    private String body(Object input) { return json.writeValueAsString(input); }
     private Owner owner(OwnerRole role) {
         return owners.saveAndFlush(Owner.builder().email(UUID.randomUUID() + "@example.test").password("synthetic-only")
                 .firstName("QA").lastName("Booking").role(role).isActive(true).build());

@@ -1,3 +1,10 @@
+Тарифы сайта: CanchaSiteBookingService/Controller готовят серверный просмотр и
+подтверждают прежним registerPlayerWithPrice. CanchaSiteBookingProperties задаёт
+выключенный по умолчанию допуск. CanchaBookingSettingsService.publish публикует
+сохранённый черновик без скидки при готовности сайта и Telegram. Личные текущие
+цены читаются через CanchaBookingStore.activeCyclesForPlayer; публично они не
+выдаются. [Контракт](../docs/endpoints/cancha-booking.md#запись-на-сайте).
+
 Персональная публикация тарифов: CanchaBookingStore.configuration(event,player,channel)
 и publishPilot; JdbcCanchaBookingStore / v1.110 хранят точную версию отдельно от
 общего published. CanchaBookingLifecycle проверяет доверенный профиль и исходный
