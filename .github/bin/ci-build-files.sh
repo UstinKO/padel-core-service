@@ -13,7 +13,7 @@ test -s "$boot"
 test -s target/generated-resources/frontend/static/web/index.html
 test -d padel-bootstrap/target/test-classes
 # Отдельный вызов surefire:test использует установленные Maven-артефакты библиотек.
-repo="$HOME/.m2/repository/com/padle/core"
+repo="${CI_MAVEN_REPOSITORY:-$HOME/.m2/repository}/com/padle/core"
 for library in "${libraries[@]}"; do
   [[ "$library" == "$boot" ]] && continue
   module=${library%%/*}

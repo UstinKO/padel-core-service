@@ -112,9 +112,13 @@ jobs:
       inputs.release_package || (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'Release-Package-QA: verify'))
     runs-on: ubuntu-24.04
+    env:
+      CI_MAVEN_REPOSITORY: .maven-ci/repository
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
     outputs:
       artifact: ${{ steps.files.outputs.artifact-id }}
       hashes: ${{ steps.archives.outputs.hashes }}
+      maven_cache_key: ${{ steps.revision.outputs.maven_cache_key }}
       image: ${{ steps.revision.outputs.image }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -123,9 +127,11 @@ jobs:
       - id: revision
         env:
           REVISION: ${{ needs.plan.outputs.revision }}
+          MAVEN_CACHE_KEY: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
         run: |
           [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
           echo "sha=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "maven_cache_key=$MAVEN_CACHE_KEY" >> "$GITHUB_OUTPUT"
           bash .github/bin/ci-runtime.sh >> "$GITHUB_OUTPUT"
       - name: runtime ${{ steps.revision.outputs.image }}
         run: echo 'Версии инструментов зафиксированы'
@@ -137,9 +143,9 @@ jobs:
       # При первом исполнении используем уже загруженные зависимости тех же POM.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ~/.m2/repository
-          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-ci-surefire-v1
-          restore-keys: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ${{ steps.revision.outputs.maven_cache_key }}
+          restore-keys: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Собрать приложение, фронтенд и классы тестов
         run: mvn -B -Pci-defer-surefire clean install
       - name: Проверить состав JAR и повторяемость генерации
@@ -154,7 +160,7 @@ jobs:
           mvn -B -pl padel-api-contract surefire:test@default-test
           for group in org/apache/maven/surefire org/junit org/opentest4j org/apiguardian; do
             mkdir -p "target/ci-reactor/$group"
-            cp -R "$HOME/.m2/repository/$group/." "target/ci-reactor/$group/"
+            cp -R "$CI_MAVEN_REPOSITORY/$group/." "target/ci-reactor/$group/"
           done
       - id: archives
         run: bash .github/bin/ci-build-files.sh
@@ -339,6 +345,8 @@ jobs:
           --health-retries=5
 
     env:
+      CI_MAVEN_REPOSITORY: .maven-ci/repository
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
       DB_URL: jdbc:postgresql://localhost:5432/player_padel_db
       DB_USERNAME: epadel_user
       DB_PASSWORD: test
@@ -352,14 +360,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: matrix.batch == 'bootstrap'
+        with:
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ${{ needs.assemble.outputs.maven_cache_key }}
       # Проба OpenAPI использует плагины, которые не входят в сборку приложения.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: matrix.batch == 'libraries'
         with:
-          path: ~/.m2/repository
-          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-${{ matrix.batch == 'libraries' && 'ci-openapi-v1' || 'ci-surefire-v1' }}
-          restore-keys: |
-            setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}-ci-surefire-v1
-            setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ci-openapi-v1-${{ needs.assemble.outputs.maven_cache_key }}
+          restore-keys: ${{ needs.assemble.outputs.maven_cache_key }}
       - uses: ./.github/actions/ci-build-input
         with:
           revision: ${{ needs.plan.outputs.revision }}
@@ -519,6 +531,7 @@ jobs:
       classes: ${{ matrix.classes }}
       artifact: ${{ needs.assemble.outputs.artifact }}
       hashes: ${{ needs.assemble.outputs.hashes }}
+      maven_cache_key: ${{ needs.assemble.outputs.maven_cache_key }}
 
   frontend:
     needs: [plan, frontend-tests]
