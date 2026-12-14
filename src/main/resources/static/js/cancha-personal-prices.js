@@ -28,6 +28,7 @@
                 const container = card.querySelector('.torneo-info');
                 if (!container) return;
                 const original = container.querySelector('.fa-tag')?.closest('.torneo-info-item');
+                original?.classList.add('cancha-base-price');
                 if (saved) {
                     if (original) original.hidden = true;
                     line(container, ui.summary(saved));

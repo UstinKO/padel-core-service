@@ -39,3 +39,5 @@
     .cancha-site-context { display: block; }
 }
 @media (max-width:400px) { .cancha-site-dialog-actions button { flex-basis: 100%; } }
+
+.cancha-base-price[hidden] { display: none !important; }
