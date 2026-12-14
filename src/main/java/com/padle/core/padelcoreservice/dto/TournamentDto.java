@@ -30,6 +30,9 @@ import java.time.ZoneId;
 @AllArgsConstructor
 public class TournamentDto {
     private Long id;
+    @Positive
+    @JsonIgnore
+    private Long canchaBookingCopySourceId;
     private Long clubId;
     private Long ownerId;
     private String clubNombre;

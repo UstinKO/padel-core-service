@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.config;
 
+import org.springframework.http.HttpMethod;
+
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.security.GuestSessionFilter;
 import com.padle.core.padelcoreservice.security.AdminSessionFilter;
@@ -20,7 +22,6 @@ import org.springframework.core.env.Profiles;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import com.padle.core.padelcoreservice.security.JwtAuthenticationFilter;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
-import com.padle.core.padelcoreservice.security.RequestIdFilter;
 import com.padle.core.padelcoreservice.security.TournamentLogin;
 import com.padle.core.padelcoreservice.security.oauth2.CustomOAuth2UserService;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2AppLoginOriginFilter;
@@ -85,7 +86,6 @@ public class SecurityConfig {
     private final OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> authorizationCodeTokenResponseClient;
     private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
     private final RateLimitFilter rateLimitFilter;
-    private final RequestIdFilter requestIdFilter;
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
     private final RememberMeServices rememberMeServices;
     private final OAuth2AppLoginOriginFilter oAuth2AppLoginOriginFilter;
@@ -135,6 +135,8 @@ public class SecurityConfig {
                                 || PREVIEW_EVENT.matcher(request.getServletPath()).matches()))
                         .hasAnyRole("PLAYER", "SUPER_ADMIN")
                         .requestMatchers("/preview", "/preview/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/tournaments/team-playoff/*/tv").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/tournaments/team-playoff/*/tv").permitAll()
                         .requestMatchers(
                                 "/",
                                 "/index",
@@ -222,7 +224,7 @@ public class SecurityConfig {
                         ).permitAll()
                         // Только GET-оболочка: контроллер перенаправляет анонимного посетителя
                         // на вход с каноническим destination; данные остаются в защищённом API.
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/community/asado", "/community/awards/2026").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/community/asado", "/community/awards/2026").permitAll()
                         .requestMatchers("/players/dashboard", "/legacy/players/dashboard").authenticated()
                         .requestMatchers("/players/lista").authenticated()
                         .requestMatchers("/players/perfil/**").authenticated()
@@ -236,21 +238,24 @@ public class SecurityConfig {
                         // Ручная проверка Telegram-интеграции шлёт сообщения в рабочую группу
                         // и напоминания игрокам — только SUPER_ADMIN, под CSRF, как любая мутация.
                         .requestMatchers("/test/telegram/**").hasRole("SUPER_ADMIN")
-                        .requestMatchers(org.springframework.http.HttpMethod.HEAD,
+                        .requestMatchers(HttpMethod.HEAD,
                                 "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/events/*/television",
                                 "/api/public/king-of-court/*/live").permitAll()
                         // Публичные GET-эндпоинты King of Court для страницы зрителей
-                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                        .requestMatchers(HttpMethod.GET,
                                 "/api/king-of-court/tournaments/*/state",
                                 "/api/king-of-court/tournaments/*/ranking",
                                 "/api/king-of-court/tournaments/*/players/*/history",
                                 "/api/king-of-court/ping",
                                 "/api/tournaments/double/*/looking-for-partner",
+                                "/api/tournaments/*/booking-prices",
                                 "/api/internal/telegram-pipeline/status",
                                 // Публичное расписание для мобильного приложения —
                                 // анонимное чтение, те же правила видимости, что у /torneo/{id}.
                                 "/api/public/config", "/api/public/events/*", "/api/public/calendar", "/api/public/calendar/catalog",
                                 "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
+                                "/api/public/events/*/television",
                                 "/api/public/king-of-court/*/live", "/api/public/home", "/api/public/catalog", "/api/public/clubs", "/api/public/clubs/*",
                                 "/api/public/tournaments",
                                 "/api/public/tournaments/*",
@@ -297,10 +302,6 @@ public class SecurityConfig {
                 .addFilterAfter(new LegacyPlayerSessionFilter(playerSessions), SecurityContextHolderFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                // requestId должен быть в MDC уже на этапе rate-limit предупреждений —
-                // регистрируем после rateLimitFilter (чтобы его позиция в реестре уже была известна),
-                // но "before", чтобы RequestIdFilter реально выполнялся раньше по цепочке.
-                .addFilterBefore(requestIdFilter, RateLimitFilter.class)
                 // Должен успеть записать в сессию признак "вход из 1Padel.App"
                 // до того, как Spring Security перенаправит на Google.
                 .addFilterBefore(oAuth2AppLoginOriginFilter, OAuth2AuthorizationRequestRedirectFilter.class)

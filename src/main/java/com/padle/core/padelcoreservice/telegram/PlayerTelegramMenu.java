@@ -55,12 +55,15 @@ public class PlayerTelegramMenu {
     private final PlayerTelegramApi api;
     private final PlayerTelegramMenuProperties properties;
     private final PlayerTelegramOrganizerContact organizerContact;
+    private final PlayerTelegramBookings bookings;
+    private final PlayerTelegramTariffs tariffs;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
     public boolean home(String key, long userId) {
         return player(userId).map(player -> {
-            send(key, userId, messages.text("menu.welcome", player.getLocale(), player.getNombreCompleto()),
+            send(key, userId, messages.text(bookings.available(player.getId()) ? "booking.welcome" : "menu.welcome",
+                            player.getLocale(), player.getNombreCompleto()),
                     homeButtons(player));
             return true;
         }).orElse(false);
@@ -87,6 +90,7 @@ public class PlayerTelegramMenu {
     }
 
     public boolean callback(Callback callback) {
+        if (bookings.callback(callback)) return true;
         String data = Objects.requireNonNullElse(callback.data(), "");
         if (!properties.enabled() || !data.startsWith("m:")) {
             return false;
@@ -165,7 +169,8 @@ public class PlayerTelegramMenu {
         var rows = entries(player);
         var locale = player.getLocale();
         if (rows.isEmpty()) {
-            send(key, userId, messages.text("menu.empty", locale), back(locale));
+            var navigation = Stream.concat(bookings.homeButtons(player.getId(), locale).stream(), back(locale).stream()).toList();
+            send(key, userId, messages.text(bookings.available(player.getId()) ? "booking.emptyOwn" : "menu.empty", locale), navigation);
             return;
         }
         int pages = (rows.size() + PAGE_SIZE - 1) / PAGE_SIZE;
@@ -195,6 +200,8 @@ public class PlayerTelegramMenu {
                 entry.event().startsAt().format(DATE), Objects.requireNonNullElse(entry.event().clubName(), "—"),
                 messages.text("menu.registration." + entry.registrationStatus(), locale),
                 messages.text("menu.participation." + entry.participationStatus(), locale));
+        text += tariffs.saved(entry.registrationId(), entry.version(), player.getId(), locale)
+                .map(price -> "\n\n" + price).orElse("");
         if (entry.mode() != Mode.INDIVIDUAL) {
             String partner = entry.replacementNeeded() ? messages.text("menu.replacementNeeded", locale)
                     : Objects.requireNonNullElse(entry.partnerName(), messages.text("menu.noPartner", locale));
@@ -333,7 +340,8 @@ public class PlayerTelegramMenu {
         var locale = player.getLocale();
         var upload = receiptRegistrations.choices(player.getId()).isEmpty() ? Stream.<List<Button>>empty()
                 : Stream.of(List.of(Button.action(messages.text("receipt.button", locale), "m:receipts")));
-        return Stream.of(Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
+        return Stream.of(bookings.homeButtons(player.getId(), locale).stream(),
+                        Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
                         upload, Stream.of(List.of(Button.link(messages.text("menu.account", locale), accountUrl()))),
                         contactButtons(locale))
                 .flatMap(stream -> stream).toList();

@@ -94,7 +94,9 @@ public class TournamentParticipationService {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
         requests.respond(id, desired, actorId, OffsetDateTime.now());
-        if (decision == Decision.DECLINE) {
+        if (decision == Decision.CONFIRM) {
+            registrations.confirmParticipation(entry.row().id());
+        } else {
             tournamentService.declineParticipation(entry.row(), locked.tournament(), actorId);
         }
         return review(findForActor(id, actorId), actorId, fromEmail);

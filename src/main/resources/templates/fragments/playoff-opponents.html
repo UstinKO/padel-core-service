@@ -1,9 +1,9 @@
-<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="sources(admin)">
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="sources(admin)" th:with="eventId=${tournament.id},context=''">
     <link rel="stylesheet" th:href="@{/css/playoff-opponents.css}">
     <link rel="stylesheet" th:href="@{/css/playoff-bracket.css}">
-    <section id="playoffOpponentSources" class="playoff-opponent-fallback"
-             th:attr="data-url=${admin ? '/api/admin/tournaments/' + tournament.id + '/playoff-opponents' : '/api/public/events/' + tournament.id + '/playoff-opponents'},
-          data-admin=${admin},
+    <section th:fragment="labels(admin,eventId,context)" id="playoffOpponentSources" class="playoff-opponent-fallback"
+             th:attr="data-url=${admin ? '/api/admin/tournaments/' + eventId + '/playoff-opponents' : '/api/public/events/' + eventId + '/playoff-opponents'},
+          data-admin=${admin},data-context=${context},data-default-view=${context == 'television' ? 'scheme' : ''},
           data-title=#{team_playoff.opponent.title},
           data-waiting=#{team_playoff.opponent.waiting},
           data-badge-confirmed=#{team_playoff.opponent.CONFIRMED},

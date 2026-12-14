@@ -18,6 +18,7 @@ import com.padle.core.padelcoreservice.dto.PaymentMethodAmountDto;
 import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.PaymentMapper;
 import com.padle.core.padelcoreservice.receipts.ReceiptModels.Accept;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
@@ -228,7 +229,8 @@ public class PaymentService {
         boolean reserve = row.getStatus() == RegistrationStatus.WAITLIST
                 || row.getStatus() == RegistrationStatus.SOLO_SEARCH || row.getStatus() == RegistrationStatus.SOLO_ADD_LATER;
         boolean doubleRegistration = Boolean.TRUE.equals(row.getIsDoubleRegistration());
-        boolean main = !doubleRegistration || row.getPlayer().id().equals(row.getMainPlayerId());
+        boolean main = !doubleRegistration || row.getMainPlayerId() == null
+                || row.getPlayer().id().equals(row.getMainPlayerId());
         var player = playerRow(row, main, doubleRegistration, reserve);
         player.setPosition(positions.getOrDefault(player.getPairGroupId(), row.getPosition()));
         fillPayment(player, rowPayments, row.getPairBookingId(), defaultCurrency(row));
@@ -249,6 +251,7 @@ public class PaymentService {
         var player = row.getPlayer();
         var dto = new PaymentManagementViewDto();
         dto.setRegistrationId(row.getId());
+        dto.setPairBookingId(row.getPairBookingId());
         dto.setPlayerId(player.id());
         dto.setPlayerName(participantName(player.nombre(), player.apellido(),
                 doubleRegistration && row.getMainPlayerId() != null && !main));
@@ -272,6 +275,7 @@ public class PaymentService {
     private PaymentManagementViewDto guestRow(PairRegistration row, boolean reserve) {
         var dto = new PaymentManagementViewDto();
         dto.setRegistrationId(row.getId());
+        dto.setPairBookingId(row.getPairBookingId());
         dto.setMainRegistrationId(row.getId());
         dto.setPartnerRow(true);
         dto.setPlayerName(participantName(row.getPartnerFirstName(), row.getPartnerLastName(), true));
@@ -369,13 +373,22 @@ public class PaymentService {
         var row = Optional.ofNullable(registrationId).flatMap(registrations::lock)
                 .filter(registration -> registration.getTournament().id().equals(tournamentId))
                 .orElseThrow(() -> new ResourceNotFoundException("Registration not found: " + registrationId));
+        if (update.getOriginalAttended() != null
+                && !Objects.equals(update.getOriginalPairBookingId(), row.getPairBookingId())) {
+            throw new InvalidStateException("admin.payments.presence.stale");
+        }
         resolveExistingPayment(update, row);
 
         boolean wasPresent = Boolean.TRUE.equals(update.isPartnerRow() ? row.getPartnerAttended() : row.getAttended());
+        boolean attended = update.getOriginalAttended() != null && update.getOriginalAttended() == update.isAttended()
+                ? wasPresent : update.isAttended();
         if (update.isPartnerRow()) {
-            registrations.setGuestAttendance(registrationId, update.isAttended());
+            registrations.setGuestAttendance(registrationId, attended);
         } else {
-            registrations.setPlayerAttendance(registrationId, update.isAttended(), update.isParticipationConfirmed());
+            boolean confirmed = update.getOriginalParticipationConfirmed() != null
+                    && update.getOriginalParticipationConfirmed() == update.isParticipationConfirmed()
+                    ? Boolean.TRUE.equals(row.getParticipationConfirmed()) : update.isParticipationConfirmed();
+            registrations.setPlayerAttendance(registrationId, attended, confirmed);
         }
 
         if (update.isHasPayment() && update.getPaymentId() != null) {
@@ -383,7 +396,7 @@ public class PaymentService {
         } else if (hasPaymentData(update)) {
             createManualPayment(row, update, updatedBy);
         }
-        return wasPresent != update.isAttended() ? Optional.of(registrationId) : Optional.empty();
+        return wasPresent != attended || attended ? Optional.of(registrationId) : Optional.empty();
     }
 
     private void updatePayment(PairRegistration row, PaymentUpdateDto update) {

@@ -257,6 +257,7 @@ public class TeamPlayoffService {
     public TeamState updateTeam(Long teamId, TeamPlayoffTeamRequest req) {
         TeamState team = storage.team(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found: " + teamId));
+        storage.lockTournament(team.getTournament().getId());
 
         if (req.getPlayer2Id() != null || req.getPlayer2Name() != null || Boolean.FALSE.equals(req.getAttended())) {
             protectEarlyQualification(team.getTournament().getId());
@@ -287,6 +288,7 @@ public class TeamPlayoffService {
             if (!previouslyAttended && req.getAttended() && !hasStarted && team.getReadyAt() == null) team.setReadyAt(LocalDateTime.now());
             if (!req.getAttended() && !hasStarted) team.setReadyAt(null);
             team.setAttended(req.getAttended());
+            soloRosterTeams.recordAttendance(team, req.getAttended());
         }
         if (req.getAdminComment() != null) {
             team.setAdminComment(req.getAdminComment());
@@ -2438,7 +2440,7 @@ public class TeamPlayoffService {
                 .collect(Collectors.groupingBy(r ->
                         r.getMainPlayerId() != null ? r.getMainPlayerId() : r.getPlayer().getId()));
 
-        int imported = 0;
+        var importedTeams = new HashSet<Long>();
         for (Map.Entry<Long, List<RegistrationState>> entry : byMain.entrySet()) {
             Long mainPlayerId = entry.getKey();
             List<RegistrationState> group = entry.getValue();
@@ -2468,19 +2470,17 @@ public class TeamPlayoffService {
                 continue;
             }
 
-            // Массовый импорт не переносит статус оплаты/присутствия — для добавления одной пары
-            // с её отметками со страницы оплат есть addTeamFromRegistration.
-            storage.saveTeam(buildTeamFromPair(tournament, mainReg, partnerReg, false, false));
-            imported++;
+            importedTeams.add(storage.saveTeam(buildTeamFromPair(tournament, mainReg, partnerReg, false, false)).getId());
         }
 
-        log.info("Imported {} teams from registrations for tournament {}", imported, tournamentId);
-        return imported;
+        soloRosterTeams.refreshImported(tournamentId, importedTeams);
+        log.info("Импортировано {} команд из регистраций турнира {}", importedTeams.size(), tournamentId);
+        return importedTeams.size();
     }
 
     /** Зарегистрирована ли уже пара с этим главным игроком как TeamState. */
     public boolean isRegisteredAsTeam(Long tournamentId, Long mainPlayerId) {
-        return storage.hasCaptain(tournamentId, mainPlayerId);
+        return isPlayerAlreadyOnActiveTeam(tournamentId, mainPlayerId);
     }
 
     /** Синхронизирует команды после сохранения всех строк оплат и явки участников. */
@@ -2496,8 +2496,8 @@ public class TeamPlayoffService {
 
     /**
      * Точечный аналог {@link #importFromRegistrations} для одной пары: координатор отмечает
-     * оплату/присутствие на странице оплат и нажимает «Добавить команду». В отличие от массового
-     * импорта, оплата и присутствие переносятся в TeamState как есть, а не сбрасываются.
+     * оплату/присутствие на странице оплат и нажимает «Добавить команду». Массовый импорт
+     * также сохраняет отметки регистраций; здесь начальные значения задаёт вызывающий код.
      */
     @Transactional
     @ConductChange(ConductAction.ROSTER)

@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
+import org.springframework.core.annotation.Order;
+import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -15,10 +17,10 @@ import java.util.UUID;
  * Короткий сквозной идентификатор на один HTTP-запрос — кладётся в MDC, чтобы на него
  * можно было сослаться в структурированных Telegram-алертах (logging/StructuredAlert)
  * и в Loki JSON-логах (плейсхолдер %X{requestId:-} в logback-spring.xml).
- * Регистрируется в SecurityConfig раньше RateLimitFilter, чтобы id был доступен уже на этапе
- * проверки rate limit.
+ * Servlet-фильтр выполняется до Spring Session и Spring Security.
  */
 @Component
+@Order(SessionRepositoryFilter.DEFAULT_ORDER - 1)
 public class RequestIdFilter extends OncePerRequestFilter {
 
     public static final String MDC_KEY = "requestId";

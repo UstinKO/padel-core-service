@@ -8,6 +8,8 @@ import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 import com.padle.core.application.registration.IndividualRegistrationCommand;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.Placement;
 import com.padle.core.application.registration.TournamentRegistrations.View;
@@ -54,11 +56,16 @@ class IndividualRegistrationService {
     private final RegistrationCancellationService cancellations;
     private final EmailService email;
     private final MessageSource messages;
+    private final CanchaRegistrationPrices prices;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
     TournamentRegistrationDto register(long tournamentId, long playerId) {
+        return register(tournamentId, playerId, Channel.WEB, null);
+    }
+
+    TournamentRegistrationDto register(long tournamentId, long playerId, Channel channel, Quote quote) {
         var event = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
         var fields = event.fields();
@@ -87,9 +94,11 @@ class IndividualRegistrationService {
         if (previous.filter(row -> Boolean.TRUE.equals(row.isActive())).isPresent()) {
             throw new TournamentRegistrationException("Ya estás registrado en este torneo");
         }
+        var price = prices.prepare(event, quote, channel, playerId);
         var enrollment = registrationCommand.enroll(event, playerId, previous);
         var saved = enrollment.registration();
         var placement = enrollment.placement();
+        prices.registered(event, saved, channel, price);
         var dto = mapper.toDto(saved);
         notifyRegistered(player, event, placement);
         return dto;
@@ -98,6 +107,8 @@ class IndividualRegistrationService {
     void promote(TournamentCard event) {
         var waiting = registrationCommand.promotionCandidates(event);
         for (long registrationId : waiting) {
+            var previous = registrations.find(registrationId).orElseThrow();
+            prices.promoted(event, previous);
             var promoted = registrationCommand.promote(event.id(), registrationId);
             notifyPromoted(promoted, event);
         }
@@ -111,6 +122,7 @@ class IndividualRegistrationService {
             throw new InvalidStateException("No se puede mover al último jugador. El torneo necesita al menos 4 jugadores.");
         }
         registrations.place(row.id(), Placement.waiting(registrations.nextWaitlistPosition(event.id())));
+        prices.movedToReserve(event, row);
         registrations.reorderMain(event.id());
         notifyPlayer(row, event, GuestPartnerNotice.Kind.WAITLIST, (player, details) -> email.sendMovedToReserveEmail(
                 player.email(), player.nombre(), details.name(), details.date(), details.time(),
@@ -118,6 +130,7 @@ class IndividualRegistrationService {
     }
 
     void moveToMain(TournamentCard event, View row) {
+        prices.promoted(event, row);
         int position = registrations.confirmedCount(event.id()) + 1;
         if (position > event.fields().cupoMax()) {
             registrations.setCapacity(event.id(), position);
