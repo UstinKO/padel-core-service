@@ -55,24 +55,14 @@ jobs:
           ssh -F /dev/null -fNM -S "$control" -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
               -o ConnectTimeout=10 -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$RUNNER_TEMP/maven-proxy.known_hosts" "$target"
-          # URL Central остаётся прежним. Только Maven на этом раннере видит локальный адрес
-          # и одноразовый сертификат. Обычные PR читают кеш с исходной привязкой к Central.
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
-              -subj '/CN=repo.maven.apache.org' -addext 'subjectAltName=DNS:repo.maven.apache.org' \
-              -keyout "$RUNNER_TEMP/maven-central-tls.key" -out "$RUNNER_TEMP/maven-central-tls.crt" 2>/dev/null
-          keytool -importcert -noprompt -alias ci-central -storepass changeit \
-              -keystore "$RUNNER_TEMP/maven-central-trust.p12" -file "$RUNNER_TEMP/maven-central-tls.crt"
-          printf '127.0.0.1 repo.maven.apache.org\n' > "$RUNNER_TEMP/maven-central-hosts"
-          sudo -n env MAVEN_PROXY_CONTROL="$control" MAVEN_PROXY_TARGET="$target" \
-              python3 .github/bin/maven-proxy-forward.py "$(id -u)" "$(id -g)" \
-              "$RUNNER_TEMP/maven-central-tls.crt" "$RUNNER_TEMP/maven-central-tls.key" > "$RUNNER_TEMP/maven-proxy-forward.log" 2>&1 &
+          MAVEN_PROXY_CONTROL="$control" MAVEN_PROXY_TARGET="$target" \
+              nohup python3 .github/bin/maven-proxy-forward.py 18882 > "$RUNNER_TEMP/maven-proxy-forward.log" 2>&1 &
           printf 'MAVEN_PROXY_PID=%s\n' "$!" >> "$GITHUB_ENV"
           printf 'MAVEN_PROXY_CONTROL=%s\n' "$control" >> "$GITHUB_ENV"
           curl -fsS --noproxy '*' --retry 4 --retry-connrefused --retry-delay 1 --max-time 4 \
-              --cacert "$RUNNER_TEMP/maven-central-tls.crt" --resolve repo.maven.apache.org:443:127.0.0.1 \
-              https://repo.maven.apache.org/health > /dev/null
-          printf 'JAVA_TOOL_OPTIONS=-Djdk.net.hosts.file=%s -Djavax.net.ssl.trustStore=%s -Djavax.net.ssl.trustStorePassword=changeit\n' \
-              "$RUNNER_TEMP/maven-central-hosts" "$RUNNER_TEMP/maven-central-trust.p12" >> "$GITHUB_ENV"
+              http://127.0.0.1:18882/health > /dev/null
+          # Меняем URL Central, сохраняя ID central и штатную совместимость кеша Maven.
+          printf 'MAVEN_REPO_CENTRAL=http://127.0.0.1:18882/maven2/\n' >> "$GITHUB_ENV"
       - name: Разрешить зависимости сборки и провайдера Surefire
         if: steps.reactor-cache.outputs.hit != 'true'
         run: |
@@ -98,5 +88,5 @@ jobs:
         env:
           SSH_HOST: ${{ secrets.MAVEN_PROXY_HOST }}
         run: |
-          if [[ -n "${MAVEN_PROXY_PID:-}" ]]; then sudo -n kill "$MAVEN_PROXY_PID" 2>/dev/null || true; fi
+          if [[ -n "${MAVEN_PROXY_PID:-}" ]]; then kill "$MAVEN_PROXY_PID" 2>/dev/null || true; fi
           if [[ -n "${MAVEN_PROXY_CONTROL:-}" ]]; then ssh -S "$MAVEN_PROXY_CONTROL" -O exit "padel-maven-cache@$SSH_HOST" 2>/dev/null || true; fi
