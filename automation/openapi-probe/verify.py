@@ -2,23 +2,38 @@
 
 import hashlib
 import json
-from pathlib import Path
-import struct
 import os
+from pathlib import Path
+import re
+import struct
 import subprocess
+import time
 
 
 PROBE = Path(__file__).resolve().parent
 ROOT = PROBE.parents[1]
 EVIDENCE = ROOT / "target/openapi-probe-evidence"
 MAVEN = [os.environ.get("CI_MAVEN", str(ROOT / "mvnw")), "-B", "-f", str(PROBE / "pom.xml")]
+CENTRAL_THROTTLED = re.compile(r"from/to central .*?(?:HTTP Status|status code): 429\b", re.IGNORECASE)
+RETRY_DELAYS = (15, 45)
 
 
 def run(name, arguments, expected_failure=None):
     log = EVIDENCE / f"{name}.log"
-    with log.open("w") as output:
-        result = subprocess.run(MAVEN + arguments, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
-    content = log.read_text()
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        command = MAVEN + (["-U"] if attempt else []) + arguments
+        with log.open("w") as output:
+            result = subprocess.run(command, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
+        content = log.read_text()
+        throttled = result.returncode and CENTRAL_THROTTLED.search(content)
+        if not throttled:
+            break
+        if attempt == len(RETRY_DELAYS):
+            raise RuntimeError(f"Maven Central вернул HTTP 429 на шаге {name}; см. {log}")
+        delay = RETRY_DELAYS[attempt]
+        log.replace(EVIDENCE / f"{name}-attempt-{attempt + 1}.log")
+        print(f"Maven Central вернул HTTP 429 на шаге {name}, повтор через {delay} с", flush=True)
+        time.sleep(delay)
     if expected_failure:
         if result.returncode == 0 or expected_failure not in content:
             raise RuntimeError(f"Отказ {name} изменился; см. {log}")

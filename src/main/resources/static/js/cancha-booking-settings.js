@@ -97,7 +97,7 @@
         } finally { busy = false; controls(); }
     }
     async function publish() {
-        if (el('publish').disabled || !window.confirm(t('publish_confirm'))) return;
+        if (el('publish').disabled || !window.confirm(publicationSummary())) return;
         busy = true; controls(); status(t('loading'));
         try {
             const value = loaded.input;
@@ -109,6 +109,22 @@
             if (!['session', 'stale', 'invalid'].includes(error.message)) uncertain = true;
             status(t(uncertain ? 'uncertain' : error.message in strings ? error.message : 'error'), true);
         } finally { busy = false; controls(); }
+    }
+    function publicationSummary() {
+        const offer = loaded.input.offer;
+        const money = amount => new Intl.NumberFormat(language, {style: 'currency', currency: 'ARS', maximumFractionDigits: 2}).format(amount);
+        const tariffs = loaded.input.tariffs.filter(row => row.active).map(row =>
+            `${t(row.code === 'THREE_HOURS' ? 'three' : 'five')}: ${money(row.amount)}`);
+        const lines = [t('publish_confirm'), '', ...tariffs];
+        if (offer.enabled) {
+            const percentage = new Intl.NumberFormat(language, {maximumFractionDigits: 2}).format(offer.percentage);
+            const deadline = new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short', timeZone: loaded.timeZone}).format(new Date(loaded.deadline));
+            lines.push(`${t('offer_percentage')}: ${percentage}%`, `${t('deadline')}: ${deadline} · ${loaded.timeZone}`,
+                `${t('offer_channels')}: ${offer.channels.map(code => t(code === 'WEB' ? 'web_channel' : 'telegram_channel')).join(', ')}`,
+                `${t('offer_tariffs')}: ${offer.tariffCodes.map(code => t(code === 'THREE_HOURS' ? 'three' : 'five')).join(', ')}`,
+                t('inclusive_deadline'));
+        } else lines.push(t('no_discount'));
+        return lines.join('\n');
     }
     el('publish').addEventListener('click', publish);
     el('form').addEventListener('submit', event => { event.preventDefault(); submit(true); });

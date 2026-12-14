@@ -49,7 +49,7 @@ calculatedAt, prices (Telegram), webPrices (сайт). Каждый Price сод
 
 POST /api/admin/tournaments/{eventId}/booking-settings/publish принимает
 revision/startsAt/timeZone, требует прежних прав и CSRF. Публикуется только
-сохранённое содержимое без включённой скидки; новая publishedRevision увеличивается.
+сохранённое содержимое, включая предложение ранней скидки; новая publishedRevision увеличивается.
 Изменившийся снимок — BOOKING_SETTINGS_CONFLICT (409), неподходящие условия — 422.
 publishAvailable в чтении редактора указывает готовность сайта и общего тарифа
 Telegram. Новые флаги или API не включают автоматические сообщения.

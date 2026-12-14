@@ -74,14 +74,14 @@ public class CanchaBookingSettingsService {
                 || !EventSchedule.zone(event.fields().timeZone()).getId().equals(input.timeZone())) {
             throw new CanchaSettingsException(Code.CONFLICT);
         }
-        if (!canPublish(draft)) { throw new CanchaSettingsException(Code.INVALID); }
+        if (!canPublish()) { throw new CanchaSettingsException(Code.INVALID); }
         var published = new Configuration(draft.revision() + 1, draft.tariffs(), draft.offer());
         store.configure(eventId, draft.revision(), published, actor.getId(), Instant.now());
         return read(eventId, actor);
     }
 
-    private boolean canPublish(Configuration config) {
-        return web.enabled() && telegram.enabled() && !telegram.pilotEnabled() && !config.offer().enabled();
+    private boolean canPublish() {
+        return web.enabled() && telegram.enabled() && !telegram.pilotEnabled();
     }
 
     /** Вызывается внутри создания копии, чтобы событие и черновик фиксировались вместе. */
@@ -188,7 +188,7 @@ public class CanchaBookingSettingsService {
                 config, row.code(), Channel.WEB, startsAt(event), now, true)).toList();
         return new View(event.id(), event.fields().nombre(), EventSchedule.zone(event.fields().timeZone()).getId(), saved,
                 store.configuration(event.id()).map(Configuration::revision).orElse(0L), input,
-                config.offer().deadline(startsAt(event)), now, prices, webPrices, saved && canPublish(config));
+                config.offer().deadline(startsAt(event)), now, prices, webPrices, saved && canPublish());
     }
 
     private Instant startsAt(TournamentCard event) { return CanchaRegistrationPrices.event(event).startsAt(); }

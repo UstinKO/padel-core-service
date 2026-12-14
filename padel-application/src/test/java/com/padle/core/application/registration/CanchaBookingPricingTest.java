@@ -48,6 +48,19 @@ class CanchaBookingPricingTest {
         var config = new Configuration(2, standardTariffs(), offer);
         assertThat(calculate(config, THREE_HOURS, Channel.TELEGRAM, START, DEADLINE, true).earlyBooking()).isFalse();
         assertThat(calculate(config, FIVE_HOURS, Channel.TELEGRAM, START, DEADLINE.minusSeconds(2), true).earlyBooking()).isFalse();
+        var webOffer = new Offer(true, BigDecimal.TEN, null, DEADLINE,
+                Set.of(Channel.WEB), Set.of(FIVE_HOURS));
+        var webConfig = new Configuration(3, standardTariffs(), webOffer);
+        for (var moment : List.of(DEADLINE.minusNanos(1), DEADLINE)) {
+            assertThat(calculate(webConfig, FIVE_HOURS, Channel.WEB, START, moment, true).finalAmount())
+                    .isEqualByComparingTo("36000");
+        }
+        assertThat(calculate(webConfig, FIVE_HOURS, Channel.WEB, START, DEADLINE.plusNanos(1), true).finalAmount())
+                .isEqualByComparingTo("40000");
+        assertThat(calculate(webConfig, THREE_HOURS, Channel.WEB, START, DEADLINE, true).finalAmount())
+                .isEqualByComparingTo("30000");
+        assertThat(calculate(webConfig, FIVE_HOURS, Channel.TELEGRAM, START, DEADLINE, true).finalAmount())
+                .isEqualByComparingTo("40000");
     }
 
     @Test
@@ -72,6 +85,8 @@ class CanchaBookingPricingTest {
                 .isInstanceOf(Rejected.class);
         var changed = calculate(configuration(false), THREE_HOURS, Channel.TELEGRAM, START, DEADLINE, true);
         assertThatThrownBy(() -> quote.requireCurrent(changed, DEADLINE)).isInstanceOf(Rejected.class);
+        var expired = calculate(configuration(true), THREE_HOURS, Channel.TELEGRAM, START, DEADLINE.plusNanos(1), true);
+        assertThatThrownBy(() -> quote.requireCurrent(expired, DEADLINE.plusNanos(1))).isInstanceOf(Rejected.class);
         assertThatThrownBy(() -> quote.requireCurrent(price, DEADLINE.minusSeconds(61))).isInstanceOf(Rejected.class);
     }
 

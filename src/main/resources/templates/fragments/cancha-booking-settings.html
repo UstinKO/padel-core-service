@@ -49,7 +49,7 @@
     </div>
     <noscript><p th:text="#{booking.settings.no_script}"></p></noscript>
     <div hidden data-booking-strings>
-        <span th:each="key : ${ {'loading','loaded','preset','dirty','calculated','calculated_saved','saved','error','session','stale','reload_confirm','leave_confirm','schedule','deadline','three','five','standard','telegram_price','web_price','inactive','invalid','uncertain','publish','published','published_badge','publish_confirm','draft'} }" th:attr="data-key=${key}" th:text="#{__${'booking.settings.' + key}__}"></span>
+        <span th:each="key : ${ {'loading','loaded','preset','dirty','calculated','calculated_saved','saved','error','session','stale','reload_confirm','leave_confirm','schedule','deadline','three','five','standard','telegram_price','web_price','inactive','invalid','uncertain','publish','published','published_badge','publish_confirm','draft','offer_percentage','offer_channels','offer_tariffs','web_channel','telegram_channel','inclusive_deadline','no_discount'} }" th:attr="data-key=${key}" th:text="#{__${'booking.settings.' + key}__}"></span>
     </div>
 </section>
 </body>

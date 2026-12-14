@@ -87,7 +87,7 @@ class CanchaBookingSettingsIntegrationTest {
     }
 
     @Test
-    void publicationRequiresSavedDisabledOfferAndExactRevisionAndRights() throws Exception {
+    void publicationRequiresSavedOfferAndExactRevisionAndRights() throws Exception {
         var base = settings.read(event.getId(), actor).input();
         var offer = base.offer();
         var disabled = new Input(base.revision(), base.startsAt(), base.timeZone(), base.tariffs(),
@@ -111,16 +111,26 @@ class CanchaBookingSettingsIntegrationTest {
     }
 
     @Test
-    void publicationNeverEnablesDiscountAndRejectsChangedSchedule() throws Exception {
+    void publicationAllowsSavedDiscountButRejectsChangedSchedule() throws Exception {
         var saved = settings.save(event.getId(), input(), actor);
+        assertThat(saved.publishAvailable()).isTrue();
         var input = new CanchaBookingSettings.Publication(saved.input().revision(), saved.input().startsAt(), saved.input().timeZone());
-        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
-                .andExpect(status().isUnprocessableEntity());
         assertThat(store.configuration(event.getId())).isEmpty();
         event.setHoraInicio(LocalTime.of(16, 0)); events.saveAndFlush(event);
         mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
                 .andExpect(status().isConflict());
         assertThat(store.configuration(event.getId())).isEmpty();
+        event.setHoraInicio(LocalTime.NOON); events.saveAndFlush(event);
+        mvc.perform(post(url() + "/publish").with(user(actor)).with(csrf()).contentType("application/json").content(body(input)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publishedRevision").value(2))
+                .andExpect(jsonPath("$.input.offer.enabled").value(true));
+        var config = store.configuration(event.getId()).orElseThrow();
+        assertThat(config.offer()).isEqualTo(store.settings(event.getId()).orElseThrow().offer());
+        assertThat(config.offer().deadline(saved.input().startsAt())).isEqualTo(saved.input().startsAt().minusSeconds(48 * 3600));
+        assertThat(settings.read(event.getId(), actor).prices()).extracting(CanchaBookingPricing.Price::finalAmount)
+                .containsExactlyInAnyOrder(new BigDecimal("27000.00"), new BigDecimal("36000.00"));
+        mvc.perform(get("/api/tournaments/" + event.getId() + "/booking-prices"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tariffs[0].earlyBooking").value(false));
     }
 
     @Test
@@ -203,6 +213,16 @@ class CanchaBookingSettingsIntegrationTest {
                 local, Set.of(Channel.TELEGRAM), Set.of("THREE_HOURS"))), actor);
         assertThat(store.settings(event.getId()).orElseThrow().offer().endsAt())
                 .isEqualTo(local.atZone(ZoneId.of(base.timeZone())).toInstant());
+        var saved = settings.read(event.getId(), actor);
+        settings.publish(event.getId(), new CanchaBookingSettings.Publication(saved.input().revision(),
+                saved.input().startsAt(), saved.timeZone()), actor);
+        var published = store.configuration(event.getId()).orElseThrow();
+        var deadline = local.atZone(ZoneId.of(base.timeZone())).toInstant();
+        assertThat(published.offer().endsAt()).isEqualTo(deadline);
+        assertThat(CanchaBookingPricing.calculate(published, "THREE_HOURS", Channel.TELEGRAM,
+                base.startsAt(), deadline, true).finalAmount()).isEqualByComparingTo("27000");
+        assertThat(CanchaBookingPricing.calculate(published, "THREE_HOURS", Channel.TELEGRAM,
+                base.startsAt(), deadline.plusNanos(1), true).finalAmount()).isEqualByComparingTo("30000");
         event.setFechaInicio(event.getFechaInicio().minusDays(3)); events.saveAndFlush(event);
         var moved = settings.read(event.getId(), actor).input();
         assertThatCode(() -> settings.save(event.getId(), offer(moved, base.offer()), actor)).doesNotThrowAnyException();
