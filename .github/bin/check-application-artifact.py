@@ -16,6 +16,8 @@ REQUIRED.update(PREFIX + 'registration/IndividualRegistrationCommand' + suffix +
                 for suffix in ('', '$Enrollment'))
 REQUIRED.update(PREFIX + 'registration/PairRegistrationCommand' + suffix + '.class'
                 for suffix in ('', '$Enrollment', '$Members'))
+REQUIRED.update(PREFIX + 'registration/' + name + '.class'
+                for name in ('PairMembershipCommand', 'PlayerCancellationPolicy', 'PlayerCancellationPolicy$RosterUpdate'))
 REQUIRED.update(PREFIX + 'registration/PlayerEventOverview' + suffix + '.class'
                 for suffix in ('', '$Action', '$Mode', '$ParticipationAction', '$Event', '$Entry', '$Participation'))
 REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (

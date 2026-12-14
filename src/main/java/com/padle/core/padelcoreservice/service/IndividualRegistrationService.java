@@ -7,6 +7,7 @@ import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 import com.padle.core.application.registration.IndividualRegistrationCommand;
+import com.padle.core.application.registration.PlayerCancellationPolicy;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.Placement;
@@ -34,7 +35,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Objects;
 import java.util.function.BiConsumer;
 
 /** Операции индивидуального состава в транзакции турнирного сценария. */
@@ -132,13 +132,10 @@ class IndividualRegistrationService {
         if (!Boolean.TRUE.equals(row.isActive())) {
             return;
         }
-        if (expectedVersion != null && !expectedVersion.equals(row.cancellationVersion())) {
+        if (PlayerCancellationPolicy.versionChanged(row.isActive(), row.cancellationVersion(), expectedVersion)) {
             throw new TournamentRegistrationException(message("registration.cancellation.changed"));
         }
-        var fields = event.fields();
-        var deadline = Objects.requireNonNullElseGet(fields.deadlineCancelacion(),
-                () -> fields.fechaInicio().atTime(fields.horaInicio()).minusHours(24));
-        if (!LocalDateTime.now().isBefore(deadline)) {
+        if (!PlayerCancellationPolicy.beforeDeadline(event, LocalDateTime.now())) {
             throw new TournamentRegistrationException("Cannot cancel registration after deadline");
         }
         withdraw(event, row, playerId, reason);

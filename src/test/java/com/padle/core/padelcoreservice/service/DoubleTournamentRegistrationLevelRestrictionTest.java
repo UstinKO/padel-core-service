@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairMembershipCommand;
 import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairProposalResponses;
@@ -80,7 +81,7 @@ class DoubleTournamentRegistrationLevelRestrictionTest {
     void setUp() {
         var command = new PairRegistrationCommand(tournaments, registrations, pairs, proposalResponses);
         service = new DoubleTournamentRegistrationService(cancellations, players, contacts, pairs, registrations,
-                command, registrationMapper, notificationService, emailService, tournaments, pairTerms,
+                command, new PairMembershipCommand(pairs), registrationMapper, notificationService, emailService, tournaments, pairTerms,
                 participationRequests, proposalResponses, null, messageSource, tournamentService, null, passwordEncoder);
         tournamentDto = TournamentDto.builder()
                 .id(TOURNAMENT_ID)

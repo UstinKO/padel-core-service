@@ -903,6 +903,41 @@ class RegistrationCancellationIntegrationTest {
         assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
     }
 
+    @Test
+    void rollbackRestoresPreviousPartnerAndRemovesReplacementHistory() {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var outgoing = registration(tournament, RegistrationStatus.CONFIRMED);
+        var remaining = registration(tournament, RegistrationStatus.CONFIRMED);
+        pair(outgoing, remaining);
+        var newcomer = player();
+        var request = PartnerRegistrationDto.builder().existingUserId(newcomer.getId()).build();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        var event = service.getTournamentDtoById(tournament.getId()).orElseThrow();
+        var replacement = doubles.replacePlayerInPair(event, outgoing.getPlayer().getId(), request, null);
+        entities.flush();
+        assertThat(replacement.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.findById(remaining.getId()).orElseThrow().getPartner().getId())
+                .isEqualTo(newcomer.getId());
+        assertThat(cancellationHistory.forPlayer(outgoing.getPlayer().getId(), List.of(tournament.getId()))).hasSize(1);
+        verifyNoInteractions(email);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(registrations.findById(outgoing.getId()).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.findById(remaining.getId()).orElseThrow().getPartner().getId())
+                .isEqualTo(outgoing.getPlayer().getId());
+        assertThat(registrations.findByTournamentIdAndPlayerId(tournament.getId(), newcomer.getId())).isEmpty();
+        assertThat(cancellationHistory.forPlayer(outgoing.getPlayer().getId(), List.of(tournament.getId()))).isEmpty();
+        verifyNoInteractions(email);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void bookerCanStayAndReplacePartnerImmediately(boolean confirmed) throws Exception {

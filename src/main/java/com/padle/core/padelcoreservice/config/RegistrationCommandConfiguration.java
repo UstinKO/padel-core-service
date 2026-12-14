@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.config;
 
 import com.padle.core.application.registration.IndividualRegistrationCommand;
+import com.padle.core.application.registration.PairMembershipCommand;
 import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistrations;
@@ -21,5 +22,10 @@ public class RegistrationCommandConfiguration {
                                                     TournamentRegistrations registrations,
                                                     PairRegistrations pairs, PairProposalResponses proposalResponses) {
         return new PairRegistrationCommand(tournaments, registrations, pairs, proposalResponses);
+    }
+
+    @Bean
+    PairMembershipCommand pairMembershipCommand(PairRegistrations pairs) {
+        return new PairMembershipCommand(pairs);
     }
 }

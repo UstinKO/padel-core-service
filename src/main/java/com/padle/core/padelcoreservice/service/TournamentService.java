@@ -23,7 +23,9 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
+import com.padle.core.application.registration.PairMembershipCommand;
 import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PlayerCancellationPolicy;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -91,6 +93,7 @@ public class TournamentService {
     private final TournamentCardStore cards;
     private final TournamentRegistrations registrations;
     private final IndividualRegistrationService individual;
+    private final PairMembershipCommand membership;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -232,7 +235,7 @@ public class TournamentService {
             if (remainingPartner.isEmpty() || !pairTerms.isCancellable(event)) {
                 throw new TournamentRegistrationException("PAIR_CANCELLATION_CONFIRMATION_REQUIRED");
             }
-        } else if (!tournament.canCancelRegistration()) {
+        } else if (!PlayerCancellationPolicy.beforeDeadline(event, LocalDateTime.now())) {
             throw new TournamentRegistrationException("Cannot cancel registration after deadline");
         }
 
@@ -266,28 +269,30 @@ public class TournamentService {
         cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)),
                 CancellationContext.participant(actorId, Scope.PARTICIPANT, Reason.PARTICIPANT_WITHDRAWAL), reason);
         registrationRepository.save(registration);
-        remainingPartner.ifPresent(this::retainIncompletePair);
+        remainingPartner.ifPresent(partner -> membership.retainAfterWithdrawal(partner.getId()));
 
         log.info("Registration cancelled. Old status: {}, New status: {}, Active: {}",
                 oldStatus, registration.getStatus(), registration.getIsActive());
 
         sendRegistrationCancelledEmail(registration, tournament, reason);
 
-        boolean heldPlace = oldStatus == RegistrationStatus.CONFIRMED || oldStatus == RegistrationStatus.PAIR_REGISTERED;
-        if (tournament.getModalidad() == Modalidad.DOBLES) {
-            if ((heldPlace && remainingPartner.isEmpty()) || oldStatus == RegistrationStatus.WAITLIST) {
+        switch (PlayerCancellationPolicy.afterWithdrawal(tournament.getModalidad(), oldStatus, remainingPartner.isPresent())) {
+            case PAIR_QUEUE -> {
                 reorderPairPositions(tournamentId);
                 processWaitlistForTournament(tournamentId);
             }
-        } else if (heldPlace) {
-            processWaitlistForTournament(tournamentId);
-            reorderPositions(tournamentId);
+            case INDIVIDUAL_QUEUE -> {
+                processWaitlistForTournament(tournamentId);
+                reorderPositions(tournamentId);
+            }
+            case NONE -> { }
         }
     }
 
-    private void requireCancellationVersion(TournamentRegistration row,Long expectedVersion) {
-        if(Boolean.TRUE.equals(row.getIsActive()) && expectedVersion!=null && !expectedVersion.equals(row.getCancellationVersion())) {
-            throw new TournamentRegistrationException(messageSource.getMessage("registration.cancellation.changed",null,LocaleContextHolder.getLocale()));
+    private void requireCancellationVersion(TournamentRegistration row, Long expectedVersion) {
+        if (PlayerCancellationPolicy.versionChanged(row.getIsActive(), row.getCancellationVersion(), expectedVersion)) {
+            throw new TournamentRegistrationException(messageSource.getMessage(
+                    "registration.cancellation.changed", null, LocaleContextHolder.getLocale()));
         }
     }
 
@@ -298,22 +303,6 @@ public class TournamentService {
         return registrationRepository.findByTournamentId(tournamentId).stream()
                 .filter(row -> row.isActivePartnerOf(registration))
                 .findFirst();
-    }
-
-    private void retainIncompletePair(TournamentRegistration partner) {
-        partner.setPartner(null);
-        partner.setPartnerFirstName(null);
-        partner.setPartnerLastName(null);
-        partner.setPartnerPhone(null);
-        partner.setPartnerEmail(null);
-        partner.setPartnerTelegram(null);
-        partner.setMainPlayerId(partner.getPlayer().getId());
-        partner.setReplacementSearch(false);
-        if (partner.getStatus() == RegistrationStatus.WAITLIST) {
-            partner.setIsDoubleRegistration(false);
-            partner.setWaitlistPosition(null);
-        }
-        registrationRepository.save(partner);
     }
 
     @Timed(
@@ -756,7 +745,7 @@ public class TournamentService {
         Long tournamentId = tournament.getId();
         if (registrations.isEmpty()) return new Result(false,null,null);
         boolean heldPlaceCancelled = registrations.stream()
-                .anyMatch(reg -> reg.getStatus() == RegistrationStatus.CONFIRMED || reg.getStatus() == RegistrationStatus.PAIR_REGISTERED);
+                .map(TournamentRegistration::getStatus).anyMatch(PlayerCancellationPolicy::heldPlace);
         var result = cancellations.cancel(
                 registrations.stream().map(RegistrationSnapshotMapper::cancellationCandidate).toList(), context, reason);
         registrations.forEach(reg -> {
@@ -796,7 +785,7 @@ public class TournamentService {
         boolean heldPlace = Set.of(RegistrationStatus.CONFIRMED, RegistrationStatus.PAIR_REGISTERED).contains(row.status());
         cancellations.cancel(List.of(RegistrationSnapshotMapper.cancellationCandidate(registration)), CancellationContext.deactivation(), null);
         registrationRepository.save(registration);
-        remaining.ifPresent(this::retainIncompletePair);
+        remaining.ifPresent(partner -> membership.retainAfterWithdrawal(partner.getId()));
         if (heldPlace && remaining.isEmpty() || (event.fields().modalidad() == Modalidad.DOBLES && row.status() == RegistrationStatus.WAITLIST)) {
             processWaitlistForTournament(event.id());
         }
