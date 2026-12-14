@@ -75,8 +75,7 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
             assert.match(await admin.locator('[data-cancha-saved]').first().innerText(),/40.?000.*ARS/);
             await page.goto(new URL('/players/dashboard?lang='+language,base).href);
             const dashboardCard=page.locator(`.torneo-card[data-tournament-id="${id}"]`);
-            await dashboardCard.locator('[data-cancha-saved]').waitFor();
-            assert.match(await dashboardCard.locator('[data-cancha-saved]').innerText(),/40.?000.*ARS/);
+            await dashboardCard.locator('[data-cancha-saved]').filter({hasText: /40.?000.*ARS/}).waitFor();
             assert.equal(await dashboardCard.locator('.torneo-info-item:has(.fa-tag)').isHidden(),true);
             await page.screenshot({path:resolve(output,`site-personal-price-${language}.png`),fullPage:true});
             await page.goto(new URL(`/torneo/${id}?lang=${language}`,base).href);
