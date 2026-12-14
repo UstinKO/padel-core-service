@@ -302,6 +302,39 @@ class AccountIntegrationTest {
                 .andExpect(jsonPath("$.email").value(email));
     }
 
+    @Test
+    void legacyProfileFormBindsOnlyToCurrentPlayerAndChecksCsrfAndPassword() throws Exception {
+        var current = player();
+        var other = player();
+        String path = "/perfil/actualizar";
+
+        mvc.perform(post(path).with(playerUser(current))
+                        .param("nombre", "Changed").param("nivelJugador", "C6"))
+                .andExpect(redirectedUrl("/error/403"));
+        var owner = Owner.builder().id(current.getId()).email("owner@example.test").build();
+        mvc.perform(post(path).with(user(owner)).with(csrf())
+                        .param("nombre", "Changed").param("nivelJugador", "C6"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeCount(0));
+        mvc.perform(post(path).with(playerUser(current)).with(csrf())
+                        .param("nombre", "Changed").param("nivelJugador", "C6")
+                        .param("currentPassword", "wrong").param("newPassword", "another-secret")
+                        .param("confirmPassword", "another-secret"))
+                .andExpect(redirectedUrl("/perfil"))
+                .andExpect(flash().attribute("errorMessage", "La contraseña actual es incorrecta"));
+        assertThat(players.findById(current.getId()).orElseThrow().getNombre()).isEqualTo("Maria");
+        assertThat(players.findNivelById(current.getId())).contains(Nivel.C7);
+
+        mvc.perform(post(path).with(playerUser(current)).with(csrf())
+                        .param("playerId", other.getId().toString()).param("nombre", "Changed")
+                        .param("nivelJugador", "C6"))
+                .andExpect(redirectedUrl("/perfil"))
+                .andExpect(flash().attributeExists("successMessage"));
+        assertThat(players.findById(current.getId()).orElseThrow().getNombre()).isEqualTo("Changed");
+        assertThat(players.findNivelById(current.getId())).contains(Nivel.C6);
+        assertThat(players.findById(other.getId()).orElseThrow().getNombre()).isEqualTo("Maria");
+    }
+
     @Test void failedLoginAndCsrfAreJsonAndLocalized() throws Exception {
         mvc.perform(post("/login").with(csrf()).accept("application/json").param("lang","ru")
                 .param("username","missing@gmail.com").param("password","wrong"))

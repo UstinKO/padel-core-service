@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerContacts.ContactUpdate;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
 import lombok.RequiredArgsConstructor;
@@ -67,8 +68,8 @@ public class PlayerContactService {
     }
 
     @Transactional
-    public Contact update(Long playerId, String phone, String country, String telegram) {
-        Contact contact = normalize(phone, country, telegram);
+    public Contact update(Long playerId, ContactUpdate request) {
+        Contact contact = normalize(request.telefono(), request.phoneCountry(), request.telegramUsername());
         var player = profiles.findById(playerId).orElseThrow();
         if (!contact.telegramUsername().isEmpty()
                 && !contact.telegramUsername().equals(player.telegramUsername())

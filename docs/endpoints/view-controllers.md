@@ -299,7 +299,7 @@ JWT-эндпоинты остаются для мобильного клиент
 
 **GET /perfil** обслуживает `PlayerProfileViewController` в `padel-web`. Bootstrap читает `PlayerProfiles.Profile` по ID текущего игрока и добавляет действующие данные Elo. Шаблон получает профиль как `player`.
 
-**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он обновляет поля профиля по действующим правилам.
+**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он связывает поля типизированной формы с `LegacyPlayerProfileEditor`, передаёт flash-сообщения и обновляет существующий principal после успешной записи. Сценарий использует действующие операции `PlayerService` для записи профиля и пароля.
 - `nombre`, `apellido` — если изменились
 - `telefono` — валидация `+54`, `null` если пустой
 - `telegramUsername` — автодобавление `@`
