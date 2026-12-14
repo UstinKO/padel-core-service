@@ -1,7 +1,15 @@
-name: Прогрев кеша OpenAPI
+name: Прогрев кеша Maven
 on:
   push:
     branches: ['realese-*']
+    paths:
+      - '**/pom.xml'
+      - '.mvn/**'
+      - '.github/actions/maven-reactor-cache/**'
+      - '.github/actions/openapi-probe/**'
+      - '.github/bin/maven-proxy-forward.py'
+      - '.github/workflows/warm-openapi-cache.yml'
+      - 'automation/openapi-probe/**'
   schedule:
     - cron: '47 5 * * *'
   workflow_dispatch:
@@ -10,13 +18,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: warm-openapi-cache-${{ github.ref }}
+  group: warm-release-maven-cache
 
 jobs:
   warm:
     if: github.ref_type == 'branch' && startsWith(github.ref_name, 'realese-')
+    environment: release-maven-cache
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
+    env:
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -25,6 +36,53 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
+      - id: reactor-cache
+        uses: ./.github/actions/maven-reactor-cache
+      - name: Подключить закрытый Maven-прокси
+        env:
+          SSH_HOST: ${{ secrets.MAVEN_PROXY_HOST }}
+          SSH_KEY: ${{ secrets.MAVEN_PROXY_KEY }}
+          SSH_HOST_KEY: ${{ secrets.MAVEN_PROXY_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          control="$RUNNER_TEMP/maven-proxy.ctl"
+          target="padel-maven-cache@$SSH_HOST"
+          key="$RUNNER_TEMP/maven-proxy.key"
+          trap 'unlink "$key" 2>/dev/null || true' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s %s\n' "$SSH_HOST" "$SSH_HOST_KEY" > "$RUNNER_TEMP/maven-proxy.known_hosts"
+          ssh -F /dev/null -fNM -S "$control" -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o ConnectTimeout=10 -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$RUNNER_TEMP/maven-proxy.known_hosts" "$target"
+          # URL Central остаётся прежним. Только Maven на этом раннере видит локальный адрес
+          # и одноразовый сертификат. Обычные PR читают кеш с исходной привязкой к Central.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+              -subj '/CN=repo.maven.apache.org' -addext 'subjectAltName=DNS:repo.maven.apache.org' \
+              -keyout "$RUNNER_TEMP/maven-central-tls.key" -out "$RUNNER_TEMP/maven-central-tls.crt" 2>/dev/null
+          keytool -importcert -noprompt -alias ci-central -storepass changeit \
+              -keystore "$RUNNER_TEMP/maven-central-trust.p12" -file "$RUNNER_TEMP/maven-central-tls.crt"
+          printf '127.0.0.1 repo.maven.apache.org\n' > "$RUNNER_TEMP/maven-central-hosts"
+          sudo -n env MAVEN_PROXY_CONTROL="$control" MAVEN_PROXY_TARGET="$target" \
+              python3 .github/bin/maven-proxy-forward.py "$(id -u)" "$(id -g)" \
+              "$RUNNER_TEMP/maven-central-tls.crt" "$RUNNER_TEMP/maven-central-tls.key" > "$RUNNER_TEMP/maven-proxy-forward.log" 2>&1 &
+          printf 'MAVEN_PROXY_PID=%s\n' "$!" >> "$GITHUB_ENV"
+          printf 'MAVEN_PROXY_CONTROL=%s\n' "$control" >> "$GITHUB_ENV"
+          curl -fsS --noproxy '*' --retry 4 --retry-connrefused --retry-delay 1 --max-time 4 \
+              --cacert "$RUNNER_TEMP/maven-central-tls.crt" --resolve repo.maven.apache.org:443:127.0.0.1 \
+              https://repo.maven.apache.org/health > /dev/null
+          printf 'JAVA_TOOL_OPTIONS=-Djdk.net.hosts.file=%s -Djavax.net.ssl.trustStore=%s -Djavax.net.ssl.trustStorePassword=changeit\n' \
+              "$RUNNER_TEMP/maven-central-hosts" "$RUNNER_TEMP/maven-central-trust.p12" >> "$GITHUB_ENV"
+      - name: Разрешить зависимости сборки и провайдера Surefire
+        if: steps.reactor-cache.outputs.hit != 'true'
+        run: |
+          mvn -B -Pci-defer-surefire -Dskip.frontend=true clean install
+          mvn -B -pl padel-api-contract surefire:test@default-test
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.reactor-cache.outputs.hit != 'true'
+        with:
+          path: .maven-ci/repository
+          key: ${{ steps.reactor-cache.outputs.key }}
       - uses: ./.github/actions/openapi-probe
         with:
           warm-only: 'true'
@@ -32,6 +90,13 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openapi-cache-warm-log
+          name: maven-cache-warm-log
           path: target/openapi-probe-evidence/
           retention-days: 3
+      - name: Закрыть туннель к Maven-прокси
+        if: always()
+        env:
+          SSH_HOST: ${{ secrets.MAVEN_PROXY_HOST }}
+        run: |
+          if [[ -n "${MAVEN_PROXY_PID:-}" ]]; then sudo -n kill "$MAVEN_PROXY_PID" 2>/dev/null || true; fi
+          if [[ -n "${MAVEN_PROXY_CONTROL:-}" ]]; then ssh -S "$MAVEN_PROXY_CONTROL" -O exit "padel-maven-cache@$SSH_HOST" 2>/dev/null || true; fi

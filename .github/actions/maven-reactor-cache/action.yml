@@ -1,0 +1,18 @@
+name: Восстановление кеша сборки Maven
+description: Вычисляет общий ключ для прогрева и проверки PR
+outputs:
+  key:
+    description: Точный ключ для сохранения репозитория
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+  hit:
+    description: Найдено точное совпадение кеша
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .maven-ci/repository
+        key: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+        restore-keys: ci-maven-v1-${{ runner.os }}-${{ runner.arch }}-
