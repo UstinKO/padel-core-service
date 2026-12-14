@@ -1,6 +1,5 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.AccountDtos;
 import com.padle.core.web.player.PlayerProfileResponse;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -60,7 +59,7 @@ public class AccountService {
     }
 
     @Transactional
-    public PlayerProfileResponse update(Authentication authentication, AccountDtos.ProfileUpdate input) {
+    public PlayerProfileResponse update(Authentication authentication, PlayerProfiles.ProfileUpdate input) {
         var player = player(authentication);
         var request = new PlayerProfiles.ProfileUpdate(input.nombre().strip(), input.apellido().strip(), input.email().strip(),
                 normalize(input.telefono()), telegram(input.telegramUsername()), input.nivelJugador(), input.preferredLocale());
@@ -83,7 +82,7 @@ public class AccountService {
     }
 
     @Transactional
-    public void changePassword(Authentication authentication, AccountDtos.PasswordChange request) {
+    public void changePassword(Authentication authentication, PlayerProfiles.PasswordChange request) {
         var login = profiles.findCredentialsById(authenticatedPlayerId(authentication))
                 .filter(credentials -> credentials.profile().activo())
                 .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
