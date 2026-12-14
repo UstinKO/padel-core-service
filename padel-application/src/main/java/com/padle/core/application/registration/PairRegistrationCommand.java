@@ -143,15 +143,10 @@ public class PairRegistrationCommand {
     }
 
     private static void setPartner(PairRegistration row, Profile partner, long mainPlayerId, UUID bookingId) {
-        row.setPartner(partner);
+        row.setPartnerDetails(partner);
         row.setIsDoubleRegistration(true);
         row.setMainPlayerId(mainPlayerId);
         row.setPairBookingId(bookingId);
-        row.setPartnerFirstName(partner.nombre());
-        row.setPartnerLastName(partner.apellido());
-        row.setPartnerPhone(partner.telefono());
-        row.setPartnerEmail(partner.email());
-        row.setPartnerTelegram(partner.telegramUsername());
     }
 
     public static void copyAcceptedTerms(PairRegistration main, PairRegistration partner) {

@@ -4,6 +4,7 @@ import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.registration.PairMembershipCommand;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistrations;
@@ -69,6 +70,7 @@ public class DoubleTournamentRegistrationService {
     private final PairRegistrations pairs;
     private final TournamentRegistrations registrations;
     private final PairRegistrationCommand registrationCommand;
+    private final PairMembershipCommand membership;
     private final TournamentRegistrationMapper registrationMapper;
     private final TournamentNotificationService notificationService;
     private final EmailService emailService;
@@ -617,7 +619,6 @@ public class DoubleTournamentRegistrationService {
     private PairRegistration applyPairReplacement(TournamentDto tournamentDto, PairRegistration oldPlayerReg,
                                                         PairRegistration partnerReg, PartnerRegistrationDto newPlayerDto,
                                                         String reason, Long actorId) {
-        Profile remainingPartner = partnerReg.getPlayer();
         Long oldPlayerId = oldPlayerReg.getPlayer().id();
         RegistrationStatus previousStatus = oldPlayerReg.getStatus();
         // Проверяем, существует ли новый игрок в системе
@@ -648,39 +649,7 @@ public class DoubleTournamentRegistrationService {
         // Сохраняем историю отмены и платежей прежнего участника.
         cancellations.cancel(List.of(Candidate.from(oldPlayerReg.view())), CancellationContext.replacement(actorId), reason);
 
-        // Создаем регистрацию для нового игрока
-        PairRegistration newRegistration = PairRegistration.builder()
-                .tournament(oldPlayerReg.getTournament())
-                .player(newPlayer)
-                .partner(remainingPartner)
-                .registrationDate(LocalDateTime.now())
-                .queuedAt(partnerReg.queueTime())
-                .isActive(true)
-                .isDoubleRegistration(true)
-                .mainPlayerId(remainingPartner.id())
-                .pairBookingId(oldPlayerReg.getPairBookingId())
-                .pairBookedBy(oldPlayerReg.getPairBookedBy())
-                .partnerFirstName(remainingPartner.nombre())
-                .partnerLastName(remainingPartner.apellido())
-                .partnerPhone(remainingPartner.telefono())
-                .partnerEmail(remainingPartner.email())
-                .partnerTelegram(remainingPartner.telegramUsername())
-                .status(previousStatus)
-                .position(oldPlayerReg.getPosition())
-                .waitlistPosition(oldPlayerReg.getWaitlistPosition())
-                .build();
-
-        newRegistration.setTerms(oldPlayerReg.getTerms());
-        partnerReg.setPartner(newPlayer);
-        partnerReg.setMainPlayerId(remainingPartner.id());
-        partnerReg.setPartnerFirstName(newPlayer.nombre());
-        partnerReg.setPartnerLastName(newPlayer.apellido());
-        partnerReg.setPartnerPhone(newPlayer.telefono());
-        partnerReg.setPartnerEmail(newPlayer.email());
-        partnerReg.setPartnerTelegram(newPlayer.telegramUsername());
-        pairs.save(partnerReg);
-
-        PairRegistration savedRegistration = pairs.saveOrReactivate(newRegistration);
+        var savedRegistration = membership.replaceMember(oldPlayerReg, partnerReg, newPlayer);
         if (savedRegistration.isConfirmed()) {
             participationRequests.open(savedRegistration.getId(), Trigger.REPLACEMENT);
         }
