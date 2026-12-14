@@ -1,0 +1,21 @@
+name: Проверка Java DTO и кеш OpenAPI
+description: Использует один формат кеша на релизной ветке и в PR
+inputs:
+  warm-only:
+    description: Выполнить пробу только при промахе кеша
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .maven-ci/repository
+        lookup-only: ${{ inputs.warm-only }}
+        key: ci-openapi-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml', 'automation/openapi-probe/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+    - if: inputs.warm-only != 'true' || steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CI_MAVEN: mvn
+        MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
+      run: python3 automation/openapi-probe/verify.py

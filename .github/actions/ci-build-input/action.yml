@@ -37,6 +37,7 @@ runs:
         printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum -c -
         tar -xf "$archive"
         if [[ "$PART" == classes ]]; then
-          mkdir -p "$HOME/.m2/repository"
-          cp -R target/ci-reactor/. "$HOME/.m2/repository/"
+          repository="${CI_MAVEN_REPOSITORY:-$HOME/.m2/repository}"
+          mkdir -p "$repository"
+          cp -R target/ci-reactor/. "$repository/"
         fi
