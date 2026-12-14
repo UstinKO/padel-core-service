@@ -21,6 +21,7 @@
     <link rel="stylesheet" th:href="@{/css/team-playoff-player-search.css}">
     <link rel="stylesheet" th:href="@{/css/solo-roster.css}">
     <script th:src="@{/js/csrf.js}" defer></script>
+    <link rel="stylesheet" th:href="@{/css/cancha-site-booking.css}">
 </head>
 <body th:with="individualHelp=${tournament.tipo != null and (tournament.tipo.name() == 'KING_OF_COURT' or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad != null and tournament.modalidad.name() == 'INDIVIDUAL'))}, pairedHelp=${tournament.tipo != null and (tournament.tipo.name() == 'AMERICANO_TEAMS' or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad != null and tournament.modalidad.name() == 'DOBLES'))}">
 <header th:replace="~{fragments/admin-header :: header(#{admin.payments.title})}"></header>
@@ -597,5 +598,9 @@
 <script th:src="@{/js/payment-attendance.js}"></script>
 <th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
+<div hidden th:if="${tournament.tipo.name() == 'CANCHA_ABIERTA' and tournament.modalidad.name() != 'DOBLES'}" th:attr="data-cancha-owner-prices=${tournament.id}"></div>
+<th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
+<script th:src="@{/js/cancha-booking-common.js}"></script>
+<script th:src="@{/js/cancha-personal-prices.js}"></script>
 </body>
 </html>

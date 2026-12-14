@@ -19,6 +19,8 @@
         el('preview').disabled = blocked || stale || uncertain;
         el('save').disabled = blocked || stale || uncertain;
         el('reload').disabled = busy;
+        el('publish').disabled = blocked || dirty || stale || uncertain || !loaded.publishAvailable
+            || loaded.input.revision <= loaded.publishedRevision;
         const absolute = el('mode').value === 'absolute';
         el('absolute').hidden = !absolute; el('relative').hidden = absolute;
         el('ends').required = absolute; el('ends').disabled = blocked || !absolute;
@@ -27,6 +29,7 @@
     function render(view) {
         loaded = view; dirty = false; stale = false; uncertain = false;
         const input = view.input;
+        el('badge').textContent = t(view.publishedRevision > 0 && view.publishedRevision === input.revision ? 'published_badge' : 'draft');
         for (const [key, code] of [['three', 'THREE_HOURS'], ['five', 'FIVE_HOURS']]) {
             const row = input.tariffs.find(tariff => tariff.code === code);
             el(`${key}-active`).checked = row.active; el(`${key}-amount`).value = row.amount;
@@ -93,6 +96,21 @@
             status(t(uncertain ? 'uncertain' : error.message in strings ? error.message : 'error'), true);
         } finally { busy = false; controls(); }
     }
+    async function publish() {
+        if (el('publish').disabled || !window.confirm(t('publish_confirm'))) return;
+        busy = true; controls(); status(t('loading'));
+        try {
+            const value = loaded.input;
+            const view = await request('POST', '/publish', {
+                revision: value.revision, startsAt: value.startsAt, timeZone: value.timeZone
+            });
+            render(view); status(t('published'));
+        } catch (error) {
+            if (!['session', 'stale', 'invalid'].includes(error.message)) uncertain = true;
+            status(t(uncertain ? 'uncertain' : error.message in strings ? error.message : 'error'), true);
+        } finally { busy = false; controls(); }
+    }
+    el('publish').addEventListener('click', publish);
     el('form').addEventListener('submit', event => { event.preventDefault(); submit(true); });
     el('preview').addEventListener('click', () => submit(false));
     el('reload').addEventListener('click', load);
