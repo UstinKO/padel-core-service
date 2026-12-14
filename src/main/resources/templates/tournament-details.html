@@ -42,6 +42,7 @@
     <th:block th:replace="~{fragments/analytics :: cookie-consent}"></th:block>
     <th:block th:replace="~{fragments/analytics :: clarity}"></th:block>
     <link rel="stylesheet" th:href="@{/css/contact-check.css}">
+    <link rel="stylesheet" th:href="@{/css/cancha-site-booking.css}">
 </head>
 <body data-clarity-mask="true">
 <!-- Header -->
@@ -749,6 +750,8 @@
                         </div>
                     </div>
 
+                    <th:block th:replace="~{fragments/cancha-site-booking :: choice}"></th:block>
+
                     <!-- Botones de acción -->
                     <div id="tournament-registration" class="registration-actions">
                         <div class="tournament-booking-panel"
@@ -1256,6 +1259,9 @@
 <script th:src="@{/js/pair-registration-response.js}"></script>
 <script th:src="@{/js/tournament-availability.js}"></script>
 <script th:src="@{/js/tournament-details.js}"></script>
+<th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
+<script th:src="@{/js/cancha-booking-common.js}"></script>
+<script th:src="@{/js/cancha-site-booking.js}"></script>
 <script th:src="@{/js/calendar-picker.js}"></script>
 <script type="module" th:src="@{/js/public-calendar-return.mjs}"></script>
 <script>

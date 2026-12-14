@@ -366,6 +366,19 @@ document.addEventListener('DOMContentLoaded', function() {
         const tournamentName = button.dataset.tournamentName;
 
         const tournament = tournaments.find(t => t.id === parseInt(tournamentId));
+        if (tournament?.tipo === 'CANCHA_ABIERTA' && tournament.modalidad !== 'DOBLES') {
+            button.disabled = true;
+            try {
+                const prices = await window.CanchaBookingUI.request(`/api/tournaments/${tournamentId}/booking-prices`);
+                if (prices.configured) {
+                    window.location.assign(`/torneo/${tournamentId}#tournament-registration`);
+                    return;
+                }
+            } catch {
+                showResultModal('error', t('details.error.process'));
+                return;
+            } finally { button.disabled = false; }
+        }
 
         ContactCheck.beforeRegister(tournamentId, tournamentName, async () => {
 
@@ -1169,6 +1182,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const card = document.createElement('div');
         card.className = `torneo-card ${myTournamentIds.has(tournament.id) ? 'my-tournament' : ''}`;
         card.dataset.tournamentId = tournament.id;
+        card.dataset.tournamentType = tournament.tipo;
 
         const isMyTournament = myTournamentIds.has(tournament.id);
         const myTournamentBadge = isMyTournament ?

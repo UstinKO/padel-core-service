@@ -5,7 +5,7 @@
     <span hidden data-booking-name th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}"></span>
     <div class="booking-settings-heading">
         <div><p class="booking-settings-eyebrow" th:text="#{booking.settings.eyebrow}"></p><h2 id="booking-settings-title" th:text="#{booking.settings.title}"></h2></div>
-        <span class="booking-settings-badge" th:text="#{booking.settings.draft}"></span>
+        <span class="booking-settings-badge" data-booking-badge th:text="#{booking.settings.draft}"></span>
     </div>
     <p class="booking-settings-note" th:text="#{booking.settings.notice}"></p>
     <p class="booking-settings-context" data-booking-context></p>
@@ -37,8 +37,9 @@
                 <fieldset><legend th:text="#{booking.settings.discount_tariffs}"></legend><label class="booking-settings-check"><input type="checkbox" data-booking-three-offer><span th:text="#{booking.settings.three}"></span></label><label class="booking-settings-check"><input type="checkbox" data-booking-five-offer><span th:text="#{booking.settings.five}"></span></label></fieldset>
             </div>
         </fieldset>
-        <div class="booking-settings-actions"><button type="button" class="btn btn-outline" data-booking-preview disabled th:text="#{booking.settings.preview}"></button><button type="submit" class="btn btn-primary" data-booking-save disabled th:text="#{booking.settings.save}"></button><button type="button" class="btn btn-outline" data-booking-reload th:text="#{booking.settings.reload}"></button></div>
+        <div class="booking-settings-actions"><button type="button" class="btn btn-outline" data-booking-preview disabled th:text="#{booking.settings.preview}"></button><button type="submit" class="btn btn-primary" data-booking-save disabled th:text="#{booking.settings.save}"></button><button type="button" class="btn btn-primary" data-booking-publish disabled th:text="#{booking.settings.publish}"></button><button type="button" class="btn btn-outline" data-booking-reload th:text="#{booking.settings.reload}"></button></div>
     </form>
+    <p class="booking-settings-hint" th:text="#{booking.settings.publish_help}"></p>
     <p class="booking-settings-status" role="status" aria-live="polite" data-booking-status th:text="#{booking.settings.loading}"></p>
     <div class="booking-settings-result" data-booking-result hidden>
         <h3 th:text="#{booking.settings.result}"></h3>
@@ -48,7 +49,7 @@
     </div>
     <noscript><p th:text="#{booking.settings.no_script}"></p></noscript>
     <div hidden data-booking-strings>
-        <span th:each="key : ${ {'loading','loaded','preset','dirty','calculated','calculated_saved','saved','error','session','stale','reload_confirm','leave_confirm','schedule','deadline','three','five','standard','telegram_price','web_price','inactive','invalid','uncertain'} }" th:attr="data-key=${key}" th:text="#{__${'booking.settings.' + key}__}"></span>
+        <span th:each="key : ${ {'loading','loaded','preset','dirty','calculated','calculated_saved','saved','error','session','stale','reload_confirm','leave_confirm','schedule','deadline','three','five','standard','telegram_price','web_price','inactive','invalid','uncertain','publish','published','published_badge','publish_confirm','draft'} }" th:attr="data-key=${key}" th:text="#{__${'booking.settings.' + key}__}"></span>
     </div>
 </section>
 </body>

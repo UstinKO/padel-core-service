@@ -3,6 +3,7 @@ import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {checkBookingSettings} from './cancha-booking-settings.mjs';
+import {checkSiteBooking} from './cancha-site-booking.mjs';
 const fixture = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const base = new URL(fixture.baseUrl);
 assert.equal(base.hostname, '127.0.0.1');
@@ -146,6 +147,7 @@ try {
         }
         assert.ok(canchaId);
         await checkBookingSettings(page,base,canchaId,account.role,output,save);
+        if(index===0) await checkSiteBooking(browser,page,base,canchaId,fixture,output);
         assert.deepEqual(errors,[]);await context.close();
     }
     await writeFile(resolve(output,'result.json'),JSON.stringify({ok:true,scenarios:report.length,report},null,2));
