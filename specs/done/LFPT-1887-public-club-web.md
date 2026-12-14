@@ -1,7 +1,7 @@
 # LFPT-1887: Feature модуль веб-интерфейса — выделить публичный каталог клубов
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1887](https://github.com/UstinKO/padel-core-service/issues/1887), техническая постановка после [приёмки #1447](../../docs/modular-monolith/phase-6/acceptance.md).

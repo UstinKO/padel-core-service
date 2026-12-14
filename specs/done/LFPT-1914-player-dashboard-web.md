@@ -1,7 +1,7 @@
 # LFPT-1914: Feature серверный кабинет игрока — перенести чтение страницы в padel-web
 
 ## Статус
-approved
+done
 
 ## Источник
 [Задача #1914](https://github.com/UstinKO/padel-core-service/issues/1914), родитель #1900. Зависимость #1912 включена через #1913.

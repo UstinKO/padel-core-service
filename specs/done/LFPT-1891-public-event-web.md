@@ -1,7 +1,7 @@
 # LFPT-1891: Feature публичная карточка мероприятия — перенести контроллер и метаданные
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1891](https://github.com/UstinKO/padel-core-service/issues/1891). Родитель #1889, зависимость #1890.

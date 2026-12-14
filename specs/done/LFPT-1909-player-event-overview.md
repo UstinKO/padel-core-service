@@ -1,7 +1,7 @@
 # LFPT-1909: Feature «Мои мероприятия» — перенести чтение обзора в padel-web
 
 ## Статус
-approved
+done
 
 ## Источник
 [Задача #1909](https://github.com/UstinKO/padel-core-service/issues/1909), родитель #1900, зависимость #1901 включена через #1902.

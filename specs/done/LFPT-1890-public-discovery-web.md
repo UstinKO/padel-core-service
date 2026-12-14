@@ -1,7 +1,7 @@
 # LFPT-1890: Feature публичная главная и календарь — перенести веб-адаптеры
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1890](https://github.com/UstinKO/padel-core-service/issues/1890). Зависимость [#1887](https://github.com/UstinKO/padel-core-service/issues/1887), родитель #1889.

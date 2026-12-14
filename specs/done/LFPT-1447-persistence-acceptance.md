@@ -1,7 +1,7 @@
 # LFPT-1447: Feature многомодульный монолит, фаза 6 — независимо принять рабочий модуль хранения
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1447](https://github.com/UstinKO/padel-core-service/issues/1447). Техническая постановка по утверждённой фазе 6. Родитель [#1051](https://github.com/UstinKO/padel-core-service/issues/1051).

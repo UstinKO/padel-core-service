@@ -1,7 +1,7 @@
 # LFPT-1901: Feature личный календарь — перенести HTTP-адаптер в padel-web
 
 ## Статус
-approved
+done
 
 ## Источник
 Техническая постановка в [задаче #1901](https://github.com/UstinKO/padel-core-service/issues/1901), первый срез [фазы 8](LFPT-1900-personal-web-phase.md). Зависимости [#1889](https://github.com/UstinKO/padel-core-service/issues/1889) и [#1893](https://github.com/UstinKO/padel-core-service/issues/1893) закрыты.

@@ -1,7 +1,7 @@
 # LFPT-1631: Feature многомодульный монолит, фаза 6 — закрыть JPA-границу управления одиночными заявками
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1631](https://github.com/UstinKO/padel-core-service/issues/1631). Техническая постановка без отдельного клиентского запроса. Родительская задача [#1446](https://github.com/UstinKO/padel-core-service/issues/1446), предшественник [#1629](https://github.com/UstinKO/padel-core-service/issues/1629).
