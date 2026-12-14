@@ -94,7 +94,7 @@ jobs:
           python3 .github/bin/docs-drift.py
           python3 -m unittest discover -s .github/bin -p 'test_*.py'
           python3 .github/bin/check-agent-migration.py
-          for suite in telegram-relay codex-worker ui-preview releases swarm; do
+          for suite in telegram-relay codex-worker ui-preview releases swarm openapi-probe; do
             python3 -m unittest discover -s "automation/$suite" -p 'test_*.py'
           done
       - id: runtime
@@ -361,17 +361,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.13+2'
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: matrix.batch == 'bootstrap'
         with:
           path: ${{ env.CI_MAVEN_REPOSITORY }}
           key: ${{ needs.assemble.outputs.maven_cache_key }}
-      # Проба OpenAPI использует плагины, которые не входят в сборку приложения.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: matrix.batch == 'libraries'
-        with:
-          path: ${{ env.CI_MAVEN_REPOSITORY }}
-          key: ci-openapi-v1-${{ needs.assemble.outputs.maven_cache_key }}
-          restore-keys: ${{ needs.assemble.outputs.maven_cache_key }}
       - uses: ./.github/actions/ci-build-input
         with:
           revision: ${{ needs.plan.outputs.revision }}
@@ -404,9 +396,7 @@ jobs:
 
       - name: Проверить генерацию Java DTO из OpenAPI
         if: matrix.batch == 'libraries'
-        env:
-          CI_MAVEN: mvn
-        run: python3 automation/openapi-probe/verify.py
+        uses: ./.github/actions/openapi-probe
 
       - name: Сохранить результаты пробы OpenAPI
         if: always() && matrix.batch == 'libraries'
