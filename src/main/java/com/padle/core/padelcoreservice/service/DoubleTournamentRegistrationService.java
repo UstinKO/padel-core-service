@@ -127,7 +127,7 @@ public class DoubleTournamentRegistrationService {
             throw new PairRegistrationException(PairRegistrationException.Reason.REGISTRATION_CLOSED, "El registro para este torneo no está abierto");
         }
 
-        PairTermsService.Offer offer = pairTerms.validateNewBooking(tournamentDto.getId(), partnerDto.getPairTermsToken());
+        var offer = pairTerms.validateNewBooking(tournamentDto.getId(), partnerDto.getPairTermsToken());
         Profile mainPlayer = players.findById(mainPlayerId)
                 .orElseThrow(() -> new PairRegistrationException(PairRegistrationException.Reason.PLAYER_NOT_FOUND, "Jugador principal no encontrado"));
 
@@ -357,7 +357,7 @@ public class DoubleTournamentRegistrationService {
             TournamentCard event, TournamentDto tournamentDto,
             Profile mainPlayer,
             Profile partner,
-            PairTermsService.Offer offer) {
+            Optional<PairTermsService.Offer> offer) {
 
         log.info("Registering with existing partner: partnerId={}", partner.id());
         RegistrationStatus status = determineRegistrationStatusForPair(tournamentDto);
@@ -409,11 +409,11 @@ public class DoubleTournamentRegistrationService {
                 .waitlistPosition(status == RegistrationStatus.WAITLIST ? position : null)
                 .build();
 
-        if (offer != null) {
-            LocalDateTime acceptedAt = PairTermsService.now();
-            recordAcceptance(mainRegistration, offer, mainPlayer.id(), acceptedAt);
-            recordAcceptance(partnerRegistration, offer, mainPlayer.id(), acceptedAt);
-        }
+        offer.ifPresent(accepted -> {
+            var snapshot = PairTermsService.acceptedSnapshot(accepted, mainPlayer.id(), PairTermsService.now());
+            mainRegistration.setTerms(snapshot);
+            partnerRegistration.setTerms(snapshot);
+        });
         // Сохраняем обе регистрации
         pairs.saveOrReactivate(partnerRegistration);
         PairRegistration savedMainRegistration = pairs.saveOrReactivate(mainRegistration);
@@ -421,13 +421,13 @@ public class DoubleTournamentRegistrationService {
         if (partner.isGuestAccount()) {
             notificationService.sendGuestRegistrationStatus(partnerRegistration.view(), tournamentDto.getNombre(), status);
         }
-        if (offer != null) {
-            notificationService.sendPairTermsNotice(partner, offer, tournamentDto.getClubId(), status);
-            notificationService.sendPairTermsNotice(mainPlayer, offer, tournamentDto.getClubId(), status);
-        } else {
+        offer.ifPresentOrElse(accepted -> {
+            notificationService.sendPairTermsNotice(partner, accepted, tournamentDto.getClubId(), status);
+            notificationService.sendPairTermsNotice(mainPlayer, accepted, tournamentDto.getClubId(), status);
+        }, () -> {
             notificationService.sendRegistrationStatusEmail(partner, tournamentDto, status, position);
             notificationService.sendRegistrationStatusEmail(mainPlayer, tournamentDto, status, position);
-        }
+        });
         return savedMainRegistration;
     }
 
@@ -440,7 +440,7 @@ public class DoubleTournamentRegistrationService {
             TournamentCard event, TournamentDto tournamentDto,
             Profile mainPlayer,
             PartnerRegistrationDto partnerDto,
-            PairTermsService.Offer offer) {
+            Optional<PairTermsService.Offer> offer) {
 
         // Пара, с которой игрок уже договорился сам, регистрируется сразу — без ожидания
         // email-подтверждения от партнёра или действия координатора. Создаём аккаунт партнёра
@@ -898,12 +898,6 @@ public class DoubleTournamentRegistrationService {
         notificationService.sendPairRegistrationEmails(main.view(), partner.view(), main.getTournament());
     }
 
-    private static void recordAcceptance(PairRegistration row, PairTermsService.Offer offer, Long booker,
-                                         LocalDateTime acceptedAt) {
-        row.setTerms(new PairRegistration.Terms(offer.version(), acceptedAt, booker, offer.pricePerPlayer(),
-                offer.currency(), offer.freeUntil().toLocalDateTime(), PairCancellationPolicy.LATE_FRACTION));
-    }
-
     private void notifyPairWithTerms(PairRegistration row, Profile main, Profile partner) {
         var offer = pairTerms.acceptedOffer(row.getTournament(), row.getTerms());
         notificationService.sendPairTermsNotice(partner, offer, row.getTournament().fields().clubId(), row.getStatus());
@@ -949,9 +943,9 @@ public class DoubleTournamentRegistrationService {
 
         Profile mainPlayer = soloReg.getPlayer();
         TournamentCard tournament = soloReg.getTournament();
-        PairTermsService.Offer offer = !retainedPair && pairTerms.canFormFromSolo(soloReg.view())
-                ? pairTerms.validateNewBooking(tournamentId, partnerDto.getPairTermsToken()) : null;
-        if (offer == null && partnerDto.getPairTermsToken() != null) {
+        Optional<PairTermsService.Offer> offer = !retainedPair && pairTerms.canFormFromSolo(soloReg.view())
+                ? pairTerms.validateNewBooking(tournamentId, partnerDto.getPairTermsToken()) : Optional.empty();
+        if (offer.isEmpty() && partnerDto.getPairTermsToken() != null) {
             PairTermsService.requireToken("", partnerDto.getPairTermsToken());
         }
 
@@ -982,7 +976,8 @@ public class DoubleTournamentRegistrationService {
         partnerReg.setPairBookedBy(bookedBy);
         soloReg.setQueuedAt(queuedAt);
         partnerReg.setQueuedAt(queuedAt);
-        if (offer != null) recordAcceptance(soloReg, offer, playerId, PairTermsService.now());
+        offer.ifPresent(accepted ->
+                soloReg.setTerms(PairTermsService.acceptedSnapshot(accepted, playerId, PairTermsService.now())));
 
         if (isReplacementNeeded) {
             partnerReg.confirm();

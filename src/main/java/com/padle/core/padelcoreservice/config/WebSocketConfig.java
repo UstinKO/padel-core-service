@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.config;
 
 import org.springframework.context.annotation.Configuration;
 import lombok.RequiredArgsConstructor;
-import com.padle.core.padelcoreservice.security.PublicLiveChannelInterceptor;
+import com.padle.core.web.live.PublicLiveChannelInterceptor;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;

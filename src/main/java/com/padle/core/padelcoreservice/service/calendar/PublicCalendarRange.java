@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.discovery.PublicDiscoveryException;
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;

@@ -11,7 +11,7 @@
 | POST | `/logout` | CSRF | Accept JSON → Result(LOGGED_OUT); HTML → `/`; Spring очищает сессию и remember-me |
 | GET | `/api/public/config` | Публичный | captchaEnabled/captchaSiteKey/googleEnabled/supportedLocales/locale; ключ CAPTCHA только публичный, если включён |
 | POST | `/api/players/registro` | Анонимный + CSRF | RegistroRequestDto + website honeypot/destination; 201 REGISTERED, затем обычный `/login`. Правило телефон ИЛИ Telegram, email автоматически подтверждается |
-| GET | `/api/players/me` | PlayerPadel или Google-player | Собственный Profile: id/nombre/apellido/email/telefono/telegramUsername/nivelJugador/preferredLocale/guestAccount/oauth2User |
+| GET | `/api/players/me` | PlayerPadel или Google-player | Собственный `PlayerProfileResponse` из `padel-web`. Общая модель ответа для GET и PUT |
 | PUT | `/api/players/me` | PlayerPadel или Google-player + CSRF | Полный ProfileUpdate, те же редактируемые поля; email меняется только у guest; сервер не принимает id/роль/активность |
 | PATCH | `/api/players/me/level` | PlayerPadel или Google-player + CSRF | Принимает `{"nivelJugador":"C7"}`, меняет только уровень собственного активного профиля. Ответ 204. |
 | POST | `/api/players/me/password` | PlayerPadel или Google-player + CSRF | currentPassword/newPassword/confirmPassword; текущий пароль обязателен, минимальная длина нового 6 как в существующем reset; успех PASSWORD_CHANGED |
@@ -56,9 +56,11 @@ destination — только проверенный same-origin относите
 
 ## Мои мероприятия
 
-- `GET /api/players/me/events` — `upcoming` и `history` текущего игрока. В карточке есть версия заявки, статус, режим участия, имя партнёра, позиция и время очереди, собственный платёж, запросы участия и допустимые действия. Причины отмены возвращаются только затронутому игроку. После повторной записи прежняя отмена остаётся в истории отдельной карточкой.
+- `GET /api/players/me/events` обслуживает `padel-web` через общую с Telegram типизированную проекцию `PlayerEventOverview`. Ответ содержит `upcoming` и `history` текущего игрока. В карточке есть версия заявки, статус, режим участия, имя партнёра, позиция и время очереди, собственный платёж, запросы участия и допустимые действия. Причины отмены возвращаются только затронутому игроку. После повторной записи прежняя отмена остаётся в истории отдельной карточкой.
 - `POST /api/players/me/events/{registrationId}/withdraw` — личный выход с обязательной версией заявки в JSON (`version`). Повтор завершённой операции допускается. Выход из пары сохраняет место за вторым участником по действующим правилам.
 - `PUT /api/players/me/events/{registrationId}/contact-visibility` — собственное согласие на показ контактов в списке поиска партнёра (`version`, `shareContacts`). Обновление разрешено в доступном поиске партнёра. Оба изменения возвращают 204, при недоступном действии или изменении версии — 409. Чужая или неизвестная заявка возвращает 404.
+
+Контроллеры обзора и двух действий находятся в `padel-web`. Bootstrap подключает текущего игрока, общий обработчик ошибок и транзакционные сценарии.
 
 Маршруты требуют роль PLAYER. Ответы помечены `Cache-Control: no-store`. Для запросов из браузера действует CSRF. Подтверждение участия, отказ после перевода из резерва и полная отмена пары используют существующие маршруты и условия. Старая выдача для мобильного приложения сохраняет свой формат.
 

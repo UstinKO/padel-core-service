@@ -80,7 +80,7 @@ class GitHub:
         head = f"feature/LFPT-{number}" + ("-continuation" if continuation else "")
         pulls = self.related_pulls if continuation else self.pulls
         pulls[number] = [{"number": pr, "state": "closed", "merged_at": "2026-12-01T10:00:00Z",
-                          "base": {"ref": "realese-2026.12.7"}, "body": f"Closes #{number}",
+                          "base": {"ref": "realese-2026.12.14"}, "body": f"Closes #{number}",
                           "head": {"sha": sha, "ref": head}, "merge_commit_sha": merge_sha}]
         return pr, sha, merge_sha
 
@@ -104,7 +104,7 @@ class PhaseSixTest(unittest.TestCase):
         self.engine = eng.Engine(eng.EngineConfig(repo=self.gh.repo, max_parallel=1), self.store, telegram,
                                  self.gh, fire=self.fire, is_paused=lambda: self.paused)
         self.phase = PhaseSix(self.engine)
-        self.phase.integration.active_release = lambda: ("realese-2026.12.7", "release-tip")
+        self.phase.integration.active_release = lambda: ("realese-2026.12.14", "release-tip")
         self.phase.integration.green_check = self.green_check
 
     def green_check(self, pull):
@@ -331,7 +331,7 @@ class PhaseSixTest(unittest.TestCase):
         card = self.task_id(1615)
         self.store.update(card, status=eng.MERGING)
         pull = {"number": 45, "state": "open", "draft": False, "labels": [{"name": "pipeline"}],
-                "body": "Closes #1615", "base": {"ref": "realese-2026.12.7"}, "html_url": "https://github.test/45",
+                "body": "Closes #1615", "base": {"ref": "realese-2026.12.14"}, "html_url": "https://github.test/45",
                 "head": {"sha": "abc", "repo": {"full_name": self.gh.repo}}}
         self.gh.related_pulls[1615] = [pull]
         self.phase.integration.has_no_jobs = lambda _: True
@@ -361,7 +361,7 @@ class PhaseSixTest(unittest.TestCase):
         self.store.update(card, status=eng.MERGING)
         pull = {"number": 45, "state": "open", "draft": False, "mergeable": True,
                 "labels": [{"name": "pipeline"}, {"name": eng.READY}], "body": "Closes #1615",
-                "base": {"ref": "realese-2026.12.7"}, "html_url": "https://github.test/45",
+                "base": {"ref": "realese-2026.12.14"}, "html_url": "https://github.test/45",
                 "head": {"sha": "abc", "repo": {"full_name": self.gh.repo}}}
         self.gh.related_pulls[1615] = [pull]
         self.gh.checks["abc"] = run(11, "abc")
@@ -372,12 +372,12 @@ class PhaseSixTest(unittest.TestCase):
 
     def test_ready_pull_for_other_week_is_retargeted_once_in_its_existing_card(self):
         card, pull = self.ready_merge()
-        pull["base"]["ref"] = "realese-2026.12.14"
+        pull["base"]["ref"] = "realese-2026.12.7"
         self.tick()
         task = self.store.get(card)
         self.assertEqual(task["status"], eng.QUEUED)
         self.assertIn("существующем PR #45", task["next_text"])
-        self.assertIn("согласованная цель realese-2026.12.7", task["next_text"])
+        self.assertIn("согласованная цель realese-2026.12.14", task["next_text"])
         self.store.update(card, status=eng.MERGING)
         self.open_engine()
         self.tick()
@@ -398,7 +398,7 @@ class PhaseSixTest(unittest.TestCase):
         self.engine.now = lambda: 1900
         self.tick()
         self.assertEqual(self.store.get(card)["status"], eng.QUEUED)
-        self.assertIn("phase6-merge-recovery: abc realese-2026.12.7 release-tip", self.store.get(card)["next_text"])
+        self.assertIn("phase6-merge-recovery: abc realese-2026.12.14 release-tip", self.store.get(card)["next_text"])
         self.engine.tick(force_github=False)
         self.assertEqual(self.launched[-1], self.store.get(card)["next_text"])
         self.store.update(card, status=eng.MERGING)
@@ -425,7 +425,7 @@ class PhaseSixTest(unittest.TestCase):
         self.phase.integration.merge_busy = lambda: True
         self.tick()
         self.phase.integration.merge_busy = lambda: False
-        self.phase.integration.active_release = lambda: ("realese-2026.12.7", "new-tip")
+        self.phase.integration.active_release = lambda: ("realese-2026.12.14", "new-tip")
         self.tick()
         self.engine.now = lambda: 3000
         self.paused = True
@@ -448,7 +448,7 @@ class PhaseSixTest(unittest.TestCase):
         self.assertEqual(self.store.get(card)["status"], eng.MERGING)
         self.engine.now = lambda: 3900
         self.tick()
-        self.assertIn("phase6-merge-recovery: abc realese-2026.12.7 new-tip", self.store.get(card)["next_text"])
+        self.assertIn("phase6-merge-recovery: abc realese-2026.12.14 new-tip", self.store.get(card)["next_text"])
 
     def test_running_worker_does_not_stall_without_a_github_snapshot(self):
         self.phase.command("start")

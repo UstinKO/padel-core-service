@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.PublicTournamentDto;
+import com.padle.core.web.discovery.PublicTournamentDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.PublicTournamentMapper;
 import com.padle.core.padelcoreservice.mapper.PublicParticipantsMapper;

@@ -1,11 +1,11 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
@@ -242,7 +242,7 @@ class TeamPlayoffEarlyStageTest {
         assertThat(playoffService.getQualRanking(tournament).isFinished()).isFalse();
     }
 
-    private void completeQualificationMatch(long tournament, List<AmericanoTeam> teams, int first, int second) {
+    private void completeQualificationMatch(long tournament, List<TeamState> teams, int first, int second) {
         var match = playoffService.createQualificationMatch(tournament, teams.get(first - 1).getId(),
                 teams.get(second - 1).getId(), 1);
         playoffService.submitQualResult(match.getId(), 6, 4);
@@ -369,7 +369,7 @@ class TeamPlayoffEarlyStageTest {
     @Test
     void eightTeamsWaitForQualificationBeforeStartingQuarterfinals() {
         Long tournamentId = createTournament(8);
-        List<AmericanoTeam> teams = createTeams(tournamentId, 8);
+        List<TeamState> teams = createTeams(tournamentId, 8);
         playoffService.initQualification(tournamentId, 8);
 
         for (int i = 0; i < 6; i += 2) {
@@ -388,7 +388,7 @@ class TeamPlayoffEarlyStageTest {
     @Test
     void canInitPlayoff_falseForNineTeams_untilQualificationFullyDone() {
         Long tournamentId = createTournament(9);
-        List<AmericanoTeam> teams = createTeams(tournamentId, 9);
+        List<TeamState> teams = createTeams(tournamentId, 9);
         playoffService.initQualification(tournamentId, 8);
 
         completeFullQualificationFor(tournamentId, teams.get(0), teams.get(1));
@@ -426,8 +426,8 @@ class TeamPlayoffEarlyStageTest {
         return tournament.getId();
     }
 
-    private List<AmericanoTeam> createTeams(Long tournamentId, int teamCount) {
-        List<AmericanoTeam> teams = new ArrayList<>();
+    private List<TeamState> createTeams(Long tournamentId, int teamCount) {
+        List<TeamState> teams = new ArrayList<>();
         for (int i = 0; i < teamCount; i++) {
             PlayerPadel p1 = createPlayer(tournamentId, i, 1);
             PlayerPadel p2 = createPlayer(tournamentId, i, 2);
@@ -460,10 +460,10 @@ class TeamPlayoffEarlyStageTest {
     }
 
     /** Отыгрывает оба квалификационных матча для данной пары команд (друг против друга) — всегда победа первой. */
-    private void completeFullQualificationFor(Long tournamentId, AmericanoTeam a, AmericanoTeam b) {
-        AmericanoMatch m1 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
+    private void completeFullQualificationFor(Long tournamentId, TeamState a, TeamState b) {
+        var m1 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
         playoffService.submitQualResult(m1.getId(), 6, 2);
-        AmericanoMatch m2 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
+        var m2 = playoffService.createQualificationMatch(tournamentId, a.getId(), b.getId(), 1, true, "Повторная встреча для проверки завершения квалификации");
         playoffService.submitQualResult(m2.getId(), 6, 3);
     }
 

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.IndividualRegistrationCommand;
 import com.padle.core.application.registration.CanchaBookingLifecycle;
 
 import com.padle.core.application.clubs.InternalClubReadPort;
@@ -50,6 +51,7 @@ class TournamentServiceStatusChangeNotificationTest {
     @Mock private TournamentRegistrationRepository registrationRepository;
     @Mock private InternalClubReadPort clubReads;
     @Mock private EmailService emailService;
+    @Mock private PairTermsService pairTerms;
 
     private TournamentService service;
 
@@ -60,14 +62,15 @@ class TournamentServiceStatusChangeNotificationTest {
         var cards = mock(TournamentCardStore.class);
         lenient().when(cards.lock(1L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository,
-                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()));
+                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), null);
         var cancellations = new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                 registrations, null, null, null, null);
-        var individual = new IndividualRegistrationService(cards, registrations, null, clubReads, null,
+        var individual = new IndividualRegistrationService(cards, registrations, new IndividualRegistrationCommand(registrations),
+                null, clubReads, null,
                 cancellations, emailService, null, mock(CanchaRegistrationPrices.class));
         service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
                 clubReads, emailService, null, null, null, null,
-                new PairTermsService(tournamentRepository, registrationRepository, null, null, null),
+                pairTerms,
                 mock(ParticipationRequests.class), null, cards, registrations, individual);
     }
 
@@ -191,7 +194,7 @@ class TournamentServiceStatusChangeNotificationTest {
                 .status(RegistrationStatus.CONFIRMED).position(1).isActive(true).isDoubleRegistration(true).build();
 
         when(registrationRepository.findByTournamentIdAndPlayerId(1L, mainPlayer.getId())).thenReturn(Optional.of(mainReg));
-        when(registrationRepository.findByTournamentId(1L)).thenReturn(List.of(mainReg, partnerReg));
+        when(pairTerms.memberIds(mainReg.getId())).thenReturn(List.of(mainReg.getId(), partnerReg.getId()));
         when(registrationRepository.getReferenceById(mainReg.getId())).thenReturn(mainReg);
         when(registrationRepository.getReferenceById(partnerReg.getId())).thenReturn(partnerReg);
         lenient().when(tournamentRepository.getReferenceById(1L)).thenReturn(tournament);

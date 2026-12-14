@@ -21,14 +21,22 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.persistence.EntityManagerFactory;
+import javax.sql.DataSource;
+import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -50,6 +58,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "app.security.persistent-web-sessions=true", "app.scheduling.enabled=false",
@@ -71,7 +81,8 @@ class PersistentAdminSessionIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired Probe probe;
-    @Autowired JdbcIndexedSessionRepository sessionRepository;
+    @MockitoSpyBean JdbcIndexedSessionRepository sessionRepository;
+    @Autowired ApplicationContext context;
 
     @BeforeEach
     void reset() { clock.now = START; probe.writes.set(0); }
@@ -100,6 +111,64 @@ class PersistentAdminSessionIntegrationTest {
         assertThat(probe.writes.get()).isZero();
         assertThat(get(browser, "/session-qa/probe").statusCode()).isEqualTo(302);
         assertThat(reloadedStore.findById(sid)).isNull();
+    }
+
+    @Test
+    void sessionWriteCommitsIndependentlyOfBusinessRollbackWithOneDataSource() {
+        assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
+        assertThat(context.getBeansOfType(SpringLiquibase.class)).hasSize(1);
+        assertThat(context.getBeansOfType(EntityManagerFactory.class)).hasSize(1);
+        assertSessionSurvivesRollback(sessionRepository);
+    }
+
+    private <S extends Session> void assertSessionSurvivesRollback(SessionRepository<S> repository) {
+        S session = repository.createSession();
+        session.setAttribute("probe", "independent");
+        try {
+            var owner = create(Role.ADMIN);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                var current = owners.findById(owner.getId()).orElseThrow();
+                current.setFirstName("Rolled back");
+                owners.saveAndFlush(current);
+                repository.save(session);
+                status.setRollbackOnly();
+            });
+            assertThat(owners.findById(owner.getId()).orElseThrow().getFirstName()).isEqualTo(owner.getFirstName());
+            var stored = repository.findById(session.getId());
+            assertThat(stored).isNotNull();
+            assertThat(stored.<String>getAttribute("probe")).isEqualTo("independent");
+        } finally {
+            repository.deleteById(session.getId());
+        }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void skipsUnsupportedCookieBeforeJdbcAndKeepsValidSession(CapturedOutput output) throws Exception {
+        var browser = login(create(Role.SUPER_ADMIN));
+        var activeCookie = cookie(browser.cookies, "JSESSIONID");
+        var unsupportedId = "unsupported-test-session-" + UUID.randomUUID();
+        var unsupportedCookie = Base64.getEncoder().encodeToString(unsupportedId.getBytes(StandardCharsets.UTF_8));
+        var client = HttpClient.newHttpClient();
+
+        var publicPage = client.send(HttpRequest.newBuilder(uri("/"))
+                .header("Cookie", "JSESSIONID=" + unsupportedCookie).GET().build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(publicPage.statusCode()).isEqualTo(200);
+
+        var anonymousProbe = client.send(HttpRequest.newBuilder(uri("/session-qa/probe"))
+                .header("Cookie", "JSESSIONID=" + unsupportedCookie).GET().build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(anonymousProbe.statusCode()).isEqualTo(302);
+
+        var authenticatedProbe = client.send(HttpRequest.newBuilder(uri("/session-qa/probe"))
+                .header("Cookie", "JSESSIONID=" + unsupportedCookie + "; JSESSIONID=" + activeCookie).GET().build(),
+                HttpResponse.BodyHandlers.discarding());
+        assertThat(authenticatedProbe.statusCode()).isEqualTo(200);
+
+        verify(sessionRepository, never()).findById(unsupportedId);
+        assertThat(output.getAll())
+                .containsPattern("session_cookie_rejected requestId=[a-f0-9]{8} undecodable=0 nonText=0 unsupported=1 accepted=0")
+                .containsPattern("session_cookie_rejected requestId=[a-f0-9]{8} undecodable=0 nonText=0 unsupported=1 accepted=1")
+                .doesNotContain(unsupportedId, unsupportedCookie, activeCookie);
     }
 
     @Test

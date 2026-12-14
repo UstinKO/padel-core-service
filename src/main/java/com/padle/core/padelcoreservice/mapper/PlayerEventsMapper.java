@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.PlayerEvents.Event;
+import com.padle.core.application.registration.PlayerEventOverview.Event;
 import com.padle.core.application.registration.PlayerEventRegistrations;
 import com.padle.core.application.clubs.ClubDetails;
 import org.mapstruct.Mapper;

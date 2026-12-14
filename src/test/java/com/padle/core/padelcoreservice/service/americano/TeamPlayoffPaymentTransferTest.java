@@ -1,6 +1,15 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.americano.SoloRosterTeamStore;
+import com.padle.core.application.conduct.americano.SoloRosterTeamStore.State;
+import com.padle.core.application.conduct.americano.SoloRosterTeamStore.Team;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
+import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistrations;
+import com.padle.core.application.registration.Payments;
+import com.padle.core.application.registration.SoloRosterPayments;
+import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.TournamentRegistrations;
@@ -19,9 +28,14 @@ import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import org.mapstruct.factory.Mappers;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Payment;
-import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
@@ -47,7 +61,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class TeamPlayoffPaymentTransferTest {
@@ -56,19 +69,59 @@ class TeamPlayoffPaymentTransferTest {
     private final AmericanoTeamRepository teams = mock(AmericanoTeamRepository.class);
     private final AmericanoRoundRepository rounds = mock(AmericanoRoundRepository.class);
     private final AmericanoMatchRepository matches = mock(AmericanoMatchRepository.class);
-    private final PaymentRepository payments = mock(PaymentRepository.class);
+    private final Payments payments = mock(Payments.class);
+    private final PairRegistrations pairs = mock(PairRegistrations.class);
+    private final TournamentCardStore cards = mock(TournamentCardStore.class);
     private final List<AmericanoTeam> savedTeams = new ArrayList<>();
     private final List<TournamentRegistration> savedRows = new ArrayList<>();
     private final List<Payment> savedPayments = new ArrayList<>();
-    private final Tournament event = Tournament.builder().id(10L).tipo(TournamentType.AMERICANO_TEAMS).build();
+    private final Tournament event = Tournament.builder().id(10L).tipo(TournamentType.AMERICANO_TEAMS)
+            .deadlineCancelacion(LocalDateTime.of(2026, 12, 1, 12, 0)).build();
     private final LocalDateTime arrival = LocalDateTime.of(2026, 12, 1, 14, 0);
     private TeamPlayoffService conduct;
+    private JpaTeamPlayoffWrites writes;
 
     @BeforeEach
     void setUp() {
-        var roster = new SoloRosterTeams(teams, matches, rounds, registrations, payments, null);
-        conduct = spy(new TeamPlayoffService(null, tournaments, teams, rounds, matches, null,
-                null, registrations, mock(TournamentRegistrations.class), null, null, roster, null, null));
+        var rosterStore = mock(SoloRosterTeamStore.class);
+        when(rosterStore.teams(10L)).thenAnswer(call -> savedTeams.stream()
+                .map(team -> new Team(team.getId(), team.getPlayer1().getId(),
+                        team.getPlayer2() == null ? null : team.getPlayer2().getId(),
+                        team.getPlayer2Name(), team.getAttended(), team.getReadyAt()))
+                .toList());
+        doAnswer(call -> {
+            var team = savedTeams.stream().filter(row -> row.getId().equals(call.getArgument(0))).findFirst().orElseThrow();
+            State state = call.getArgument(1);
+            team.setHasPaid(state.paid());
+            team.setAttended(state.attended());
+            team.setReadyAt(state.readyAt());
+            return null;
+        }).when(rosterStore).updateState(anyLong(), any(State.class));
+
+        var rosterPayments = mock(SoloRosterPayments.class);
+        when(rosterPayments.forTournament(10L)).thenAnswer(call -> savedPayments.stream()
+                .map(payment -> new SoloRosterPayments.Payment(payment.getId(), payment.getRegistration().getId(),
+                        payment.getAmount(), payment.getCurrency(), payment.getStatus(), payment.getPaymentMethod(),
+                        payment.getTransactionId(), payment.getNotes(), payment.getIsActive(),
+                        payment.getPairBookingId(), null)).toList());
+        var roster = new SoloRosterTeams(rosterStore, pairs, rosterPayments, null);
+        writes = new JpaTeamPlayoffWrites(tournaments, null, registrations, teams, rounds, matches,
+                Mappers.getMapper(TeamPlayoffWriteMapper.class), Mappers.getMapper(TeamPlayoffReadMapper.class));
+        conduct = new TeamPlayoffService(null, writes, null, mock(TournamentRegistrations.class),
+                null, null, roster, null, null, mock(TeamPlayoffReads.class));
+        when(pairs.roster(10L)).thenAnswer(call -> savedRows.stream().map(this::snapshot).toList());
+        when(pairs.lock(anyLong())).thenAnswer(call -> savedRows.stream()
+                .filter(row -> row.getId().equals(call.getArgument(0))).map(this::snapshot).findFirst());
+        doAnswer(call -> {
+            var row = savedRows.stream().filter(value -> value.getId().equals(call.getArgument(0))).findFirst().orElseThrow();
+            row.setAttended(call.getArgument(1));
+            row.setParticipationConfirmed(call.getArgument(2));
+            return null;
+        }).when(pairs).setPlayerAttendance(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(),
+                org.mockito.ArgumentMatchers.anyBoolean());
+        when(cards.lock(10L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(event)));
+        when(pairs.find(anyLong())).thenAnswer(call -> savedRows.stream()
+                .filter(row -> row.getId().equals(call.getArgument(0))).map(this::snapshot).findFirst());
         when(tournaments.findById(10L)).thenReturn(Optional.of(event));
         when(tournaments.lockById(10L)).thenReturn(Optional.of(event));
         when(teams.findById(anyLong())).thenAnswer(call -> savedTeams.stream()
@@ -79,7 +132,6 @@ class TeamPlayoffPaymentTransferTest {
                 .filter(row -> row.getId().equals(call.getArgument(0))).findFirst());
         when(registrations.findById(anyLong())).thenAnswer(call -> savedRows.stream()
                 .filter(row -> row.getId().equals(call.getArgument(0))).findFirst());
-        when(payments.findByTournamentId(10L)).thenReturn(savedPayments);
         when(teams.findByTournamentId(10L)).thenReturn(savedTeams);
         when(teams.existsByTournamentIdAndPlayer1Id(eq(10L), anyLong())).thenAnswer(call -> savedTeams.stream()
                 .anyMatch(team -> team.getPlayer1().getId().equals(call.getArgument(1))));
@@ -131,7 +183,7 @@ class TeamPlayoffPaymentTransferTest {
     void savingBothArrivalsWorksBeforeOrAfterImportWithoutToggling(boolean importFirst) {
         pair(1L, false, false, false, false);
         if (importFirst) conduct.importFromRegistrations(10L);
-        var service = new PaymentService(payments, registrations, null, conduct, tournaments);
+        var service = new PaymentService(payments, pairs, null, conduct, cards);
         var updates = savedRows.stream().map(row -> {
             var update = new PaymentUpdateDto();
             update.setRegistrationId(row.getId());
@@ -160,7 +212,7 @@ class TeamPlayoffPaymentTransferTest {
         }).when(paymentService).savePaymentManagementData(eq(10L), anyList(), anyLong());
         var controller = new PaymentManagementController(null, paymentService, conduct,
                 mock(TournamentAccessService.class), null, null,
-                new PaymentAttendanceWorkflow(paymentService, conduct, tournaments, registrations, teams, rounds));
+                new PaymentAttendanceWorkflow(paymentService, conduct, cards, pairs, writes));
         var row = new PaymentRowForm();
         row.setRegistrationId(main.getId());
         row.setAttended(true);
@@ -203,7 +255,7 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(true);
             return update;
         }).toList();
-        new PaymentService(payments, registrations, null, conduct, tournaments)
+        new PaymentService(payments, pairs, null, conduct, cards)
                 .savePaymentManagementData(10L, updates, 99L);
         assertThat(team.getAttended()).isTrue();
         assertThat(team.getReadyAt()).isEqualTo(ready);
@@ -226,7 +278,7 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(false);
             return update;
         }).toList();
-        new PaymentService(payments, registrations, null, conduct, tournaments)
+        new PaymentService(payments, pairs, null, conduct, cards)
                 .savePaymentManagementData(10L, oldForm, 99L);
         assertThat(savedRows).allSatisfy(row -> assertThat(row.getAttended()).isTrue());
         assertThat(team.getAttended()).isTrue();
@@ -249,10 +301,22 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(true);
             return update;
         }).toList();
-        new PaymentService(payments, registrations, null, conduct, tournaments)
+        new PaymentService(payments, pairs, null, conduct, cards)
                 .savePaymentManagementData(10L, oldForm, 99L);
         assertThat(savedRows).allSatisfy(row -> assertThat(row.getAttended()).isFalse());
         assertThat(team.getAttended()).isFalse();
+    }
+
+    private PairRegistration snapshot(TournamentRegistration row) {
+        var profiles = new PlayerProfileMapperImpl();
+        return PairRegistration.builder().id(row.getId()).tournament(TournamentStorageMapper.INSTANCE.snapshot(event))
+                .player(profiles.toProfile(row.getPlayer())).partner(profiles.toProfile(row.getPartner()))
+                .mainPlayerId(row.getMainPlayerId()).pairBookingId(row.getPairBookingId())
+                .position(row.getPosition()).isActive(row.getIsActive()).isDoubleRegistration(row.getIsDoubleRegistration())
+                .status(row.getStatus()).partnerFirstName(row.getPartnerFirstName())
+                .attended(row.getAttended()).attendedAt(row.getAttendedAt())
+                .partnerAttended(row.getPartnerAttended()).partnerAttendedAt(row.getPartnerAttendedAt())
+                .participationConfirmed(row.getParticipationConfirmed()).build();
     }
 
     private TournamentRegistration pair(long firstId, boolean guest, boolean firstHere,

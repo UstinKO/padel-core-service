@@ -76,7 +76,7 @@ class TeamPlayoffAddTeamSearchTest {
         req.setHasPaid(true);
         req.setAttended(true);
 
-        AmericanoTeam team = playoffService.addTeam(tournamentId, req);
+        var team = playoffService.addTeam(tournamentId, req);
 
         assertThat(team.getPlayer1().getId()).isEqualTo(p1.getId());
         assertThat(team.getPlayer2().getId()).isEqualTo(p2.getId());
@@ -95,9 +95,9 @@ class TeamPlayoffAddTeamSearchTest {
         req.setPlayer2Apellido("Nuevo");
         req.setPlayer2Telefono(phone);
 
-        AmericanoTeam team = playoffService.addTeam(tournamentId, req);
+        var team = playoffService.addTeam(tournamentId, req);
 
-        PlayerPadel createdPlayer2 = team.getPlayer2();
+        PlayerPadel createdPlayer2 = playerRepository.findById(team.getPlayer2().getId()).orElseThrow();
         assertThat(createdPlayer2).isNotNull();
         assertThat(createdPlayer2.getTelefono()).isEqualTo(phone);
         assertThat(createdPlayer2.hasValidContact()).isTrue();
@@ -116,9 +116,9 @@ class TeamPlayoffAddTeamSearchTest {
         req.setPlayer1Telefono(phone);
         req.setPlayer2Id(p2.getId());
 
-        AmericanoTeam team = playoffService.addTeam(tournamentId, req);
+        var team = playoffService.addTeam(tournamentId, req);
 
-        PlayerPadel createdPlayer1 = team.getPlayer1();
+        PlayerPadel createdPlayer1 = playerRepository.findById(team.getPlayer1().getId()).orElseThrow();
         assertThat(createdPlayer1.getTelefono()).isEqualTo(phone);
         assertThat(createdPlayer1.hasValidContact()).isTrue();
         assertThatBothPlayersAppearInPayments(tournamentId, createdPlayer1.getId(), p2.getId());
@@ -138,12 +138,14 @@ class TeamPlayoffAddTeamSearchTest {
         req.setPlayer2Apellido("InDos");
         req.setPlayer2Telefono(phone2);
 
-        AmericanoTeam team = playoffService.addTeam(tournamentId, req);
+        var team = playoffService.addTeam(tournamentId, req);
 
-        assertThat(team.getPlayer1().getTelefono()).isEqualTo(phone1);
-        assertThat(team.getPlayer2().getTelefono()).isEqualTo(phone2);
-        assertThat(team.getPlayer1().isGuestAccount()).isTrue();
-        assertThat(team.getPlayer2().isGuestAccount()).isTrue();
+        var first = playerRepository.findById(team.getPlayer1().getId()).orElseThrow();
+        var second = playerRepository.findById(team.getPlayer2().getId()).orElseThrow();
+        assertThat(first.getTelefono()).isEqualTo(phone1);
+        assertThat(second.getTelefono()).isEqualTo(phone2);
+        assertThat(first.isGuestAccount()).isTrue();
+        assertThat(second.isGuestAccount()).isTrue();
         assertThatBothPlayersAppearInPayments(tournamentId, team.getPlayer1().getId(), team.getPlayer2().getId());
     }
 
@@ -163,7 +165,7 @@ class TeamPlayoffAddTeamSearchTest {
         req.setPlayer2Apellido("Nombre");
         req.setPlayer2Telefono(phone);
 
-        AmericanoTeam team = playoffService.addTeam(tournamentId, req);
+        var team = playoffService.addTeam(tournamentId, req);
 
         assertThat(team.getPlayer2().getId()).isEqualTo(existing.getId());
         assertThat(playerRepository.count()).isEqualTo(countBefore + 1); // создался только p1

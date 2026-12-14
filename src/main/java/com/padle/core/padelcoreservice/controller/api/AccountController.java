@@ -9,6 +9,7 @@ import com.padle.core.padelcoreservice.security.RateLimitFilter;
 import com.padle.core.padelcoreservice.service.AccountService;
 import com.padle.core.padelcoreservice.service.PasswordResetService;
 import com.padle.core.padelcoreservice.service.RecaptchaService;
+import com.padle.core.web.player.PlayerProfileResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -48,11 +49,8 @@ public class AccountController {
         return new AccountDtos.Result(true, "REGISTERED", AccountDestination.safe(request.getDestination()).orElse("/players/dashboard"));
     }
 
-    @GetMapping("/players/me")
-    public AccountDtos.Profile profile(Authentication authentication) { return accounts.profile(authentication); }
-
     @PutMapping("/players/me")
-    public AccountDtos.Profile update(Authentication authentication, @Valid @RequestBody AccountDtos.ProfileUpdate request) {
+    public PlayerProfileResponse update(Authentication authentication, @Valid @RequestBody AccountDtos.ProfileUpdate request) {
         return accounts.update(authentication, request);
     }
 

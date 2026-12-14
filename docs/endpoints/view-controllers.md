@@ -136,16 +136,16 @@ JWT-эндпоинты остаются для мобильного клиент
 ---
 
 ### `ClubViewController` → `GET /clubs`, `GET /clubs/{id}`
-**Файл:** `controller/view/ClubViewController.java`  
+**Файл:** `padel-web/src/main/java/com/padle/core/web/clubs/ClubViewController.java`
 **Шаблоны:** `clubs/list.html`, `clubs/view.html`
 
 **Данные:**
 | URL | Атрибут | Источник | REST-аналог |
 |-----|---------|----------|-------------|
-| `/clubs` | `clubs` | `ClubService.getActiveClubs()` | `GET /api/clubs/active` (уже есть) |
-| `/clubs/{id}` | `club` | `ClubService.getClubById()` | `GET /api/clubs/{id}` (уже есть) |
+| `/clubs` | `clubs` | `ClubAdminReadPort.findActive()` | `GET /api/clubs/active` |
+| `/clubs/{id}` | `club` | `ClubAdminReadPort.findProfileById()` | `GET /api/clubs/{id}` |
 
-Оба метода добавляют `isAuthenticated` из `SecurityContext`.
+Оба метода выполняются в read-only транзакции, формируют `ClubPage` и добавляют `isAuthenticated` из `SecurityContext`. HTML-карточка отображает существующий клуб, включая выключенный. При отсутствии клуба возвращается перенаправление на `/clubs`.
 
 ---
 
@@ -265,8 +265,9 @@ JWT-эндпоинты остаются для мобильного клиент
 
 ## Страницы игрока (`ROLE_PLAYER`)
 
-### `PlayerDashboardController` → `GET /players/dashboard`
-**Файл:** `controller/player/PlayerDashboardController.java`  
+### `PlayerDashboardViewController` — серверный кабинет
+`padel-web` обслуживает страницу. Bootstrap подготавливает типизированную модель, дополняет Elo и обслуживает операции записи в `PlayerDashboardController`.
+
 **Шаблон:** `players/dashboard.html`
 
 **Данные:**
@@ -278,7 +279,9 @@ JWT-эндпоинты остаются для мобильного клиент
 | `historicalJson` | прошедшие турниры игрока | |
 | `myTournamentIdsJson` | `getActiveRegistrationsByPlayer()` | |
 
-Также этот контроллер содержит REST-методы (`@ResponseBody`):
+Самостоятельную запись обслуживает `IndividualRegistrationController` в `padel-web`. Bootstrap подключает проверку допуска, формирование ответа и уведомления. `padel-application` назначает место, записывает или реактивирует заявку и продвигает резерв в транзакции фасада.
+
+Связанные маршруты:
 - `POST /players/tournaments/{id}/register`
 - `POST /players/tournaments/{id}/cancel`
 - `POST /players/tournaments/{id}/cancel-double`
@@ -290,13 +293,13 @@ JWT-эндпоинты остаются для мобильного клиент
 
 ---
 
-### `PerfilController` → `GET /perfil`, `POST /perfil/actualizar`
+### Профиль игрока — GET /perfil и POST /perfil/actualizar
 **Файл:** `controller/player/PerfilController.java`  
 **Шаблон:** `players/perfil.html`
 
-**GET /perfil** — передаёт `player` (entity из principal) в шаблон.
+**GET /perfil** обслуживает `PlayerProfileViewController` в `padel-web`. Bootstrap читает `PlayerProfiles.Profile` по ID текущего игрока и добавляет действующие данные Elo. Шаблон получает профиль как `player`.
 
-**POST /perfil/actualizar** — обновляет поля профиля:
+**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он обновляет поля профиля по действующим правилам.
 - `nombre`, `apellido` — если изменились
 - `telefono` — валидация `+54`, `null` если пустой
 - `telegramUsername` — автодобавление `@`
@@ -305,7 +308,7 @@ JWT-эндпоинты остаются для мобильного клиент
 
 Все ответы — redirect на `/perfil` с flash-атрибутами.
 
-В SPA: `GET /api/auth/me` (данные) + `PATCH /api/players/me/profile` (обновление, нужно создать) + `POST /api/players/me/password` (смена пароля, нужно создать).
+SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /api/players/me/password`. [Контракт API](account.md)
 
 ---
 
@@ -489,7 +492,7 @@ fragments/king-of-court-modals.html
 | `TorneosController` | `controller/view` | REST: `/api/tournaments` |
 | `TournamentViewController` | `controller/view` | REST: агрегирующий эндпоинт или несколько существующих |
 | `KingOfCourtViewController` | `controller/view` | REST: `/api/king-of-court/tournaments/{kingId}/state` |
-| `ClubViewController` | `controller/view` | REST: `/api/clubs/*` (уже есть) |
+| `ClubViewController` | `padel-web` | REST: `/api/clubs/*` (уже есть) |
 | `RankingController` | `controller/view` | REST: `GET /api/ranking` (создать) |
 | `LegalController` | `controller/view` | Статические страницы на фронте |
 | `ConfirmacionEmailController` | `controller/view` | REST: `/api/players/confirm-email` |

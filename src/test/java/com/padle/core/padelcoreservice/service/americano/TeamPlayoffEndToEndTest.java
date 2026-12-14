@@ -1,12 +1,15 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
 import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductAction;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchSuggestionDto;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos;
+import com.padle.core.web.live.PublicLiveDtos;
 import com.padle.core.padelcoreservice.service.PublicLiveService;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
@@ -142,7 +145,7 @@ class TeamPlayoffEndToEndTest {
                 running.remove(id);
             }
             var occupied = playoffService.getActiveMatches(tournament).stream()
-                    .map(AmericanoMatch::getCourtNumber).collect(Collectors.toSet());
+                    .map(Match::getCourtNumber).collect(Collectors.toSet());
             var suggestions = playoffService.suggestSecondRoundPairings(tournament).iterator();
             for (int court = 1; court <= courts && suggestions.hasNext(); court++) {
                 if (occupied.contains(court)) continue;
@@ -159,7 +162,7 @@ class TeamPlayoffEndToEndTest {
         var active = playoffService.getActiveMatches(tournament);
         assertThat(active).hasSizeLessThanOrEqualTo(courts);
         assertThat(active).allMatch(m -> m.getCourtNumber() != null && m.getCourtNumber() >= 1 && m.getCourtNumber() <= courts);
-        assertThat(active.stream().map(AmericanoMatch::getCourtNumber).distinct().count()).isEqualTo(active.size());
+        assertThat(active.stream().map(Match::getCourtNumber).distinct().count()).isEqualTo(active.size());
         assertQuarterFinalSeedingMatchesSpecTable(tournament, count);
         playThroughPlayoff(tournament);
         assertChampionAndRunnerUpDetermined(tournament);
@@ -220,7 +223,7 @@ class TeamPlayoffEndToEndTest {
         long tournament = createTournament(12);
         var teams = createTeams(tournament, 12);
         playoffService.initQualification(tournament, 5);
-        AmericanoMatch first = null;
+        MatchState first = null;
         for (int team = 0; team < 12; team += 2) {
             var match = playoffService.createQualificationMatch(tournament, teams.get(team).getId(), teams.get(team + 1).getId(), 1);
             playoffService.submitQualResult(match.getId(), 6, 2);
@@ -261,7 +264,7 @@ class TeamPlayoffEndToEndTest {
     @ValueSource(ints = {8, 9, 10, 11, 12, 13, 14, 15, 16})
     void fullTournament_satisfiesAllInvariants(int teamCount) {
         Long tournamentId = createTournament(teamCount);
-        List<AmericanoTeam> teams = createTeams(tournamentId, teamCount);
+        List<TeamState> teams = createTeams(tournamentId, teamCount);
 
         runQualification(tournamentId, teams);
         assertEachTeamPlayedExactlyTwoQualMatches(tournamentId, teams);
@@ -288,12 +291,12 @@ class TeamPlayoffEndToEndTest {
     @Test
     void noShowTeam_excludedFromQualificationCountAndPlayoffSeeding() {
         Long tournamentId = createTournament(8);
-        List<AmericanoTeam> teams = createTeams(tournamentId, 8);
+        List<TeamState> teams = createTeams(tournamentId, 8);
 
-        AmericanoTeam noShowTeam = teams.get(7);
+        TeamState noShowTeam = teams.get(7);
         playoffService.markNoShow(noShowTeam.getId());
 
-        List<AmericanoTeam> activeTeams = teams.subList(0, 7);
+        List<TeamState> activeTeams = teams.subList(0, 7);
         runQualification(tournamentId, activeTeams);
         assertEachTeamPlayedExactlyTwoQualMatches(tournamentId, activeTeams);
 
@@ -360,7 +363,7 @@ class TeamPlayoffEndToEndTest {
     @ValueSource(ints = {2, 3})
     void qualificationStartsWithFewerThanFourTeams(int teamCount) {
         Long tournamentId = createTournament(teamCount);
-        List<AmericanoTeam> teams = createTeams(tournamentId, teamCount);
+        List<TeamState> teams = createTeams(tournamentId, teamCount);
 
         if (teamCount == 2) {
             for (int match = 0; match < 2; match++) {
@@ -405,8 +408,10 @@ class TeamPlayoffEndToEndTest {
                 .filter(m -> m.getPlayoffStage() == PlayoffStage.ROUND_OF_16).findFirst().orElseThrow();
         playoffService.submitPlayoffResult(playIn.getId(), 6, 3);
         cancelUnplayedCourts(tournament);
-        Long sourceId = playIn.getNextMatchId();
-        int sourceSlot = playIn.getNextMatchSlot();
+        var routed = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getId().equals(playIn.getId())).findFirst().orElseThrow();
+        Long sourceId = routed.getNextMatchId();
+        int sourceSlot = routed.getNextMatchSlot();
         var source = matchRepository.findById(sourceId).orElseThrow();
         source.setPlayoffPlayStarted(null);
         var preview = exchange.options(sourceId, sourceSlot, false);
@@ -421,10 +426,12 @@ class TeamPlayoffEndToEndTest {
         assertThat(saved.rematchConfirmed()).isTrue();
         assertThat(saved.firstBefore()).isEqualTo(preview.current());
         assertThat(saved.firstAfter()).isEqualTo(selected.firstAfter());
-        assertThat(playIn.getNextMatchId()).isEqualTo(selected.matchId());
-        assertThat(playIn.getNextMatchSlot()).isEqualTo(selected.slot());
-        assertThat(playIn.getTeam1Games()).isEqualTo(6);
-        assertThat(playIn.getTeam2Games()).isEqualTo(3);
+        var moved = playoffService.getPlayoffMatches(tournament).stream()
+                .filter(match -> match.getId().equals(playIn.getId())).findFirst().orElseThrow();
+        assertThat(moved.getNextMatchId()).isEqualTo(selected.matchId());
+        assertThat(moved.getNextMatchSlot()).isEqualTo(selected.slot());
+        assertThat(moved.getTeam1Games()).isEqualTo(6);
+        assertThat(moved.getTeam2Games()).isEqualTo(3);
         assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION))
                 .map(BracketMatch::of).containsExactlyElementsOf(oldQualification);
         var owner = Owner.builder().id(90001L).role(OwnerRole.SUPER_ADMIN).build();
@@ -484,6 +491,11 @@ class TeamPlayoffEndToEndTest {
 
     private record BracketMatch(Long id, Long first, Long second, Long next, Integer slot) {
         static BracketMatch of(AmericanoMatch match) {
+            return new BracketMatch(match.getId(), match.getTeam1Id(), match.getTeam2Id(),
+                    match.getNextMatchId(), match.getNextMatchSlot());
+        }
+
+        static BracketMatch of(Match match) {
             return new BracketMatch(match.getId(), match.getTeam1Id(), match.getTeam2Id(),
                     match.getNextMatchId(), match.getNextMatchSlot());
         }
@@ -578,7 +590,7 @@ class TeamPlayoffEndToEndTest {
         long tournament = createTournament(8);
         var teams = createTeams(tournament, 8);
         teams.get(0).setReadyAt(null);
-        teamRepository.saveAndFlush(teams.get(0));
+        teamRepository.flush();
         playoffService.createQualificationMatch(tournament, teams.get(0).getId(), teams.get(1).getId(), 1);
         var change = new com.padle.core.padelcoreservice.dto.americano.TeamPlayoffTeamRequest();
         change.setAttended(false);
@@ -635,7 +647,7 @@ class TeamPlayoffEndToEndTest {
         registrationRepository.saveAndFlush(first);
         registrationRepository.saveAndFlush(partner);
         var readyAt = first.pairReadyAt(partner);
-        teamRepository.deleteAll(oldTeams);
+        teamRepository.deleteAllById(oldTeams.stream().map(TeamState::getId).toList());
         teamRepository.flush();
         playoffService.importFromRegistrations(tournament);
         var imported = teamRepository.findByTournamentId(tournament).stream()
@@ -660,7 +672,7 @@ class TeamPlayoffEndToEndTest {
         var registrations = registrationRepository.findByTournamentId(tournament);
         registrations.forEach(row -> row.setAttended(false));
         registrationRepository.saveAllAndFlush(registrations);
-        teamRepository.deleteAll(original);
+        teamRepository.deleteAllById(original.stream().map(TeamState::getId).toList());
         teamRepository.flush();
 
         var changes = paymentService.getPaymentManagementData(tournament).stream()
@@ -746,8 +758,8 @@ class TeamPlayoffEndToEndTest {
         }
     }
 
-    private List<AmericanoTeam> createTeams(Long tournamentId, int teamCount) {
-        List<AmericanoTeam> teams = new ArrayList<>();
+    private List<TeamState> createTeams(Long tournamentId, int teamCount) {
+        List<TeamState> teams = new ArrayList<>();
         for (int i = 0; i < teamCount; i++) {
             PlayerPadel p1 = createPlayer(tournamentId, i, 1);
             PlayerPadel p2 = createPlayer(tournamentId, i, 2);
@@ -789,7 +801,7 @@ class TeamPlayoffEndToEndTest {
      * затем следует предложениям {@link TeamPlayoffService#suggestSecondRoundPairings}
      * до тех пор, пока каждая команда не сыграет ровно 2 матча.
      */
-    private void runQualification(Long tournamentId, List<AmericanoTeam> teams) {
+    private void runQualification(Long tournamentId, List<TeamState> teams) {
         playoffService.initQualification(tournamentId, 8);
 
         List<AmericanoTeamDto> available = new ArrayList<>(
@@ -814,21 +826,21 @@ class TeamPlayoffEndToEndTest {
     }
 
     private void createAndCompleteQualMatch(Long tournamentId, Long team1Id, Long team2Id, int matchIndex) {
-        AmericanoMatch match = playoffService.createQualificationMatch(tournamentId, team1Id, team2Id, 1);
+        var match = playoffService.createQualificationMatch(tournamentId, team1Id, team2Id, 1);
         int loserGames = matchIndex % 6;
         playoffService.submitQualResult(match.getId(), 6, loserGames);
     }
 
-    private boolean allTeamsHaveTwoQualMatches(Long tournamentId, List<AmericanoTeam> teams) {
+    private boolean allTeamsHaveTwoQualMatches(Long tournamentId, List<TeamState> teams) {
         Map<Long, Long> completedByTeam = countCompletedMatchesByTeam(
                 matchRepository.findByTournamentIdAndPhase(tournamentId, TournamentPhase.QUALIFICATION));
         return teams.stream().allMatch(t -> completedByTeam.getOrDefault(t.getId(), 0L) == 2);
     }
 
-    private void assertEachTeamPlayedExactlyTwoQualMatches(Long tournamentId, List<AmericanoTeam> teams) {
+    private void assertEachTeamPlayedExactlyTwoQualMatches(Long tournamentId, List<TeamState> teams) {
         Map<Long, Long> completedByTeam = countCompletedMatchesByTeam(
                 matchRepository.findByTournamentIdAndPhase(tournamentId, TournamentPhase.QUALIFICATION));
-        for (AmericanoTeam team : teams) {
+        for (TeamState team : teams) {
             assertThat(completedByTeam.getOrDefault(team.getId(), 0L))
                     .as("team %d played exactly 2 qualification matches", team.getId())
                     .isEqualTo(2L);
@@ -876,7 +888,7 @@ class TeamPlayoffEndToEndTest {
                 }
             }
             for (var queued : playoffService.getQueue(tournamentId)) {
-                var occupied = playoffService.getActiveMatches(tournamentId).stream().map(AmericanoMatch::getCourtNumber).collect(Collectors.toSet());
+                var occupied = playoffService.getActiveMatches(tournamentId).stream().map(Match::getCourtNumber).collect(Collectors.toSet());
                 var free = java.util.stream.IntStream.rangeClosed(1, playoffService.getConfiguredCourts(tournamentId))
                         .filter(c -> !occupied.contains(c)).findFirst();
                 if (free.isPresent()) playoffService.assignCourtToQueuedMatch(queued.getId(), free.getAsInt());
@@ -940,7 +952,7 @@ class TeamPlayoffEndToEndTest {
      * на котором команда закончила турнир — проверяет, что {@code eliminatedStage} в DTO совпадает
      * с этапом последнего сыгранного командой матча плей-офф и является реальным довфинальным этапом.
      */
-    private void assertEliminatedTeamsExposeCorrectStage(Long tournamentId, List<AmericanoTeam> teams) {
+    private void assertEliminatedTeamsExposeCorrectStage(Long tournamentId, List<TeamState> teams) {
         List<AmericanoTeamDto> ranking = playoffService.getQualRanking(tournamentId).getRanking();
         List<AmericanoMatch> playoffMatches = matchRepository.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId)
                 .stream()
@@ -948,7 +960,7 @@ class TeamPlayoffEndToEndTest {
                 .toList();
 
         boolean anyEliminated = false;
-        for (AmericanoTeam team : teams) {
+        for (TeamState team : teams) {
             AmericanoTeamDto dto = ranking.stream()
                     .filter(t -> t.getId().equals(team.getId()))
                     .findFirst().orElseThrow();

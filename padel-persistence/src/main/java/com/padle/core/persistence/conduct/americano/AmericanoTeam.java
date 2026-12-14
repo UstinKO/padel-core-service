@@ -1,5 +1,7 @@
 package com.padle.core.persistence.conduct.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
@@ -26,7 +28,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AmericanoTeam {
+public class AmericanoTeam implements TeamState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -223,5 +225,10 @@ public class AmericanoTeam {
                 ? player2.getNombre() + " " + player2.getApellido()
                 : (player2Name != null ? player2Name : "?");
         return p1 + " / " + p2;
+    }
+
+    @Override
+    public void replacePlayer2(Participant participant) {
+        setPlayer2((PlayerPadel) participant);
     }
 }

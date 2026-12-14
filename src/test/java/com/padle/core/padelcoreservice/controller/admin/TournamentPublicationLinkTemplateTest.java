@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.application.tournament.TournamentStatus;

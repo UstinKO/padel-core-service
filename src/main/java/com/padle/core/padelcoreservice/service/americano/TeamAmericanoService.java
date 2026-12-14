@@ -8,7 +8,18 @@ import com.padle.core.application.roundrobin.RoundRobinFinishIncomplete;
 import com.padle.core.application.roundrobin.RoundRobinNotFound;
 import com.padle.core.application.roundrobin.RoundRobinPositionCommand;
 import com.padle.core.application.roundrobin.RoundRobinRankingQuery;
-import com.padle.core.persistence.conduct.americano.JpaRoundRobinReadAdapter;
+import com.padle.core.application.roundrobin.RoundRobinStorage;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
+import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerName;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
+import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
+import java.time.LocalDateTime;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinRankingMapper;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
@@ -16,11 +27,6 @@ import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.Modalidad;
@@ -29,11 +35,6 @@ import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
@@ -55,13 +56,10 @@ public class TeamAmericanoService {
     private final RoundRobinRankingQuery rankingQuery;
     private final RoundRobinPositionCommand positionCommand;
     private final RoundRobinFinishCommand finishCommand;
-    private final JpaRoundRobinReadAdapter rankingReadAdapter;
     private final RoundRobinRankingMapper rankingMapper;
-    private final TournamentRepository tournamentRepository;
-    private final TournamentRegistrationRepository registrationRepository;
-    private final AmericanoTeamRepository teamRepository;
-    private final AmericanoRoundRepository roundRepository;
-    private final AmericanoMatchRepository matchRepository;
+    private final TournamentCardStore tournaments;
+    private final TournamentRegistrations registrations;
+    private final RoundRobinStorage storage;
 
     // ═══════════════════════════════════════════════════════════════════════
     // ИНИЦИАЛИЗАЦИЯ ТУРНИРА
@@ -70,7 +68,7 @@ public class TeamAmericanoService {
     /**
      * Инициализирует Team Americano турнир:
      * 1. Собирает пары из TournamentRegistration
-     * 2. Создаёт AmericanoTeam для каждой пары
+     * 2. Создаёт Team для каждой пары
      * 3. Генерирует Round Robin расписание
      * 4. Сохраняет все раунды и матчи
      */
@@ -81,7 +79,7 @@ public class TeamAmericanoService {
                 tournamentId, config.getCourts(), config.getPointsPerMatch());
 
         RoundRobinRules.validateConfig(config);
-        Tournament tournament = tournamentRepository.lockById(tournamentId)
+        TournamentCard tournament = tournaments.lock(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
         validateForInit(tournament);
 
@@ -95,19 +93,20 @@ public class TeamAmericanoService {
 
         log.info("Found {} confirmed pairs", pairs.size());
 
-        List<AmericanoTeam> teams = prepareTeams(tournament, pairs);
+        List<Team> teams = prepareTeams(tournament, pairs);
 
         // Генерируем Round Robin расписание
-        List<AmericanoRound> rounds = generateRoundRobin(tournament, teams, config);
+        List<Round> rounds = generateRoundRobin(tournament, teams, config);
 
         // Сразу переводим все раунды и матчи в IN_PROGRESS
-        for (AmericanoRound round : rounds) {
-            round.start();
-            round.getMatches().forEach(m -> m.setStatus(AmericanoRoundStatus.IN_PROGRESS));
+        for (Round round : rounds) {
+            round.start(LocalDateTime.now());
+            storage.saveRound(round);
+            for (Match match : round.getMatches()) {
+                match.setStatus(AmericanoRoundStatus.IN_PROGRESS);
+                storage.saveResult(match);
+            }
         }
-        roundRepository.saveAll(rounds);
-        matchRepository.saveAll(
-                rounds.stream().flatMap(r -> r.getMatches().stream()).collect(Collectors.toList()));
 
         log.info("Team Americano initialized: {} teams, {} rounds",
                 teams.size(), rounds.size());
@@ -115,19 +114,19 @@ public class TeamAmericanoService {
         return buildRanking(tournament, teams, rounds);
     }
 
-    private List<AmericanoTeam> prepareTeams(Tournament tournament, List<PairData> pairs) {
-        var existing = teamRepository.findByTournamentId(tournament.getId());
+    private List<Team> prepareTeams(TournamentCard tournament, List<PairData> pairs) {
+        var existing = storage.teams(tournament.id());
         if (!existing.isEmpty()) {
             boolean sameRoster = existing.size() == pairs.size() && pairs.stream().allMatch(pair ->
-                    existing.stream().anyMatch(team -> team.getPlayer1().getId().equals(pair.player1.getId())
-                            && Objects.equals(Optional.ofNullable(team.getPlayer2()).map(p -> p.getId()),
-                                    Optional.ofNullable(pair.player2).map(p -> p.getId()))));
+                    existing.stream().anyMatch(team -> team.getPlayer1().id().equals(pair.player1.id())
+                            && Objects.equals(Optional.ofNullable(team.getPlayer2()).map(PlayerName::id),
+                                    Optional.ofNullable(pair.player2).map(PlayerName::id))));
             if (!sameRoster) RoundRobinRules.fail("roster");
-            return existing.stream().sorted(Comparator.comparing(AmericanoTeam::getTeamNumber)).toList();
+            return existing.stream().sorted(Comparator.comparing(Team::getTeamNumber)).toList();
         }
-        return teamRepository.saveAll(java.util.stream.IntStream.range(0, pairs.size()).mapToObj(index -> {
+        return storage.addTeams(tournament.id(), java.util.stream.IntStream.range(0, pairs.size()).mapToObj(index -> {
             var pair = pairs.get(index);
-            return AmericanoTeam.builder().tournament(tournament).player1(pair.player1).player2(pair.player2)
+            return Team.builder().tournamentId(tournament.id()).player1(pair.player1).player2(pair.player2)
                     .player2Name(pair.player2Name).player2Phone(pair.player2Phone).teamNumber(index + 1)
                     .currentPosition(0).status(AmericanoPlayerStatus.ACTIVE).build();
         }).toList());
@@ -138,29 +137,29 @@ public class TeamAmericanoService {
      * Использует те же пары что и initialize() — из TournamentRegistration.
      */
     @Transactional(readOnly = true)
-    public List<com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto> previewRounds(
+    public List<AmericanoRoundDto> previewRounds(
             Long tournamentId, TeamAmericanoConfigDto config) {
 
         log.info("Previewing Team Americano rounds: tournamentId={}", tournamentId);
 
         RoundRobinRules.validateConfig(config);
-        Tournament tournament = getTournament(tournamentId);
+        getTournament(tournamentId);
 
         // Загружаем подтверждённые пары (та же логика что в initialize)
 
         List<PairData> pairs = loadPairs(tournamentId);
 
         if (pairs.size() < 2) {
-            throw new com.padle.core.padelcoreservice.exception.InvalidStateException(
+            throw new InvalidStateException(
                     "Se necesitan al menos 2 parejas confirmadas. Actuales: " + pairs.size());
         }
 
-        // Строим временные объекты AmericanoTeam без сохранения
+        // Строим временные объекты Team без сохранения
         int teamNum = 1;
-        List<AmericanoTeam> teams = new java.util.ArrayList<>();
+        List<Team> teams = new ArrayList<>();
         for (PairData pair : pairs) {
-            AmericanoTeam team = AmericanoTeam.builder()
-                    .tournament(tournament)
+            Team team = Team.builder()
+                    .tournamentId(tournamentId)
                     .player1(pair.player1)
                     .player2(pair.player2)
                     .player2Name(pair.player2Name)
@@ -175,46 +174,46 @@ public class TeamAmericanoService {
         List<List<long[]>> roundSlots = distributeIntoRounds(allPairs, teams.size(), config.getCourts());
 
         // Преобразуем в DTO без сохранения
-        List<com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto> result = new java.util.ArrayList<>();
+        List<AmericanoRoundDto> result = new ArrayList<>();
 
         for (int r = 0; r < roundSlots.size(); r++) {
             List<long[]> slot = roundSlots.get(r);
 
-            com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto roundDto =
-                    new com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto();
+            AmericanoRoundDto roundDto =
+                    new AmericanoRoundDto();
             roundDto.setRoundNumber(r + 1);
             roundDto.setTournamentId(tournamentId);
-            roundDto.setStatus(AmericanoRoundStatus.valueOf("PENDING"));
+            roundDto.setStatus(AmericanoRoundStatus.PENDING);
             roundDto.setCourts(Math.min(slot.size(), config.getCourts()));
             roundDto.setPointsPerMatch(config.getScoringMode() == RoundRobinScoringMode.SETS ? 6 : config.getPointsPerMatch());
             roundDto.setNote("Ronda " + (r + 1) + " (preview)");
             roundDto.setTotalMatches(slot.size());
             roundDto.setCompletedMatches(0);
 
-            List<com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto> matchDtos =
-                    new java.util.ArrayList<>();
+            List<AmericanoMatchDto> matchDtos =
+                    new ArrayList<>();
 
             for (int c = 0; c < slot.size(); c++) {
                 long[] pair = slot.get(c);
-                AmericanoTeam t1 = teams.get((int) pair[0]);
-                AmericanoTeam t2 = teams.get((int) pair[1]);
+                Team t1 = teams.get((int) pair[0]);
+                Team t2 = teams.get((int) pair[1]);
 
-                com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto matchDto =
-                        new com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto();
+                AmericanoMatchDto matchDto =
+                        new AmericanoMatchDto();
                 matchDto.setMatchNumber(c + 1);
                 matchDto.setCourtNumber(c + 1);
-                matchDto.setStatus(AmericanoRoundStatus.valueOf("PENDING"));
+                matchDto.setStatus(AmericanoRoundStatus.PENDING);
                 matchDto.setIsCompleted(false);
                 matchDto.setNote("Equipo " + t1.getTeamNumber() + " vs Equipo " + t2.getTeamNumber());
 
                 // Team 1
                 if (t1.getPlayer1() != null) {
                     matchDto.setTeam1Player1Name(
-                            t1.getPlayer1().getNombre() + " " + t1.getPlayer1().getApellido());
+                            t1.getPlayer1().fullName());
                 }
                 if (t1.getPlayer2() != null) {
                     matchDto.setTeam1Player2Name(
-                            t1.getPlayer2().getNombre() + " " + t1.getPlayer2().getApellido());
+                            t1.getPlayer2().fullName());
                 } else if (t1.getPlayer2Name() != null) {
                     matchDto.setTeam1Player2Name(t1.getPlayer2Name());
                 }
@@ -222,11 +221,11 @@ public class TeamAmericanoService {
                 // Team 2
                 if (t2.getPlayer1() != null) {
                     matchDto.setTeam2Player1Name(
-                            t2.getPlayer1().getNombre() + " " + t2.getPlayer1().getApellido());
+                            t2.getPlayer1().fullName());
                 }
                 if (t2.getPlayer2() != null) {
                     matchDto.setTeam2Player2Name(
-                            t2.getPlayer2().getNombre() + " " + t2.getPlayer2().getApellido());
+                            t2.getPlayer2().fullName());
                 } else if (t2.getPlayer2Name() != null) {
                     matchDto.setTeam2Player2Name(t2.getPlayer2Name());
                 }
@@ -256,8 +255,8 @@ public class TeamAmericanoService {
      *
      * Матчи из туров раскладываем по раундам с учётом числа кортов.
      */
-    private List<AmericanoRound> generateRoundRobin(Tournament tournament,
-                                                    List<AmericanoTeam> teams,
+    private List<Round> generateRoundRobin(TournamentCard tournament,
+                                                    List<Team> teams,
                                                     TeamAmericanoConfigDto config) {
         int T = teams.size();
         int courts = config.getCourts();
@@ -274,42 +273,39 @@ public class TeamAmericanoService {
         List<List<long[]>> roundSlots = distributeIntoRounds(allMatchPairs, teams.size(), courts);
 
         // Создаём сущности
-        List<AmericanoRound> savedRounds = new ArrayList<>();
-        Map<Long, AmericanoTeam> teamById = teams.stream()
-                .collect(Collectors.toMap(AmericanoTeam::getId, t -> t));
+        List<Round> savedRounds = new ArrayList<>();
 
         for (int r = 0; r < roundSlots.size(); r++) {
             List<long[]> slot = roundSlots.get(r);
 
-            AmericanoRound round = AmericanoRound.builder()
-                    .tournament(tournament)
+            Round round = Round.builder()
+                    .tournamentId(tournament.id())
                     .roundNumber(r + 1)
                     .status(AmericanoRoundStatus.PENDING)
                     .pointsPerMatch(points)
                     .scoringMode(config.getScoringMode())
-                    .isDoubles(true)
+
                     .courts(courts)
                     .note("Ronda " + (r + 1))
                     .build();
 
-            AmericanoRound savedRound = roundRepository.save(round);
+            Round savedRound = storage.addRound(round);
 
-            List<AmericanoMatch> matches = new ArrayList<>();
+            List<Match> matches = new ArrayList<>();
             for (int c = 0; c < slot.size(); c++) {
                 long[] pair = slot.get(c);
-                AmericanoTeam t1 = teams.get((int) pair[0]);
-                AmericanoTeam t2 = teams.get((int) pair[1]);
+                Team t1 = teams.get((int) pair[0]);
+                Team t2 = teams.get((int) pair[1]);
 
-                AmericanoMatch match = AmericanoMatch.builder()
+                Match match = Match.builder()
                         .round(savedRound)
-                        .tournament(tournament)
+                        .tournamentId(tournament.id())
                         .matchNumber(c + 1)
                         .team1Id(t1.getId()).team2Id(t2.getId())
                         .team1Player1(t1.getPlayer1())
                         .team1Player2(t1.getPlayer2())
                         .team2Player1(t2.getPlayer1())
                         .team2Player2(t2.getPlayer2())
-                        .isDoubles(true)
                         .status(AmericanoRoundStatus.PENDING)
                         .courtNumber(c + 1)
                         .note("Equipo " + t1.getTeamNumber() + " vs Equipo " + t2.getTeamNumber())
@@ -317,7 +313,7 @@ public class TeamAmericanoService {
                 matches.add(match);
             }
 
-            matchRepository.saveAll(matches);
+            matches.forEach(storage::addMatch);
             savedRound.setMatches(matches);
             savedRounds.add(savedRound);
         }
@@ -329,7 +325,7 @@ public class TeamAmericanoService {
      * Circle method: генерирует все уникальные пары [idxA, idxB] в оптимальном порядке
      * (каждый тур — максимально независимые матчи).
      */
-    private List<long[]> circleMethodPairs(List<AmericanoTeam> teams) {
+    private List<long[]> circleMethodPairs(List<Team> teams) {
         int T = teams.size();
         List<long[]> result = new ArrayList<>();
 
@@ -408,25 +404,26 @@ public class TeamAmericanoService {
      */
     @Transactional
     @ConductChange(value = ConductAction.RESULT, subject = ConductSubject.AMERICANO_MATCH)
-    public AmericanoMatch submitMatchResult(Long matchId, int team1Score, int team2Score) {
+    public Match submitMatchResult(Long matchId, int team1Score, int team2Score) {
         return saveResult(matchId, team1Score, team2Score);
     }
 
-    public AmericanoMatch correctFinishedScore(Long matchId, int first, int second, Owner owner) {
-        var match = matchRepository.findById(matchId)
+    public Match correctFinishedScore(Long matchId, int first, int second, Owner owner) {
+        var match = storage.match(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found"));
-        tournamentAccessService.assertCanManage(owner, match.getTournament().accessContext());
-        if (match.getTournament().getEstado() != TournamentStatus.FINALIZADO) {
+        var tournament = getTournament(match.getTournamentId());
+        tournamentAccessService.assertCanManage(owner, tournament.accessContext());
+        if (tournament.fields().estado() != TournamentStatus.FINALIZADO) {
             throw new InvalidStateException("finished.results.unavailable");
         }
         return saveResult(matchId, first, second);
     }
 
-    private AmericanoMatch saveResult(Long matchId, int team1Score, int team2Score) {
-        AmericanoMatch match = matchRepository.findById(matchId)
+    private Match saveResult(Long matchId, int team1Score, int team2Score) {
+        Match match = storage.match(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
 
-        Long tournamentId = match.getTournament().getId();
+        Long tournamentId = match.getTournamentId();
         if (!isInitialized(tournamentId) || (match.getRound().getPhase() != null
                 && !RoundRobinRules.additional(match))) RoundRobinRules.fail("format");
         RoundRobinRules.validateScore(match, team1Score, team2Score);
@@ -435,14 +432,14 @@ public class TeamAmericanoService {
             if (Objects.equals(match.getTeam1Score(), team1Score) && Objects.equals(match.getTeam2Score(), team2Score)) {
                 return match;
             }
-            if (!RoundRobinRules.additional(match)) revertTeamStats(match, tournamentId);
+            if (!RoundRobinRules.additional(match)) updateTeamStats(match, -1);
         }
 
-        match.complete(team1Score, team2Score);
-        matchRepository.save(match);
+        match.complete(team1Score, team2Score, LocalDateTime.now());
+        storage.saveResult(match);
 
         // Применяем новый результат
-        if (!RoundRobinRules.additional(match)) applyTeamStats(match, tournamentId);
+        if (!RoundRobinRules.additional(match)) updateTeamStats(match, 1);
 
         // Автозавершение раунда
         tryAutoCompleteRound(match.getRound().getId());
@@ -450,49 +447,30 @@ public class TeamAmericanoService {
         return match;
     }
 
-    private void applyTeamStats(AmericanoMatch match, Long tournamentId) {
-        int s1 = match.getTeam1Score();
-        int s2 = match.getTeam2Score();
-
-        findTeamByPlayer(tournamentId, match.getTeam1Player1())
-                .ifPresent(t -> { RoundRobinRules.apply(t, s1, s2, RoundRobinRules.mode(match.getRound()), 1); teamRepository.save(t); });
-
-        findTeamByPlayer(tournamentId, match.getTeam2Player1())
-                .ifPresent(t -> { RoundRobinRules.apply(t, s2, s1, RoundRobinRules.mode(match.getRound()), 1); teamRepository.save(t); });
+    private void updateTeamStats(Match match, int direction) {
+        updateTeamStats(match, match.getTeam1Player1(), match.getTeam1Score(), match.getTeam2Score(), direction);
+        updateTeamStats(match, match.getTeam2Player1(), match.getTeam2Score(), match.getTeam1Score(), direction);
     }
 
-    private void revertTeamStats(AmericanoMatch match, Long tournamentId) {
-        int s1 = match.getTeam1Score();
-        int s2 = match.getTeam2Score();
-
-        findTeamByPlayer(tournamentId, match.getTeam1Player1())
-                .ifPresent(t -> { RoundRobinRules.apply(t, s1, s2, RoundRobinRules.mode(match.getRound()), -1); teamRepository.save(t); });
-
-        findTeamByPlayer(tournamentId, match.getTeam2Player1())
-                .ifPresent(t -> { RoundRobinRules.apply(t, s2, s1, RoundRobinRules.mode(match.getRound()), -1); teamRepository.save(t); });
-    }
-
-    /**
-     * Находит команду по одному из её игроков (player1 или player2).
-     */
-    private Optional<AmericanoTeam> findTeamByPlayer(Long tournamentId,
-                                                     com.padle.core.persistence.identity.PlayerPadel player) {
-        if (player == null) return Optional.empty();
-        Optional<AmericanoTeam> byP1 =
-                teamRepository.findByTournamentIdAndPlayer1Id(tournamentId, player.getId());
-        if (byP1.isPresent()) return byP1;
-        return teamRepository.findByTournamentIdAndPlayer2Id(tournamentId, player.getId());
+    private void updateTeamStats(Match match, PlayerName player, int scored, int conceded, int direction) {
+        if (player == null) {
+            return;
+        }
+        storage.teamByPlayer(match.getTournamentId(), player.id()).ifPresent(team -> {
+            RoundRobinRules.apply(team, scored, conceded, RoundRobinRules.mode(match.getRound()), direction);
+            storage.saveStatistics(team);
+        });
     }
 
     private void tryAutoCompleteRound(Long roundId) {
-        roundRepository.findById(roundId)
+        storage.round(roundId)
                 .filter(r -> r.getStatus() == AmericanoRoundStatus.IN_PROGRESS)
                 .ifPresent(round -> {
-                    long completed = matchRepository.countCompletedMatchesInRound(roundId);
-                    if (completed == round.getMatches().size()) {
-                        round.complete();
-                        roundRepository.save(round);
-                        updateTeamPositions(round.getTournament().getId());
+                    long completed = storage.completedMatches(roundId);
+                    if (completed == storage.totalMatches(roundId)) {
+                        round.complete(LocalDateTime.now());
+                        storage.saveRound(round);
+                        updateTeamPositions(round.getTournamentId());
                         log.info("Round {} auto-completed", round.getRoundNumber());
                     }
                 });
@@ -520,8 +498,8 @@ public class TeamAmericanoService {
     }
 
     public boolean isInitialized(Long tournamentId) {
-        return roundRepository.existsByTournamentIdAndPhaseIsNull(tournamentId)
-                && !teamRepository.findByTournamentId(tournamentId).isEmpty();
+        return storage.hasCircleRounds(tournamentId)
+                && !storage.teams(tournamentId).isEmpty();
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -560,106 +538,62 @@ public class TeamAmericanoService {
      */
     private List<PairData> loadPairs(Long tournamentId) {
         // Загружаем ВСЕ регистрации турнира (CONFIRMED + PARTNER_INVITED)
-        List<TournamentRegistration> allRegs = registrationRepository
-                .findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId)
-                .stream()
-                .filter(r -> Boolean.TRUE.equals(r.getIsDoubleRegistration())
-                        && r.getMainPlayerId() != null
-                        && (r.getStatus() == RegistrationStatus.CONFIRMED
-                        || r.getStatus() == RegistrationStatus.PARTNER_INVITED))
-                .collect(Collectors.toList());
-
-        // Группируем по mainPlayerId
-        Map<Long, List<TournamentRegistration>> byMain = allRegs.stream()
-                .collect(Collectors.groupingBy(TournamentRegistration::getMainPlayerId));
-
+        Map<Long, List<View>> byMain = registrations.orderedRoster(tournamentId).stream()
+                .filter(row -> Boolean.TRUE.equals(row.isDoubleRegistration()) && row.mainPlayerId() != null
+                        && (row.status() == RegistrationStatus.CONFIRMED || row.status() == RegistrationStatus.PARTNER_INVITED))
+                .collect(Collectors.groupingBy(View::mainPlayerId));
         List<PairData> pairs = new ArrayList<>();
-
-        for (Map.Entry<Long, List<TournamentRegistration>> entry : byMain.entrySet()) {
-            Long mainPlayerId = entry.getKey();
-            List<TournamentRegistration> group = entry.getValue();
-
-            // Главный игрок — тот у кого mainPlayerId == player.id
-            TournamentRegistration mainReg = group.stream()
-                    .filter(r -> r.getPlayer().getId().equals(mainPlayerId))
-                    .findFirst()
-                    .orElse(null);
-
-            if (mainReg == null || mainReg.getStatus() != RegistrationStatus.CONFIRMED) {
-                continue; // Пропускаем если главный не подтверждён
-            }
-
-            // Партнёр — другая строка в той же группе
-            TournamentRegistration partnerReg = group.stream()
-                    .filter(r -> !r.getPlayer().getId().equals(mainPlayerId))
-                    .findFirst()
-                    .orElse(null);
-
-            PairData pair = new PairData();
-            pair.mainReg = mainReg;
-            pair.player1 = mainReg.getPlayer();
-
-            if (partnerReg != null) {
-                // Партнёр есть в БД как отдельный игрок
-                pair.player2 = partnerReg.getPlayer();
-                pair.player2Name = null;
-                pair.player2Phone = null;
-            } else {
-                // Партнёр не зарегистрирован — берём из полей главной регистрации
-                pair.player2 = mainReg.getPartner(); // может быть null
-                pair.player2Name = mainReg.getPartner() == null
-                        ? buildPartnerName(mainReg) : null;
-                pair.player2Phone = mainReg.getPartner() == null
-                        ? mainReg.getPartnerPhone() : null;
-            }
-
-            pairs.add(pair);
+        for (var entry : byMain.entrySet()) {
+            var group = entry.getValue();
+            group.stream().filter(row -> row.player().id().equals(entry.getKey())).findFirst()
+                    .filter(row -> row.status() == RegistrationStatus.CONFIRMED)
+                    .map(main -> pair(main, group)).ifPresent(pairs::add);
         }
-
-        log.info("Loaded {} pairs for tournament {}", pairs.size(), tournamentId);
+        log.info("Загружено {} пар турнира {}", pairs.size(), tournamentId);
         return pairs;
     }
 
-    /** Простой контейнер данных пары */
-    private static class PairData {
-        TournamentRegistration mainReg;
-        com.padle.core.persistence.identity.PlayerPadel player1;
-        com.padle.core.persistence.identity.PlayerPadel player2;     // null если не зарегистрирован
-        String player2Name;   // имя незарегистрированного партнёра
-        String player2Phone;
+    private PairData pair(View main, List<View> group) {
+        var partner = group.stream().filter(row -> !row.player().id().equals(main.player().id())).findFirst()
+                .map(View::player).orElse(main.partner());
+        return partner == null
+                ? new PairData(PlayerName.from(main.player()), null, buildPartnerName(main), main.partnerPhone())
+                : new PairData(PlayerName.from(main.player()), PlayerName.from(partner), null, null);
     }
 
-    private Tournament getTournament(Long tournamentId) {
-        return tournamentRepository.findById(tournamentId)
+    private record PairData(PlayerName player1, PlayerName player2, String player2Name, String player2Phone) {}
+
+    private TournamentCard getTournament(Long tournamentId) {
+        return tournaments.find(tournamentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found: " + tournamentId));
     }
 
-    private void validateForInit(Tournament tournament) {
-        if (tournament.getTipo() != TournamentType.AMERICANO && tournament.getTipo() != TournamentType.AMERICANO_TEAMS) {
+    private void validateForInit(TournamentCard tournament) {
+        if (tournament.fields().tipo() != TournamentType.AMERICANO && tournament.fields().tipo() != TournamentType.AMERICANO_TEAMS) {
             throw new InvalidStateException("El torneo no es de tipo AMERICANO");
         }
-        if (tournament.getModalidad() != Modalidad.DOBLES) {
+        if (tournament.fields().modalidad() != Modalidad.DOBLES) {
             throw new InvalidStateException("Team Americano requiere modalidad DOBLES");
         }
-        if (tournament.getEstado() != TournamentStatus.CERRADO) {
+        if (tournament.fields().estado() != TournamentStatus.CERRADO) {
             throw new InvalidStateException(
                     "El torneo debe estar en estado CERRADO para inicializarlo. Actual: "
-                            + tournament.getEstado());
+                            + tournament.fields().estado());
         }
-        if (!roundRepository.findByTournamentIdOrderByRoundNumberAsc(tournament.getId()).isEmpty()) {
+        if (!storage.rounds(tournament.id()).isEmpty()) {
             throw new InvalidStateException("El torneo ya fue inicializado");
         }
     }
 
-    private String buildPartnerName(TournamentRegistration reg) {
-        String first = reg.getPartnerFirstName() != null ? reg.getPartnerFirstName() : "";
-        String last  = reg.getPartnerLastName()  != null ? reg.getPartnerLastName()  : "";
+    private String buildPartnerName(View reg) {
+        String first = reg.partnerFirstName() != null ? reg.partnerFirstName() : "";
+        String last  = reg.partnerLastName()  != null ? reg.partnerLastName()  : "";
         return (first + " " + last).trim();
     }
 
-    private TeamAmericanoRankingDto buildRanking(Tournament tournament,
-                                                 List<AmericanoTeam> teams,
-                                                 List<AmericanoRound> rounds) {
-        return rankingMapper.toDto(rankingQuery.compose(rankingReadAdapter.fromLoaded(tournament, teams, rounds)));
+    private TeamAmericanoRankingDto buildRanking(TournamentCard tournament,
+                                                 List<Team> teams,
+                                                 List<Round> rounds) {
+        return rankingMapper.toDto(rankingQuery.compose(storage.initializedRanking(tournament.id(), teams, rounds)));
     }
 }

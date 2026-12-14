@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.view.americano;
 
+import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
@@ -62,6 +63,9 @@ class AmericanoAdminPagesSecurityTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private RoundRobinStorage storage;
 
     @MockitoBean private AmericanoService americanoService;
     @MockitoBean private TeamAmericanoService teamAmericanoService;

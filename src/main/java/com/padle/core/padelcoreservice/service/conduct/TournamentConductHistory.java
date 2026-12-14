@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.service.conduct;
 
 import com.padle.core.application.conduct.points.AdditionalPoints.Entry;
 import com.padle.core.application.conduct.history.ConductAction;
+import com.padle.core.application.conduct.history.ConductResultTarget;
 import com.padle.core.application.conduct.history.ConductSnapshots.RegistrationDifference;
 import com.padle.core.application.conduct.history.ConductSnapshots.Target;
 import com.padle.core.application.conduct.history.ConductSnapshots;
@@ -20,9 +21,6 @@ import com.padle.core.padelcoreservice.service.PublicLiveNotifications;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.americano.PlayoffPairExchange;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.kingofcourt.TournamentKingOfCourt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -98,15 +96,9 @@ public class TournamentConductHistory {
             after = json.writeValueAsString(auditSnapshot);
         }
         if (!before.equals(after) || key != null || checkpoint != null) {
-            if (result instanceof TournamentKingOfCourt king) {
-                subjectId = king.getId();
-                target = requireTarget(ConductSubject.KING, subjectId);
-            } else if (result instanceof AmericanoMatch match) {
-                subjectId = match.getId();
-                target = requireTarget(ConductSubject.AMERICANO_MATCH, subjectId);
-            } else if (result instanceof AmericanoRound round) {
-                subjectId = round.getId();
-                target = requireTarget(ConductSubject.AMERICANO_ROUND, subjectId);
+            if (result instanceof ConductResultTarget resultTarget) {
+                subjectId = resultTarget.getId();
+                target = requireTarget(resultTarget.conductSubject(), subjectId);
             } else if (result instanceof Entry entry) {
                 subjectId = entry.playerId();
                 target = entry.roundNumber() == 0

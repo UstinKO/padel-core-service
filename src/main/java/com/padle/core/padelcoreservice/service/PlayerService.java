@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayingSide;
 
@@ -13,7 +15,9 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -37,7 +41,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PlayerService {
+public class PlayerService implements TeamPlayoffParticipants {
 
     private final PlayerRepository playerRepository;
     private final PlayerProfiles profiles;
@@ -47,6 +51,7 @@ public class PlayerService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final TournamentRegistrationRepository registrationRepository;
+    private final RegistrationSnapshotMapper registrationSnapshots;
     private final TournamentNotificationService tournamentNotifications;
     private final MessageSource messageSource;
     private final PasswordResetTokens passwordResetTokens;
@@ -116,8 +121,9 @@ public class PlayerService {
                         mainReg.setStatus(newStatus);
                         registrationRepository.save(mainReg);
 
-                        // Сообщаем обоим игрокам итоговый статус регистрации
-                        tournamentNotifications.sendPairRegistrationEmails(mainReg, registration);
+                        tournamentNotifications.sendPairRegistrationEmails(
+                                registrationSnapshots.toView(mainReg), registrationSnapshots.toView(registration),
+                                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
                     });
 
             log.info("Updated double registration status to {} for player {}",
@@ -317,6 +323,13 @@ public class PlayerService {
         return saved;
     }
 
+    @Transactional
+    public PlayerProfiles.Profile crearPerfilInvitado(String nombre, String apellido, String telefono,
+                                                     String telegram, PlayingSide playingSide) {
+        var saved = crearJugadorInvitado(nombre, apellido, telefono, telegram, playingSide);
+        return profiles.findById(saved.getId()).orElseThrow();
+    }
+
     @Transactional(readOnly = true)
     public Optional<PlayerPadel> findByTelefono(String telefono) {
         return playerRepository.findByTelefono(telefono);
@@ -358,9 +371,22 @@ public class PlayerService {
     }
 
     @Transactional(readOnly = true)
-    public PlayerPadel authenticatedPlayerForTournament(Authentication authentication) {
-        return playerRepository.findById(AccountService.authenticatedPlayerId(authentication))
-                .filter(PlayerPadel::isActivo)
+    public long authenticatedPlayerIdForTournament(Authentication authentication) {
+        return profiles.findById(AccountService.authenticatedPlayerId(authentication))
+                .filter(PlayerProfiles.Profile::activo)
+                .map(PlayerProfiles.Profile::id)
                 .orElseThrow(() -> new AccountException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED"));
+    }
+
+    @Override
+    @Transactional
+    public Participant resolveGuest(String firstName, String lastName, String phone) {
+        return resolverJugadorPorTelefonoOCrearInvitado(firstName, lastName, phone);
+    }
+
+    @Override
+    @Transactional
+    public Participant createHistoricalGuest(String firstName, String lastName) {
+        return crearInvitadoParaPartidoHistorico(firstName, lastName);
     }
 }

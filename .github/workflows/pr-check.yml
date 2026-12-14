@@ -148,6 +148,7 @@ jobs:
           python3 .github/bin/check-application-artifact.py
           python3 .github/bin/check-persistence-artifact.py
           python3 .github/bin/check-contract-artifact.py
+          python3 .github/bin/check-web-artifact.py
       - name: Проверить контракт и передать зависимости Surefire исполнителям
         run: |
           mvn -B -pl padel-api-contract surefire:test@default-test

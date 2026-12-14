@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.PublicTournamentDto;
+import com.padle.core.web.discovery.PublicTournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.application.tournament.Modalidad;

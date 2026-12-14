@@ -1,15 +1,15 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
+import com.padle.core.application.tournament.TournamentCardStore;
 import java.util.stream.Collectors;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Format;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Pending;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Playoff;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveSnapshot;
+import com.padle.core.web.event.PublicEventResponse.Format;
+import com.padle.core.web.live.PublicLiveDtos.Pending;
+import com.padle.core.web.live.PublicLiveDtos.Playoff;
+import com.padle.core.web.live.PublicLiveSnapshot;
 import com.padle.core.padelcoreservice.dto.live.TelevisionSnapshot;
-import com.padle.core.padelcoreservice.exception.PublicLiveException;
+import com.padle.core.web.live.PublicLiveException;
 import com.padle.core.padelcoreservice.mapper.TelevisionMapper;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffOpponentSources;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
@@ -29,13 +29,13 @@ public class TelevisionService {
     private final TeamPlayoffService playoffs;
     private final TeamPlayoffOpponentSources sources;
     private final TelevisionMapper mapper;
-    private final AmericanoMatchRepository matches;
-    private final TournamentRepository events;
+    private final TeamPlayoffReads matches;
+    private final TournamentCardStore events;
 
     @Timed(name = "public.television.time", tags = {"operation=snapshot"})
     public TelevisionSnapshot snapshot(long eventId) {
         access.readable(eventId);
-        var event = events.findById(eventId)
+        var event = events.find(eventId)
                 .orElseThrow(() -> new PublicLiveException("LIVE_EVENT_NOT_FOUND"));
         var snapshot = live.snapshot(eventId);
         var data = confirmedQueue(eventId, playoff(snapshot));
@@ -44,10 +44,10 @@ public class TelevisionService {
     }
 
     private Playoff confirmedQueue(long eventId, Playoff source) {
-        var confirmed = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(eventId).stream()
+        var confirmed = matches.matches(eventId).stream()
                 .filter(match -> Boolean.TRUE.equals(match.getPairingConfirmed())
                         && match.getTeam1Id() != null && match.getTeam2Id() != null)
-                .map(match -> match.getId()).collect(Collectors.toSet());
+                .map(TeamPlayoffReads.Match::getId).collect(Collectors.toSet());
         return new Playoff(source.metadata(), source.format(), source.rounds(), source.ranking(),
                 source.queue().stream().filter(match -> confirmed.contains(match.id())).toList());
     }

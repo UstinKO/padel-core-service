@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -422,6 +423,56 @@ class SoloRosterIntegrationTest {
         assertThat(payments.findByTournamentId(e.getId())).hasSize(1);
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void journalInsertFailureRollsBackRemovalAndSuppressesNotification() {
+        record RemovalFixture(Owner owner, long tournamentId, long clubId, long playerId,
+                              long registrationId, long teamId, long paymentId) {}
+
+        var tx = new TransactionTemplate(transactionManager);
+        var fixture = Objects.requireNonNull(tx.execute(status -> {
+            var organizer = admin();
+            var tournament = event(2, organizer);
+            var row = single(tournament, RegistrationStatus.CONFIRMED);
+            var team = teams.saveAndFlush(AmericanoTeam.builder().tournament(tournament).teamNumber(1)
+                    .player1(row.getPlayer()).currentPosition(0).build());
+            var payment = paid(row, "ARS");
+            return new RemovalFixture(organizer, tournament.getId(), tournament.getClubId(), row.getPlayer().getId(),
+                    row.getId(), team.getId(), payment.getId());
+        }));
+
+        try {
+            var requestId = UUID.randomUUID();
+            var command = new Command(requestId, Action.REMOVE, fixture.registrationId(), null, null, null, false, null);
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                jdbc.execute("""
+                        ALTER TABLE solo_roster_operations_db ADD CONSTRAINT test_solo_roster_journal_failure
+                        CHECK (tournament_id <> %d OR request_id <> '%s'::uuid) NOT VALID
+                        """.formatted(fixture.tournamentId(), requestId));
+                apply(events.findById(fixture.tournamentId()).orElseThrow(), fixture.owner(), command);
+            })).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("test_solo_roster_journal_failure");
+
+            tx.executeWithoutResult(status -> {
+                var row = registrations.findById(fixture.registrationId()).orElseThrow();
+                assertThat(row.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+                assertThat(row.getIsActive()).isTrue();
+                assertThat(row.getPosition()).isEqualTo(1);
+                assertThat(row.getCancellationVersion()).isZero();
+                assertThat(teams.findByTournamentId(fixture.tournamentId())).extracting(AmericanoTeam::getId)
+                        .containsExactly(fixture.teamId());
+                assertThat(payments.findById(fixture.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.PAID);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM registration_cancellations WHERE tournament_id = ?",
+                        Long.class, fixture.tournamentId())).isZero();
+                assertThat(operations.history(fixture.tournamentId())).isEmpty();
+            });
+            verifyNoInteractions(email);
+        } finally {
+            tx.executeWithoutResult(status -> deleteCommittedFixture(fixture.tournamentId(), fixture.owner().getId(),
+                    fixture.clubId(), List.of(fixture.playerId())));
+        }
+    }
+
     @Test void stalePreviewAndChangedIdempotencyPayloadAreRejectedWithoutPartialWrites() {
         var o=admin();var e=event(2,o);var a=single(e,RegistrationStatus.SOLO_SEARCH);var b=single(e,RegistrationStatus.SOLO_SEARCH);
         var c=checked(e,o,pairing(a,b));paid(a,"ARS");
@@ -502,16 +553,31 @@ class SoloRosterIntegrationTest {
             });
         } finally {
             executor.shutdownNow();
-            tx.executeWithoutResult(status -> {
-                var e = events.findById(ids[1]).orElseThrow();e.setIsActive(false);events.saveAndFlush(e);
-                jdbc.update("DELETE FROM marketing_payment_progress_db WHERE payment_id IN (SELECT p.id FROM payments_db p JOIN tournament_registrations_db r ON p.registration_id=r.id WHERE r.tournament_id=?)",e.getId());
-                jdbc.update("DELETE FROM marketing_paid_slots_db WHERE registration_id IN (SELECT id FROM tournament_registrations_db WHERE tournament_id=?)",e.getId());
-                jdbc.update("DELETE FROM marketing_registrations_db WHERE registration_id IN (SELECT id FROM tournament_registrations_db WHERE tournament_id=?)",e.getId());
-                tournamentService.deleteTournament(e.getId());
-                players.deleteById(ids[4]);players.deleteById(ids[5]);
-                owners.deleteById(ids[0]);clubs.deleteById(ids[6]);
-            });
+            tx.executeWithoutResult(status -> deleteCommittedFixture(ids[1], ids[0], ids[6], List.of(ids[4], ids[5])));
         }
+    }
+
+    private void deleteCommittedFixture(long tournamentId, long ownerId, long clubId, List<Long> playerIds) {
+        var tournament = events.findById(tournamentId).orElseThrow();
+        tournament.setIsActive(false);
+        events.saveAndFlush(tournament);
+        jdbc.update("""
+                DELETE FROM marketing_payment_progress_db WHERE payment_id IN (
+                    SELECT p.id FROM payments_db p JOIN tournament_registrations_db r ON p.registration_id = r.id
+                    WHERE r.tournament_id = ?)
+                """, tournamentId);
+        jdbc.update("""
+                DELETE FROM marketing_paid_slots_db WHERE registration_id IN (
+                    SELECT id FROM tournament_registrations_db WHERE tournament_id = ?)
+                """, tournamentId);
+        jdbc.update("""
+                DELETE FROM marketing_registrations_db WHERE registration_id IN (
+                    SELECT id FROM tournament_registrations_db WHERE tournament_id = ?)
+                """, tournamentId);
+        tournamentService.deleteTournament(tournamentId);
+        players.deleteAllById(playerIds);
+        owners.deleteById(ownerId);
+        clubs.deleteById(clubId);
     }
 
     @Test void oldTextGuestHasIndependentAttendanceAndPaymentAfterReload() {
@@ -568,13 +634,13 @@ class SoloRosterIntegrationTest {
                 .player1Id(first).player2Id(second).player3Id(third).player4Id(fourth).build());
         for (var participant : List.of(first, second, third, fourth)) {
             assertThatExceptionOfType(SoloRosterException.class)
-                    .isThrownBy(() -> rosterTeams.guard(tournament, List.of(participant)))
+                    .isThrownBy(() -> rosterTeams.guard(tournament.getId(), List.of(participant)))
                     .withMessage("solo.error.matches")
                     .satisfies(error -> assertThat(error.arguments()).containsExactly("#" + match.getId()));
         }
         assertThatExceptionOfType(SoloRosterException.class)
-                .isThrownBy(() -> rosterTeams.guard(tournament, List.of())).withMessage("solo.error.stage");
-        assertThatCode(() -> rosterTeams.guard(emptyTournament, List.of(third))).doesNotThrowAnyException();
+                .isThrownBy(() -> rosterTeams.guard(tournament.getId(), List.of())).withMessage("solo.error.stage");
+        assertThatCode(() -> rosterTeams.guard(emptyTournament.getId(), List.of(third))).doesNotThrowAnyException();
     }
 
     @Test void unplayedImportedTeamIsCompletedWithoutDuplicateAndPlayedTeamIsProtected() {

@@ -33,6 +33,8 @@ public interface AmericanoPlayerRepository extends JpaRepository<AmericanoPlayer
             "AND ap.status = 'ACTIVE' ORDER BY ap.initialPosition")
     List<AmericanoPlayer> findActivePlayersByInitialPosition(@Param("tournamentId") Long tournamentId);
 
+    boolean existsByTournamentId(Long tournamentId);
+
     boolean existsByTournamentIdAndPlayerId(Long tournamentId, Long playerId);
 
     // Методы для сортировки по очкам

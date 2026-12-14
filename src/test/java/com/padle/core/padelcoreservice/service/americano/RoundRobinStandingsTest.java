@@ -3,9 +3,9 @@ package com.padle.core.padelcoreservice.service.americano;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.application.conduct.americano.TournamentPhase;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 
 import com.padle.core.padelcoreservice.model.enums.*;
 import org.junit.jupiter.api.Test;
@@ -71,18 +71,18 @@ class RoundRobinStandingsTest {
         assertThat(ranked.stream().map(RoundRobinStandings.Ranked::position)).containsExactly(1, 2);
     }
 
-    private List<RoundRobinStandings.Ranked> rank(List<AmericanoTeam> teams, List<AmericanoMatch> matches) {
+    private List<RoundRobinStandings.Ranked> rank(List<Team> teams, List<Match> matches) {
         return RoundRobinStandings.rank(teams, matches, RoundRobinScoringMode.SETS);
     }
 
-    private AmericanoTeam team(int n, int wins, int difference, int games) {
-        var team = AmericanoTeam.builder().id((long) n).teamNumber(n).matchesWon(wins).gamesWon(games).build();
+    private Team team(int n, int wins, int difference, int games) {
+        var team = Team.builder().id((long) n).teamNumber(n).matchesWon(wins).gamesWon(games).build();
         team.setGamesLost(games - difference);
         return team;
     }
 
-    private AmericanoMatch result(AmericanoTeam first, AmericanoTeam second, int score1, int score2) {
-        return AmericanoMatch.builder().round(AmericanoRound.builder().scoringMode(RoundRobinScoringMode.SETS).build())
+    private Match result(Team first, Team second, int score1, int score2) {
+        return Match.builder().round(Round.builder().scoringMode(RoundRobinScoringMode.SETS).build())
                 .team1Id(first.getId()).team2Id(second.getId()).team1Score(score1).team2Score(score2)
                 .status(AmericanoRoundStatus.COMPLETED).build();
     }

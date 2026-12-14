@@ -2,9 +2,9 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.application.conduct.americano.TournamentPhase;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.enums.*;
@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 class RoundRobinRulesTest {
     @Test
     void existingGeneratorSchedulesEveryOpponentOnceForEvenAndOddFields() {
-        var service = new TeamAmericanoService(null, null, null, null, null, null, null, null, null, null, null);
+        var service = new TeamAmericanoService(null, null, null, null, null, null, null, null);
         for (int count = 2; count <= 16; count++) {
             var teams = IntStream.range(0, count).mapToObj(i -> team(i + 1)).toList();
             List<long[]> pairs = ReflectionTestUtils.invokeMethod(service, "circleMethodPairs", teams);
@@ -78,11 +78,11 @@ class RoundRobinRulesTest {
         assertThat(first.getTotalScore()).isZero();
     }
 
-    private AmericanoTeam team(int n) {
-        return AmericanoTeam.builder().id((long) n).teamNumber(n).build();
+    private Team team(int n) {
+        return Team.builder().id((long) n).teamNumber(n).build();
     }
 
-    private AmericanoMatch match(RoundRobinScoringMode mode) {
-        return AmericanoMatch.builder().round(AmericanoRound.builder().scoringMode(mode).pointsPerMatch(32).build()).build();
+    private Match match(RoundRobinScoringMode mode) {
+        return Match.builder().round(Round.builder().scoringMode(mode).pointsPerMatch(32).build()).build();
     }
 }

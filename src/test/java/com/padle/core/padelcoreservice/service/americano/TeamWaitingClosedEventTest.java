@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
-import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Team;
 import com.padle.core.application.tournament.TournamentStatus;
 import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
@@ -12,8 +12,8 @@ class TeamWaitingClosedEventTest {
     @Test
     void unknownCancellationTimeDoesNotBecomeNowOnEveryRead() {
         var start = LocalDateTime.of(2026, 11, 29, 14, 0);
-        var event = Tournament.builder().estado(TournamentStatus.CANCELADO).teamWaitingStartAt(start).build();
-        var team = AmericanoTeam.builder().id(1L).tournament(event).attended(true).readyAt(start).build();
+        var team = Team.builder().id(1L).status(AmericanoPlayerStatus.ACTIVE).attended(true)
+                .tournamentStatus(TournamentStatus.CANCELADO).plannedStart(start).readyAt(start).build();
         var earlier = TeamQualificationScheduling.waiting(team, List.of(), start.plusHours(2));
         var later = TeamQualificationScheduling.waiting(team, List.of(), start.plusHours(3));
         assertThat(later).isEqualTo(earlier);

@@ -17,6 +17,8 @@ public interface PlayerDirectory {
     List<Profile> partnerCandidates(String query, long tournamentId, long excludeId,
                                     String phoneDigits, String telegramQuery);
 
+    List<Profile> rosterCandidates(String query, String phoneDigits, String telegramQuery);
+
     List<Profile> activePlayers(String query, int limit);
 
     record Page(List<Profile> content, int number, int size, long offset,

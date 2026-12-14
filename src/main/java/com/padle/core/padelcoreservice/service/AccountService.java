@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.AccountDtos;
+import com.padle.core.web.player.PlayerProfileResponse;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.AccountMapper;
@@ -28,7 +29,7 @@ public class AccountService {
     private final AccountMapper mapper;
     private final PasswordEncoder passwords;
 
-    public AccountDtos.Profile profile(Authentication authentication) {
+    public PlayerProfileResponse profile(Authentication authentication) {
         return mapper.profile(player(authentication));
     }
 
@@ -59,7 +60,7 @@ public class AccountService {
     }
 
     @Transactional
-    public AccountDtos.Profile update(Authentication authentication, AccountDtos.ProfileUpdate input) {
+    public PlayerProfileResponse update(Authentication authentication, AccountDtos.ProfileUpdate input) {
         var player = player(authentication);
         var request = new PlayerProfiles.ProfileUpdate(input.nombre().strip(), input.apellido().strip(), input.email().strip(),
                 normalize(input.telefono()), telegram(input.telegramUsername()), input.nivelJugador(), input.preferredLocale());

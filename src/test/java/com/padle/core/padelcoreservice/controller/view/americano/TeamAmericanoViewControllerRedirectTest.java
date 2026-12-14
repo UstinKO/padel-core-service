@@ -3,11 +3,10 @@ package com.padle.core.padelcoreservice.controller.view.americano;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
@@ -61,7 +60,7 @@ public class TeamAmericanoViewControllerRedirectTest {
     @MockitoBean
     private TournamentAccessService tournamentAccessService;
     @MockitoBean
-    private AmericanoMatchRepository matchRepository;
+    private RoundRobinStorage storage;
 
     @Test
     void initialize_exito_redirigeAAdminTeamAmericano() throws Exception {
@@ -140,7 +139,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void resultForm_partidoPendiente_redirigeAAdminTeamAmericano() throws Exception {
-        when(matchRepository.findById(7L))
+        when(storage.match(7L))
                 .thenReturn(Optional.of(match(7L, 42L, AmericanoRoundStatus.PENDING)));
 
         mockMvc.perform(get("/tournaments/team-americano/matches/7/result")
@@ -152,7 +151,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void resultForm_partidoCompletado_redirigeConInfo() throws Exception {
-        when(matchRepository.findById(7L))
+        when(storage.match(7L))
                 .thenReturn(Optional.of(match(7L, 42L, AmericanoRoundStatus.COMPLETED)));
 
         mockMvc.perform(get("/tournaments/team-americano/matches/7/result")
@@ -164,7 +163,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void resultForm_partidoInexistente_redirigeAListaDeTorneos() throws Exception {
-        when(matchRepository.findById(999L)).thenReturn(Optional.empty());
+        when(storage.match(999L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/tournaments/team-americano/matches/999/result")
                         .with(user("admin@test").roles("SUPER_ADMIN")))
@@ -175,8 +174,8 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void submitResult_exito_redirigeAAdminTeamAmericano() throws Exception {
-        AmericanoMatch match = match(7L, 42L, AmericanoRoundStatus.PENDING);
-        when(matchRepository.findById(7L)).thenReturn(Optional.of(match));
+        Match match = match(7L, 42L, AmericanoRoundStatus.PENDING);
+        when(storage.match(7L)).thenReturn(Optional.of(match));
         when(teamAmericanoService.submitMatchResult(7L, 20, 12)).thenReturn(match);
 
         mockMvc.perform(post("/tournaments/team-americano/matches/7/result")
@@ -191,7 +190,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void submitResult_estadoInvalido_redirigeAAdminTeamAmericano() throws Exception {
-        when(matchRepository.findById(7L))
+        when(storage.match(7L))
                 .thenReturn(Optional.of(match(7L, 42L, AmericanoRoundStatus.PENDING)));
         when(teamAmericanoService.submitMatchResult(eq(7L), anyInt(), anyInt()))
                 .thenThrow(new InvalidStateException("La suma debe ser 32"));
@@ -208,7 +207,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void submitResult_errorInesperado_redirigeAAdminTeamAmericano() throws Exception {
-        when(matchRepository.findById(7L))
+        when(storage.match(7L))
                 .thenReturn(Optional.of(match(7L, 42L, AmericanoRoundStatus.PENDING)));
         when(teamAmericanoService.submitMatchResult(eq(7L), anyInt(), anyInt()))
                 .thenThrow(new RuntimeException("DB caída"));
@@ -225,7 +224,7 @@ public class TeamAmericanoViewControllerRedirectTest {
 
     @Test
     void submitResult_partidoInexistente_redirigeAListaDeTorneos() throws Exception {
-        when(matchRepository.findById(999L)).thenReturn(Optional.empty());
+        when(storage.match(999L)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/tournaments/team-americano/matches/999/result")
                         .param("team1Score", "20")
@@ -241,11 +240,11 @@ public class TeamAmericanoViewControllerRedirectTest {
     }
 
 
-    private AmericanoMatch match(Long matchId, Long tournamentId, AmericanoRoundStatus status) {
-        return AmericanoMatch.builder()
+    private Match match(Long matchId, Long tournamentId, AmericanoRoundStatus status) {
+        return Match.builder()
                 .id(matchId)
                 .status(status)
-                .tournament(Tournament.builder().id(tournamentId).build())
+                .tournamentId(tournamentId)
                 .build();
     }
 }

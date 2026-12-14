@@ -40,7 +40,7 @@ public class ParticipationLinkController {
             return "redirect:/login";
         }
         try {
-            model.addAttribute("request", participation.review(id, players.authenticatedPlayerForTournament(auth).getId(), true));
+            model.addAttribute("request", participation.review(id, players.authenticatedPlayerIdForTournament(auth), true));
             // Ссылка остаётся безопасной при отдельном выпуске серверной части.
             if (new ClassPathResource("templates/participation-response.html").exists()) {
                 return "participation-response";
@@ -57,7 +57,7 @@ public class ParticipationLinkController {
     public String answer(@PathVariable UUID id, @RequestParam Decision decision,
                          Authentication auth, RedirectAttributes redirect) {
         try {
-            participation.answer(id, players.authenticatedPlayerForTournament(auth).getId(), decision, true);
+            participation.answer(id, players.authenticatedPlayerIdForTournament(auth), decision, true);
         } catch (AccountException exception) {
             redirect.addFlashAttribute("responseError", message("account." + exception.getMessage()));
         }

@@ -2,6 +2,7 @@ package com.padle.core.persistence.tournament;
 
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.persistence.identity.PlayerProfileMapper;
+import org.mapstruct.BeanMapping;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -23,6 +24,16 @@ interface PairRegistrationMapper {
     @Mapping(target = "freeUntil", source = "pairTermsFreeUntil")
     @Mapping(target = "lateFraction", source = "pairTermsLateFraction")
     PairRegistration.Terms terms(TournamentRegistration row);
+
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "pairTermsVersion", source = "version")
+    @Mapping(target = "pairTermsAcceptedAt", source = "acceptedAt")
+    @Mapping(target = "pairTermsAcceptedBy", source = "acceptedBy")
+    @Mapping(target = "pairTermsPricePerPlayer", source = "pricePerPlayer")
+    @Mapping(target = "pairTermsCurrency", source = "currency")
+    @Mapping(target = "pairTermsFreeUntil", source = "freeUntil")
+    @Mapping(target = "pairTermsLateFraction", source = "lateFraction")
+    void applyTerms(PairRegistration.Terms terms, @MappingTarget TournamentRegistration row);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "tournament", ignore = true)

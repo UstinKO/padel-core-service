@@ -1,5 +1,6 @@
 package com.padle.core.persistence.tournament;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.RegistrationState;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -25,7 +26,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class TournamentRegistration {
+public class TournamentRegistration implements RegistrationState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -340,5 +341,10 @@ public class TournamentRegistration {
         this.status = RegistrationStatus.PAIR_REGISTERED;
         this.partnerRegistrationToken = null;
         this.partnerTokenExpiry = null;
+    }
+
+    @Override
+    public LocalDateTime pairReadyAt(RegistrationState partnerRow) {
+        return pairReadyAt((TournamentRegistration) partnerRow);
     }
 }

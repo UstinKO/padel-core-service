@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayingSide;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
@@ -7,7 +8,6 @@ import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.rating.PilotEloRanking;
@@ -80,7 +80,7 @@ public class AdminPlayerController {
                               @RequestParam(defaultValue = "") String lastName,
                               RedirectAttributes redirectAttributes) {
         try {
-            PlayerPadel guest = playerService.crearInvitadoParaPartidoHistorico(firstName, lastName);
+            var guest = playerService.createHistoricalGuest(firstName, lastName);
             return "redirect:/admin/players/" + guest.getId();
         } catch (InvalidStateException e) {
             redirectAttributes.addFlashAttribute("guestError", msg(e.getMessage()));
@@ -109,7 +109,7 @@ public class AdminPlayerController {
         model.addAttribute("registrations", registrations);
         model.addAttribute("isSuperAdmin", owner.isSuperAdmin());
         model.addAttribute("hasRegistrations", playerService.hasTournamentRegistrations(id));
-        model.addAttribute("isGuestAccount", PlayerPadel.isGuestEmail(player.getEmail()));
+        model.addAttribute("isGuestAccount", PlayerIdentity.isGuestEmail(player.getEmail()));
         if (owner.isSuperAdmin() && eloRanking.isPresent()) {
             model.addAttribute("eloHistoryAvailable", true);
             eloRanking.get().playerRow(id).ifPresent(row -> model.addAttribute("adminEloRow", row));

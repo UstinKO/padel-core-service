@@ -1,12 +1,13 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.CourtDTO;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.WebSocketMessage;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos.Invalidation;
+import com.padle.core.web.live.PublicLiveDtos.Invalidation;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
 import com.padle.core.padelcoreservice.service.conduct.AdditionalPointsService.Change;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
@@ -37,6 +38,7 @@ import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -59,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -273,7 +276,7 @@ class TournamentConductHistoryIntegrationTest {
     }
 
     @Test
-    void kingResultHistoryAndNotificationsRollBackTogether() {
+    void kingResultSavesHistoryAndPublishesOrderedNotificationsOnlyOnCommit() {
         long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
         registerFourPlayers(event);
         long king = kingOfCourt.initializeTournament(owner, event, 1, 1).getId();
@@ -295,6 +298,18 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(kingOfCourt.getCurrentState(king)).usingRecursiveComparison().isEqualTo(before);
         assertThat(history.revision(event)).isEqualTo(revision);
         verifyNoInteractions(broker);
+
+        TestTransaction.start();
+        score(king, 12, 9);
+        verifyNoInteractions(broker);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var messages = ArgumentCaptor.forClass(WebSocketMessage.class);
+        verify(broker, times(3)).convertAndSend(eq("/topic/tournament/" + king), messages.capture());
+        assertThat(messages.getAllValues()).extracting(WebSocketMessage::getType)
+                .containsExactly("RESULT_SAVED", "ROUND_COMPLETED", "STATE_UPDATED");
+        verify(broker).convertAndSend("/topic/public/live/" + event, new Invalidation(event, "CHANGED"));
     }
 
     @Test
@@ -357,6 +372,13 @@ class TournamentConductHistoryIntegrationTest {
         var second = addTeam(event);
         var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
         long queued = version(event, ConductAction.QUEUE_MATCH);
+        assertThat(history.list(event, owner)).filteredOn(item -> item.id() == queued)
+                .singleElement().satisfies(item -> {
+                    assertThat(item.subjectId()).isEqualTo(match.getId());
+                    assertThat(item.roundNumber()).isEqualTo(match.getRound().getRoundNumber());
+                    assertThat(item.courtNumber()).isNull();
+                    assertThat(item.stage()).isEqualTo("QUALIFICATION");
+                });
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
         var paidTeam = teams.findById(first.getId()).orElseThrow();
@@ -472,7 +494,7 @@ class TournamentConductHistoryIntegrationTest {
                 .emailConfirmado(true).oauth2User(false).preferredLocale("es").nivelJugador(Nivel.C7).build());
     }
 
-    private AmericanoTeam addTeam(long event) {
+    private TeamState addTeam(long event) {
         var request = new TeamPlayoffAddTeamRequest();
         request.setPlayer1Id(player().getId());
         request.setPlayer2Id(player().getId());

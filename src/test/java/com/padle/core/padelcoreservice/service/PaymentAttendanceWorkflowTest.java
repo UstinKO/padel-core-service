@@ -1,7 +1,13 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
+import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
+import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
@@ -10,17 +16,14 @@ import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.service.PaymentAttendanceWorkflow.Arrival;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
-import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeam;
-import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,13 +44,13 @@ import static org.mockito.Mockito.when;
 class PaymentAttendanceWorkflowTest {
     private final PaymentService payments = mock(PaymentService.class);
     private final TeamPlayoffService conduct = mock(TeamPlayoffService.class);
-    private final TournamentRepository tournaments = mock(TournamentRepository.class);
-    private final TournamentRegistrationRepository registrations = mock(TournamentRegistrationRepository.class);
-    private final AmericanoTeamRepository teams = mock(AmericanoTeamRepository.class);
-    private final AmericanoRoundRepository rounds = mock(AmericanoRoundRepository.class);
+    private final TournamentCardStore tournaments = mock(TournamentCardStore.class);
+    private final PairRegistrations registrations = mock(PairRegistrations.class);
+    private final TeamPlayoffWrites roster = mock(TeamPlayoffWrites.class);
     private final PaymentAttendanceWorkflow workflow = new PaymentAttendanceWorkflow(payments, conduct,
-            tournaments, registrations, teams, rounds);
-    private final Tournament event = Tournament.builder().id(10L).tipo(TournamentType.AMERICANO_TEAMS).build();
+            tournaments, registrations, roster);
+    private final Tournament event = Tournament.builder().id(10L).tipo(TournamentType.AMERICANO_TEAMS)
+            .deadlineCancelacion(LocalDateTime.of(2026, 12, 1, 12, 0)).build();
     private final UUID booking = UUID.randomUUID();
     private final PlayerPadel first = PlayerPadel.builder().id(1L).nombre("Первый").build();
     private final PlayerPadel second = PlayerPadel.builder().id(2L).nombre("Второй").build();
@@ -56,17 +60,18 @@ class PaymentAttendanceWorkflowTest {
 
     @BeforeEach
     void setup() {
-        when(tournaments.lockById(10L)).thenReturn(Optional.of(event));
-        when(registrations.findByTournamentId(10L)).thenReturn(List.of(main));
-        when(registrations.lockById(101L)).thenReturn(Optional.of(main));
+        when(tournaments.lock(10L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(event)));
+        when(registrations.lock(101L)).thenAnswer(call -> Optional.of(mainSnapshot()));
+        doAnswer(call -> {
+            main.setPartnerAttended(true);
+            return null;
+        }).when(registrations).setGuestAttendance(101L, true);
     }
 
     @Test
     void aNewPaymentReviewsBothAbsentPlayersOnceAndKeepsPaymentSeparate() {
         var before = List.of(row(101, false, false, null), row(102, false, false, null));
         var after = List.of(row(101, false, false, PaymentStatus.PAID), row(102, false, false, null));
-        var partner = TournamentRegistration.builder().id(102L).pairBookingId(booking).build();
-        when(registrations.findByTournamentId(10L)).thenReturn(List.of(main, partner));
         when(payments.getPaymentManagementData(10L)).thenReturn(before, after, after, after);
         assertThat(workflow.save(10L, List.of(paid(101, false)), 99L))
                 .extracting(PaymentAttendanceWorkflow.Candidate::registrationId).containsExactly(101L, 102L);
@@ -100,13 +105,13 @@ class PaymentAttendanceWorkflowTest {
     void fixedPlayoffAndRoundRobinRostersAreNotExpandedByPaymentActions() {
         var here = List.of(row(101, false, true, null), row(102, false, true, null));
         when(payments.getPaymentManagementData(10L)).thenReturn(here);
-        when(registrations.findById(101L)).thenReturn(Optional.of(main));
+        when(registrations.find(101L)).thenAnswer(call -> Optional.of(mainSnapshot()));
         when(conduct.isPlayoffStarted(10L)).thenReturn(true);
         workflow.save(10L, List.of(), 99L);
         assertThatThrownBy(() -> workflow.saveAndInclude(10L, List.of(), 99L, 101L))
                 .isInstanceOf(InvalidStateException.class);
         when(conduct.isPlayoffStarted(10L)).thenReturn(false);
-        when(rounds.existsByTournamentIdAndPhaseIsNull(10L)).thenReturn(true);
+        when(roster.hasCircleRounds(10L)).thenReturn(true);
         workflow.save(10L, List.of(), 99L);
         assertThatThrownBy(() -> workflow.saveAndInclude(10L, List.of(), 99L, 101L))
                 .isInstanceOf(InvalidStateException.class);
@@ -122,7 +127,7 @@ class PaymentAttendanceWorkflowTest {
         when(payments.getPaymentManagementData(10L)).thenReturn(List.of(firstRow, partnerRow));
         assertThat(workflow.save(10L, List.of(paid(101, false)), 99L)).isEmpty();
         firstRow.setReserve(false);
-        when(teams.findByTournamentId(10L)).thenReturn(List.of(AmericanoTeam.builder()
+        when(roster.teams(10L)).thenReturn(List.of(AmericanoTeam.builder()
                 .player1(first).player2(second).status(AmericanoPlayerStatus.NO_SHOW).build()));
         assertThat(workflow.save(10L, List.of(paid(101, false)), 99L)).isEmpty();
         assertThatThrownBy(() -> workflow.markArrived(10L, List.of(new Arrival(101, false, booking, true))))
@@ -175,9 +180,18 @@ class PaymentAttendanceWorkflowTest {
         verify(payments, never()).savePaymentManagementData(anyLong(), anyList(), anyLong());
     }
 
+    private PairRegistration mainSnapshot() {
+        var profiles = new PlayerProfileMapperImpl();
+        return PairRegistration.builder().id(main.getId()).tournament(TournamentStorageMapper.INSTANCE.snapshot(event))
+                .player(profiles.toProfile(main.getPlayer())).partner(profiles.toProfile(main.getPartner()))
+                .isActive(main.getIsActive()).isDoubleRegistration(main.getIsDoubleRegistration()).status(main.getStatus())
+                .pairBookingId(main.getPairBookingId()).partnerFirstName(main.getPartnerFirstName()).build();
+    }
+
     private PaymentManagementViewDto row(long id, boolean guest, boolean arrived, PaymentStatus status) {
         var row = new PaymentManagementViewDto();
         row.setRegistrationId(id);
+        row.setPairBookingId(booking);
         row.setPlayerId(guest ? null : id - 100);
         row.setPairGroupId(1L);
         row.setPlayerName(guest ? "Гость" : "Игрок " + id);

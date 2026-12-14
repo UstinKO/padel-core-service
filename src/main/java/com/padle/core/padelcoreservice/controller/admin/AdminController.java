@@ -4,7 +4,7 @@ import com.padle.core.application.conduct.KingOfCourtInstances;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.padelcoreservice.model.enums.EventFormat;
+import com.padle.core.application.tournament.EventFormat;
 
 import java.util.Comparator;
 import com.padle.core.padelcoreservice.annotation.Timed;

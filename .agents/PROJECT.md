@@ -134,6 +134,7 @@ JDBC-журнал и миграция v1.106 в persistence. Существую�
 | Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
 | Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
+| Публичный каталог клубов | HTTP/MVC, модель страницы и шаблоны списка/карточки находятся в `padel-web`. Bootstrap подключает `WebConfiguration`, предоставляет JSON-фасад и общий обработчик ошибок. [Маршруты](../docs/endpoints/view-controllers.md#clubviewcontroller--get-clubs-get-clubsid) |
 | Схема БД | `padel-persistence/src/main/resources/db/changelog/`. Новый changeset добавляется в `versions/` и включается в `changelog-master.yaml` |
 | Тесты | Тесты чистого движка, сценария или контракта размещаются в `src/test/java` соответствующего модуля. Интеграционные проверки собранного приложения, HTTP и браузера остаются в корневом `src/test/java`, который компилирует bootstrap |
 | Клиенты | React в `frontend/`, Expo в `mobile-app/`. Сборка мобильного сайта публикуется из `src/main/resources/static/app/` |
@@ -479,6 +480,8 @@ docker compose up -d
 
 ### WebSocket
 
+Публичное табло: `PublicLiveController`, `PublicLiveChannelInterceptor` и `PublicLiveTopic` находятся в `padel-web`. Bootstrap подключает общий брокер и рабочие сценарии чтения, проверки видимости и публикации после commit. [Контракт публичного табло](../docs/endpoints/public-live.md)
+
 Восстановление истории Team Playoff после commit отправляет `STATE_UPDATED` в legacy-тему и прежний public invalidation; rollback не публикует обновление. [Доставка и проверка](../docs/endpoints/conduct-history-realtime.md).
 
 | Endpoint | Topic | Описание |
@@ -506,7 +509,7 @@ Both implement `UserDetails` and live in separate tables:
 
 ### Authentication Flow
 
-- **Web UI**: form login → Spring session cookie. В prod `PersistentWebSessionConfiguration` сохраняет сессии в PostgreSQL через Spring Session JDBC. `AdminSessionPolicy` и `AdminSessionFilter` ограничивают Owner 12 часами от входа, проверяют актуальные пароль, роль и назначения; активность срок не продлевает, 30-дневный remember-me для Owner отключён. При успехе: admin → `/admin`, player → `/players/dashboard`.
+- **Web UI**: form login → Spring session cookie. В prod `JdbcWebSessionConfiguration` в persistence включает Spring Session JDBC, `PersistentWebSessionConfiguration` в bootstrap задаёт cookie. `AdminSessionPolicy` и `AdminSessionFilter` ограничивают Owner 12 часами от входа, проверяют актуальные пароль, роль и назначения; активность срок не продлевает, 30-дневный remember-me для Owner отключён. При успехе: admin → `/admin`, player → `/players/dashboard`.
 - **Повторный вход Owner**: `admin-session.js` в административном заголовке показывает уведомление без перезагрузки страницы и возвращает через обычную форму входа на текущий маршрут. Offline/5xx не означает logout; POST не повторяется автоматически. Черновики Team Playoff и индивидуального Americano разделены по ID владельца. Браузерная проверка четырёх ролей RU/ES/EN: `AdminSessionBrowserTest`; длительная проверка на отдельной локальной базе: `tests/admin-session-soak.py`.
 - **API**: `JwtAuthenticationFilter` извлекает Bearer-токен и устанавливает `SecurityContext`. `JwtService` выпускает access (24h) и refresh (7d) токены с claims: `userId`, `fullName`, `role`, `tokenType`.
 - **React web**: использует ту же form-login/remember-me сессию и CSRF cookie; состояние читает
@@ -686,7 +689,7 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 - Язык работы — русский (все разработчики русскоязычные): issue (заголовок и описание), ТЗ в `specs/**`, документация в `docs/**` и `.agents/**`, коммиты и описания PR — на русском. Подробно — [GIT_WORKFLOW.md §1.5](GIT_WORKFLOW.md).
 - `PlayerContacts.hasValidContact()` — регистрация на турнир требует заполненный телефон, Telegram необязателен. `PlayerContactService` нормализует новый номер по стране в E.164 и проверяет дубли транзакционно. ID вошедшего игрока берётся из `PlayerPrincipal`; перед записью и при запросе статуса контактов читается актуальный профиль через `PlayerService`.
 - `TournamentLevelPolicy` (LFPT-0303) — самостоятельная регистрация на турнир с "простой" категорией (`Nivel.isPlayerLevel(categoriaNivel)`, т.е. `C9..C4`/`D9..D6`) требует уровень игрока в пределах ±1 ступени от категории турнира; не применяется к `CANCHA_ABIERTA`/`PADEL_CLINIC`, `TODOS`/`PRINCIPIANTES`/диапазонам/`SUMA_*`. Проверяется в `TournamentService.registerPlayer()` и в точках самостоятельной регистрации `DoubleTournamentRegistrationService` (не в `TestTournamentController` — ручная регистрация организатором не ограничивается).
-- `TestTournamentController` работает напрямую через JDBC (`DataSource`), **не через JPA**. Используется только для внутреннего тестирования организатором.
+- `TestTournamentController` использует прикладные порты для внутреннего тестирования организатором. SQL и JPA принадлежат модулю хранения.
 - При добавлении новой Liquibase-миграции: создать файл `v1.XX-<description>.yaml` в `versions/` и добавить `include` в конец `changelog-master.yaml`.
 - Таблица регистраций называется `tournament_registrations_db` (не `tournament_registration`).
 - **i18n**: публичный UI, admin-панель и email-шаблоны переведены на `es`/`ru`/`en` через Spring `AcceptHeaderLocaleResolver` (auto-detect по `Accept-Language`, без переключателя). Ключи — в `src/main/resources/i18n/messages_{es,ru,en}.properties`, JS-строки — в `static/js/i18n/messages-{es,ru,en}.js`. Подробности и статус — [docs/i18n/README.md](../docs/i18n/README.md).
@@ -725,9 +728,9 @@ Thymeleaf admin/qr-report, static/js/qr-report.js, static/css/qr-report.css.
 
 ### Публичный API UI v2
 
-`PublicDiscoveryController` / `PublicDiscoveryService`: `GET /api/public/home`, `/api/public/catalog`, `/api/public/clubs`, `/api/public/clubs/{id}`. `PublicTournamentCatalog` возвращает страницу с общим числом совпадений. Criteria, сортировка и пакетное чтение мест и клубов находятся в `padel-persistence`. Мобильный `/api/public/tournaments` сохранён. [Контракт](../docs/endpoints/public-schedule.md#публичные-данные-ui-v2).
+`PublicDiscoveryController` в `padel-web` обслуживает `GET /api/public/home` и `/api/public/catalog` через интерфейс `PublicDiscovery`. Клубные `GET /api/public/clubs` и `/api/public/clubs/{id}` в `padel-web` вызывает `PublicClubController` через `PublicClubCatalog`, реализованный в `PublicDiscoveryService`. `PublicTournamentCatalog` возвращает страницу с общим числом совпадений. Criteria, сортировка и пакетное чтение мест и клубов находятся в `padel-persistence`. Мобильный `/api/public/tournaments` сохранён. [Контракт](../docs/endpoints/public-schedule.md#публичные-данные-ui-v2).
 
-`PublicCalendarController` / `PublicCalendarService`: GET `/api/public/calendar`, `/api/public/calendar/catalog` — публичный месяц без усечения и безопасный карточный каталог. GET `/api/players/me/calendar` — отдельные статусы только текущего PLAYER. Общие формат и уровни, локальные даты, названия организаций и публичные справочники. [Контракт](../docs/endpoints/public-calendar.md).
+`PublicCalendarController` в `padel-web` вызывает `PublicCalendar`, реализованный в `PublicCalendarService`. GET `/api/public/calendar`, `/api/public/calendar/catalog` — публичный месяц без усечения и безопасный карточный каталог. GET `/api/players/me/calendar` — отдельные статусы только текущего PLAYER. Общие формат и уровни, локальные даты, названия организаций и публичные справочники. [Контракт](../docs/endpoints/public-calendar.md).
 
 
 React UI v2: `/preview/` — главная, `/preview/torneos` — каталог с URL-фильтрами и серверной пагинацией. `frontend/src/api/discovery.ts` соответствует публичному API; `Catalogue` и `EventCard` отображают серверную вместимость. Служебный фундамент — `/preview/foundation`.
@@ -735,7 +738,7 @@ React UI v2: `/preview/` — главная, `/preview/torneos` — катало
 
 ### Веб-карточка и SEO UI v2
 
-`GET /api/public/events/{id}` — `PublicEventController`/`PublicEventService`, безопасный `PublicEventResponse` с format/phase от `PublicEventStateService`. `SpaPageService` формирует серверные title/canonical/OG для event/club preview, сохраняя assets и noindex. Production allowlist пуст; прежний мобильный DTO не расширен.
+`GET /api/public/events/{id}` принадлежит `padel-web`: `PublicEventController` вызывает действующий фасад `PublicEventService` через `PublicEvent`. Безопасный `PublicEventResponse` получает format/phase от `PublicEventStateService`. `PublicPageMetadata` в `padel-web` определяет метаданные event/club preview, сохраняя assets и noindex. Production allowlist пуст; прежний мобильный DTO не расширен.
 
 
 React #907: `EventPage`, `ClubsPage`, `ClubPage`; типы/URL-проверки в `frontend/src/api/eventDetails.ts`, локальный QR/share — `ShareDialog`. Карточка клуба блокирует подмену clubId через query. Мобильный и legacy UI сохраняются; серверные метаданные предоставляет #944.
@@ -856,6 +859,10 @@ LFPT-1487: общий action-help используется на этапах Kin
 `fragments/conduct-history.html` и `admin/tournaments/conduct-history.html` используют девять тем общего action-help; узкая вёрстка — `conduct-history-help.css`. Серверные восстановление, права и снимки не меняются. `ConductHistoryActionHelpTest` проверяет HTML/доступ, `ConductHistoryHelpBrowserTest` — четыре роли, три языка, 1440/390/320, черновики и отсутствие записи от помощи на отдельной PostgreSQL; включён в browser-marketing. [Сопровождение и запуск](../docs/organizer-action-help.md).
 
 Ожидание Team Playoff: TeamWaiting (engines), TeamQualificationScheduling и защищённый court-board; ready_at, замороженный плановый старт, первый старт/окончание. Реестры v1.100 переживают историю; общие DTO не сериализуют метрики. [Контракт](../specs/done/LFPT-1541-team-waiting-timeline.md).
+
+Чтение Team Playoff и квалификации: `TeamPlayoffReads` в application, `JpaTeamPlayoffReads` и `TeamPlayoffReadMapper` в persistence, `TeamPlayoffReadService`, MVC и табло в bootstrap. [Карта хранения](../docs/modular-monolith/phase-6/americano-storage.md#чтение-парного-плей-офф)
+
+Запись состава, кортов, сетки и результатов Team Playoff: `TeamPlayoffWrites` и `TeamPlayoffState` в application, `JpaTeamPlayoffWrites` и `TeamPlayoffWriteMapper` в persistence. Команды проведения и контроллеры используют прикладные контракты. [Карта записи](../docs/modular-monolith/phase-6/americano-storage.md#запись-парного-плей-офф)
 Источники соперника Team Playoff: `TeamPlayoffOpponentSources` читает отдельную проекцию, `PlayoffOpponentMapper` преобразует публичные имена/номера, `PlayoffOpponentController` защищает public/admin-чтение. DTO содержит состояния и ID-переходы для подписей/соединений; чтение не назначает участников. [Контракт](../specs/features/LFPT-1717-playoff-opponent-sources.md).
 
 `playoff-opponents.js` / `playoff-opponents.css` и fragment `playoff-opponents` показывают read-only источники соперника Team Playoff, включая резервный мобильный список над публичной сеткой. Компактная схема скрывает этот дублирующий список и показывает источники внутри карточек выбранного этапа. Используют score-preserving `teamPlayoffEarly.refreshBracket`, событие `playoff-bracket-updated`, focus/online и polling 20s; не назначают пары и не отправляют формы.
@@ -878,6 +885,10 @@ LFPT-1487: общий action-help используется на этапах Kin
 - `PlayerDashboardController` передаёт признак существующей заявки в шаблон кабинета без дополнительного HTTP-запроса.
 - Безопасный возврат после входа/регистрации: `AccountDestination.asadoPage`.
 - Спецификация: `specs/features/LFPT-1750-asado-web.md`; HTTP и настройки: `docs/endpoints/asado.md`.
+
+## Награды сообщества
+
+AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в persistence. Bootstrap AwardController, AwardAdminController, AwardConfiguration. [Контракт](../docs/community-awards.md).
 
 Чеки после старта: ReceiptWindow использует EventSchedule (минуты/текст, fallback 4 часа) и добавляет 2 часа. ReceiptRegistrations разделяет проверку срока новой загрузки и прежние проверки ручного принятия. PlayerTelegramMenu дополняет будущие записи недавними из истории, разрешёнными для чека; действия участия после старта закрыты. [Объём](../specs/features/LFPT-1825-receipt-after-event.md).
 

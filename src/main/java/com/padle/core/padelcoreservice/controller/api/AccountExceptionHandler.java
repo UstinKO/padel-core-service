@@ -6,6 +6,9 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.controller.TelegramConnectController;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
 import com.padle.core.padelcoreservice.security.AccountResponses;
+import com.padle.core.web.player.PlayerEventOverviewController;
+import com.padle.core.web.player.PlayerEventsController;
+import com.padle.core.web.player.PlayerProfileController;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
@@ -21,8 +24,8 @@ import java.util.List;
 import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {AccountController.class, PublicAccountConfigController.class, GuestProfileClaimController.class, ParticipationController.class,
-        PlayerEventsController.class, AsadoController.class, AsadoAdminController.class, PlayingSideController.class, PlayerTelegramController.class, TelegramMessagePreviewController.class,
+@RestControllerAdvice(assignableTypes = {AccountController.class, PlayerProfileController.class, PublicAccountConfigController.class, GuestProfileClaimController.class, ParticipationController.class,
+        PlayerEventsController.class, PlayerEventOverviewController.class, AsadoController.class, AsadoAdminController.class, PlayingSideController.class, PlayerTelegramController.class, TelegramMessagePreviewController.class,
         TelegramCampaignController.class, TelegramOnboardingController.class, TelegramConnectController.class})
 @RequiredArgsConstructor
 public class AccountExceptionHandler {

@@ -31,26 +31,26 @@ public class ParticipationController {
     @GetMapping("/players/me/participation")
     @PreAuthorize("hasRole('PLAYER')")
     public List<RequestSummary> requests(Authentication auth) {
-        return participation.list(players.authenticatedPlayerForTournament(auth).getId());
+        return participation.list(players.authenticatedPlayerIdForTournament(auth));
     }
 
     @GetMapping("/players/me/participation/{id}")
     @PreAuthorize("hasRole('PLAYER')")
     public Review review(@PathVariable UUID id, Authentication auth) {
-        return participation.review(id, players.authenticatedPlayerForTournament(auth).getId(), false);
+        return participation.review(id, players.authenticatedPlayerIdForTournament(auth), false);
     }
 
     @PostMapping("/players/me/participation/{id}")
     @PreAuthorize("hasRole('PLAYER')")
     public Review answer(@PathVariable UUID id, @Valid @RequestBody Answer answer, Authentication auth) {
-        return participation.answer(id, players.authenticatedPlayerForTournament(auth).getId(), answer.decision(), false);
+        return participation.answer(id, players.authenticatedPlayerIdForTournament(auth), answer.decision(), false);
     }
 
     @PutMapping("/players/me/tournaments/{id}/replacement-search")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('PLAYER')")
     public void replacementSearch(@PathVariable long id, @Valid @RequestBody ReplacementSearch search, Authentication auth) {
-        participation.setReplacementSearch(id, players.authenticatedPlayerForTournament(auth).getId(), search.enabled());
+        participation.setReplacementSearch(id, players.authenticatedPlayerIdForTournament(auth), search.enabled());
     }
 
     @GetMapping("/admin/tournaments/{id}/participation")

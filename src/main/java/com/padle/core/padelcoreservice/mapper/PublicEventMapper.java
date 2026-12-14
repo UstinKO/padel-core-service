@@ -1,10 +1,10 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.PublicEventResponse;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Action;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.Organizer;
-import com.padle.core.padelcoreservice.dto.PublicEventResponse.State;
-import com.padle.core.padelcoreservice.dto.PublicTournamentDto;
+import com.padle.core.web.event.PublicEventResponse;
+import com.padle.core.web.event.PublicEventResponse.Action;
+import com.padle.core.web.event.PublicEventResponse.Organizer;
+import com.padle.core.web.event.PublicEventResponse.State;
+import com.padle.core.web.discovery.PublicTournamentDto;
 import org.mapstruct.Mapper;
 import org.mapstruct.Named;
 import org.mapstruct.Mapping;

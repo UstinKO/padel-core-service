@@ -18,15 +18,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 
 /**
  * Email-напоминание за 5ч до начала индивидуального турнира (AMERICANO/KING_OF_COURT)
@@ -48,6 +52,8 @@ class IndividualTournamentReminderSchedulerTest {
 
     @Autowired
     private IndividualTournamentReminderScheduler scheduler;
+    @MockitoBean
+    private EmailService emailService;
     @Autowired
     private TournamentRepository tournamentRepository;
     @Autowired
@@ -60,16 +66,22 @@ class IndividualTournamentReminderSchedulerTest {
     private SpringTemplateEngine templateEngine;
 
     @Test
-    void torneoAmericano_conJugadorConfirmado_enVentanaDe5h_seMarcaComoEnviado() {
+    void individualReminderUsesPlayerLocaleAndSendsOnlyOnce() {
         Club club = createClub();
-        Tournament tournament = createTournament(club.getId(), TournamentType.AMERICANO, LocalDateTime.now().plusHours(5));
+        var start = LocalDateTime.now().plusHours(5);
+        Tournament tournament = createTournament(club.getId(), TournamentType.AMERICANO, start);
         PlayerPadel player = createPlayer();
+        player.setPreferredLocale("en");
         createConfirmedRegistration(tournament, player);
 
+        scheduler.sendIndividualTournamentReminders();
         scheduler.sendIndividualTournamentReminders();
 
         Tournament reloaded = tournamentRepository.findById(tournament.getId()).orElseThrow();
         assertThat(reloaded.getStartReminderSentAt()).isNotNull();
+        verify(emailService).sendIndividualTournamentReminderEmail(
+                player.getEmail(), player.getNombre(), club.getNombre(), club.getDireccion(),
+                start.format(DateTimeFormatter.ofPattern("HH:mm")), tournament.getId(), Locale.ENGLISH);
     }
 
     @Test

@@ -1,8 +1,11 @@
 package com.padle.core.persistence.conduct.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.RoundState;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
+import com.padle.core.application.conduct.history.ConductSubject;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -19,7 +22,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AmericanoRound {
+public class AmericanoRound implements RoundState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -106,5 +109,16 @@ public class AmericanoRound {
 
     public int getCompletedMatches() {
         return matches != null ? (int) matches.stream().filter(AmericanoMatch::isCompleted).count() : 0;
+    }
+
+    @Override
+    public ConductSubject conductSubject() {
+        return ConductSubject.AMERICANO_ROUND;
+    }
+
+    @Override
+    public void replaceMatches(List<MatchState> matches) {
+        setMatches(matches.stream().map(AmericanoMatch.class::cast)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new)));
     }
 }

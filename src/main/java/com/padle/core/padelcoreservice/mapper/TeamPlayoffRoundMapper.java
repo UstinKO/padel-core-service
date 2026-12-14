@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Round;
 import org.mapstruct.*;
 import java.util.List;
 
@@ -10,7 +10,7 @@ import java.util.List;
 public interface TeamPlayoffRoundMapper {
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target="id", source="round.id")
-    @Mapping(target="tournamentId", source="round.tournament.id")
+    @Mapping(target="tournamentId", source="round.tournamentId")
     @Mapping(target="roundNumber", source="round.roundNumber")
     @Mapping(target="status", source="round.status")
     @Mapping(target="courts", source="round.courts")
@@ -21,7 +21,7 @@ public interface TeamPlayoffRoundMapper {
     @Mapping(target="matches", source="matches")
     @Mapping(target="totalMatches", expression="java(matches.size())")
     @Mapping(target="completedMatches", expression="java((int) matches.stream().filter(m -> Boolean.TRUE.equals(m.getIsCompleted())).count())")
-    AmericanoRoundDto round(AmericanoRound round, List<AmericanoMatchDto> matches);
+    AmericanoRoundDto round(Round round, List<AmericanoMatchDto> matches);
 
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target="id", source="source.id")

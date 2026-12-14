@@ -4,10 +4,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Optional;
 
 public record TournamentCard(Long id, Long ownerId, Long createdBy, LocalDateTime createdAt, LocalDateTime updatedAt,
                              Boolean isActive, Boolean testTournament, String cancellationDeadlineFormatted,
-                             Fields fields) {
+                             Integer pairTermsVersion, Fields fields) {
 
     public TournamentAccessContext accessContext() {
         return new TournamentAccessContext(id, ownerId, fields.clubId());
@@ -15,6 +16,10 @@ public record TournamentCard(Long id, Long ownerId, Long createdBy, LocalDateTim
 
     public TournamentListDetails.Key listKey() {
         return new TournamentListDetails.Key(id, fields.clubId(), fields.modalidad());
+    }
+
+    public static LocalDateTime effectiveCancellationDeadline(LocalDate date, LocalTime time, LocalDateTime deadline) {
+        return Optional.ofNullable(deadline).orElseGet(() -> date.atTime(time).minusHours(24));
     }
 
     public record Fields(Long clubId, String nombre, LocalDate fechaInicio, LocalTime horaInicio,

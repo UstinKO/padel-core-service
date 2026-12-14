@@ -1,0 +1,43 @@
+package com.padle.core.web.discovery;
+
+import com.padle.core.application.tournament.PublicCatalogFilter;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+
+@RestController
+@RequestMapping("/api/public")
+public class PublicDiscoveryController {
+    private final PublicDiscovery service;
+
+    public PublicDiscoveryController(PublicDiscovery service) {
+        this.service = service;
+    }
+
+    @GetMapping("/catalog")
+    public ResponseEntity<PublicCatalogPage> catalog(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "12") int size,
+            @RequestParam(required = false) Long clubId, @RequestParam(required = false) TournamentType type,
+            @RequestParam(required = false) Modalidad modality, @RequestParam(required = false) GenderFormat gender,
+            @RequestParam(required = false) Nivel level, @RequestParam(required = false) TournamentStatus status,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+        return response(service.catalog(new PublicCatalogFilter(clubId, type, modality, gender, level, status, from, to), page, size));
+    }
+
+    @GetMapping("/home")
+    public ResponseEntity<PublicHomeResponse> home() { return response(service.home()); }
+
+    private static <T> ResponseEntity<T> response(T body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+}

@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationNameRequest;
 import com.padle.core.padelcoreservice.dto.calendar.OrganizationSettings;
-import com.padle.core.padelcoreservice.dto.calendar.OrganizerOrganization;
+import com.padle.core.web.calendar.OrganizerOrganization;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
 import jakarta.validation.Valid;

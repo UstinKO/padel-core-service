@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.service.PublicLiveService;
+import com.padle.core.web.live.PublicLiveController;
+
+import com.padle.core.web.live.PublicLive;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -13,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PublicLiveUnavailableTest {
     @Test void unavailableDatabaseProducesSafeLocalizedProblem() throws Exception {
-        var service=mock(PublicLiveService.class);
+        var service=mock(PublicLive.class);
         when(service.snapshot(42)).thenThrow(new DataAccessResourceFailureException("private SQL credential"));
         var messages=new StaticMessageSource();
         messages.addMessage("public.live.LIVE_DATA_UNAVAILABLE",Locale.forLanguageTag("ru"),"Данные недоступны");

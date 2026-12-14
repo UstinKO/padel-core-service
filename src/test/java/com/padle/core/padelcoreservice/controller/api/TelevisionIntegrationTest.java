@@ -4,7 +4,7 @@ import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.padelcoreservice.dto.live.PublicLiveDtos;
+import com.padle.core.web.live.PublicLiveDtos;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.service.TelevisionService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
@@ -96,9 +96,12 @@ class TelevisionIntegrationTest {
         assertThat(before.live().queue()).hasSize(1);
         assertThat(before.live().queue().get(0).court()).isNull();
         assertThat(before.courts()).isEqualTo(5);
-        queued.setPairingConfirmed(false); matches.saveAndFlush(queued);
+        var queuedMatch = matches.findById(queued.getId()).orElseThrow();
+        queuedMatch.setPairingConfirmed(false);
+        matches.saveAndFlush(queuedMatch);
         assertThat(television.snapshot(event.getId()).live().queue()).isEmpty();
-        queued.setPairingConfirmed(true); matches.saveAndFlush(queued);
+        queuedMatch.setPairingConfirmed(true);
+        matches.saveAndFlush(queuedMatch);
         assertThat(television.snapshot(event.getId()).live().queue()).hasSize(1);
         service.changeMatchCourt(first.getId(), 4);
         assertThat(television.snapshot(event.getId()).live().rounds()).flatExtracting(PublicLiveDtos.Round::matches)

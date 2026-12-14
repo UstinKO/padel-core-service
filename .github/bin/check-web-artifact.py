@@ -1,0 +1,65 @@
+"""Проверяет владельцев веб-маршрутов и их моделей в готовом Boot JAR."""
+
+import argparse
+import io
+from pathlib import Path
+import zipfile
+
+
+PACKAGE = 'com/padle/core/web/'
+LEGACY = 'com/padle/core/padelcoreservice/'
+TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
+ROUTES = {PACKAGE + path + '.class' for path in (
+    'clubs/ClubViewController', 'clubs/PublicClubController',
+    'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
+    'player/IndividualRegistrationController',
+    'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
+    'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
+    'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
+)}
+MODELS = {PACKAGE + path + '.class' for path in (
+    'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
+    'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
+    'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
+    'player/PlayerEventsController$Withdrawal', 'player/PlayerEventsController$ContactVisibility',
+    'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
+    'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
+)}
+LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
+    'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
+    'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
+    'controller/api/PlayerEventsController', 'dto/PlayerEvents',
+    'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
+    'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
+    'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
+    'exception/PublicDiscoveryException', 'controller/api/PublicLiveController',
+    'security/PublicLiveChannelInterceptor', 'dto/live/PublicLiveSnapshot', 'dto/live/PublicLiveDtos',
+    'exception/PublicLiveException',
+)}
+
+def check(jar):
+    with zipfile.ZipFile(jar) as boot:
+        libraries = boot.namelist()
+        web = [name for name in libraries if name.startswith('BOOT-INF/lib/padel-web-') and name.endswith('.jar')]
+        if len(web) != 1:
+            raise ValueError('Требуется ровно одна библиотека padel-web')
+        bootstrap = 'BOOT-INF/classes/'
+        moved = TEMPLATES | ROUTES | MODELS | LEGACY_CLASSES
+        legacy_types = {path.removesuffix('.class') for path in moved if path.endswith('.class')}
+        bootstrap_entries = [path.removeprefix(bootstrap) for path in libraries if path.startswith(bootstrap)]
+        if any(path in moved or path.split('$', 1)[0] in legacy_types for path in bootstrap_entries):
+            raise ValueError('В bootstrap осталась копия контроллера, модели или шаблона')
+        with zipfile.ZipFile(io.BytesIO(boot.read(web[0]))) as module:
+            files = module.namelist()
+            if any(files.count(path) != 1 for path in TEMPLATES | ROUTES | MODELS):
+                raise ValueError('В padel-web требуется по одному экземпляру контроллеров, моделей и шаблонов')
+            if any(module.read(path)[6:8] != b'\x00\x3d' for path in ROUTES | MODELS):
+                raise ValueError('Контроллеры и модели должны быть скомпилированы для Java 17')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jar', type=Path,
+                        default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
+    check(parser.parse_args().jar)
+    print('web-artifact: один модуль, контроллеры и модели Java 17, шаблоны клубов')

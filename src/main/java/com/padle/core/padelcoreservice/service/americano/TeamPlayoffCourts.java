@@ -1,14 +1,14 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import com.padle.core.padelcoreservice.service.conduct.ConductChange;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
@@ -25,7 +25,7 @@ import java.util.stream.IntStream;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TeamPlayoffCourts {
-    private final AmericanoMatchRepository matches;
+    private final TeamPlayoffWrites storage;
     private final TeamPlayoffService playoff;
     private final TournamentConductHistory history;
     private final WebSocketService webSocket;
@@ -38,8 +38,8 @@ public class TeamPlayoffCourts {
         var source = requireMatch(matchId);
         long tournamentId = source.getTournament().getId();
         long version = history.revision(tournamentId);
-        var active = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId).stream()
-                .filter(AmericanoMatch::isInProgress).toList();
+        var active = storage.matches(tournamentId).stream()
+                .filter(MatchState::isInProgress).toList();
         var courts = IntStream.rangeClosed(1, playoff.getConfiguredCourts(tournamentId))
                 .mapToObj(number -> new Court(number, active.stream()
                         .filter(match -> Objects.equals(number, match.getCourtNumber()))
@@ -50,7 +50,7 @@ public class TeamPlayoffCourts {
 
     @Transactional
     @ConductChange(value = ConductAction.COURT, subject = ConductSubject.AMERICANO_MATCH)
-    public AmericanoMatch change(Long matchId, Change change) {
+    public MatchState change(Long matchId, Change change) {
         var source = requireMatch(matchId);
         long tournamentId = source.getTournament().getId();
         if (history.revision(tournamentId) != change.version()) throw invalid("stale");
@@ -76,12 +76,12 @@ public class TeamPlayoffCourts {
             validateCourt(tournamentId, change.courtNumber());
             changeAssignedCourt(source, change);
         }
-        matches.save(source);
+        storage.saveMatch(source);
         notifyUpdated(source);
         return source;
     }
 
-    private void changeAssignedCourt(AmericanoMatch source, Change change) {
+    private void changeAssignedCourt(MatchState source, Change change) {
         if (source.isCompleted()) {
             if (change.swapMatchId() != null) throw invalid("swap_unavailable");
         } else {
@@ -100,7 +100,7 @@ public class TeamPlayoffCourts {
         }
     }
 
-    private void swap(AmericanoMatch source, Change change, List<AmericanoMatch> occupants) {
+    private void swap(MatchState source, Change change, List<MatchState> occupants) {
         if (!source.isInProgress() || occupants.size() != 1
                 || !occupants.get(0).getId().equals(change.swapMatchId())) throw invalid("swap_unavailable");
         int previous = Objects.requireNonNullElse(source.getCourtNumber(), 0);
@@ -110,13 +110,13 @@ public class TeamPlayoffCourts {
             throw invalid("occupied");
         }
         other.setCourtNumber(previous);
-        matches.save(other);
+        storage.saveMatch(other);
         notifyUpdated(other);
     }
 
-    private List<AmericanoMatch> occupants(AmericanoMatch source, int court) {
-        return matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(source.getTournament().getId()).stream()
-                .filter(AmericanoMatch::isInProgress)
+    private List<MatchState> occupants(MatchState source, int court) {
+        return storage.matches(source.getTournament().getId()).stream()
+                .filter(MatchState::isInProgress)
                 .filter(match -> !match.getId().equals(source.getId()) && Objects.equals(match.getCourtNumber(), court))
                 .toList();
     }
@@ -125,14 +125,14 @@ public class TeamPlayoffCourts {
         if (court < 1 || court > playoff.getConfiguredCourts(tournamentId)) throw invalid("invalid");
     }
 
-    private AmericanoMatch requireMatch(long id) {
-        var match = matches.findById(id).orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+    private MatchState requireMatch(long id) {
+        var match = storage.match(id).orElseThrow(() -> new ResourceNotFoundException("Match not found"));
         if (match.getTournament().getTipo() != TournamentType.AMERICANO_TEAMS
                 || match.getStatus() == AmericanoRoundStatus.CANCELLED) throw invalid("unavailable");
         return match;
     }
 
-    private boolean canQueue(AmericanoMatch match) {
+    private boolean canQueue(MatchState match) {
         return !match.isCompleted() && match.getCompletedAt() == null
                 && match.getTeam1Id() != null && match.getTeam2Id() != null
 
@@ -140,7 +140,7 @@ public class TeamPlayoffCourts {
                 && match.getTeam1Score() == null && match.getTeam2Score() == null;
     }
 
-    private void notifyUpdated(AmericanoMatch match) {
+    private void notifyUpdated(MatchState match) {
         var dto = playoff.toMatchDto(match);
         AfterCommit.run(() -> webSocket.notifyTeamPlayoffMatchUpdated(dto.getTournamentId(), dto));
     }

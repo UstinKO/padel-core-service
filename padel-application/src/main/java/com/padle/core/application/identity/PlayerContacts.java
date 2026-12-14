@@ -21,6 +21,10 @@ public interface PlayerContacts {
 
     Optional<PlayerProfiles.Profile> findByNormalizedTelegramUsername(String handle);
 
+    List<PlayerProfiles.Profile> findRosterPhoneMatches(String phone, String digits);
+
+    List<PlayerProfiles.Profile> findRosterTelegramMatches(String username);
+
     void updateContacts(Long id, String phone, String telegram);
 
     static boolean hasValidContact(String phone, String telegram) {

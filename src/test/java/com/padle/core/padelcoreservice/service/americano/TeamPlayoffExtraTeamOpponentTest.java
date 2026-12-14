@@ -1,13 +1,12 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchSuggestionDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -60,13 +59,13 @@ class TeamPlayoffExtraTeamOpponentTest {
     @Test
     void suggestSecondRoundOpponent_recommendsExtraTeamToLoser_notWinner() {
         Long tournamentId = createTournament();
-        AmericanoTeam winner = createTeam(tournamentId);
-        AmericanoTeam loser = createTeam(tournamentId);
-        AmericanoTeam busy1 = createTeam(tournamentId);
-        AmericanoTeam busy2 = createTeam(tournamentId);
-        AmericanoTeam extra = createTeam(tournamentId);
+        TeamState winner = createTeam(tournamentId);
+        TeamState loser = createTeam(tournamentId);
+        TeamState busy1 = createTeam(tournamentId);
+        TeamState busy2 = createTeam(tournamentId);
+        TeamState extra = createTeam(tournamentId);
 
-        AmericanoMatch firstMatch = playoffService.createQualificationMatch(
+        var firstMatch = playoffService.createQualificationMatch(
                 tournamentId, winner.getId(), loser.getId(), 1);
         playoffService.createQualificationMatch(tournamentId, busy1.getId(), busy2.getId(), 2);
         playoffService.submitQualResult(firstMatch.getId(), 6, 3);
@@ -82,13 +81,13 @@ class TeamPlayoffExtraTeamOpponentTest {
     @Test
     void suggestSecondRoundPairings_pairsExtraTeamWithLoser_notWinner() {
         Long tournamentId = createTournament();
-        AmericanoTeam winner = createTeam(tournamentId);
-        AmericanoTeam loser = createTeam(tournamentId);
-        AmericanoTeam busy1 = createTeam(tournamentId);
-        AmericanoTeam busy2 = createTeam(tournamentId);
-        AmericanoTeam extra = createTeam(tournamentId);
+        TeamState winner = createTeam(tournamentId);
+        TeamState loser = createTeam(tournamentId);
+        TeamState busy1 = createTeam(tournamentId);
+        TeamState busy2 = createTeam(tournamentId);
+        TeamState extra = createTeam(tournamentId);
 
-        AmericanoMatch firstMatch = playoffService.createQualificationMatch(
+        var firstMatch = playoffService.createQualificationMatch(
                 tournamentId, winner.getId(), loser.getId(), 1);
         playoffService.createQualificationMatch(tournamentId, busy1.getId(), busy2.getId(), 2);
         playoffService.submitQualResult(firstMatch.getId(), 6, 3);
@@ -127,7 +126,7 @@ class TeamPlayoffExtraTeamOpponentTest {
         return tournament.getId();
     }
 
-    private AmericanoTeam createTeam(Long tournamentId) {
+    private TeamState createTeam(Long tournamentId) {
         PlayerPadel p1 = createPlayer(tournamentId);
         PlayerPadel p2 = createPlayer(tournamentId);
 

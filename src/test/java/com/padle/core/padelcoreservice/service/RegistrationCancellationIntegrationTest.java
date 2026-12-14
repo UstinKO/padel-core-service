@@ -68,6 +68,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -156,10 +157,18 @@ class RegistrationCancellationIntegrationTest {
                 .andExpect(status().isNotFound());
         mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).contentType("application/json").content(version))
                 .andExpect(status().isForbidden());
+        for (String invalid : List.of("{}", "{\"version\":-1}")) {
+            mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
+                            .contentType("application/json").content(invalid))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
                             .contentType("application/json").content(version))
-                    .andExpect(status().isNoContent());
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
         }
         mvc.perform(get(base).with(playerUser(row.getPlayer())))
                 .andExpect(status().isOk())
@@ -177,6 +186,13 @@ class RegistrationCancellationIntegrationTest {
         mvc.perform(post(withdraw).with(playerUser(row.getPlayer())).with(csrf())
                         .contentType("application/json").content(version))
                 .andExpect(status().isConflict());
+        row.getPlayer().setActivo(false);
+        players.saveAndFlush(row.getPlayer());
+        mvc.perform(get(base).with(playerUser(row.getPlayer())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("SESSION_REQUIRED"));
         var clubAdmin = Owner.builder().id(9001L).role(OwnerRole.CLUB_ADMIN).build();
         mvc.perform(get(base).with(user(clubAdmin))).andExpect(status().isForbidden());
         mvc.perform(get(base)).andExpect(status().isUnauthorized());
@@ -195,8 +211,14 @@ class RegistrationCancellationIntegrationTest {
         String show = "{\"version\":0,\"shareContacts\":true}";
         mvc.perform(put(path).with(playerUser(player())).with(csrf()).contentType("application/json").content(show))
                 .andExpect(status().isNotFound());
+        mvc.perform(put(path).with(playerUser(row.getPlayer())).with(csrf())
+                        .contentType("application/json").content("{\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
         mvc.perform(put(path).with(playerUser(row.getPlayer())).with(csrf()).contentType("application/json").content(show))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
         assertThat(doubles.getLookingForPartnerPlayers(event.getId()).get(0).getTelefono())
                 .isEqualTo(row.getPlayer().getTelefono());
 
@@ -1228,13 +1250,22 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(booker, partner)) {
             row.setPairBookingId(bookingId);
             row.setPairBookedBy(bookerId);
-            PairTermsService.recordAcceptance(row, offer, bookerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), bookerId, offer.token());
         payments.saveAndFlush(Payment.builder().registration(booker).pairBookingId(bookingId)
                 .amount(new BigDecimal("400")).currency("ARS").status(PaymentStatus.PAID).build());
 
         service.cancelRegistration(tournament.getId(), bookerId, null);
         assertThat(partner.getIsActive()).isTrue();
+        payments.saveAndFlush(Payment.builder().registration(partner).pairBookingId(UUID.randomUUID())
+                .amount(new BigDecimal("900")).currency("ARS").status(PaymentStatus.PAID).build());
+        var foreignCurrency = payments.saveAndFlush(Payment.builder().registration(partner).pairBookingId(bookingId)
+                .amount(new BigDecimal("100")).currency("USD").status(PaymentStatus.PAID).build());
+        assertThatThrownBy(() -> pairTerms.cancellation(tournament.getId(), partnerId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PAIR_PAYMENT_REVIEW_REQUIRED");
+        foreignCurrency.setIsActive(false);
+        payments.saveAndFlush(foreignCurrency);
+
         var quote = pairTerms.cancellation(tournament.getId(), partnerId);
         assertThat(quote.late()).isTrue();
         assertThat(quote.remainingDue()).isEqualByComparingTo("600");
@@ -1254,6 +1285,10 @@ class RegistrationCancellationIntegrationTest {
                         {"remainingDue":600}
                         """));
         assertThat(partner.getIsActive()).isFalse();
+        assertThat(service.confirmPairCancellation(tournament.getId(), partnerId, quote.token()))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .withComparatorForType(Comparator.comparing(OffsetDateTime::toInstant), OffsetDateTime.class)
+                .isEqualTo(quote);
         var mail = new Context(Locale.forLanguageTag("ru"));
         mail.setVariable("pairTerms", offer);
         mail.setVariable("pairWaitlist", false);
@@ -1289,8 +1324,8 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(first, second)) {
             row.setPairBookingId(original);
             row.setPairBookedBy(playerId);
-            PairTermsService.recordAcceptance(row, offer, playerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), playerId, offer.token());
         payments.saveAndFlush(Payment.builder().registration(first).pairBookingId(original)
                 .amount(new BigDecimal("400")).currency("ARS").status(PaymentStatus.PAID).build());
         var quote = pairTerms.cancellation(tournament.getId(), playerId);
@@ -1328,8 +1363,8 @@ class RegistrationCancellationIntegrationTest {
         for (var row : List.of(booker, partner)) {
             row.setPairBookingId(bookingId);
             row.setPairBookedBy(bookerId);
-            PairTermsService.recordAcceptance(row, offer, bookerId, PairTermsService.now());
         }
+        pairTerms.accept(tournament.getId(), bookerId, offer.token());
         var start = PairTermsService.now().minusHours(1);
         tournament.setFechaInicio(start.toLocalDate());
         tournament.setHoraInicio(start.toLocalTime().withNano(0));
@@ -1384,6 +1419,30 @@ class RegistrationCancellationIntegrationTest {
         assertThat(registrations.findById(reserve.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(cancellationHistory.forPlayer(confirmed.getPlayer().getId(),List.of(tournament.getId()))).isEmpty();
         verifyNoInteractions(email);
+    }
+
+    @Test
+    void individualRegistrationRouteUsesTheSameConfirmedAndReserveContract() throws Exception {
+        var event = tournament(1);
+        var first = playerWithPhone();
+        var second = playerWithPhone();
+        String route = "/players/tournaments/" + event.getId() + "/register";
+
+        mvc.perform(post(route).with(playerUser(first)))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/error/403"));
+        mvc.perform(post(route).with(playerUser(first)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.position").value(1));
+        mvc.perform(post(route).with(playerUser(second)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WAITLIST"))
+                .andExpect(jsonPath("$.waitlistPosition").value(1));
+        mvc.perform(post(route).with(playerUser(second)).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
     }
 
     @ParameterizedTest
@@ -1590,6 +1649,23 @@ class RegistrationCancellationIntegrationTest {
         assertThat(current.status()).isEqualTo(ParticipationStatus.PENDING);
         assertThat(current.registrationVersion()).isEqualTo(row.getCancellationVersion());
         assertThat(current.expiresAt()).isEqualTo(participationRequests.findById(next).orElseThrow().getRequestedAt().plusDays(7));
+    }
+
+    @Test
+    void participationApiRechecksActivePlayerBehindExistingPrincipal() throws Exception {
+        var actor = player();
+        var principal = playerUser(actor);
+        String path = "/api/players/me/participation";
+
+        mvc.perform(get(path).with(principal))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        actor.setActivo(false);
+        players.saveAndFlush(actor);
+
+        mvc.perform(get(path).with(principal))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

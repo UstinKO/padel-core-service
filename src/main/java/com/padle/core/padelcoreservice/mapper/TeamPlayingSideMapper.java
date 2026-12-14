@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Team;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import org.mapstruct.*;
 
@@ -9,5 +9,5 @@ public interface TeamPlayingSideMapper {
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "player1PlayingSide", source = "player1.playingSide")
     @Mapping(target = "player2PlayingSide", source = "player2.playingSide")
-    void fill(AmericanoTeam team, @MappingTarget AmericanoTeamDto dto);
+    void fill(Team team, @MappingTarget AmericanoTeamDto dto);
 }

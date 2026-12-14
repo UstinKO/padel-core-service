@@ -19,7 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TeamPlayoffViewControllerWaveSplitTest {
 
-    private final TeamPlayoffViewController controller = new TeamPlayoffViewController(null, new TeamPlayoffReadService(null,null,null,Mappers.getMapper(TeamPlayoffRoundMapper.class)), null, null, null, null, null, null);
+    private final TeamPlayoffReadService readService = new TeamPlayoffReadService(
+            null, null, Mappers.getMapper(TeamPlayoffRoundMapper.class), null);
+    private final TeamPlayoffViewController controller = new TeamPlayoffViewController(
+            null, readService, null, null, null, null, null);
 
     @Test
     void splitsMatchesIntoTwoWaves_sortedByCourtWithinEachWave() {

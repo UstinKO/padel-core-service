@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.config.spa;
 
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerRepository;
@@ -18,6 +20,7 @@ import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -82,6 +85,24 @@ class SpaRoutingDisabledIntegrationTest {
                 .containsPattern("/js/dashboard-event-actions(?:-[a-f0-9]{32})?\\.js")
                 .doesNotContain("id=\"root\"", "id=\"participationRequests\"")
                 .doesNotContainPattern("/js/participation(?:-[a-f0-9]{32})?\\.js");
+    }
+
+    @Test
+    @Transactional
+    void legacyAliasKeepsTheSameViewAndRedirectsOwnerToAdmin() throws Exception {
+        var player = players.save(PlayerPadel.builder()
+                .nombre("Legacy").apellido("Player").email(UUID.randomUUID() + "@example.test")
+                .passwordHash("fixture").nivelJugador(Nivel.C7).preferredLocale("es")
+                .activo(true).emailConfirmado(true).build());
+        var owner = Owner.builder().id(player.getId()).email("owner@example.test")
+                .role(OwnerRole.ORGANIZER).build();
+
+        for (String path : List.of("/players/dashboard", "/legacy/players/dashboard")) {
+            mockMvc.perform(get(path).with(playerUser(player)))
+                    .andExpect(status().isOk())
+                    .andExpect(view().name("players/dashboard"));
+            mockMvc.perform(get(path).with(user(owner))).andExpect(redirectedUrl("/admin"));
+        }
     }
 
     @Test

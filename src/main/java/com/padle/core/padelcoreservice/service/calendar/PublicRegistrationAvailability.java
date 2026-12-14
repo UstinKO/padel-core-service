@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
-import com.padle.core.padelcoreservice.dto.calendar.PublicCalendarFeed.Availability;
+import com.padle.core.web.calendar.PublicCalendarFeed.Availability;
 import java.time.Instant;
 import java.util.Objects;
 

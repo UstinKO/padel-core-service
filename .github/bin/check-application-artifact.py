@@ -2,9 +2,9 @@
 """Проверяет единственного владельца application-классов в исполняемом jar."""
 import argparse
 import io
-import re
-import struct
 import zipfile
+
+from java_classfile import type_references
 
 
 PREFIX = 'com/padle/core/application/'
@@ -12,6 +12,10 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
             for name in ['PublicClub', 'PublicClubQuery', 'ClubReadPort', 'ClubDetails', 'InternalClubReadPort',
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
+REQUIRED.update(PREFIX + 'registration/IndividualRegistrationCommand' + suffix + '.class'
+                for suffix in ('', '$Enrollment'))
+REQUIRED.update(PREFIX + 'registration/PlayerEventOverview' + suffix + '.class'
+                for suffix in ('', '$Action', '$Mode', '$ParticipationAction', '$Event', '$Entry', '$Participation'))
 REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (
     'PreviewDatabaseVerifier', 'PreviewFixtureState', 'PreviewFixtureStorage', 'PreviewFixtureStorage$Player',
     'PlayoffPilotResults'))
@@ -65,13 +69,19 @@ REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'TournamentListDetails', 'TournamentListDetails$Key', 'TournamentListDetails$Details',
     'TournamentAccessLookup', 'TournamentAccessContext', 'TournamentCard', 'TournamentCard$Fields',
     'TournamentCard$Contact', 'TournamentCardStore', 'PlayerTournamentReads',
-    'PlayerTournamentReads$Registration', 'PlayerTournamentReads$TournamentSnapshot'))
+    'PlayerTournamentReads$Registration', 'PlayerTournamentReads$TournamentSnapshot',
+    'TournamentEmailReminders', 'TournamentEmailReminders$Candidate', 'TournamentEmailReminders$Recipient'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
-    'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus'))
+    'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus', 'ClassicMatchData',
+    'ClassicMatches', 'ClassicMatches$NewMatch', 'ClassicMatches$Score', 'ClassicMatches$Result'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
-    'ConductAction', 'ConductSubject', 'ConductSnapshots', 'ConductSnapshots$Target',
+    'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
     'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
+REQUIRED.update(PREFIX + 'conduct/kingofcourt/KingOfCourtConduct' + suffix + '.class' for suffix in (
+    '', '$Event', '$Player', '$Roster', '$Run', '$Round', '$Court', '$Team', '$Result', '$Stats', '$RawStats'))
+REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
+    '', '$Event', '$KingScoreboard', '$KingRound', '$KingCourt', '$KingPlayer', '$KingTeam', '$KingResult', '$MatchLinks'))
 REQUIRED.update(PREFIX + 'conduct/points/' + name + '.class' for name in (
     'AdditionalPoints', 'AdditionalPoints$Scope', 'AdditionalPoints$TournamentState', 'AdditionalPoints$Player',
     'AdditionalPoints$Entry', 'ScoreSheet', 'PointsTotal', 'PointsTotal$Stage'))
@@ -89,10 +99,27 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'SoloRegistrationReminders$FinalReminder', 'PartnerActionTokens',
     'PairReplacementNotices', 'PairReplacementNotices$Notice', 'PairReplacementNotices$NewNotice',
     'SoloRosterOperations', 'SoloRosterOperations$Action', 'SoloRosterOperations$Saved',
-    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History'))
+    'SoloRosterOperations$NewOperation', 'SoloRosterOperations$History',
+    'SoloRosterPayments', 'SoloRosterPayments$Payment',
+    'Payments', 'Payments$Entry', 'Payments$Details', 'Payments$Details$DetailsBuilder',
+    'PairSettlements', 'PairSettlements$Settlement', 'PairSettlements$Cancellation'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
-    'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase'))
+    'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
+    'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',
+    'SoloRosterTeamStore$Pair', 'SoloRosterTeamStore$State'))
+REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class' for suffix in (
+    '', '$PlayerState', '$PlayerState$PlayerStateBuilder', '$RoundState', '$RoundState$RoundStateBuilder',
+    '$MatchState', '$MatchState$MatchStateBuilder', '$PlayerName'))
+REQUIRED.update(PREFIX + 'conduct/playoff/' + name + '.class' for name in (
+    'TeamPlayoffWrites', 'TeamPlayoffParticipants', 'TeamPlayoffState',
+    'TeamPlayoffState$EventState', 'TeamPlayoffState$Participant', 'TeamPlayoffState$RegistrationState',
+    'TeamPlayoffState$TeamState', 'TeamPlayoffState$RoundState', 'TeamPlayoffState$MatchState',
+    'TeamPlayoffState$TeamDraft', 'TeamPlayoffState$RoundDraft', 'TeamPlayoffState$MatchDraft',
+    'TeamPlayoffState$PairMember'))
+REQUIRED.update(PREFIX + 'conduct/playoff/TeamPlayoffReads' + suffix + '.class' for suffix in (
+    '', '$Round', '$Team', '$Player', '$Match', '$TeamSlot'))
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
+    'RoundRobinStorage', 'RoundRobinStorage$Team', 'RoundRobinStorage$Round', 'RoundRobinStorage$Match',
     'RoundRobinReadPort', 'RoundRobinRankingQuery', 'RoundRobinRankingComposer', 'RoundRobinNotFound',
     'RoundRobinReadSet', 'RoundRobinReadSet$Event', 'RoundRobinReadSet$Team', 'RoundRobinReadSet$Player',
     'RoundRobinReadSet$Statistics', 'RoundRobinReadSet$Round', 'RoundRobinReadSet$Match',
@@ -116,47 +143,6 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
 FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
-
-
-def type_references(code):
-    """Читает имена Class и типы descriptor/signature целиком, включая generics/arrays."""
-    try:
-        count = struct.unpack_from('>H', code, 8)[0]
-        index, offset = 1, 10
-        strings, classes = {}, []
-        while index < count:
-            tag = code[offset]
-            offset += 1
-            if tag == 1:
-                length = struct.unpack_from('>H', code, offset)[0]
-                offset += 2
-                if offset + length > len(code):
-                    raise ValueError('Обрезанный constant pool')
-                strings[index] = code[offset:offset + length].decode('utf-8', errors='replace')
-                offset += length
-            elif tag == 7:
-                classes.append(struct.unpack_from('>H', code, offset)[0])
-                offset += 2
-            elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
-                offset += 4
-            elif tag in (5, 6):
-                offset += 8
-                index += 1
-            elif tag in (8, 16, 19, 20):
-                offset += 2
-            elif tag == 15:
-                offset += 3
-            else:
-                raise ValueError('Неизвестный constant pool tag')
-            if offset > len(code):
-                raise ValueError('Обрезанный constant pool')
-            index += 1
-        references = {strings[entry] for entry in classes}
-        for value in strings.values():
-            references.update(re.findall(r'L([A-Za-z_$][\w$]*(?:/[A-Za-z_$][\w$]*)+)', value))
-        return references
-    except (IndexError, KeyError, struct.error) as failure:
-        raise ValueError('Некорректный constant pool') from failure
 
 
 def check_archive(path):

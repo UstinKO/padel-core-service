@@ -1,20 +1,25 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.bracket.ClassicMatchData;
+import com.padle.core.application.conduct.bracket.ClassicMatches;
+import com.padle.core.application.conduct.bracket.ClassicMatches.Result;
+import com.padle.core.application.conduct.bracket.ClassicMatches.Score;
+import com.padle.core.application.conduct.bracket.MatchStatus;
+import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.ranking.RankingService;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.MatchMapper;
-import com.padle.core.persistence.conduct.bracket.Match;
-import com.padle.core.application.conduct.bracket.MatchStatus;
-import com.padle.core.persistence.conduct.bracket.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -22,148 +27,93 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class MatchService {
 
-    private final MatchRepository matchRepository;
+    private final ClassicMatches matches;
     private final MatchMapper matchMapper;
-    private final PlayerService playerService;
+    private final PlayerProfiles playerProfiles;
     private final TournamentService tournamentService;
     private final RankingService rankingService;
 
     @Transactional
     public MatchDto updateMatchResult(Long matchId, MatchDto resultDto) {
-        Match match = matchRepository.findById(matchId)
+        ClassicMatchData match = matches.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Partido no encontrado con ID: " + matchId));
 
-        // Actualizar resultados
-        match.setSet1Equipo1(resultDto.getSet1Equipo1());
-        match.setSet1Equipo2(resultDto.getSet1Equipo2());
-        match.setSet2Equipo1(resultDto.getSet2Equipo1());
-        match.setSet2Equipo2(resultDto.getSet2Equipo2());
-        match.setSet3Equipo1(resultDto.getSet3Equipo1());
-        match.setSet3Equipo2(resultDto.getSet3Equipo2());
-        match.setSuperSetEquipo1(resultDto.getSuperSetEquipo1());
-        match.setSuperSetEquipo2(resultDto.getSuperSetEquipo2());
-
-        // Determinar ganador
-        determinarGanador(match);
-
-        // Calcular puntos totales
-        match.setPuntosEquipo1(calcularPuntosEquipo(match, true));
-        match.setPuntosEquipo2(calcularPuntosEquipo(match, false));
-
-        match.setEstado(MatchStatus.FINALIZADO);
-        match.setFechaFin(java.time.LocalDateTime.now());
-
-        Match updatedMatch = matchRepository.save(match);
-        log.info("Resultado actualizado para partido ID: {}", matchId);
-
-        // Actualizar rankings después del partido
-        actualizarRankingsPostPartido(updatedMatch);
+        Result result = calculateResult(match, matchMapper.toScore(resultDto), LocalDateTime.now());
+        ClassicMatchData updatedMatch = matches.saveResult(matchId, result);
+        updateRankings(updatedMatch);
+        log.info("Обновлён результат матча {}", matchId);
 
         return mapToDtoWithDetails(updatedMatch);
     }
 
-    private void determinarGanador(Match match) {
-        int setsGanadosEquipo1 = 0;
-        int setsGanadosEquipo2 = 0;
-
-        if (match.getSet1Equipo1() != null && match.getSet1Equipo2() != null) {
-            if (match.getSet1Equipo1() > match.getSet1Equipo2()) setsGanadosEquipo1++;
-            else setsGanadosEquipo2++;
+    private static Result calculateResult(ClassicMatchData match, Score score, LocalDateTime finishedAt) {
+        int setsDifference = setOutcome(score.set1Equipo1(), score.set1Equipo2())
+                + setOutcome(score.set2Equipo1(), score.set2Equipo2())
+                + setOutcome(score.set3Equipo1(), score.set3Equipo2())
+                + setOutcome(score.superSetEquipo1(), score.superSetEquipo2());
+        Long winner = match.ganadorId();
+        Long loser = match.perdedorId();
+        if (setsDifference > 0) {
+            winner = match.player1Id();
+            loser = match.player2Id();
+        } else if (setsDifference < 0) {
+            winner = match.player2Id();
+            loser = match.player1Id();
         }
-        if (match.getSet2Equipo1() != null && match.getSet2Equipo2() != null) {
-            if (match.getSet2Equipo1() > match.getSet2Equipo2()) setsGanadosEquipo1++;
-            else setsGanadosEquipo2++;
-        }
-        if (match.getSet3Equipo1() != null && match.getSet3Equipo2() != null) {
-            if (match.getSet3Equipo1() > match.getSet3Equipo2()) setsGanadosEquipo1++;
-            else setsGanadosEquipo2++;
-        }
-        if (match.getSuperSetEquipo1() != null && match.getSuperSetEquipo2() != null) {
-            if (match.getSuperSetEquipo1() > match.getSuperSetEquipo2()) setsGanadosEquipo1++;
-            else setsGanadosEquipo2++;
-        }
-
-        if (setsGanadosEquipo1 > setsGanadosEquipo2) {
-            match.setGanadorId(match.getPlayer1Id());
-            match.setPerdedorId(match.getPlayer2Id());
-        } else if (setsGanadosEquipo2 > setsGanadosEquipo1) {
-            match.setGanadorId(match.getPlayer2Id());
-            match.setPerdedorId(match.getPlayer1Id());
-        }
-        // Si hay empate, se mantiene null y habrá que resolver
+        int firstTotal = total(score.set1Equipo1(), score.set2Equipo1(), score.set3Equipo1(), score.superSetEquipo1());
+        int secondTotal = total(score.set1Equipo2(), score.set2Equipo2(), score.set3Equipo2(), score.superSetEquipo2());
+        return new Result(score, winner, loser, firstTotal, secondTotal, finishedAt);
     }
 
-    private Integer calcularPuntosEquipo(Match match, boolean equipo1) {
-        int puntos = 0;
-        if (equipo1) {
-            puntos += match.getSet1Equipo1() != null ? match.getSet1Equipo1() : 0;
-            puntos += match.getSet2Equipo1() != null ? match.getSet2Equipo1() : 0;
-            puntos += match.getSet3Equipo1() != null ? match.getSet3Equipo1() : 0;
-            puntos += match.getSuperSetEquipo1() != null ? match.getSuperSetEquipo1() : 0;
-        } else {
-            puntos += match.getSet1Equipo2() != null ? match.getSet1Equipo2() : 0;
-            puntos += match.getSet2Equipo2() != null ? match.getSet2Equipo2() : 0;
-            puntos += match.getSet3Equipo2() != null ? match.getSet3Equipo2() : 0;
-            puntos += match.getSuperSetEquipo2() != null ? match.getSuperSetEquipo2() : 0;
+    private static int setOutcome(Integer first, Integer second) {
+        if (first == null || second == null) {
+            return 0;
         }
-        return puntos;
+        // Равный счёт полного сета учитывается в пользу второй стороны.
+        return first > second ? 1 : -1;
     }
 
-    private void actualizarRankingsPostPartido(Match match) {
-        if (match.getGanadorId() == null) return;
+    private static int total(Integer... points) {
+        return Stream.of(points).filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
+    }
 
+    private void updateRankings(ClassicMatchData match) {
+        if (match.ganadorId() == null) {
+            return;
+        }
         var score = matchMapper.toRankingScore(match);
-        rankingService.registrarVictoria(match.getGanadorId(), score);
-        if (match.getPerdedorId() != null) {
-            rankingService.registrarDerrota(match.getPerdedorId(), score);
-        }
+        rankingService.registrarVictoria(match.ganadorId(), score);
+        Optional.ofNullable(match.perdedorId()).ifPresent(loser -> rankingService.registrarDerrota(loser, score));
     }
 
-    private MatchDto mapToDtoWithDetails(Match match) {
+    private MatchDto mapToDtoWithDetails(ClassicMatchData match) {
         MatchDto dto = matchMapper.toDto(match);
+        tournamentService.getTournamentDtoById(match.tournamentId())
+                .ifPresent(tournament -> dto.setTournamentNombre(tournament.getNombre()));
 
-        // Obtener información del torneo
-        tournamentService.getTournamentDtoById(match.getTournamentId())
-                .ifPresent(t -> dto.setTournamentNombre(t.getNombre()));
-
-        // Obtener información de los jugadores
-        if (match.getPlayer1Id() != null) {
-            playerService.getPlayerById(match.getPlayer1Id())
-                    .ifPresent(p -> {
-                        dto.setPlayer1Nombre(p.getNombre());
-                        dto.setPlayer1Apellido(p.getApellido());
-                        dto.setPlayer1NombreCompleto(p.getNombreCompleto());
-                    });
-        }
-        if (match.getPlayer2Id() != null) {
-            playerService.getPlayerById(match.getPlayer2Id())
-                    .ifPresent(p -> {
-                        dto.setPlayer2Nombre(p.getNombre());
-                        dto.setPlayer2Apellido(p.getApellido());
-                        dto.setPlayer2NombreCompleto(p.getNombreCompleto());
-                    });
-        }
-
-        // Nombre del ganador
-        if (match.getGanadorId() != null) {
-            playerService.getPlayerById(match.getGanadorId())
-                    .ifPresent(p -> dto.setGanadorNombre(p.getNombreCompleto()));
-        }
+        Optional.ofNullable(match.player1Id()).flatMap(playerProfiles::findById).ifPresent(player -> {
+            dto.setPlayer1Nombre(player.nombre());
+            dto.setPlayer1Apellido(player.apellido());
+            dto.setPlayer1NombreCompleto(player.getNombreCompleto());
+        });
+        Optional.ofNullable(match.player2Id()).flatMap(playerProfiles::findById).ifPresent(player -> {
+            dto.setPlayer2Nombre(player.nombre());
+            dto.setPlayer2Apellido(player.apellido());
+            dto.setPlayer2NombreCompleto(player.getNombreCompleto());
+        });
+        Optional.ofNullable(match.ganadorId()).flatMap(playerProfiles::findById)
+                .ifPresent(player -> dto.setGanadorNombre(player.getNombreCompleto()));
 
         return dto;
     }
 
     public List<MatchDto> getMatchesByStatus(MatchStatus status) {
-        log.debug("Obteniendo partidos con estado: {}", status);
-        return matchRepository.findByEstado(status).stream()
-                .map(this::mapToDtoWithDetails)
-                .collect(Collectors.toList());
+        log.debug("Поиск матчей со статусом {}", status);
+        return matches.findByStatus(status).stream().map(this::mapToDtoWithDetails).toList();
     }
 
     public List<MatchDto> getUpcomingMatches(int limit) {
-        log.debug("Obteniendo {} próximos partidos", limit);
-        return matchRepository.findUpcomingMatches(limit).stream()
-                .map(this::mapToDtoWithDetails)
-                .collect(Collectors.toList());
+        log.debug("Поиск предстоящих матчей, лимит {}", limit);
+        return matches.findUpcoming(limit).stream().map(this::mapToDtoWithDetails).toList();
     }
 }

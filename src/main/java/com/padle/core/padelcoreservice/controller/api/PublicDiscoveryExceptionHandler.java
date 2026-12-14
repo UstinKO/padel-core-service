@@ -1,6 +1,11 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.exception.PublicDiscoveryException;
+import com.padle.core.web.discovery.PublicDiscoveryException;
+import com.padle.core.web.calendar.PersonalCalendarController;
+import com.padle.core.web.calendar.PublicCalendarController;
+import com.padle.core.web.clubs.PublicClubController;
+import com.padle.core.web.discovery.PublicDiscoveryController;
+import com.padle.core.web.event.PublicEventController;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -20,7 +25,7 @@ import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {PublicDiscoveryController.class, PublicEventController.class,
-        PublicCalendarController.class, PersonalCalendarController.class})
+        PublicCalendarController.class, PersonalCalendarController.class, PublicClubController.class})
 @RequiredArgsConstructor
 public class PublicDiscoveryExceptionHandler {
     private final MessageSource messages;

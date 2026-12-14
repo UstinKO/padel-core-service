@@ -1,5 +1,11 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
+import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
+import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffReads;
+import com.padle.core.persistence.conduct.americano.TeamPlayoffReadMapper;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -12,7 +18,6 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoRoundRepository;
 import com.padle.core.persistence.conduct.americano.AmericanoTeamRepository;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.SoloRosterTeams;
 import com.padle.core.padelcoreservice.service.WebSocketService;
 import org.junit.jupiter.api.Test;
@@ -29,22 +34,19 @@ import static org.mockito.Mockito.mock;
  */
 class TeamPlayoffServiceNivelTest {
 
+    private final TeamPlayoffReadMapper readMapper = Mappers.getMapper(TeamPlayoffReadMapper.class);
+    private final JpaTeamPlayoffReads reads = new JpaTeamPlayoffReads(mock(AmericanoTeamRepository.class), mock(AmericanoRoundRepository.class),
+            mock(AmericanoMatchRepository.class), readMapper);
+    private final TeamPlayoffReadService readService = new TeamPlayoffReadService(reads,
+            Mappers.getMapper(TeamPlayingSideMapper.class), Mappers.getMapper(TeamPlayoffRoundMapper.class), null);
+    private final JpaTeamPlayoffWrites writes = new JpaTeamPlayoffWrites(
+            mock(TournamentRepository.class), mock(PlayerRepository.class), mock(TournamentRegistrationRepository.class), mock(AmericanoTeamRepository.class),
+            mock(AmericanoRoundRepository.class), mock(AmericanoMatchRepository.class),
+            Mappers.getMapper(TeamPlayoffWriteMapper.class), readMapper);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            Mappers.getMapper(TeamPlayingSideMapper.class),
-            mock(TournamentRepository.class),
-            mock(AmericanoTeamRepository.class),
-            mock(AmericanoRoundRepository.class),
-            mock(AmericanoMatchRepository.class),
-            mock(PlayerRepository.class),
-            mock(PlayerService.class),
-            mock(TournamentRegistrationRepository.class),
-            mock(TournamentRegistrations.class),
-            mock(WebSocketService.class),
-            mock(PlayoffMatchingEngine.class),
-            mock(SoloRosterTeams.class),
-            mock(TeamQualificationScheduling.class),
-            mock(TeamPlayoffQuarterFinals.class)
-    );
+            readService, writes, mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
+            mock(WebSocketService.class), mock(PlayoffMatchingEngine.class), mock(SoloRosterTeams.class),
+            mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads);
 
     @Test
     void toDto_ambosJugadoresConNivel_mapeaPlayer1YPlayer2Nivel() {

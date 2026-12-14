@@ -178,6 +178,17 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public List<Profile> findRosterPhoneMatches(String phone, String digits) {
+        return players.findRosterPhoneMatches(phone, digits).stream().map(mapper::toProfile).toList();
+    }
+
+    @Override
+    public List<Profile> findRosterTelegramMatches(String username) {
+        return players.findAllByTelegramUsernameIgnoreCaseAndActivoTrue(username)
+                .stream().map(mapper::toProfile).toList();
+    }
+
+    @Override
     @Transactional
     public void updateContacts(Long id, String phone, String telegram) {
         var player = players.getReferenceById(id);

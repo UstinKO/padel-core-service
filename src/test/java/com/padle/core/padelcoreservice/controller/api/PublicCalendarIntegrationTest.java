@@ -206,6 +206,38 @@ class PublicCalendarIntegrationTest {
     }
 
     @Test
+    void personalMonthKeepsPrivateHeadersAndLocalizedErrors() throws Exception {
+        var current = player();
+        var inside = event(day, LocalTime.NOON, Nivel.C7);
+        var outside = event(LocalDate.of(2026, 12, 14), LocalTime.NOON, Nivel.C7);
+        registration(inside, current, RegistrationStatus.CONFIRMED);
+        registration(outside, current, RegistrationStatus.WAITLIST);
+        String path = "/api/players/me/calendar";
+
+        mvc.perform(request(path).with(playerUser(current)).param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().stringValues("Vary", hasItems("Cookie", "Authorization")))
+                .andExpect(jsonPath("$.registrations.length()").value(1L))
+                .andExpect(jsonPath("$.registrations[0].eventId").value(inside.getId()));
+        mvc.perform(request(path).with(playerUser(current)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrations.length()").value(2L));
+
+        for (String[] translation : List.of(
+                new String[]{"es", "Filtros del catálogo no válidos"},
+                new String[]{"ru", "Некорректные параметры каталога"},
+                new String[]{"en", "Invalid catalogue filters"})) {
+            mvc.perform(request(path).with(playerUser(current)).param("month", "2026-99").param("lang", translation[0]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value("INVALID_CATALOG_FILTER"))
+                    .andExpect(jsonPath("$.detail").value(translation[1]));
+        }
+    }
+
+    @Test
     void movingAnEventUpdatesTheLivePeriodWithoutDuplicate() throws Exception {
         var moving = event(day, LocalTime.NOON, Nivel.C3);
         moving.setFechaInicio(LocalDate.of(2026, 12, 20)); events.flush();

@@ -1,17 +1,15 @@
-name: Выпустить принятую фазу 6 7 декабря
+name: Проверить приёмку фазы хранения к 14 декабря
 on:
   schedule:
-    - cron: '11,41 * 4-7 12 *'
+    - cron: '11,41 * 11-14 12 *'
   workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
-  pull-requests: write
-  actions: write
 
 concurrency:
-  group: phase-six-december-7-release
+  group: phase-six-december-14-acceptance
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Проверить приёмку и запросить штатную выкладку в согласованный день
+      - name: Проверить состав и закрыть принятый раздел
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/bin/phase_six_release.py

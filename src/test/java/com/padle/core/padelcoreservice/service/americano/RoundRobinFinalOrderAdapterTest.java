@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinStandingDto;
-import com.padle.core.persistence.conduct.americano.AmericanoMatch;
-import com.padle.core.persistence.conduct.americano.AmericanoRound;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
+import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import java.util.Arrays;
@@ -68,7 +68,7 @@ class RoundRobinFinalOrderAdapterTest {
     @Test
     void directHelperDoesNotAddPhaseFiltering() {
         var extra = match(3L, 4L, 6, 4, 1);
-        extra.setRound(AmericanoRound.builder().phase(TournamentPhase.QUALIFICATION).build());
+        extra.setRound(Round.builder().phase(TournamentPhase.QUALIFICATION).build());
         assertOrder(RoundRobinRules.finalOrder(circle(1, 2, 3, 4), List.of(extra)),
                 new Long[]{3L, 4L, 1L, 2L}, 1, 2, 3, 4);
     }
@@ -172,12 +172,12 @@ class RoundRobinFinalOrderAdapterTest {
                 .mapToObj(index -> new RoundRobinStandings.Ranked(team(index + 1L, index + 1), places[index])).toList();
     }
 
-    private AmericanoTeam team(Long id, Integer number) {
-        return AmericanoTeam.builder().id(id).teamNumber(number).player2Name("Guest " + id).build();
+    private Team team(Long id, Integer number) {
+        return Team.builder().id(id).teamNumber(number).player2Name("Guest " + id).build();
     }
 
-    private AmericanoMatch match(Long first, Long second, Integer firstScore, Integer secondScore, Integer placement) {
-        return AmericanoMatch.builder().team1Id(first).team2Id(second).team1Score(firstScore).team2Score(secondScore)
+    private Match match(Long first, Long second, Integer firstScore, Integer secondScore, Integer placement) {
+        return Match.builder().team1Id(first).team2Id(second).team1Score(firstScore).team2Score(secondScore)
                 .placementStart(placement).status(AmericanoRoundStatus.COMPLETED).build();
     }
 
