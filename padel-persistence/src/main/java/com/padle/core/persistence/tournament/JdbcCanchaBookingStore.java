@@ -86,7 +86,9 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
                 JOIN cancha_booking_pilot_publications p ON p.event_id=c.event_id AND p.revision=c.revision
                 WHERE p.event_id=:event AND p.player_id=:player ORDER BY p.revision DESC LIMIT 1
                 """, Map.of("event", eventId, "player", playerId), (rs, row) -> configuration(rs, eventId))
-                .stream().findFirst().or(() -> configuration(eventId));
+                .stream().findFirst().map(pilot -> configuration(eventId)
+                        .filter(global -> global.revision() >= pilot.revision()).orElse(pilot))
+                .or(() -> configuration(eventId));
     }
 
     private Configuration configuration(ResultSet rs, long eventId) throws SQLException {
@@ -265,6 +267,16 @@ public class JdbcCanchaBookingStore implements CanchaBookingStore {
     public List<Cycle> cycles(long eventId) {
         return jdbc.query("SELECT * FROM cancha_booking_cycles WHERE event_id=:event ORDER BY registered_at,registration_id,registration_version",
                 Map.of("event", eventId), (rs, row) -> cycle(rs));
+    }
+
+    @Override
+    public List<Cycle> activeCyclesForPlayer(long playerId) {
+        return jdbc.query("""
+                SELECT c.* FROM cancha_booking_cycles c JOIN tournament_registrations_db r
+                  ON r.id=c.registration_id AND r.cancellation_version=c.registration_version
+                WHERE c.player_id=:player AND r.player_id=:player AND r.is_active AND c.cancelled_at IS NULL
+                ORDER BY c.starts_at,c.registration_id
+                """, Map.of("player", playerId), (rs, row) -> cycle(rs));
     }
 
     @Override

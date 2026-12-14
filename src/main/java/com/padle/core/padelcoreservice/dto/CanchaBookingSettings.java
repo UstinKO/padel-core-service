@@ -18,6 +18,9 @@ public final class CanchaBookingSettings {
                         @NotNull @Size(min = 2, max = 2) List<@NotNull @Valid Tariff> tariffs,
                         @NotNull @Valid Offer offer) { }
 
+    public record Publication(@Min(1) long revision, @NotNull Instant startsAt,
+                              @NotBlank @Size(max = 100) String timeZone) { }
+
     public record Tariff(@NotBlank String code,
                          @NotNull @DecimalMin("0") @DecimalMax("99999999.99") @Digits(integer = 8, fraction = 2) BigDecimal amount,
                          boolean active) { }
@@ -28,5 +31,6 @@ public final class CanchaBookingSettings {
                         @NotNull Set<@NotNull Channel> channels, @NotNull Set<@NotBlank String> tariffCodes) { }
 
     public record View(long eventId, String eventName, String timeZone, boolean saved, long publishedRevision,
-                       Input input, Instant deadline, Instant calculatedAt, List<Price> prices, List<Price> webPrices) { }
+                       Input input, Instant deadline, Instant calculatedAt, List<Price> prices, List<Price> webPrices,
+                       boolean publishAvailable) { }
 }

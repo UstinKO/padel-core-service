@@ -27,3 +27,29 @@ calculatedAt, prices (Telegram), webPrices (сайт). Каждый Price сод
 с новым мероприятием из поля формы canchaBookingCopySourceId после проверки прав
 источника. Относительный срок переносится, абсолютный сбрасывается в выключенные
 48 часов. Подробности: [спецификация](../../specs/features/LFPT-1906-cancha-booking-settings.md).
+
+
+## Запись на сайте
+
+- GET /api/tournaments/{eventId}/booking-prices — опубликованные тарифы и допуск;
+  анонимно без личных цен, игроку только его текущая стоимость.
+- POST /players/tournaments/{eventId}/booking-review — PLAYER, CSRF, JSON
+  {tariffCode: THREE_HOURS|FIVE_HOURS}; серверные token/expiresAt/price/status.
+- POST /players/tournaments/{eventId}/booking-confirm — PLAYER, CSRF, JSON {token};
+  повторная проверка и прежняя транзакция записи. Ответ success/status/position/
+  waitlistPosition/registrationPrice; чужой, старый либо изменившийся просмотр
+  получает CANCHA_BOOKING_CHANGED (409), недоступный сценарий — 422.
+- GET /players/booking-prices — PLAYER, только свои активные текущие выбранные цены.
+- GET /api/admin/tournaments/{eventId}/booking-prices — прежние управляющие роли
+  и право на конкретное событие; текущие тарифы отдельно от оплаты.
+
+Везде Cache-Control: no-store. Клиент не передаёт доверенные цену, playerId или
+канал. Автоматического повтора подтверждения нет. Неперсональные цены не содержат
+имён и контактов; собственные суммы не выдаются другому игроку.
+
+POST /api/admin/tournaments/{eventId}/booking-settings/publish принимает
+revision/startsAt/timeZone, требует прежних прав и CSRF. Публикуется только
+сохранённое содержимое без включённой скидки; новая publishedRevision увеличивается.
+Изменившийся снимок — BOOKING_SETTINGS_CONFLICT (409), неподходящие условия — 422.
+publishAvailable в чтении редактора указывает готовность сайта и общего тарифа
+Telegram. Новые флаги или API не включают автоматические сообщения.
