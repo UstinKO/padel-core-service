@@ -1,7 +1,7 @@
 # LFPT-1894: Feature границы хранения фазы 6 — убрать тип игрока из трёх контроллеров
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1894](https://github.com/UstinKO/padel-core-service/issues/1894). Остаток [#1051](https://github.com/UstinKO/padel-core-service/issues/1051), [#1443](https://github.com/UstinKO/padel-core-service/issues/1443) и [#1446](https://github.com/UstinKO/padel-core-service/issues/1446).

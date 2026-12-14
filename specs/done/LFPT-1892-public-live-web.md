@@ -1,7 +1,7 @@
 # LFPT-1892: Feature публичное табло — выделить HTTP и подписки WebSocket
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1892](https://github.com/UstinKO/padel-core-service/issues/1892). Родитель #1889, зависимость #1891.

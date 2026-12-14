@@ -1,7 +1,7 @@
 # LFPT-1632: Feature многомодульный монолит, фаза 6 — выделить операции оплаты, расчёта и условий пары
 
 ## Статус
-approved
+done
 
 ## Источник
 [Issue #1632](https://github.com/UstinKO/padel-core-service/issues/1632). Техническая постановка без отдельного клиентского запроса. Родительская задача [#1446](https://github.com/UstinKO/padel-core-service/issues/1446), предшественник [#1629](https://github.com/UstinKO/padel-core-service/issues/1629).

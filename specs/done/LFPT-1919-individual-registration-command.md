@@ -1,7 +1,7 @@
 # LFPT-1919: Feature индивидуальная запись — выделить сценарий записи и продвижения резерва
 
 ## Статус
-approved
+done
 
 ## Источник
 [Задача #1919](https://github.com/UstinKO/padel-core-service/issues/1919), родитель #1900. Зависимость #1916 принята через #1917. [Порты хранения #1629](LFPT-1629-individual-registration-storage.md).

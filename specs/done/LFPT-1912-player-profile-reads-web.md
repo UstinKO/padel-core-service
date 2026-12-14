@@ -1,7 +1,7 @@
 # LFPT-1912: Feature профиль игрока — перенести чтение API и страницы в padel-web
 
 ## Статус
-approved
+done
 
 ## Источник
 [Задача #1912](https://github.com/UstinKO/padel-core-service/issues/1912), родитель #1900. Зависимость #1909 включена в релиз через #1910.
