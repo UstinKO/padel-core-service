@@ -22,7 +22,6 @@ import org.springframework.core.env.Profiles;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import com.padle.core.padelcoreservice.security.JwtAuthenticationFilter;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
-import com.padle.core.padelcoreservice.security.RequestIdFilter;
 import com.padle.core.padelcoreservice.security.TournamentLogin;
 import com.padle.core.padelcoreservice.security.oauth2.CustomOAuth2UserService;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2AppLoginOriginFilter;
@@ -87,7 +86,6 @@ public class SecurityConfig {
     private final OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> authorizationCodeTokenResponseClient;
     private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
     private final RateLimitFilter rateLimitFilter;
-    private final RequestIdFilter requestIdFilter;
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
     private final RememberMeServices rememberMeServices;
     private final OAuth2AppLoginOriginFilter oAuth2AppLoginOriginFilter;
@@ -304,10 +302,6 @@ public class SecurityConfig {
                 .addFilterAfter(new LegacyPlayerSessionFilter(playerSessions), SecurityContextHolderFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                // requestId должен быть в MDC уже на этапе rate-limit предупреждений —
-                // регистрируем после rateLimitFilter (чтобы его позиция в реестре уже была известна),
-                // но "before", чтобы RequestIdFilter реально выполнялся раньше по цепочке.
-                .addFilterBefore(requestIdFilter, RateLimitFilter.class)
                 // Должен успеть записать в сессию признак "вход из 1Padel.App"
                 // до того, как Spring Security перенаправит на Google.
                 .addFilterBefore(oAuth2AppLoginOriginFilter, OAuth2AuthorizationRequestRedirectFilter.class)
