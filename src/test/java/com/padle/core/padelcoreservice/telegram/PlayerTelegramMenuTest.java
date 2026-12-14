@@ -5,7 +5,7 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos;
+import com.padle.core.application.registration.PlayerParticipation;
 import com.padle.core.application.registration.PlayerEventOverview;
 import com.padle.core.application.registration.PlayerEventOverview.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
@@ -168,7 +168,7 @@ class PlayerTelegramMenuTest {
 
     @Test void confirmationUsesExistingRequestAndStaleOrChangedSessionCannotAct() {
         when(participation.confirmTelegram(requestId, player.getId(), start.toEpochSecond())).thenReturn(
-                new ParticipationDtos.Review(requestId, 10L, "Fixture event", "Fixture Player",
+                new PlayerParticipation.Review(requestId, 10L, "Fixture event", "Fixture Player",
                         ParticipationStatus.CONFIRMED, false, false, false, false, false));
         click("confirm", action("c"));
         verify(participation).confirmTelegram(requestId, player.getId(), start.toEpochSecond());

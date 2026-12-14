@@ -17,7 +17,7 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.marketing.MarketingReportService;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.RequestSummary;
+import com.padle.core.application.registration.PlayerParticipation.RequestSummary;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
@@ -50,6 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -1743,6 +1744,81 @@ class RegistrationCancellationIntegrationTest {
 
         mvc.perform(get(path).with(principal))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void participationApiPreservesOwnershipAndRespondsOnlyForTheCurrentCycle() throws Exception {
+        var event = tournament(1);
+        var row = registration(event, RegistrationStatus.CONFIRMED);
+        var player = row.getPlayer();
+        var other = player();
+        var now = OffsetDateTime.now();
+        var previous = requestStore.open(row.getId(), null, Trigger.RESERVE, now).orElseThrow();
+        row.setCancellationVersion(1L);
+        entities.flush();
+        var current = requestStore.open(row.getId(), null, Trigger.REPLACEMENT, now).orElseThrow();
+        String base = "/api/players/me/participation/";
+        String confirmation = "{\"decision\":\"CONFIRM\"}";
+        RequestPostProcessor client = request -> {
+            request.setRemoteAddr("198.18.132.20");
+            return request;
+        };
+
+        mvc.perform(post(base + current).with(client).with(playerUser(other)).with(csrf())
+                        .contentType("application/json").content(confirmation))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("PARTICIPATION_REQUEST_NOT_FOUND"));
+        mvc.perform(post(base + previous).with(client).with(playerUser(player)).with(csrf())
+                        .contentType("application/json").content(confirmation))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outdated").value(true))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        assertThat(requestStore.findById(current).orElseThrow().status()).isEqualTo(ParticipationStatus.PENDING);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(base + current).with(client).with(playerUser(player)).with(csrf())
+                            .contentType("application/json").content(confirmation))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.requestId").value(current.toString()))
+                    .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        }
+        assertThat(requestStore.findById(previous).orElseThrow().status()).isEqualTo(ParticipationStatus.PENDING);
+        verifyNoInteractions(email);
+    }
+
+    @Test
+    void replacementSearchApiAcceptsOnlyTheRemainingPlayerAndAValidatedBody() throws Exception {
+        var event = tournament(1);
+        event.setModalidad(Modalidad.DOBLES);
+        var leaving = registration(event, RegistrationStatus.CONFIRMED);
+        var remaining = registration(event, RegistrationStatus.CONFIRMED);
+        pair(leaving, remaining);
+        service.cancelRegistration(event.getId(), leaving.getPlayer().getId(), null);
+        var player = remaining.getPlayer();
+        String path = "/api/players/me/tournaments/" + event.getId() + "/replacement-search";
+        RequestPostProcessor client = request -> {
+            request.setRemoteAddr("198.18.132.21");
+            return request;
+        };
+
+        mvc.perform(put(path).with(client).with(playerUser(leaving.getPlayer())).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PARTICIPATION_REQUEST_NOT_FOUND"));
+        mvc.perform(put(path).with(client).with(playerUser(player)).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        for (boolean enabled : List.of(true, false)) {
+            mvc.perform(put(path).with(client).with(playerUser(player)).with(csrf())
+                            .contentType("application/json").content("{\"enabled\":" + enabled + "}"))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
+            assertThat(registrations.findById(remaining.getId()).orElseThrow().isReplacementSearch()).isEqualTo(enabled);
+        }
+        assertThat(remaining.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
     }
 
     @Test

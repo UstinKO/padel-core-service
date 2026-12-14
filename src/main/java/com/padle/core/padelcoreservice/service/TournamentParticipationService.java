@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.*;
+import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
+import com.padle.core.application.registration.PlayerParticipation.RequestSummary;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
@@ -60,6 +62,9 @@ public class TournamentParticipationService {
         return requests.findCurrentForActor(actorId).stream().map(this::context)
                 .filter(entry -> entry.canActFor(actorId));
     }
+
+    public record OrganizerStatus(Long registrationId, Long playerId, String playerName,
+                                  ParticipationStatus participationStatus, boolean replacementNeeded) {}
 
     public List<OrganizerStatus> organizerStatus(long tournamentId, Owner owner) {
         access.assertCanManageTournament(owner, tournamentId);

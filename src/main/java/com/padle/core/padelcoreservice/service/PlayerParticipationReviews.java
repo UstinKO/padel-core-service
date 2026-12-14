@@ -8,7 +8,7 @@ import com.padle.core.application.registration.PlayerEventRegistrations;
 import com.padle.core.application.registration.PlayerEventRegistrations.ReviewRegistration;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

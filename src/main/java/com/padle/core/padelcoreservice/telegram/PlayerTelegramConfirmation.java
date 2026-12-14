@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Message;

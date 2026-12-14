@@ -13,6 +13,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
     'player/IndividualRegistrationController',
+    'player/PlayerParticipationController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
@@ -22,6 +23,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
     'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
     'player/PlayerEventsController$Withdrawal', 'player/PlayerEventsController$ContactVisibility',
+    'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
 )}
@@ -29,6 +31,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
     'controller/api/PlayerEventsController', 'dto/PlayerEvents',
+    'controller/api/ParticipationController', 'dto/ParticipationDtos$Review', 'dto/ParticipationDtos$RequestSummary',
     'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',

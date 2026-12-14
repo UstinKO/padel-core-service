@@ -246,6 +246,10 @@ email-flow (`POST /confirm`) остаётся только как легаси-�
 
 ## Ответ после резерва или замены (LFPT-0760)
 
+Личные REST-маршруты обслуживает `PlayerParticipationController` в `padel-web`.
+Адаптер bootstrap повторно проверяет действующий профиль и передаёт действие в
+`TournamentParticipationService`, который также обслуживает ссылку из письма и Telegram.
+
 - `GET /api/players/me/participation` — запросы игрока и доступные ему запросы за гостевого партнёра.
 - `GET /api/players/me/participation/{id}` — текущий статус и допустимые действия из кабинета.
 - `POST /api/players/me/participation/{id}` с `{"decision":"CONFIRM"}` или `{"decision":"DECLINE"}` — ответ авторизованного игрока. Повтор возвращает сохранённое состояние.
