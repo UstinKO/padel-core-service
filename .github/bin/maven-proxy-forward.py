@@ -1,6 +1,8 @@
 """Доставляет запросы к Maven Central по ограниченному SSH-каналу."""
 
+from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import closing
 import os
 import shutil
 import socketserver
@@ -8,8 +10,6 @@ import ssl
 import subprocess
 import sys
 import threading
-import urllib.error
-import urllib.request
 
 
 class SshConnection(socketserver.BaseRequestHandler):
@@ -29,9 +29,6 @@ class SshListener(socketserver.ThreadingTCPServer):
 
 class CentralRequest(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    upstream = "http://127.0.0.1:18882"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
     def do_GET(self):
         self.forward()
 
@@ -44,26 +41,26 @@ class CentralRequest(BaseHTTPRequestHandler):
             return
         headers = {key: self.headers[key] for key in ("Range", "If-Modified-Since", "If-None-Match")
                    if key in self.headers}
-        request = urllib.request.Request(self.upstream + self.path, method=self.command, headers=headers)
-        try:
-            response = self.opener.open(request, timeout=30)
-        except urllib.error.HTTPError as error:
-            response = error
-        except OSError:
-            self.send_error(502)
-            return
-        with response:
-            self.send_response(response.status)
-            for key, value in response.headers.items():
-                if key.lower() in {"content-type", "content-length", "content-range", "etag",
-                                    "last-modified", "retry-after", "x-maven-cache"} or key.lower().startswith("x-checksum-"):
-                    self.send_header(key, value)
-            if "Content-Length" not in response.headers:
-                self.send_header("Connection", "close")
-                self.close_connection = True
-            self.end_headers()
-            if self.command == "GET":
-                shutil.copyfileobj(response, self.wfile)
+        headers["Accept-Encoding"] = "identity"
+        with closing(HTTPConnection("127.0.0.1", 18882, timeout=30)) as upstream:
+            try:
+                upstream.request(self.command, self.path, headers=headers)
+                response = upstream.getresponse()
+            except OSError:
+                self.send_error(502)
+                return
+            with response:
+                self.send_response(response.status)
+                for key, value in response.getheaders():
+                    if key.lower() in {"content-type", "content-length", "content-encoding", "content-range", "etag",
+                                        "last-modified", "retry-after", "x-maven-cache"} or key.lower().startswith("x-checksum-"):
+                        self.send_header(key, value)
+                if response.getheader("Content-Length") is None:
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                self.end_headers()
+                if self.command == "GET":
+                    shutil.copyfileobj(response, self.wfile)
 
     def log_message(self, *_):
         pass
