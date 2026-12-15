@@ -63,8 +63,14 @@ public final class TelegramModels {
         public static Button action(String text, String data) { return new Button(text, null, data); }
     }
     public record Keyboard(@JsonProperty("inline_keyboard") List<List<Button>> rows) {}
+    public record Entity(String type, int offset, int length) {}
     public record Send(@JsonProperty("chat_id") long chatId, String text,
-                       @JsonProperty("reply_markup") Keyboard keyboard) {}
+                       @JsonProperty("reply_markup") Keyboard keyboard,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Entity> entities) {
+        public Send(long chatId, String text, Keyboard keyboard) {
+            this(chatId, text, keyboard, List.of());
+        }
+    }
     public record Acknowledge(@JsonProperty("callback_query_id") String id, String text) {}
     public record EditKeyboard(@JsonProperty("chat_id") long chatId,
                                @JsonProperty("message_id") long messageId,

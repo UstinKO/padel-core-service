@@ -168,7 +168,8 @@ public class PlayerTelegramBookings {
         }
         var navigation = List.of(List.of(Button.link(messages.text("view", locale), eventUrl(event))),
                 List.of(button("booking.open", locale, "b:home"), button("menu.home", locale, "m:home")));
-        send(key, userId, body, Stream.concat(actions.stream(), navigation.stream()).toList());
+        delivery.sendOnce(key, null, null, userId, body, Stream.concat(actions.stream(), navigation.stream()).toList(),
+                tariffs.offerEntities(body, event, review.player().id(), choices, locale));
     }
 
     private List<List<Button>> registrationButtons(PlayerTelegramBookingService.Review review, Locale locale) {
@@ -249,11 +250,12 @@ public class PlayerTelegramBookings {
         String body = description(review.event(), locale, true) + "\n\n"
                 + tariffs.reviewSummary(review.event(), review.player().id(), priced.choice(), review.waitlist(), locale) + "\n\n"
                 + messages.text(review.waitlist() ? "booking.tariff.reserveHelp" : "booking.tariff.review", locale);
-        send(key, userId, body, List.of(
+        delivery.sendOnce(key, null, null, userId, body, List.of(
                 List.of(Button.action(messages.text(review.waitlist() ? "booking.joinReserve" : "booking.tariff.register",
                         locale, tariffs.amount(priced.choice().quote().price())), priced.actionData())),
                 List.of(button("booking.tariff.change", locale, "b:v:" + Long.toString(eventId, 36))),
-                List.of(Button.link(messages.text("view", locale), eventUrl(review.event())))));
+                List.of(Button.link(messages.text("view", locale), eventUrl(review.event())))),
+                tariffs.offerEntities(body, review.event(), review.player().id(), List.of(priced.choice()), locale));
     }
 
     private void registerTariff(String key, Callback callback, Locale locale, String[] parts, long playerId) {

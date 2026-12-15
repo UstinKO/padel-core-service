@@ -11,6 +11,7 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.Entity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -87,16 +88,35 @@ public class PlayerTelegramTariffs {
                 + (hasOffer(price) ? "\n" + afterPrice(event, price, locale) : "");
     }
 
+    public List<Entity> offerEntities(String text, Event event, long playerId, List<Choice> choices, Locale locale) {
+        if (!earlyPrice.allows(playerId)) return List.of();
+        return choices.stream().map(choice -> choice.quote().price()).filter(this::hasOffer).findFirst()
+                .map(price -> {
+                    String title = offerTitle(price, locale);
+                    String until = offerUntil(event, price, locale);
+                    int start = text.lastIndexOf(offerHeader(event, price, locale));
+                    return start < 0 ? List.<Entity>of() : List.of(
+                            new Entity("bold", start, title.length()),
+                            new Entity("bold", start + title.length() + 2, until.length()));
+                }).orElse(List.of());
+    }
+
     private String offerHeader(Event event, Price price, Locale locale) {
         var deadline = price.offerDeadline().atZone(EventSchedule.zone(event.timeZone()));
         String zoneKey = EventSchedule.DEFAULT_ZONE.equals(deadline.getZone().getId())
                 ? "booking.tariff.early.buenosAires" : "booking.tariff.early.eventZone";
         String offset = deadline.getOffset().getTotalSeconds() == 0 ? "UTC" : "UTC" + deadline.getOffset().getId();
         String zone = messages.text(zoneKey, locale, offset);
+        return offerTitle(price, locale) + "\n\n" + offerUntil(event, price, locale) + "\n" + zone;
+    }
+
+    private String offerTitle(Price price, Locale locale) {
         return messages.text("booking.tariff.early.header", locale,
-                NumberFormat.getNumberInstance(locale).format(price.discountPercentage()))
-                + "\n" + messages.text("booking.tariff.early.until", locale, deadline(event, price, locale))
-                + "\n" + zone;
+                NumberFormat.getNumberInstance(locale).format(price.discountPercentage()));
+    }
+
+    private String offerUntil(Event event, Price price, Locale locale) {
+        return messages.text("booking.tariff.early.until", locale, deadline(event, price, locale));
     }
 
     private String afterPrice(Event event, Price price, Locale locale) {
