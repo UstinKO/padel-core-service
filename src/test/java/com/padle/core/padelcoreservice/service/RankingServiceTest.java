@@ -130,7 +130,7 @@ class RankingServiceTest {
                 .set2Equipo2(3)
                 .build();
 
-        MatchDto updated = matchService.updateMatchResult(match.getId(), resultDto);
+        MatchDto updated = matchService.updateMatchResult(match.getTournamentId(), match.getId(), resultDto);
         assertThat(updated.getResultadoString()).isEqualTo("6-2, 6-3");
         entityManager.flush();
         entityManager.clear();
