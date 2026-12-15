@@ -300,7 +300,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 |-------|-----|------|----------|
 | `GET` | `/admin/tournaments/{tournamentId}/matches` | ADMIN | Показать сетку или выбор игроков для её генерации. |
 | `POST` | `/admin/tournaments/{tournamentId}/matches/generate` | ADMIN | Сгенерировать первоначальную сетку матчей на основе списка игроков. |
-| `POST` | `/admin/tournaments/{tournamentId}/matches/{matchId}` | ADMIN | Обновить результат матча. Автоматически продвигает победителя в следующий раунд. |
+| `POST` | `/admin/tournaments/{tournamentId}/matches/{matchId}` | ADMIN | Обновить результат матча этого турнира. После записи продвигает переданного формой победителя в следующую встречу при наличии свободного места. |
 
 ---
 

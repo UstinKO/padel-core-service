@@ -3,7 +3,6 @@ package com.padle.core.padelcoreservice.mapper;
 import com.padle.core.application.conduct.bracket.ClassicMatchData;
 import com.padle.core.application.conduct.bracket.ClassicMatches.Score;
 import com.padle.core.application.conduct.bracket.MatchStatus;
-import com.padle.core.application.ranking.ClassicMatchScore;
 import com.padle.core.padelcoreservice.dto.BracketMatchDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import org.mapstruct.Mapper;
@@ -33,8 +32,6 @@ public interface MatchMapper {
     BracketMatchDto toBracketDto(ClassicMatchData match);
 
     Score toScore(MatchDto dto);
-
-    ClassicMatchScore toRankingScore(ClassicMatchData match);
 
     default String formatResult(ClassicMatchData match) {
         return formatSet("", match.set1Equipo1(), match.set1Equipo2())
