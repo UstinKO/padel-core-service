@@ -17,6 +17,7 @@ import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramPaymentProperties;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -93,6 +94,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired CanchaBookingStore prices;
     @MockitoBean PlayerTelegramTariffProperties tariffProperties;
     @MockitoBean PlayerTelegramEarlyPriceProperties earlyPrice;
+    @MockitoBean PlayerTelegramPaymentProperties paymentProperties;
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
     @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
@@ -1040,6 +1042,45 @@ class PlayerTelegramMenuIntegrationTest {
         when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
         click(view);
         assertThat(last().text()).contains(hint);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3,false,30000,18", "5,false,40000,24", "3,true,28500,17", "5,true,38000,22.5"})
+    void newFixedTariffBookingShowsPersonalPaymentDetailsAndTheExistingReceiptAction(String selector, boolean early,
+            String amount, String usdt) {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = early ? new CanchaBookingPricing.Offer(true, new BigDecimal("5"), null,
+                Instant.now().plusSeconds(3600), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS)) : CanchaBookingPricing.Offer.disabled();
+        enableTariffs(event, player, offer, false);
+        when(paymentProperties.allows(event.getOwnerId(), player.getId())).thenReturn(true);
+        when(paymentProperties.bankAlias()).thenReturn("fixture.alias");
+        when(paymentProperties.bybitUid()).thenReturn("000111");
+        when(paymentProperties.usdt(any())).thenReturn(java.util.Optional.of(new BigDecimal(usdt)));
+        when(receiptProperties.pilotPlayerId()).thenReturn(player.getId());
+        when(receiptProperties.pilotTournamentId()).thenReturn(event.getId());
+        connect(player);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        assertThat(last().text()).doesNotContain("fixture.alias", "Bybit ID");
+        String register = buttonStarting("b:q:").callbackData();
+        click(register);
+        assertThat(last().text()).contains("основной состав", "fixture.alias", "Bybit ID: 000111", usdt.replace('.', ',') + " USDT");
+        assertThat(last().text().replaceAll("[\\s\\p{Z}]+", "")).contains(amount + "ARS");
+        var registration = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(registration.getId(), registration.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo(amount);
+        assertThat(cycle.price().currency()).isEqualTo("ARS");
+        assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
+        String upload = buttonStarting("r:").callbackData();
+        assertThat(upload).isEqualTo("r:" + Long.toString(registration.getId(), 36) + ":" + Long.toString(registration.getCancellationVersion(), 36));
+        click(register);
+        assertThat(last().text()).contains("уже записан").doesNotContain("fixture.alias", "Bybit ID");
+        click(upload);
+        assertThat(last().text()).contains("Отправь фото или PDF чека");
+        assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+        assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
     }
 
     private void enableTariffs(Tournament event, PlayerPadel player, CanchaBookingPricing.Offer offer, boolean draft) {
