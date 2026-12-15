@@ -20,6 +20,8 @@ class RoutingTest(unittest.TestCase):
             "docs/weekly-releases.md": {"docs"},
             "specs/features/feature.md": {"docs"},
             "docs/frontend-react/contract/openapi.json": {"contract"},
+            "docs/frontend-react/contract/README.md": {"docs"},
+            "padel-api-contract/src/main/openapi/public.openapi.json": {"contract"},
             "padel-api-contract/src/main/resources/api.yml": {"backend", "contract"},
             "automation/openapi-probe/verify.py": {"automation", "contract"},
             "automation/telegram-relay/test_worker.py": {"automation"},

@@ -27,7 +27,9 @@ def path_scopes(path):
         "src/main/resources/templates/email/"
     ):
         return {"frontend", "web"}
-    if path.startswith("docs/frontend-react/contract/"):
+    if path.startswith("docs/frontend-react/contract/") and path.endswith(".md"):
+        return {"docs"}
+    if path.startswith(("docs/frontend-react/contract/", "padel-api-contract/src/main/openapi/")):
         return {"contract"}
     if path.startswith("padel-api-contract/"):
         return {"contract", "backend"}
