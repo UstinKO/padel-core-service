@@ -57,6 +57,11 @@ REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
     'ReceiptStorage', 'ReceiptData', 'ReceiptData$State', 'ReceiptData$Receipt', 'ReceiptData$Upload',
     'ReceiptData$File', 'ReceiptData$RegistrationRef', 'ReceiptData$Player', 'ReceiptData$Registration'))
+REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
+    'ReceiptReview', 'ReceiptReview$Outcome', 'ReceiptReview$RegistrationCycle', 'ReceiptReview$Unavailable', 'ReceiptWindow'))
+REQUIRED.update(PREFIX + 'registration/ManualPaymentCommands' + suffix + '.class' for suffix in (
+    '', '$Update', '$Confirmation', '$MissingPaymentData', '$ReceiptPaymentConflict'))
+REQUIRED.add(PREFIX + 'tournament/EventTiming.class')
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PlayerDirectory', 'PlayerDirectory$Page', 'PlayerSidePreferences', 'PlayerSidePreferences$State',

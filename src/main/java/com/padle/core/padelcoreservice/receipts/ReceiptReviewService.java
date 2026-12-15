@@ -1,29 +1,36 @@
 package com.padle.core.padelcoreservice.receipts;
 
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
+import com.padle.core.application.receipts.ReceiptData.File;
+import com.padle.core.application.receipts.ReceiptData.Player;
+import com.padle.core.application.receipts.ReceiptData.Receipt;
+import com.padle.core.application.receipts.ReceiptData.State;
+import com.padle.core.application.receipts.ReceiptReview;
 import com.padle.core.application.receipts.ReceiptStorage;
-import com.padle.core.padelcoreservice.service.PaymentService;
+import com.padle.core.application.registration.ManualPaymentCommands;
+import com.padle.core.application.registration.ManualPaymentCommands.Confirmation;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramDelivery;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramMessages;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReceiptReviewService {
     private final TournamentAccessService access;
-    private final ReceiptStore store;
-    private final ReceiptRegistrations registrations;
-    private final PaymentService payments;
+    private final ReceiptReview reviews;
     private final ReceiptStorage storage;
     private final PlayerTelegramStore connections;
     private final PlayerTelegramDelivery delivery;
@@ -31,58 +38,43 @@ public class ReceiptReviewService {
 
     public List<Receipt> list(Owner owner, long tournament) {
         access.assertCanManageTournament(owner, tournament);
-        return store.list(tournament);
+        return reviews.list(tournament);
     }
 
     public File file(Owner owner, long tournament, UUID id) {
         access.assertCanManageTournament(owner, tournament);
-        store.require(tournament, id, false);
-        return store.file(id).orElseThrow(ReceiptRegistrations::unavailable);
-    }
-
-    @Transactional
-    public Receipt accept(Owner owner, long tournament, UUID id, Accept decision) {
-        var receipt = lock(owner, tournament, id);
-        if (receipt.state() == State.ACCEPTED) {
-            return receipt;
-        }
-        pending(receipt);
-        var row = registrations.require(receipt.registrationId(), receipt.playerId(), receipt.registrationVersion());
-        long paymentId = payments.confirmReceiptPayment(row.id(), decision, owner.getId());
-        store.review(id, State.ACCEPTED, owner.getId(), paymentId, null);
-        notifyPlayer(tournament, store.require(tournament, id, false));
-        return store.require(tournament, id, false);
-    }
-
-    @Transactional
-    public Receipt reject(Owner owner, long tournament, UUID id, Reject decision) {
-        var receipt = lock(owner, tournament, id);
-        if (receipt.state() == State.REJECTED) {
-            return receipt;
-        }
-        pending(receipt);
-        String reason = decision.reason().strip();
-        if (reason.isEmpty() || reason.length() > 500) {
+        try {
+            return reviews.file(tournament, id);
+        } catch (ReceiptReview.Unavailable failure) {
             throw ReceiptRegistrations.unavailable();
         }
-        store.review(id, State.REJECTED, owner.getId(), null, reason);
-        notifyPlayer(tournament, store.require(tournament, id, false));
-        return store.require(tournament, id, false);
     }
 
-    private Receipt lock(Owner owner, long tournament, UUID id) {
+    @Transactional
+    public Receipt accept(Owner owner, long tournament, UUID id, Confirmation decision) {
         access.assertCanManageTournament(owner, tournament);
-        var receipt = store.require(tournament, id, false);
-        // Сначала турнир/регистрация, затем чек: тот же порядок, что у приёма и сохранения платежей.
-        if (receipt.state() == State.PENDING) {
-            registrations.lock(tournament, receipt.registrationId(), receipt.playerId(), receipt.registrationVersion());
-        }
-        return store.require(tournament, id, true);
+        return complete(tournament, () -> reviews.accept(owner.getId(), tournament, id, decision));
     }
 
-    private void pending(Receipt receipt) {
-        if (receipt.state() != State.PENDING || !receipt.currentCycle()) {
+    @Transactional
+    public Receipt reject(Owner owner, long tournament, UUID id, String reason) {
+        access.assertCanManageTournament(owner, tournament);
+        return complete(tournament, () -> reviews.reject(owner.getId(), tournament, id, reason));
+    }
+
+    private Receipt complete(long tournament, Supplier<ReceiptReview.Outcome> operation) {
+        try {
+            var outcome = operation.get();
+            if (outcome.recorded()) {
+                notifyPlayer(tournament, outcome.receipt());
+            }
+            return outcome.receipt();
+        } catch (ReceiptReview.Unavailable failure) {
             throw ReceiptRegistrations.unavailable();
+        } catch (ManualPaymentCommands.ReceiptPaymentConflict failure) {
+            throw new AccountException(HttpStatus.CONFLICT, failure.getMessage());
+        } catch (ManualPaymentCommands.MissingPaymentData failure) {
+            throw new ResourceNotFoundException(failure.getMessage());
         }
     }
 

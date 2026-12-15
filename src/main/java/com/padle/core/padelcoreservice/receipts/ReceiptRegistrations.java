@@ -3,7 +3,9 @@ package com.padle.core.padelcoreservice.receipts;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptData.Registration;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
+import com.padle.core.application.receipts.ReceiptReview;
 import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.application.receipts.ReceiptWindow;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
@@ -19,7 +21,7 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ReceiptRegistrations {
+public class ReceiptRegistrations implements ReceiptReview.RegistrationCycle {
     private final ReceiptStorage storage;
     private final PlayerTelegramAccess access;
     private final ReceiptProperties properties;
@@ -32,7 +34,7 @@ public class ReceiptRegistrations {
         }
         var now = Instant.now();
         return storage.choices(playerId).stream().filter(this::eligible)
-                .filter(row -> deadline(row).filter(end -> !now.isAfter(end)).isPresent()).toList();
+                .filter(row -> isOpen(row, now)).toList();
     }
 
     public boolean canUpload(RegistrationRef registration, long playerId) {
@@ -43,7 +45,7 @@ public class ReceiptRegistrations {
         return storage.registration(registration.id()).filter(this::eligible)
                 .filter(row -> row.playerId() == playerId && row.version() == registration.version()
                         && row.tournamentId() == registration.tournamentId())
-                .flatMap(ReceiptRegistrations::deadline).filter(end -> !now.isAfter(end)).isPresent();
+                .filter(row -> isOpen(row, now)).isPresent();
     }
 
     public Registration requireUpload(long id, long playerId, long version) {
@@ -62,10 +64,15 @@ public class ReceiptRegistrations {
         return row;
     }
 
+    private static boolean isOpen(Registration row, Instant now) {
+        return ReceiptWindow.isOpen(row.start(), row.timeZone(), row.durationMinutes(), row.duration(), now);
+    }
+
     private static Optional<Instant> deadline(Registration row) {
         return ReceiptWindow.deadline(row.start(), row.timeZone(), row.durationMinutes(), row.duration());
     }
 
+    @Override
     public Registration require(long id, long playerId, long version) {
         return storage.registration(id).filter(this::eligible)
                 .filter(row -> row.playerId() == playerId)
@@ -73,6 +80,7 @@ public class ReceiptRegistrations {
                 .orElseThrow(ReceiptRegistrations::unavailable);
     }
 
+    @Override
     @Transactional
     public Registration lock(long tournamentId, long id, long playerId, long version) {
         return storage.lockRegistration(tournamentId, id).filter(this::eligible)

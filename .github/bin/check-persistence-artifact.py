@@ -262,7 +262,7 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard', 'telegram/TelegramCampaignWorker',
     'telegram/TelegramCampaignDispatch', 'mapper/TelegramAudienceMapper', 'mapper/TelegramAudienceMapperImpl',
     'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
-    'controller/api/PaymentReceiptController', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
+    'receipts/PaymentReceiptWebAdapter', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
     'service/marketing/QrStatsService', 'marketing/MarketingReportService', 'marketing/RegistrationSourceReportService',
     'marketing/AttributionRegistrationJournal', 'marketing/InternalAttributionService', 'marketing/MarketingContextService',
     'service/TournamentSocialDraftService', 'controller/admin/TournamentSocialDraftController',
