@@ -828,3 +828,9 @@ LFPT-1487: общий action-help используется на этапах Kin
 AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в persistence. Bootstrap AwardController, AwardAdminController, AwardConfiguration. [Контракт](../docs/community-awards.md).
 
 Чеки после старта: ReceiptWindow использует прикладной EventTiming (минуты/текст, значение по умолчанию 4 часа) и добавляет 2 часа. ReceiptRegistrations разделяет проверку срока новой загрузки и прежние проверки ручного принятия. PlayerTelegramMenu дополняет будущие записи недавними из истории, разрешёнными для чека; действия участия после старта закрыты. [Объём](../specs/features/LFPT-1825-receipt-after-event.md).
+
+Полный CI исторического кандидата: .github/bin/candidate_layout.py выбирает структуру
+по полной истории Git и проверяет точный SHA и обязательные файлы. Доверенный
+селектор берётся из управляющего workflow SHA, кандидат checkout отдельно.
+verify-candidate.yml передаёт пакет/суммы из единственного полного режима.
+[Правила](../docs/weekly-releases.md#историческая-структура-кандидата).

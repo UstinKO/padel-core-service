@@ -13,37 +13,55 @@ on:
         type: boolean
     outputs:
       package_id:
-        value: ${{ jobs.current.outputs.package_id || jobs.previous.outputs.package_id }}
+        value: ${{ jobs.current.outputs.package_id || jobs.web.outputs.package_id || jobs.split.outputs.package_id || jobs.previous.outputs.package_id }}
       bundle_sha256:
-        value: ${{ jobs.current.outputs.bundle_sha256 || jobs.previous.outputs.bundle_sha256 }}
+        value: ${{ jobs.current.outputs.bundle_sha256 || jobs.web.outputs.bundle_sha256 || jobs.split.outputs.bundle_sha256 || jobs.previous.outputs.bundle_sha256 }}
       runner_sha256:
-        value: ${{ jobs.current.outputs.runner_sha256 || jobs.previous.outputs.runner_sha256 }}
+        value: ${{ jobs.current.outputs.runner_sha256 || jobs.web.outputs.runner_sha256 || jobs.split.outputs.runner_sha256 || jobs.previous.outputs.runner_sha256 }}
 
 jobs:
   version:
     runs-on: ubuntu-24.04
     outputs:
-      previous: ${{ steps.version.outputs.previous }}
+      layout: ${{ steps.version.outputs.layout }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.workflow_sha }}
+          path: ci-control
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
           ref: ${{ inputs.ref }}
+          path: candidate
           persist-credentials: false
           fetch-depth: 0
       - id: version
         env:
           REF: ${{ inputs.ref }}
-        run: |
-          [[ "$REF" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$REF" ]]
-          if [[ -n "$(git log -1 --format=%H -- .github/bin/ci-build-files.sh)" ]]; then
-            echo previous=false >> "$GITHUB_OUTPUT"
-          else
-            echo previous=true >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 ci-control/.github/bin/candidate_layout.py --source candidate --revision "$REF" >> "$GITHUB_OUTPUT"
   current:
     needs: version
-    if: needs.version.outputs.previous == 'false'
+    if: needs.version.outputs.layout == 'current'
     uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ inputs.ref }}
+      merge_pr: ${{ inputs.merge_pr }}
+      release_pr: ${{ inputs.release_pr }}
+      release_package: ${{ inputs.release_package }}
+  web:
+    needs: version
+    if: needs.version.outputs.layout == 'web'
+    uses: UstinKO/padel-core-service/.github/workflows/pr-check.yml@2c8a50231e0b928e00cc9da41e6b407e3de9017e
+    with:
+      ref: ${{ inputs.ref }}
+      merge_pr: ${{ inputs.merge_pr }}
+      release_pr: ${{ inputs.release_pr }}
+      release_package: ${{ inputs.release_package }}
+  split:
+    needs: version
+    if: needs.version.outputs.layout == 'split'
+    uses: UstinKO/padel-core-service/.github/workflows/pr-check.yml@edfd44095400f801fb08b448aceb675fb0b434d3
     with:
       ref: ${{ inputs.ref }}
       merge_pr: ${{ inputs.merge_pr }}
@@ -51,22 +69,26 @@ jobs:
       release_package: ${{ inputs.release_package }}
   previous:
     needs: version
-    if: needs.version.outputs.previous == 'true'
-    # Полный регламент, действовавший до появления раздельной сборки в исходниках.
+    if: needs.version.outputs.layout == 'legacy'
     uses: UstinKO/padel-core-service/.github/workflows/pr-check.yml@19595037c82359cea0fc41999234736709c1293b
     with:
       ref: ${{ inputs.ref }}
       release_package: ${{ inputs.release_package }}
   result:
-    needs: [version, current, previous]
+    needs: [version, current, web, split, previous]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - env:
           VERSION: ${{ needs.version.result }}
-          LEGACY: ${{ needs.version.outputs.previous }}
+          LAYOUT: ${{ needs.version.outputs.layout }}
           CURRENT: ${{ needs.current.result }}
+          WEB: ${{ needs.web.result }}
+          SPLIT: ${{ needs.split.result }}
           PREVIOUS: ${{ needs.previous.result }}
         run: |
-          [[ "$VERSION" == success ]]
-          [[ "$LEGACY/$CURRENT/$PREVIOUS" == false/success/skipped || "$LEGACY/$CURRENT/$PREVIOUS" == true/skipped/success ]]
+          [[ "$VERSION" == success ]] || exit 1
+          case "$LAYOUT/$CURRENT/$WEB/$SPLIT/$PREVIOUS" in
+            current/success/skipped/skipped/skipped|web/skipped/success/skipped/skipped|split/skipped/skipped/success/skipped|legacy/skipped/skipped/skipped/success) ;;
+            *) exit 1 ;;
+          esac
