@@ -17,6 +17,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
+    'conduct/kingofcourt/KingOfCourtCommandController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
@@ -26,6 +27,9 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
+    'conduct/kingofcourt/KingOfCourtCommandController$Initialize',
+    'conduct/kingofcourt/KingOfCourtMatchResultRequest',
+    'conduct/kingofcourt/KingOfCourtInitializationDTO',
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
@@ -37,7 +41,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
     'exception/PublicDiscoveryException', 'controller/api/PublicLiveController',
     'security/PublicLiveChannelInterceptor', 'dto/live/PublicLiveSnapshot', 'dto/live/PublicLiveDtos',
-    'exception/PublicLiveException',
+    'exception/PublicLiveException', 'dto/KingOfCourtInitializationDTO', 'dto/MatchResultRequest',
 )}
 
 def check(jar):

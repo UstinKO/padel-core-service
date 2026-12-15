@@ -31,12 +31,18 @@ class ApplicationArchitectureTest {
             "RoundRobinFinalOrderEngine$Standing", "RoundRobinFinalOrderEngine$Match",
             "RoundRobinFinalOrderEngine$Ranked");
 
+    static final Set<String> KING_ENGINE_TYPES = Set.of(
+            "KingOfCourtPairingEngine", "KingOfCourtPairingEngine$PartnershipKey",
+            "KingOfCourtPairingEngine$PartnershipStats", "KingOfCourtPairingEngine$PlayedCourt");
+
     static final DescribedPredicate<JavaClass> ENGINE = new DescribedPredicate<>("точные публичные типы engines") {
         @Override
         public boolean test(JavaClass type) {
             String name = type.getBaseComponentType().getName();
             String prefix = "com.padle.core.padelcoreservice.service.americano.";
-            return name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()));
+            String kingPrefix = "com.padle.core.padelcoreservice.service.";
+            return name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()))
+                    || name.startsWith(kingPrefix) && KING_ENGINE_TYPES.contains(name.substring(kingPrefix.length()));
         }
     };
     @Test

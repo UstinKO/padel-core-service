@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtCommands;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Court;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Event;
@@ -53,8 +54,11 @@ class KingOfCourtServiceNextRoundTest {
 
     @BeforeEach
     void setUp() {
+        var mapper = new KingOfCourtMapperImpl();
+        var stateReader = new KingOfCourtStateReader(conduct, mapper, additionalPoints);
+        var notifications = new KingOfCourtWebSocketNotifications(stateReader, mapper, webSocketService);
         kingOfCourtService = new KingOfCourtService(
-                conduct, new KingOfCourtMapperImpl(), webSocketService, tournamentAccessService, additionalPoints);
+                new KingOfCourtCommands(conduct, notifications), stateReader, tournamentAccessService);
 
         a = player(1L);
         b = player(2L);
