@@ -58,7 +58,7 @@ def check(jar):
                         if entry.startswith('BOOT-INF/lib/padel-') and entry != owned[0]):
             with zipfile.ZipFile(io.BytesIO(boot.read(library))) as other:
                 if duplicates(other.namelist()):
-                    raise ValueError(f'Почтовые ресурсы или классы дублируются в {library}')
+                    raise ValueError(f'Ресурсы или классы интеграций дублируются в {library}')
 
         with zipfile.ZipFile(io.BytesIO(boot.read(owned[0]))) as module:
             files = module.namelist()
@@ -77,10 +77,33 @@ def check(jar):
             adapter = module.read(PREFIX + 'email/SmtpEmailDelivery.class')
             if PORT not in type_references(adapter):
                 raise ValueError('SMTP-адаптер не использует прикладной порт доставки')
+            check_meta_delivery(bootstrap_entries, module)
+
+
+def check_meta_delivery(bootstrap_entries, module):
+    classes = ('MetaCapiClient', 'MetaDeliveryJob', 'MetaProperties', 'MetaIntegrationConfiguration')
+    adapter_prefix = PREFIX + 'marketing/'
+    legacy_prefix = 'com/padle/core/padelcoreservice/marketing/'
+    if bootstrap_entries.count('com/padle/core/padelcoreservice/config/MetaConfiguration.class') != 1:
+        raise ValueError('Требуется одно подключение CAPI в bootstrap')
+    occurrences = Counter(module.namelist())
+    if occurrences['padel-meta.yml'] != 1:
+        raise ValueError('Требуется ровно один padel-meta.yml в padel-integrations')
+    for name in classes:
+        path = f'{adapter_prefix}{name}.class'
+        if occurrences[path] != 1:
+            raise ValueError(f'Требуется ровно один класс {path} в padel-integrations')
+        if any(entry.startswith((f'{legacy_prefix}{name}.class', f'{legacy_prefix}{name}$'))
+               for entry in bootstrap_entries):
+            raise ValueError(f'В bootstrap остался прежний класс {name}')
+
+    job = module.read(adapter_prefix + 'MetaDeliveryJob.class')
+    if 'com/padle/core/application/registration/MarketingEvents' not in type_references(job):
+        raise ValueError('Доставка CAPI должна работать через прикладной порт MarketingEvents')
 
 
 def duplicates(paths):
-    return bool(resources(paths)) or any(path == 'padel-email.yml' or
+    return bool(resources(paths)) or any(path in ('padel-email.yml', 'padel-meta.yml') or
                                          path.startswith(PREFIX) and path.endswith('.class')
                                          for path in paths)
 

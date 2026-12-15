@@ -1,9 +1,8 @@
-package com.padle.core.padelcoreservice.marketing;
+package com.padle.core.integrations.marketing;
 
-import com.padle.core.application.registration.MarketingEvents.Delivery;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.padle.core.application.marketing.MetaExternalId;
+import com.padle.core.application.registration.MarketingEvents.Delivery;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -13,28 +12,26 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.List;
 
-@Component
-public class MetaCapiClient {
+final class MetaCapiClient {
+    private static final URI GRAPH_BASE_URI = URI.create("https://graph.facebook.com/");
+
     private final ObjectMapper json;
     private final MetaProperties properties;
     private final HttpClient http;
-
-    @Autowired
-    public MetaCapiClient(ObjectMapper json, MetaProperties properties) {
-        this(json, properties, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
-    }
+    private final URI graphBaseUri;
 
     MetaCapiClient(ObjectMapper json, MetaProperties properties, HttpClient http) {
+        this(json, properties, http, GRAPH_BASE_URI);
+    }
+
+    MetaCapiClient(ObjectMapper json, MetaProperties properties, HttpClient http, URI graphBaseUri) {
         this.json = json;
         this.properties = properties;
         this.http = http;
+        this.graphBaseUri = graphBaseUri;
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -45,10 +42,10 @@ public class MetaCapiClient {
     record UserData(List<String> external_id, String fbc, String fbp) { }
     record CustomData(BigDecimal value, String currency, List<String> content_ids,
                       String content_type, int num_items, int paid_participants) { }
-    public record Result(boolean accepted, int httpStatus, int messageCount) { }
+    record Result(boolean accepted, int httpStatus, int messageCount) { }
 
     Envelope payload(Delivery delivery) {
-        UserData user = new UserData(List.of(hash(delivery.visitorId().toString())), delivery.fbc(), delivery.fbp());
+        UserData user = new UserData(List.of(MetaExternalId.forVisitor(delivery.visitorId())), delivery.fbc(), delivery.fbp());
         CustomData custom = new CustomData(delivery.amount(), delivery.currency(),
                 List.of(Long.toString(delivery.tournamentId())), "product", 1, delivery.paidParticipants());
         ServerEvent event = new ServerEvent("Purchase", delivery.occurredAt().getEpochSecond(),
@@ -56,11 +53,11 @@ public class MetaCapiClient {
         return new Envelope(List.of(event), properties.testMode() ? properties.testEventCode() : null);
     }
 
-    public Result send(Delivery delivery) {
+    Result send(Delivery delivery) {
         if (!properties.serverEnabled()) {
             return new Result(false, 0, 0);
         }
-        URI endpoint = URI.create("https://graph.facebook.com/" + properties.apiVersion() + "/" + properties.pixelId() + "/events");
+        URI endpoint = graphBaseUri.resolve(properties.apiVersion() + "/" + properties.pixelId() + "/events");
         HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
                 .header("Authorization", "Bearer " + properties.accessToken()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload(delivery)))).build();
@@ -77,14 +74,6 @@ public class MetaCapiClient {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return new Result(false, 0, 0);
-        }
-    }
-
-    static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 недоступен", exception);
         }
     }
 }

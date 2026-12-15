@@ -43,6 +43,10 @@ flowchart TB
 
 Общий STOMP-брокер и endpoint `/ws` подключает `WebSocketConfig` в bootstrap. Он использует один префикс подписок `/topic` для прежних каналов King of Court и Team Playoff и для публичного табло. `PublicLiveChannelInterceptor` и `PublicLiveTopic` принадлежат `padel-web`. Bootstrap публикует обновления через `WebSocketService` и `PublicLiveNotifications` после фиксации транзакции. Проверка готового JAR подтверждает, что конфигурация общего брокера упакована в bootstrap в одном экземпляре.
 
+## Доставка событий Meta
+
+`padel-integrations` содержит CAPI-клиент, планировщик и конфигурацию. Планировщик использует порт `MarketingEvents`, за которым `padel-persistence` сохраняет аренду, состояние и расписание повторов. Bootstrap подключает конфигурацию в исполняемый JAR и обслуживает веб-запросы через публичные настройки Meta из `padel-application`. [Граница CAPI](../../specs/features/LFPT-1934-meta-capi-integrations.md)
+
 ## Владение типами
 
 - API DTO принадлежат contract и описывают внешний JSON; generated-классы не обязаны быть record. Рукописные DTO остаются под общим правилом CODE_STYLE. Формы Thymeleaf принадлежат web.

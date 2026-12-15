@@ -1,5 +1,6 @@
-package com.padle.core.padelcoreservice.marketing;
+package com.padle.core.integrations.marketing;
 
+import com.padle.core.application.marketing.MetaExternalId;
 import com.padle.core.application.registration.MarketingEvents.Delivery;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,7 +29,7 @@ class MetaCapiClientTest {
         String payload = JsonMapper.builder().build().writeValueAsString(client.payload(delivery));
         assertThat(payload).contains("\"value\":400.00", "\"paid_participants\":0", "\"action_source\":\"other\"", "TEST123")
                 .doesNotContain("test-secret", "client_ip_address", "client_user_agent", "event_source_url", "utm_", "email", "phone");
-        assertThat(payload).contains(MetaCapiClient.hash(delivery.visitorId().toString())).doesNotContain(delivery.visitorId().toString());
+        assertThat(payload).contains(MetaExternalId.forVisitor(delivery.visitorId())).doesNotContain(delivery.visitorId().toString());
         assertThat(properties.toString()).doesNotContain("test-secret");
     }
 
