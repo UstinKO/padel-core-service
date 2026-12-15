@@ -1,5 +1,7 @@
 # Доменная карта — padel-core-service
 
+Доменный справочник дополняет HTTP-контракты. Граф Maven и текущие владельцы опубликованы в [архитектуре модулей](modular-monolith/target-architecture.md), карта сохраняемых входов — в [аудите bootstrap](modular-monolith/bootstrap-ownership.md).
+
 Информационная проекция источников Team Playoff: `/api/public/events/{eventId}/playoff-opponents`, `/api/admin/tournaments/{eventId}/playoff-opponents`; [контракт и доступ](endpoints/tournaments.md). Наблюдение не назначает команды и не изменяет сетку.
 
 > Документ описывает логические домены монолита, их ответственность, зависимости и все эндпоинты.  
