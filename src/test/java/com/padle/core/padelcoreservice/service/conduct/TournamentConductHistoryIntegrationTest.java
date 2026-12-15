@@ -41,11 +41,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +57,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,8 +68,14 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "spring.mail.username=test@example.com",
         "spring.mail.password=test-password",
@@ -77,6 +87,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Transactional
 class TournamentConductHistoryIntegrationTest {
 
+    @Autowired private MockMvc mvc;
     @Autowired private TournamentConductHistory history;
     @Autowired private AdditionalPointsService points;
     @Autowired private JdbcClient jdbc;
@@ -273,6 +284,46 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(history.list(event, owner)).extracting(Version::action)
                 .contains(ConductAction.RESET_ROUND, ConductAction.CHECKPOINT_RESTORE,
                         ConductAction.FINISH, ConductAction.RESTART, ConductAction.RESTORE);
+    }
+
+    @Test
+    void kingHttpCommandsRetainCsrfAuthorizationAndLocalizedConflicts() throws Exception {
+        long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
+        registerFourPlayers(event);
+        String initialize = "/api/king-of-court/tournaments/" + event + "/initialize";
+        mvc.perform(post(initialize).with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxCourts":1,"calibrationRounds":0}
+                                """))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+
+        long king = kingOfCourt.initializeTournament(owner, event, 1, 0).getId();
+        mvc.perform(post(initialize).with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxCourts":1,"calibrationRounds":0}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(king))
+                .andExpect(jsonPath("$.tournament.id").value(event));
+        var state = kingOfCourt.getCurrentState(king);
+        var teams = state.getCourts().get(0).getTeams();
+        var first = teams.get(0).getPlayers();
+        var second = teams.get(1).getPlayers();
+        mvc.perform(post("/api/king-of-court/matches/result").with(user(owner)).with(csrf())
+                        .locale(Locale.forLanguageTag("es")).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"roundId":%d,"courtNumber":1,"winners":[%d,%d],"losers":[%d,%d],
+                                 "winnersScore":12,"losersScore":9,"manualWinners":false}
+                                """.formatted(state.getCurrentRoundId(), first.get(0).getId(), second.get(0).getId(),
+                                first.get(1).getId(), second.get(1).getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("En el modo por asignación, los ganadores deben ser compañeros asignados."));
+
+        var foreignOwner = Owner.builder().id(90002L).email("foreign@example.test").role(OwnerRole.CLUB_ADMIN).clubId(-1L).build();
+        mvc.perform(post("/api/king-of-court/tournaments/{kingId}/next-round", king)
+                        .with(user(foreignOwner)).with(csrf()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        assertThat(kingOfCourt.getCurrentState(king).getHistory()).isEmpty();
     }
 
     @Test

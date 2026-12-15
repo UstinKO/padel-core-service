@@ -10,7 +10,7 @@ import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Team;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.dto.CourtDTO;
 import com.padle.core.padelcoreservice.dto.CourtResultDTO;
-import com.padle.core.padelcoreservice.dto.KingOfCourtInitializationDTO;
+import com.padle.core.web.conduct.kingofcourt.KingOfCourtInitializationDTO;
 import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.dto.MatchHistoryDTO;
 import com.padle.core.padelcoreservice.dto.PlayerInfoDTO;

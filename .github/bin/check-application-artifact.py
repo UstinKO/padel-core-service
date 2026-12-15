@@ -85,6 +85,9 @@ REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
     'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
     'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
+REQUIRED.update(PREFIX + 'conduct/kingofcourt/' + name + '.class' for name in (
+    'KingOfCourtCommands', 'KingOfCourtCommands$InvalidState', 'KingOfCourtCommands$NotFound',
+    'KingOfCourtNotifications'))
 REQUIRED.update(PREFIX + 'conduct/kingofcourt/KingOfCourtConduct' + suffix + '.class' for suffix in (
     '', '$Event', '$Player', '$Roster', '$Run', '$Round', '$Court', '$Team', '$Result', '$Stats', '$RawStats'))
 REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
@@ -147,6 +150,9 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinPointsStandingsEngine', 'RoundRobinPointsStandingsEngine$Team',
     'RoundRobinPointsStandingsEngine$Ranked', 'RoundRobinFinalOrderEngine',
     'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
+ALLOWED_ENGINES.update('com/padle/core/padelcoreservice/service/' + name for name in (
+    'KingOfCourtPairingEngine', 'KingOfCourtPairingEngine$PartnershipKey',
+    'KingOfCourtPairingEngine$PartnershipStats', 'KingOfCourtPairingEngine$PlayedCourt'))
 FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
