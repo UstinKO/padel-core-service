@@ -71,7 +71,7 @@ class PlayerTelegramMenuTest {
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
                 messages, delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact,
-                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class));
+                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class));
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));

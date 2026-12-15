@@ -920,3 +920,10 @@ entities: 🔥 перед названием, ⏳ перед включител�
 Остальные цены не конвертируются, резерв и повторная оплата не запрашиваются.
 Доступная кнопка чека использует прежние права и версию записи. Автоматика выключена.
 [Правила и приёмка](../specs/features/LFPT-2016-telegram-payment-instructions.md).
+
+Оплата из собственных мероприятий: PlayerTelegramEventPayments читает текущий
+CanchaBookingStore.Cycle, владельца через TournamentCardStore, активные Payments
+и метаданные ReceiptStorage. Форматирование реквизитов общее с отправкой после
+записи; PlayerTelegramEventPaymentProperties независимо ограничивает новый раздел.
+Callback `m:p` проходит прежние проверки сессии, игрока, версии и времени меню.
+[Контракт и тесты](../specs/features/LFPT-2018-telegram-my-event-payment.md).

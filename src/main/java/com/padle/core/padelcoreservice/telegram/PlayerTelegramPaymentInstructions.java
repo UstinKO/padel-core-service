@@ -36,7 +36,7 @@ public class PlayerTelegramPaymentInstructions {
         return prices.cycle(result.registrationId(), result.version())
                 .filter(cycle -> current(cycle, result, playerId))
                 .filter(cycle -> !alreadyPaying(cycle.registrationId()))
-                .map(cycle -> body(cycle.price(), locale));
+                .map(cycle -> details(cycle.price(), locale));
     }
 
     private boolean current(Cycle cycle, PricedResult result, long playerId) {
@@ -52,7 +52,7 @@ public class PlayerTelegramPaymentInstructions {
                 .anyMatch(row -> row.details().status() == PaymentStatus.PAID || row.details().status() == PaymentStatus.PROCESSING);
     }
 
-    private String body(Price price, Locale locale) {
+    public String details(Price price, Locale locale) {
         String bank = messages.text("booking.payment.bank", locale, amount(price.finalAmount(), locale), properties.bankAlias());
         String bybit = properties.usdt(price).map(value -> "\n\n" + messages.text("booking.payment.bybit", locale,
                 amount(value, locale), properties.bybitUid())).orElse("");
