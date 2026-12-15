@@ -4,7 +4,7 @@ description: "Провести задачу padel-core-service через SDD-к
 ---
 
 Прочитай корневой `AGENTS.md`, затем [полный протокол](../../workflows/develop-feature.md).
-Контекст: `specs/MASTER.md`, соответствующая спека, `.agents/PROJECT.md`, `docs/Home.md`.
+Контекст задачи — `specs/MASTER.md`, соответствующая спека, [карта владельцев](../../PROJECT.md#размещение-исходников), [архитектура модулей](../../../docs/modular-monolith/target-architecture.md) и `docs/Home.md`.
 Для новых issues, включая дочерние и пары backend/frontend, выполни [правила Milestones](../../ISSUE_ORGANIZATION.md).
 Подходящее существующее назначение сохраняй; новый раздел создавай только при отсутствии подходящего и проверяй запись в GitHub.
 
