@@ -107,24 +107,16 @@ class IndividualRegistrationService {
     }
 
     void moveToWaitlist(TournamentCard event, View row) {
-        if (registrations.confirmedCount(event.id()) <= 4) {
+        if (!registrationCommand.moveToWaitlist(event, row)) {
             throw new InvalidStateException("No se puede mover al último jugador. El torneo necesita al menos 4 jugadores.");
         }
-        registrations.place(row.id(), Placement.waiting(registrations.nextWaitlistPosition(event.id())));
-        registrations.reorderMain(event.id());
         notifyPlayer(row, event, GuestPartnerNotice.Kind.WAITLIST, (player, details) -> email.sendMovedToReserveEmail(
                 player.email(), player.nombre(), details.name(), details.date(), details.time(),
                 details.club(), player.locale()));
     }
 
     void moveToMain(TournamentCard event, View row) {
-        int position = registrations.confirmedCount(event.id()) + 1;
-        if (position > event.fields().cupoMax()) {
-            registrations.setCapacity(event.id(), position);
-        }
-        registrations.place(row.id(), Placement.confirmed(position));
-        registrations.reorderMain(event.id());
-        registrations.reorderWaitlist(event.id());
+        registrationCommand.moveToMain(event, row);
         notifyPromoted(row, event);
     }
 

@@ -657,7 +657,7 @@ class RegistrationCancellationIntegrationTest {
                 .isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
         assertThat(doubles.getLookingForPartnerPlayers(tournament.getId())).hasSize(1);
         assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
-        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), waiting.getId()))
+        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), waiting.getId(), rosterAdmin()))
                 .isInstanceOf(com.padle.core.padelcoreservice.exception.InvalidStateException.class);
     }
 
@@ -819,7 +819,7 @@ class RegistrationCancellationIntegrationTest {
         pair(first, registration(tournament, RegistrationStatus.WAITLIST));
         pair(second, registration(tournament, RegistrationStatus.WAITLIST));
 
-        service.moveToWaitlist(tournament.getId(), originalPartner.getPlayer().getId());
+        service.moveToWaitlist(tournament.getId(), originalPartner.getPlayer().getId(), rosterAdmin());
 
         assertThat(original.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(originalPartner.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
@@ -827,9 +827,62 @@ class RegistrationCancellationIntegrationTest {
         assertThat(first.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(second.getWaitlistPosition()).isEqualTo(1);
         assertThat(original.getWaitlistPosition()).isEqualTo(2).isEqualTo(originalPartner.getWaitlistPosition());
-        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), original.getPlayer().getId()))
+        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), original.getPlayer().getId(), rosterAdmin()))
                 .isInstanceOf(com.padle.core.padelcoreservice.exception.InvalidStateException.class);
         assertThat(tournament.getCupoMax()).isEqualTo(1);
+    }
+
+    @Test
+    void manualPairAdmissionUsesOnePlaceAndRejectsRepeat() throws Exception {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var first = registration(tournament, RegistrationStatus.WAITLIST);
+        var second = registration(tournament, RegistrationStatus.WAITLIST);
+        pair(first, second);
+
+        var path = "/admin/tournaments/" + tournament.getId() + "/move-to-main/" + first.getPlayer().getId();
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false));
+
+        assertThat(first.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(second.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
+        assertThat(tournament.getCupoMax()).isEqualTo(1);
+    }
+
+    @Test
+    void pairAdmissionFailureRollsBackBothMembersAndSuppressesAnnouncements() throws Exception {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var first = registration(tournament, RegistrationStatus.WAITLIST);
+        var second = registration(tournament, RegistrationStatus.WAITLIST);
+        pair(first, second);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        jdbc.execute("ALTER TABLE tournament_registrations_db ADD CONSTRAINT test_pair_admission_failure "
+                + "CHECK (id <> " + second.getId() + " OR status <> 'CONFIRMED')");
+        var path = "/admin/tournaments/" + tournament.getId() + "/move-to-main/" + first.getPlayer().getId();
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false));
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+        assertThat(registrations.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(registrations.findById(second.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(registrations.countConfirmedPairs(tournament.getId())).isZero();
+        verifyNoInteractions(email);
+    }
+
+    private static Owner rosterAdmin() {
+        return Owner.builder().email("roster-admin@example.test").role(OwnerRole.SUPER_ADMIN).build();
     }
 
     @Test
@@ -849,11 +902,11 @@ class RegistrationCancellationIntegrationTest {
         try {
             var a = executor.submit(() -> {
                 start.await();
-                return doubles.adminPairSoloPlayers(eventId, first, firstPartner);
+                return doubles.adminPairSoloPlayers(eventId, first, firstPartner, rosterAdmin());
             });
             var b = executor.submit(() -> {
                 start.await();
-                return doubles.adminPairSoloPlayers(eventId, second, secondPartner);
+                return doubles.adminPairSoloPlayers(eventId, second, secondPartner, rosterAdmin());
             });
             start.countDown();
             assertThat(List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)))

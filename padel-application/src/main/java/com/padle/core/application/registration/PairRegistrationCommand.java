@@ -9,6 +9,7 @@ import com.padle.core.application.tournament.TournamentCardStore;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -83,6 +84,32 @@ public class PairRegistrationCommand {
         copyAcceptedTerms(solo, partner);
         var savedPartner = pairs.saveOrReactivate(partner);
         return new Members(savedMain, savedPartner);
+    }
+
+    public void returnToWaitlist(long tournamentId, List<Long> registrationIds) {
+        var queuedAt = LocalDateTime.now();
+        pairs.returnPairToWaitlist(registrationIds, registrations.nextWaitlistPosition(tournamentId), queuedAt);
+    }
+
+    public boolean admitFromWaitlist(TournamentCard event, List<Long> registrationIds) {
+        long occupied = tournaments.occupiedPairCount(event.id());
+        if (occupied >= event.fields().cupoMax()) {
+            return false;
+        }
+        pairs.admitPair(registrationIds, Math.toIntExact(occupied) + 1);
+        return true;
+    }
+
+    public Optional<Members> findPairableSolos(long tournamentId, long firstId, long secondId) {
+        return findPairableSolo(tournamentId, firstId)
+                .flatMap(first -> findPairableSolo(tournamentId, secondId)
+                        .map(second -> new Members(first, second)));
+    }
+
+    private Optional<PairRegistration> findPairableSolo(long tournamentId, long registrationId) {
+        return pairs.find(registrationId)
+                .filter(row -> row.getTournament().id().equals(tournamentId))
+                .filter(PairRegistration::isPairableSolo);
     }
 
     public void queuePairFromSolo(PairRegistration main, PairRegistration partner, Long bookedBy) {

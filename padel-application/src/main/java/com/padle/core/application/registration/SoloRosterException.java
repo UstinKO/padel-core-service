@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.exception;
+package com.padle.core.application.registration;
 
 public class SoloRosterException extends RuntimeException {
     private final Object[] arguments;

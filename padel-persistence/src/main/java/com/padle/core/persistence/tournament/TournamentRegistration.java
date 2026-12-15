@@ -260,6 +260,12 @@ public class TournamentRegistration implements RegistrationState {
         this.waitlistConfirmationToken = null;   // токен одноразовый — использован
     }
 
+    public void confirmPairAt(int position) {
+        confirm();
+        setPosition(position);
+        setPartnerActionToken(null);
+    }
+
     public void moveToWaitlist(int waitlistPosition) {
         this.status = RegistrationStatus.WAITLIST;
         this.waitlistPosition = waitlistPosition;

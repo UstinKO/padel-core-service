@@ -12,17 +12,14 @@ import com.padle.core.padelcoreservice.dto.ClubDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.conduct.bracket.MatchStatus;
 import com.padle.core.padelcoreservice.model.enums.*;
-import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
 import com.padle.core.padelcoreservice.service.ClubService;
-import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.MatchService;
 import com.padle.core.padelcoreservice.service.OwnerService;
 import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
@@ -38,8 +35,6 @@ import jakarta.validation.Valid;
 import com.padle.core.padelcoreservice.service.ClubAccountService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.MessageSource;
-import org.springframework.dao.DataAccessException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -56,7 +51,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -79,10 +73,8 @@ public class AdminController {
     private final AmericanoService americanoService;
     private final TeamAmericanoService teamAmericanoService;
     private final TeamPlayoffService teamPlayoffService;
-    private final DoubleTournamentRegistrationService doubleRegistrationService;
     private final TournamentAccessService tournamentAccessService;
     private final ClubAccountService clubAccounts;
-    private final MessageSource messageSource;
 
     @GetMapping
     public String adminPanel(Model model, @AuthenticationPrincipal Owner owner) {
@@ -557,88 +549,6 @@ public class AdminController {
                     "Ошибка при деактивации: " + e.getMessage());
         }
         return "redirect:/admin/tournaments/" + id;
-    }
-
-    @PostMapping("/tournaments/{tournamentId}/move-to-waitlist/{playerId}")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> moveToWaitlist(
-            @PathVariable Long tournamentId,
-            @PathVariable Long playerId,
-            @AuthenticationPrincipal Owner owner) {
-
-        Map<String, Object> result = new HashMap<>();
-        log.info("Moving player {} from main to waitlist in tournament {} by owner: {}", playerId, tournamentId, owner.getEmail());
-
-        try {
-            // ADMIN/SUPER_ADMIN управляют любым турниром; остальные — собственными.
-            tournamentAccessService.assertCanManageTournament(owner, tournamentId);
-            tournamentService.moveToWaitlist(tournamentId, playerId);
-            result.put("success", true);
-            result.put("message", "Jugador movido a la lista de espera");
-        } catch (SecurityException | AccessDeniedException e) {
-            result.put("success", false);
-            result.put("message", e.getMessage());
-        } catch (Exception e) {
-            log.error("Error moving player to waitlist", e);
-            result.put("success", false);
-            result.put("message", e.getMessage());
-        }
-
-        return ResponseEntity.ok(result);
-    }
-
-    @PostMapping("/tournaments/{tournamentId}/move-to-main/{playerId}")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> moveToMain(
-            @PathVariable Long tournamentId,
-            @PathVariable Long playerId,
-            @AuthenticationPrincipal Owner owner) {
-
-        Map<String, Object> result = new HashMap<>();
-        log.info("Moving player {} from waitlist to main in tournament {} by owner: {}", playerId, tournamentId, owner.getEmail());
-
-        try {
-            // ADMIN/SUPER_ADMIN управляют любым турниром; остальные — собственными.
-            tournamentAccessService.assertCanManageTournament(owner, tournamentId);
-            tournamentService.moveToMain(tournamentId, playerId);
-            result.put("success", true);
-            result.put("message", "Jugador movido al torneo principal");
-        } catch (SecurityException | AccessDeniedException e) {
-            result.put("success", false);
-            result.put("message", e.getMessage());
-        } catch (Exception e) {
-            log.error("Error moving player to main", e);
-            result.put("success", false);
-            result.put("message", e.getMessage());
-        }
-
-        return ResponseEntity.ok(result);
-    }
-
-    @PostMapping("/tournaments/{tournamentId}/pair-solo")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> pairSoloPlayers(
-            @PathVariable Long tournamentId,
-            @RequestParam Long regId1,
-            @RequestParam Long regId2,
-            @AuthenticationPrincipal Owner owner,
-            Locale locale) {
-
-        tournamentAccessService.assertCanManageTournament(owner, tournamentId);
-        try {
-            RegistrationStatus status = doubleRegistrationService.adminPairSoloPlayers(tournamentId, regId1, regId2);
-            String messageKey = status == RegistrationStatus.WAITLIST
-                    ? "admin.tournaments.details.pair.success.reserve"
-                    : "admin.tournaments.details.pair.success.main";
-            return ResponseEntity.ok(Map.of("success", true, "message",
-                    messageSource.getMessage(messageKey, null, locale)));
-        } catch (TournamentRegistrationException e) {
-            return ResponseEntity.ok(Map.of("success", false, "message", e.getMessage()));
-        } catch (DataAccessException e) {
-            log.error("Не удалось объединить заявки в пару в турнире {}", tournamentId, e);
-            return ResponseEntity.ok(Map.of("success", false, "message",
-                    messageSource.getMessage("admin.tournaments.details.pair.failure", null, locale)));
-        }
     }
 
     // Список уровней для формы турнира: currentValue добавляет legacy-значение, уже сохранённое

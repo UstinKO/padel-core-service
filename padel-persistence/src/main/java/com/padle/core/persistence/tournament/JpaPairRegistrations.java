@@ -119,6 +119,21 @@ public class JpaPairRegistrations implements PairRegistrations {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void returnPairToWaitlist(List<Long> registrationIds, int position, LocalDateTime queuedAt) {
+        registrationIds.stream().map(rows::getReferenceById).forEach(row -> {
+            row.setQueuedAt(queuedAt);
+            row.moveToWaitlist(position);
+        });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void admitPair(List<Long> registrationIds, int position) {
+        registrationIds.stream().map(rows::getReferenceById).forEach(row -> row.confirmPairAt(position));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void setTerms(List<Long> registrationIds, PairRegistration.Terms terms) {
         registrationIds.stream().map(rows::getReferenceById).forEach(row -> pairs.applyTerms(terms, row));
     }

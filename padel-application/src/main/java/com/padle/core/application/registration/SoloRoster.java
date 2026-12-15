@@ -1,13 +1,9 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.application.registration;
 
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.registration.SoloRosterOperations.Action;
 import com.padle.core.application.registration.SoloRosterOperations.History;
 
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -15,16 +11,15 @@ import java.util.UUID;
 public final class SoloRoster {
     private SoloRoster() {}
     public enum Kind { SEARCH, ADD_LATER }
-    public record PlayerInput(@Positive Long id, @Size(max = 100) String firstName,
-                              @Size(max = 100) String lastName, @Size(max = 30) String phone,
-                              @Size(max = 33) String telegram, PlayingSide playingSide) {
+    public record PlayerInput(Long id, String firstName, String lastName, String phone, String telegram,
+                              PlayingSide playingSide) {
         public PlayerInput(Long id, String firstName, String lastName, String phone, String telegram) {
             this(id, firstName, lastName, phone, telegram, null);
         }
     }
-    public record Command(@NotNull UUID requestId, @NotNull Action action, @Positive Long registrationId,
-                          @Positive Long partnerRegistrationId, @Valid PlayerInput player, Kind kind,
-                          boolean overrideLevel, @Size(max = 64) String expectedState) {}
+    public record Command(UUID requestId, Action action, Long registrationId,
+                          Long partnerRegistrationId, PlayerInput player, Kind kind,
+                          boolean overrideLevel, String expectedState) {}
     public record Money(Long id, BigDecimal amount, String currency, String status, String method,
                         String transactionId, String notes) {}
     public record Participant(Long registrationId, Long playerId, String name, String level, String status,
