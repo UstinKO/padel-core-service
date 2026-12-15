@@ -38,8 +38,12 @@ public class PlayerTelegramApi {
     }
 
     public Result send(long chatId, String text, List<List<Button>> buttons) {
+        return send(chatId, text, buttons, List.of());
+    }
+
+    public Result send(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
         try {
-            var body = new Send(chatId, text, new Keyboard(buttons));
+            var body = new Send(chatId, text, new Keyboard(buttons), entities);
             var response = http.exchange(url("sendMessage"), HttpMethod.POST, new HttpEntity<>(body),
                     new ParameterizedTypeReference<ApiResponse<Message>>() {}).getBody();
             return sendResult(response);

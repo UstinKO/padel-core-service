@@ -126,6 +126,10 @@ class PlayerTelegramMenuIntegrationTest {
             sent.add(new Send(call.getArgument(0), call.getArgument(1), new Keyboard(call.getArgument(2))));
             return new Result("SENT", IDS.incrementAndGet());
         });
+        when(api.send(anyLong(), anyString(), anyList(), anyList())).thenAnswer(call -> {
+            sent.add(new Send(call.getArgument(0), call.getArgument(1), new Keyboard(call.getArgument(2)), call.getArgument(3)));
+            return new Result("SENT", IDS.incrementAndGet());
+        });
         when(receiptProperties.enabled()).thenReturn(true);
         when(receiptProperties.pilotEnabled()).thenReturn(true);
         when(files.download("fixture-file")).thenReturn(new ReceiptData.File("application/pdf",
@@ -920,10 +924,13 @@ class PlayerTelegramMenuIntegrationTest {
         connect(player);
         click("b:v:" + Long.toString(event.getId(), 36));
         assertThat(last().text()).doesNotContain("РАННЕЕ БРОНИРОВАНИЕ");
+        assertThat(last().entities()).isEmpty();
         when(earlyPrice.allows(player.getId())).thenReturn(true);
         click("b:v:" + Long.toString(event.getId(), 36));
+        assertEarlyPriceEntities(last());
         assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "До ", "включительно", "После ", "30000 ARS", "40000 ARS");
         click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertEarlyPriceEntities(last());
         assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "включительно", "После ");
         assertThat(last().text()).contains("36000 ARS", "40000 ARS").doesNotContain("Стоимость зафиксирована");
         click(buttonStarting("b:q:").callbackData());
@@ -933,8 +940,17 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(cycle.price().earlyBooking()).isTrue();
         assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
         assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(last().entities()).isEmpty();
         assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS")
                 .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена");
+    }
+
+    private void assertEarlyPriceEntities(Send message) {
+        assertThat(message.entities()).hasSize(2).allSatisfy(entity -> assertThat(entity.type()).isEqualTo("bold"));
+        var lines = message.entities().stream().map(entity ->
+                message.text().substring(entity.offset(), entity.offset() + entity.length())).toList();
+        assertThat(lines.get(0)).startsWith("🔥 ").contains("РАННЕЕ БРОНИРОВАНИЕ");
+        assertThat(lines.get(1)).startsWith("⏳ До ").contains("включительно");
     }
 
     @Test void tariffDeadlineAndOldQuoteAreRecheckedWithoutClientPrice() {
@@ -954,6 +970,7 @@ class PlayerTelegramMenuIntegrationTest {
         click(old.actionData());
         assertThat(last().text()).contains("Новая запись пока не создана")
                 .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена", "27000 ARS");
+        assertThat(last().entities()).isEmpty();
         assertThat(buttons()).anyMatch(button -> button.text().contains("30000 ARS"));
         PlayerTelegramBookingService.PricedReview expired = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
                 event.getId().longValue(), "3", Instant.now().minusSeconds(901).getEpochSecond());
