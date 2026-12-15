@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.google.common.cache.Cache;
 import com.padle.core.application.telegram.TelegramParticipationData;
 import com.padle.core.application.telegram.TelegramParticipationData.Event;

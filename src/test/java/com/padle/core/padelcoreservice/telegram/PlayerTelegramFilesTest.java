@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
+import com.padle.core.integrations.telegram.HttpPlayerTelegramFiles;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,8 +20,7 @@ class PlayerTelegramFilesTest {
     @BeforeEach void setup() {
         var http = new RestTemplate();
         server = MockRestServiceServer.bindTo(http).build();
-        files = new PlayerTelegramFiles(new PlayerTelegramProperties(true,"FixtureBot",false,24,3,
-                null,null,false,"fixture-token",false,null,null), http);
+        files = new PlayerTelegramFiles(new HttpPlayerTelegramFiles("fixture-token", http));
     }
     private void metadata(String path, long size) {
         server.expect(requestTo("https://api.telegram.org/botfixture-token/getFile"))

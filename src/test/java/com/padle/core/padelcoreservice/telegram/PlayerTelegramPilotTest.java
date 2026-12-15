@@ -1,8 +1,13 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections;
 import com.padle.core.persistence.telegram.JdbcPlayerTelegramDeliveryStore;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
@@ -40,14 +45,14 @@ class PlayerTelegramPilotTest {
         var config = properties(42L, 10L);
         var links = new PlayerTelegramLinks(config, api, store, new PlayerTelegramAccess(config));
         when(api.available()).thenReturn(true);
-        var outsider = PlayerPadel.builder().id(99L).activo(true).email("outsider@example.test").build();
+        var outsider = new TelegramPlayer(99L, "Outsider Player", true, false, Locale.ENGLISH);
         when(store.preference(99L)).thenReturn(ContactPreference.UNSPECIFIED);
-        var status = links.status(TelegramPlayerAdapter.from(outsider));
+        var status = links.status(outsider);
         assertThat(status.available()).isFalse();
         assertThat(status.connected()).isFalse();
         assertThat(status.eligible()).isFalse();
-        assertThatThrownBy(() -> links.issue(TelegramPlayerAdapter.from(outsider), Locale.ENGLISH)).isInstanceOf(AccountException.class);
-        assertThatThrownBy(() -> links.preference(TelegramPlayerAdapter.from(outsider), ContactPreference.WHATSAPP)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.issue(outsider, Locale.ENGLISH)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.preference(outsider, ContactPreference.WHATSAPP)).isInstanceOf(AccountException.class);
         verify(store, never()).token(anyLong(), anyString(), any(), anyString());
         verify(store, never()).preference(anyLong(), any(ContactPreference.class));
         verify(store, never()).connection(anyLong());
@@ -63,12 +68,13 @@ class PlayerTelegramPilotTest {
     }
 
     @Test void outboundGuardRejectsOtherChatsUnknownChatsAndOtherEventsBeforeClaimingDelivery() {
-        var store = mock(PlayerTelegramStore.class);
+        var store = mock(PlayerTelegramDeliveryStore.class);
+        var connections = mock(PlayerTelegramConnections.class);
         var api = mock(PlayerTelegramApi.class);
         when(api.available()).thenReturn(true);
-        when(store.byUser(999L)).thenReturn(Optional.of(new Connection(99L, 999L, 999L, true)));
-        when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
-        var delivery = new PlayerTelegramDelivery(store, api, new PlayerTelegramAccess(properties(42L, 10L)));
+        when(connections.byUser(999L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(99L, 999L, 999L, true)));
+        when(connections.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, true)));
+        var delivery = new StoredPlayerTelegramDelivery(store, connections, api, new PlayerTelegramAccess(properties(42L, 10L)));
         delivery.sendOnce("other-player", 10L, 20L, 999L, "Fixture", List.of());
         delivery.sendOnce("unknown-chat", null, null, 789L, "Fixture", List.of());
         delivery.sendOnce("other-event", 11L, 21L, 123L, "Fixture", List.of());
@@ -77,15 +83,16 @@ class PlayerTelegramPilotTest {
     }
 
     @Test void onlyTheLinkedPilotReceivesNotificationsAndOrganizerSummaries() {
-        var store = mock(PlayerTelegramStore.class);
+        var store = mock(PlayerTelegramDeliveryStore.class);
+        var connections = mock(PlayerTelegramConnections.class);
         var api = mock(PlayerTelegramApi.class);
         when(api.available()).thenReturn(true);
-        when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
+        when(connections.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, true)));
         when(store.claim(eq("summary"), isNull(), isNull(), eq(123L))).thenReturn(true);
         when(api.send(123L, "Fixture summary", List.of())).thenReturn(new Result("SENT", 17L));
-        new PlayerTelegramDelivery(store, api, new PlayerTelegramAccess(properties(42L, 10L)))
+        new StoredPlayerTelegramDelivery(store, connections, api, new PlayerTelegramAccess(properties(42L, 10L)))
                 .sendOnce("summary", null, null, 123L, "Fixture summary", List.of());
         verify(api).send(123L, "Fixture summary", List.of());
-        verify(store).finish("summary", new Result("SENT", 17L));
+        verify(store).finish("summary", new PlayerTelegramDeliveryStore.Outcome("SENT", 17L));
     }
 }

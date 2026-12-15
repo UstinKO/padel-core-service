@@ -1,5 +1,13 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.*;
@@ -13,8 +21,6 @@ import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import com.padle.core.padelcoreservice.service.PairTermsService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,15 +43,14 @@ import static org.mockito.Mockito.*;
 
 class PlayerTelegramMenuTest {
     private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
-    private final PlayerRepository players = mock(PlayerRepository.class);
+    private final PlayerProfiles players = mock(PlayerProfiles.class);
     private final PlayerEventsService events = mock(PlayerEventsService.class);
     private final TournamentParticipationService participation = mock(TournamentParticipationService.class);
     private final ReceiptRegistrations receiptScope = mock(ReceiptRegistrations.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final PlayerTelegramOrganizerContact contact = mock(PlayerTelegramOrganizerContact.class);
-    private final PlayerPadel player = PlayerPadel.builder().id(42L).nombre("Fixture").apellido("Player")
-            .activo(true).email("fixture@example.test").preferredLocale("ru").build();
+    private static final long PLAYER_ID = 42L;
     private final UUID requestId = UUID.randomUUID();
     private final OffsetDateTime start = OffsetDateTime.parse("2030-12-01T12:00:00-03:00");
     private PlayerTelegramMenu menu;
@@ -62,8 +67,14 @@ class PlayerTelegramMenuTest {
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
-        when(players.findById(42L)).thenReturn(Optional.of(player));
-        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(List.of(entry(20L)), List.of()));
+        stubPlayer(PLAYER_ID, "ru", true, "fixture@example.test");
+        when(events.overview(PLAYER_ID)).thenReturn(new PlayerEventOverview(List.of(entry(20L)), List.of()));
+    }
+
+    private void stubPlayer(long id, String language, boolean active, String email) {
+        var profile = new Profile(id, "Fixture", "Player", email, null, null, null, language,
+                false, null, active, true, null, null, null);
+        when(players.findById(id)).thenReturn(Optional.of(profile));
     }
 
     private Entry entry(long id) {
@@ -88,7 +99,7 @@ class PlayerTelegramMenuTest {
     @ParameterizedTest
     @CsvSource({"ru,Мои мероприятия", "es,Mis eventos", "en,My events", "de,Mis eventos"})
     void homeUsesProfileLanguageAndDoesNotOpenParticipationRequests(String language, String label) {
-        player.setPreferredLocale(language);
+        stubPlayer(PLAYER_ID, language, true, "fixture@example.test");
         assertThat(menu.home("home", 123L)).isTrue();
         verify(delivery).sendOnce(eq("home"), isNull(), isNull(), eq(123L), contains("Fixture Player"),
                 argThat(rows -> rows.get(0).get(0).text().equals(label)
@@ -99,7 +110,7 @@ class PlayerTelegramMenuTest {
     @ParameterizedTest
     @CsvSource({"ru,Связаться с организатором", "es,Contactar al organizador", "en,Contact the organizer"})
     void contactUsesProfileLanguageAndOnlyOpensPersonalChat(String language, String label) {
-        player.setPreferredLocale(language);
+        stubPlayer(PLAYER_ID, language, true, "fixture@example.test");
         when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_organizer"));
         assertThat(menu.contact("contact", 123L, "ru")).isTrue();
         verify(delivery).sendOnce(eq("contact"), isNull(), isNull(), eq(123L), anyString(),
@@ -127,7 +138,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void emptyEventsIsHelpfulWithoutMutations() {
-        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(List.of(), List.of()));
+        when(events.overview(PLAYER_ID)).thenReturn(new PlayerEventOverview(List.of(), List.of()));
         menu.list("empty", 123L);
         verify(delivery).sendOnce(eq("empty"), isNull(), isNull(), eq(123L),
                 contains("нет предстоящих"), anyList());
@@ -145,7 +156,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void paginationLimitsFiveChoicesAndRejectsInvalidPage() {
-        when(events.overview(player.getId())).thenReturn(new PlayerEventOverview(IntStream.range(20, 27)
+        when(events.overview(PLAYER_ID)).thenReturn(new PlayerEventOverview(IntStream.range(20, 27)
                 .mapToObj(this::entry).toList(), List.of()));
         menu.list("page", 123L);
         verify(delivery).sendOnce(eq("page"), isNull(), isNull(), eq(123L), anyString(),
@@ -163,15 +174,15 @@ class PlayerTelegramMenuTest {
         click("keep", action("v"));
         verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
         click("yes", action("x"));
-        verify(events).withdrawTelegram(player.getId(), 20L, 0L, start.toEpochSecond());
+        verify(events).withdrawTelegram(PLAYER_ID, 20L, 0L, start.toEpochSecond());
     }
 
     @Test void confirmationUsesExistingRequestAndStaleOrChangedSessionCannotAct() {
-        when(participation.confirmTelegram(requestId, player.getId(), start.toEpochSecond())).thenReturn(
+        when(participation.confirmTelegram(requestId, PLAYER_ID, start.toEpochSecond())).thenReturn(
                 new PlayerParticipation.Review(requestId, 10L, "Fixture event", "Fixture Player",
                         ParticipationStatus.CONFIRMED, false, false, false, false, false));
         click("confirm", action("c"));
-        verify(participation).confirmTelegram(requestId, player.getId(), start.toEpochSecond());
+        verify(participation).confirmTelegram(requestId, PLAYER_ID, start.toEpochSecond());
         when(store.menuSession(123L)).thenReturn(Optional.of("new-session"));
         click("old-link", action("x"));
         verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
@@ -185,10 +196,9 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void disconnectedInactiveAndGuestCannotUsePersonalMenu() {
-        player.setActivo(false);
+        stubPlayer(PLAYER_ID, "ru", false, "fixture@example.test");
         assertThat(menu.home("inactive", 123L)).isFalse();
-        player.setActivo(true);
-        player.setEmail("fixture@1padel.guest");
+        stubPlayer(PLAYER_ID, "ru", true, "fixture@1padel.guest");
         assertThat(menu.home("guest", 123L)).isFalse();
         when(store.byUser(123L)).thenReturn(Optional.empty());
         click("disconnected", "m:events:0");
@@ -218,9 +228,8 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void savedConnectionOfAnotherPlayerCannotOpenTheMenuDuringPilot() {
-        var outsider = PlayerPadel.builder().id(99L).activo(true).email("other@example.test").build();
         when(store.byUser(789L)).thenReturn(Optional.of(new Connection(99L, 789L, 789L, true)));
-        when(players.findById(99L)).thenReturn(Optional.of(outsider));
+        stubPlayer(99L, "es", true, "other@example.test");
         assertThat(menu.home("other", 789L)).isFalse();
         assertThat(menu.list("other-events", 789L)).isFalse();
         verifyNoInteractions(events, delivery);

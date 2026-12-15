@@ -13,10 +13,22 @@ from java_classfile import type_references
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = 'com/padle/core/integrations/'
 PORT = 'com/padle/core/application/notification/EmailDelivery'
+TELEGRAM_PORTS = {
+    'HttpPlayerTelegramApi': 'PlayerTelegramApi',
+    'HttpPlayerTelegramFiles': 'PlayerTelegramFileDownload',
+    'HttpLegacyTelegramTransport': 'LegacyTelegramTransport',
+    'TelegramCampaignWorker': 'TelegramCampaignStore',
+    'StoredPlayerTelegramDelivery': 'PlayerTelegramDelivery',
+    'PlayerTelegramPollJob': 'PlayerTelegramPolling',
+}
+TELEGRAM_BOOTSTRAP = 'com/padle/core/padelcoreservice/telegram/'
 REQUIRED = {
     PREFIX + 'email/EmailIntegrationConfiguration.class',
     PREFIX + 'email/SmtpEmailDelivery.class',
     'padel-email.yml',
+    PREFIX + 'telegram/TelegramIntegrationConfiguration.class',
+    PREFIX + 'telegram/TelegramScheduledJobs.class',
+    *(PREFIX + f'telegram/{adapter}.class' for adapter in TELEGRAM_PORTS),
 }
 FORBIDDEN = ('com/padle/core/padelcoreservice/', 'com/padle/core/persistence/',
              'com/padle/core/web/', 'com/padle/core/contract/', 'jakarta/persistence/',
@@ -44,6 +56,12 @@ def check(jar):
         bootstrap = 'BOOT-INF/classes/'
         bootstrap_entries = [entry.removeprefix(bootstrap)
                              for entry in boot.namelist() if entry.startswith(bootstrap)]
+        if any(path.startswith(TELEGRAM_BOOTSTRAP + adapter + suffix)
+               for path in bootstrap_entries
+               for adapter in ('PlayerTelegramApi', 'PlayerTelegramDelivery',
+                               'PlayerTelegramPoller', 'TelegramCampaignWorker')
+               for suffix in ('.class', '$')):
+            raise ValueError('В bootstrap остались прежние адаптеры транспорта, доставки или опроса Telegram')
         if duplicates(bootstrap_entries):
             raise ValueError('В bootstrap остались классы или ресурсы адаптера рассылки')
 
@@ -74,6 +92,10 @@ def check(jar):
                         raise ValueError(f'Класс {path} должен быть скомпилирован для Java 17')
                     if any(reference.startswith(FORBIDDEN) for reference in type_references(code)):
                         raise ValueError(f'Класс {path} зависит от запрещённого слоя')
+            for adapter, port in TELEGRAM_PORTS.items():
+                code = module.read(PREFIX + f'telegram/{adapter}.class')
+                if f'com/padle/core/application/telegram/{port}' not in type_references(code):
+                    raise ValueError(f'Адаптер {adapter} должен использовать прикладной порт {port}')
             adapter = module.read(PREFIX + 'email/SmtpEmailDelivery.class')
             if PORT not in type_references(adapter):
                 raise ValueError('SMTP-адаптер не использует прикладной порт доставки')

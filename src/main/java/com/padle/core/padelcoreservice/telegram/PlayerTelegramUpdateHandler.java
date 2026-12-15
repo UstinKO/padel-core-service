@@ -2,16 +2,19 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.logging.AlertSeverity;
-import com.padle.core.padelcoreservice.logging.StructuredAlert;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramPolling;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -19,9 +22,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-@Slf4j
-public class PlayerTelegramPoller {
-    private static final int INCIDENT_THRESHOLD = 3;
+public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.UpdateHandler {
 
     private final PlayerTelegramApi api;
     private final PlayerTelegramStore store;
@@ -38,63 +39,8 @@ public class PlayerTelegramPoller {
     private final PlayerTelegramOnboarding onboarding;
     private final PlayerTelegramMenu menu;
 
-    private long consecutiveFailures;
-    private boolean incidentOpen;
-
-    public void poll() {
-        if (!api.available()) {
-            return;
-        }
-        UUID lease = UUID.randomUUID();
-        if (!store.acquirePoll(lease)) {
-            return;
-        }
-        try {
-            for (var update : readUpdates(store.offset())) {
-                if (!store.advance(lease, store.offset())) {
-                    return;
-                }
-                handle(update);
-                if (!store.advance(lease, update.updateId() + 1)) {
-                    return;
-                }
-            }
-        } catch (RestClientException exception) {
-            log.warn("Telegram: ошибка обработки полученного обновления ({})", PollFailure.from(exception).getMessage());
-        } finally {
-            store.release(lease);
-        }
-    }
-
-    private List<Update> readUpdates(long offset) {
-        List<Update> updates;
-        try {
-            updates = api.updates(offset);
-        } catch (RestClientException exception) {
-            recordFailure(PollFailure.from(exception));
-            return List.of();
-        }
-        if (incidentOpen) {
-            StructuredAlert.of(AlertSeverity.RECOVERY, "Опрос игрового бота восстановлен", "PLAYER_TELEGRAM_POLL_RECOVERED")
-                    .field("Неудачных попыток подряд", consecutiveFailures).warn(log);
-        }
-        consecutiveFailures = 0;
-        incidentOpen = false;
-        return updates;
-    }
-
-    private void recordFailure(PollFailure failure) {
-        consecutiveFailures++;
-        if (!incidentOpen && (failure.immediate() || consecutiveFailures >= INCIDENT_THRESHOLD)) {
-            incidentOpen = true;
-            StructuredAlert.of(AlertSeverity.APPLICATION_ERROR, "Сбой опроса игрового бота", "PLAYER_TELEGRAM_POLL_FAILED")
-                    .field("Причина", failure.getMessage()).field("Неудачных попыток подряд", consecutiveFailures).warn(log);
-        } else {
-            log.info("Telegram: сбой getUpdates ({}), неудачных попыток подряд {}", failure.getMessage(), consecutiveFailures);
-        }
-    }
-
-    void handle(Update update) {
+    @Override
+    public void handle(Update update) {
         Optional.ofNullable(update.message()).filter(m -> privateChat(m.chat(), m.from()))
                 .ifPresent(message -> command(update.updateId(), message));
         Optional.ofNullable(update.callback()).filter(c -> c.message() != null)
