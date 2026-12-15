@@ -17,3 +17,5 @@ SUPER_ADMIN/ADMIN видят все записи; остальные дейст�
 ## Организации
 
 Календарь принимает organizerId, событие содержит organizer {id, name}, ответ — organizers только по доступным мероприятиям до фильтров. Название берётся из Owner.organizationName, не из клуба/редактора. Новая nullable колонка v1.86 не заполняет старые данные автоматически. GET /api/admin/organizers/organizations — accountId и accounts {id, accountName, organizationName} доступных для переименования аккаунтов; PUT /api/admin/organizers/{id}/organization — {name}, до 120 символов, пробелы по краям удаляются, пустое значение очищает поле. SUPER_ADMIN редактирует любой аккаунт, остальные служебные роли — только свой, CSRF обязателен. В ответах нет контактов.
+
+Календарь сохраняет прежнюю область видимости по организатору. Правила управления событием и выбором площадки принадлежат `TournamentAdministration` в `padel-application`. `TournamentAccessService` связывает проверку с ресурсом и действующей сессией. [Граница управления мероприятием](../../specs/features/LFPT-1925-admin-tournament-management.md)
