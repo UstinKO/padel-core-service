@@ -1,0 +1,106 @@
+name: Проверки OpenAPI
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      base_ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    outputs:
+      java: ${{ steps.contract.outputs.java }}
+      typescript: ${{ steps.contract.outputs.typescript }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Установить закреплённый oasdiff
+        run: |
+          archive="$RUNNER_TEMP/oasdiff.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/oasdiff/oasdiff/releases/download/v1.45.0/oasdiff_1.45.0_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "faf630348c2618d855cefa27ecb3b35dd72e3cc4b8d938b9bc3a6cc2689c7d38  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" oasdiff
+      - id: contract
+        name: Проверить совместимость и синхронизацию контрактов
+        env:
+          REVISION: ${{ inputs.ref }}
+          BASE_REVISION: ${{ inputs.base_ref }}
+        run: |
+          python3 .github/bin/check-openapi-compatibility.py "$BASE_REVISION" "$REVISION" "$RUNNER_TEMP/oasdiff"
+          python3 .github/bin/sync-public-club-contract.py
+
+  java:
+    needs: compatibility
+    if: needs.compatibility.outputs.java == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_MAVEN: mvn
+      CI_MAVEN_REPOSITORY: .maven-ci/repository
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Подтвердить ревизию
+        env:
+          REVISION: ${{ inputs.ref }}
+        run: '[[ "$(git rev-parse HEAD)" == "$REVISION" ]]'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+      - uses: ./.github/actions/maven-reactor-cache
+      - uses: ./.github/actions/openapi-probe
+      - name: Проверить Java-контракт и повторяемость генерации Club
+        run: |
+          mvn -B -pl padel-api-contract verify
+          mkdir -p target/club-contract-evidence
+          cp -R padel-api-contract/target/surefire-reports target/club-contract-evidence/
+          python3 .github/bin/verify-club-generation.py
+          mvn -B -pl padel-bootstrap -am -Dskip.frontend=true compile
+      - name: Сохранить отчёты проверки Java-контракта
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: isolated-openapi-dto-probe
+          path: |
+            target/openapi-probe-evidence/
+            target/club-contract-evidence/
+            automation/openapi-probe/target/input-sha256.json
+            automation/openapi-probe/target/surefire-reports/
+            padel-api-contract/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  typescript:
+    needs: compatibility
+    if: needs.compatibility.outputs.typescript == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Подтвердить ревизию
+        env:
+          REVISION: ${{ inputs.ref }}
+        run: '[[ "$(git rev-parse HEAD)" == "$REVISION" ]]'
+      - uses: ./.github/actions/ci-node
+      - name: Проверить потребителей OpenAPI в TypeScript
+        run: |
+          pnpm --dir frontend typecheck
+          pnpm --dir frontend exec vitest run src/api
