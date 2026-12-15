@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -32,6 +33,8 @@ public class PlayerTelegramBookings {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'xxx");
     private final PlayerTelegramBookingService service;
     private final PlayerTelegramTariffs tariffs;
+    private final PlayerTelegramPaymentInstructions paymentInstructions;
+    private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramBookingProperties properties;
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramDelivery delivery;
@@ -285,7 +288,13 @@ public class PlayerTelegramBookings {
                 + description(result.event(), locale, true) + "\n\n"
                 + tariffs.saved(priced.registrationId(), priced.version(), playerId, locale).orElse("") + "\n\n"
                 + messages.text("booking.resultHelp", locale);
-        send(key, callback.from().id(), body, back(locale));
+        var instructions = paymentInstructions.afterBooking(priced, playerId, locale);
+        var upload = instructions.isPresent() ? receipts.buttons(new RegistrationRef(priced.registrationId(),
+                priced.version(), playerId, result.event().id()), playerId, locale) : List.<List<Button>>of();
+        body += instructions.map(text -> "\n\n" + text).orElse("");
+        if (!upload.isEmpty()) body += "\n\n" + messages.text("booking.payment.receiptHelp", locale);
+        var buttons = Stream.concat(upload.stream(), back(locale).stream()).toList();
+        send(key, callback.from().id(), body, buttons);
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(locale));
     }
 

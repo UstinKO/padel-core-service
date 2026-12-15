@@ -252,6 +252,18 @@ telegram:
       enabled: ${TELEGRAM_PLAYERS_BOOKING_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_PILOT_ENABLED:true}
       pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_PILOT_PLAYER_ID:}
+      payment-instructions:
+        enabled: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_ENABLED:false}
+        pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_PILOT_ENABLED:true}
+        pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_PILOT_PLAYER_ID:}
+        owner-id: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_OWNER_ID:}
+        bank-alias: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_BANK_ALIAS:}
+        bybit-uid: ${TELEGRAM_PLAYERS_BOOKING_PAYMENT_BYBIT_UID:}
+        rates:
+          - {tariff-code: THREE_HOURS, ars: 28500, usdt: 17, early-booking: true}
+          - {tariff-code: FIVE_HOURS, ars: 38000, usdt: 22.5, early-booking: true}
+          - {tariff-code: THREE_HOURS, ars: 30000, usdt: 18, early-booking: false}
+          - {tariff-code: FIVE_HOURS, ars: 40000, usdt: 24, early-booking: false}
       early-price:
         enabled: ${TELEGRAM_PLAYERS_BOOKING_EARLY_PRICE_ENABLED:false}
         pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_EARLY_PRICE_PILOT_ENABLED:true}
