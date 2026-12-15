@@ -7,6 +7,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import java.util.Set;
 import java.util.List;
 import com.tngtech.archunit.lang.ArchRule;
+import com.padle.core.engines.results.FinishedPlayoff;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.BoundaryLegacy;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngineBackdoor;
@@ -59,7 +60,10 @@ class ApplicationArchitectureTest {
     private ArchRule allowedDependencies() {
         return classes().should().onlyDependOnClassesThat(resideInAnyPackage(
                 "java..", "com.padle.core.application..", "org.springframework.transaction.annotation..")
-                .or(equivalentTo(Service.class)).or(ENGINE));
+                .or(equivalentTo(Service.class)).or(ENGINE)
+                .or(equivalentTo(FinishedPlayoff.class))
+                .or(equivalentTo(FinishedPlayoff.Match.class))
+                .or(equivalentTo(FinishedPlayoff.Places.class)));
     }
 
     @Test

@@ -325,7 +325,7 @@
 
 ## История проведения
 
-Индивидуальный и парный Americano и Team Playoff используют общий журнал проведения по адресу `/admin/tournaments/{tournamentId}/conduct-history`. Снимки фиксируются в транзакции изменения и содержат расписание, очередь, корты, результаты, начисления и связи сетки. Снимок перед пересборкой позволяет вернуть старую сетку без повторного посева. Для изменения результата, от которого зависит сетка, координатор может выбрать в истории версию до формирования зависимого этапа.
+Индивидуальный и парный Americano и Team Playoff используют общий журнал проведения по адресу `/admin/tournaments/{tournamentId}/conduct-history`. Страницу и запрос восстановления обслуживает `TournamentConductHistoryController` в `padel-web`. Снимки фиксируются в транзакции изменения и содержат расписание, очередь, корты, результаты, начисления и связи сетки. Снимок перед пересборкой позволяет вернуть старую сетку без повторного посева. Для изменения результата, от которого зависит сетка, координатор может выбрать в истории версию до формирования зависимого этапа.
 
 Восстановление добавляет версию и предварительную контрольную точку. Регистрации и платежи не откатываются. При расхождении регистраций восстановление блокируется, при отличии игрового состава перед подтверждением появляется предупреждение.
 
@@ -339,7 +339,7 @@
 
 Публичный рейтинг отдаёт `matchPoints` и `additionalPoints` с суммой и разбивкой по этапам. Итог равен очкам за матчи и ручной сумме. При сортировке по победам победы остаются первым критерием.
 
-Координатор управляет записями по `/admin/tournaments/{tournamentId}/additional-points`. Для завершённого турнира используется `/admin/tournaments/{tournamentId}/finished-results/additional-points`. `GET` отдаёт форму и журнал. `POST` создаёт запись, `POST /admin/tournaments/{tournamentId}/additional-points/{id}` меняет её. `POST /admin/tournaments/{tournamentId}/additional-points/{id}/cancel` отменяет запись. Для записи требуются ключ `Idempotency-Key`, версия `expectedConductVersion` и проверка прав на турнир.
+Координатор управляет записями по `/admin/tournaments/{tournamentId}/additional-points`. Для завершённого турнира используется `/admin/tournaments/{tournamentId}/finished-results/additional-points`. `AdditionalPointsController` в `padel-web` отдаёт форму и журнал через `GET`. `POST` создаёт запись, `POST /admin/tournaments/{tournamentId}/additional-points/{id}` меняет её. `POST /admin/tournaments/{tournamentId}/additional-points/{id}/cancel` отменяет запись. Для записи требуются ключ `Idempotency-Key`, версия `expectedConductVersion` и проверка прав на турнир.
 
 
 ## LFPT-0903: публичный live snapshot UI v2

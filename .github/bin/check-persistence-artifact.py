@@ -82,6 +82,8 @@ RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+FINISHED_RESULTS_CLASSES = {PERSISTENCE + 'conduct/results/' + name + '.class'
+                            for name in ('JpaFinishedResultsReads', 'FinishedResultsReadMapper', 'FinishedResultsReadMapperImpl')}
 PUBLIC_LIVE_CLASSES = {PERSISTENCE + 'conduct/live/' + name + '.class'
                        for name in ('JpaPublicLiveData', 'PublicLiveDataMapper', 'PublicLiveDataMapperImpl')}
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
@@ -96,7 +98,7 @@ TEST_TOOL_ADAPTERS = {PERSISTENCE + 'testtournament/' + name + '.class' for name
     'JdbcTestTournamentRosterReader', 'TestRegistrationWrites')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
-            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES
+            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES | FINISHED_RESULTS_CLASSES
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -170,6 +172,10 @@ TEAM_PLAYOFF_READS = b'com/padle/core/application/conduct/playoff/TeamPlayoffRea
 TEAM_PLAYOFF_WRITES = b'com/padle/core/application/conduct/playoff/TeamPlayoffWrites'
 TEAM_PLAYOFF_STATE = b'com/padle/core/application/conduct/playoff/TeamPlayoffState'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/conduct/FinishedResultsService': (
+        b'com/padle/core/application/conduct/results/FinishedResultsQuery',
+        b'com/padle/core/application/conduct/results/FinishedResultsCommand',
+        b'com/padle/core/application/tournament/TournamentCardStore'),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffService': (TEAM_PLAYOFF_WRITES, TEAM_PLAYOFF_READS, REGISTRATION_PORT),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffCourts': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffQuarterFinals': (TEAM_PLAYOFF_WRITES,),
@@ -275,7 +281,7 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/TournamentAccessService',
-    'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
+    'service/conduct/AdditionalPointsService', 'service/conduct/ConductAdminWebAdapter',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
     'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
     'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',

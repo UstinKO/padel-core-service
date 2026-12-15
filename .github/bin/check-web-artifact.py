@@ -18,6 +18,8 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
     'admin/PaymentReceiptController',
+    'admin/AdditionalPointsController', 'admin/FinishedResultsController',
+    'admin/FinishedResultsPageController', 'admin/TournamentConductHistoryController',
     'conduct/kingofcourt/KingOfCourtCommandController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
@@ -30,6 +32,10 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
     'admin/PaymentReceiptController$AcceptRequest', 'admin/PaymentReceiptController$RejectRequest',
     'admin/PaymentReceiptActions',
+    'admin/AdditionalPointsActions$Editor', 'admin/AdditionalPointsActions$Change',
+    'admin/FinishedResultsActions$Editor', 'admin/FinishedResultsActions$CorrectionRequest',
+    'admin/FinishedResultsController$Saved', 'admin/FinishedResultsController$Problem',
+    'admin/ConductHistoryActions$Page', 'admin/ConductHistoryActions$Preview',
     'conduct/kingofcourt/KingOfCourtCommandController$Initialize',
     'conduct/kingofcourt/KingOfCourtMatchResultRequest',
     'conduct/kingofcourt/KingOfCourtInitializationDTO',
@@ -46,6 +52,8 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'security/PublicLiveChannelInterceptor', 'dto/live/PublicLiveSnapshot', 'dto/live/PublicLiveDtos',
     'exception/PublicLiveException', 'dto/KingOfCourtInitializationDTO', 'dto/MatchResultRequest',
     'controller/api/PaymentReceiptController', 'receipts/ReceiptModels',
+    'controller/admin/AdditionalPointsController', 'controller/admin/FinishedResultsController',
+    'controller/admin/FinishedResultsPageController', 'controller/admin/TournamentConductHistoryController',
 )}
 
 def check(jar):
@@ -58,10 +66,15 @@ def check(jar):
         moved = TEMPLATES | ROUTES | MODELS | LEGACY_CLASSES
         legacy_types = {path.removesuffix('.class') for path in moved if path.endswith('.class')}
         bootstrap_entries = [path.removeprefix(bootstrap) for path in libraries if path.startswith(bootstrap)]
+        broker_config = LEGACY + 'config/WebSocketConfig.class'
+        if bootstrap_entries.count(broker_config) != 1:
+            raise ValueError('Конфигурация общего STOMP-брокера должна находиться в bootstrap')
         if any(path in moved or path.split('$', 1)[0] in legacy_types for path in bootstrap_entries):
             raise ValueError('В bootstrap осталась копия контроллера, модели или шаблона')
         with zipfile.ZipFile(io.BytesIO(boot.read(web[0]))) as module:
             files = module.namelist()
+            if broker_config in files:
+                raise ValueError('В padel-web находится копия конфигурации общего STOMP-брокера')
             if any(files.count(path) != 1 for path in TEMPLATES | ROUTES | MODELS):
                 raise ValueError('В padel-web требуется по одному экземпляру контроллеров, моделей и шаблонов')
             if any(module.read(path)[6:8] != b'\x00\x3d' for path in ROUTES | MODELS):

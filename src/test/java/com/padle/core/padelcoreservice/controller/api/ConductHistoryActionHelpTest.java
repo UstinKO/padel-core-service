@@ -1,6 +1,9 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
+import com.padle.core.padelcoreservice.service.KingOfCourtService;
+import org.junit.jupiter.api.Test;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -8,9 +11,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.MessageSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.MediaType;
 
+import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,6 +25,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {"spring.mail.username=test@example.test", "spring.mail.password=test",
@@ -30,6 +39,9 @@ class ConductHistoryActionHelpTest {
     @Autowired MockMvc mvc;
     @Autowired ConductHistoryHelpFixtures fixtures;
     @Autowired TournamentConductHistory history;
+    @Autowired RoundRobinHelpFixtures roundRobin;
+    @Autowired KingOfCourtService kings;
+    @Autowired MessageSource messages;
 
     @ParameterizedTest
     @ValueSource(strings = {"ru", "es", "en"})
@@ -79,6 +91,75 @@ class ConductHistoryActionHelpTest {
         } else {
             page(account, foreign.ready(), foreign.ready().checkpoint(), "ru");
         }
+    }
+
+    @Test
+    void finishedEditorKeepsWireVersionAndRejectsAnUnauthorizedWrite() throws Exception {
+        var owner = roundRobin.owner(OwnerRole.CLUB_ADMIN, "Qa-only");
+        var foreign = roundRobin.owner(OwnerRole.CLUB_ADMIN, "Qa-only");
+        var event = roundRobin.event(owner);
+        roundRobin.initialize(event, RoundRobinScoringMode.POINTS);
+        roundRobin.scoreAll(event, RoundRobinScoringMode.POINTS);
+        roundRobin.finish(event);
+
+        String editor = "/admin/tournaments/" + event.getId() + "/finished-results";
+        String data = editor + "/data";
+        long version = history.revision(event.getId());
+        mvc.perform(get(editor).with(user(owner))).andExpect(status().isOk());
+        mvc.perform(get(data).with(user(owner)).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version))
+                .andExpect(jsonPath("$.format").value("ROUND_ROBIN"))
+                .andExpect(jsonPath("$.teams").isNotEmpty())
+                .andExpect(jsonPath("$.matches[0].firstScore").value(20));
+        mvc.perform(get(data).with(user(foreign)).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+
+        String stale = """
+                {"expectedVersion":%d,"confirmed":true,"matches":[]}
+                """.formatted(version - 1);
+        mvc.perform(post(data).with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON).content(stale))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(data).param("lang", "en").with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON).content(stale))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(messages.getMessage("conduct.history.stale", null, Locale.ENGLISH)));
+        assertThat(history.revision(event.getId())).isEqualTo(version);
+    }
+
+    @Test
+    void additionalPointsKeepVersionAndReplayHeadersAtTheNewBoundary() throws Exception {
+        var account = fixtures.account(OwnerRole.CLUB_ADMIN, "Qa-only");
+        var event = account.ready();
+        var king = kings.getCurrentState(event.king());
+        var playerId = king.getCourts().get(0).getTeams().get(0).getPlayers().get(0).getId();
+        String path = "/admin/tournaments/" + event.id() + "/additional-points";
+        var key = UUID.randomUUID().toString();
+        mvc.perform(get(path).with(user(account.owner())).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conductVersion").value(event.latest()))
+                .andExpect(jsonPath("$.players").isNotEmpty());
+
+        var command = post(path).with(user(account.owner())).with(csrf()).accept(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", key)
+                .param("expectedConductVersion", Long.toString(event.latest()))
+                .param("playerId", playerId.toString())
+                .param("roundNumber", "0")
+                .param("delta", "2");
+        var saved = mvc.perform(command).andExpect(status().isNoContent())
+                .andExpect(header().exists("X-Conduct-Version")).andReturn().getResponse();
+        long latest = Long.parseLong(saved.getHeader("X-Conduct-Version"));
+        assertThat(latest).isGreaterThan(event.latest());
+
+        mvc.perform(command).andExpect(status().isConflict())
+                .andExpect(header().string("X-Conduct-Replayed", "true"));
+        mvc.perform(get(path).with(user(account.owner())).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conductVersion").value(latest))
+                .andExpect(jsonPath("$.entries.length()").value(1L))
+                .andExpect(jsonPath("$.entries[0].delta").value(2));
     }
 
     private String page(ConductHistoryHelpFixtures.Account account, ConductHistoryHelpFixtures.Event event,
