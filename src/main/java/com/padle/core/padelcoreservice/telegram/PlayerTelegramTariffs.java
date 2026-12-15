@@ -8,6 +8,7 @@ import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.text.NumberFormat;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -27,6 +31,7 @@ public class PlayerTelegramTariffs {
     private final CanchaBookingStore prices;
     private final PlayerTelegramTariffProperties properties;
     private final PlayerTelegramMessages messages;
+    private final PlayerTelegramEarlyPriceProperties earlyPrice;
 
     public record Choice(String selector, Quote quote) { }
 
@@ -60,8 +65,53 @@ public class PlayerTelegramTariffs {
         return price.finalAmount().stripTrailingZeros().toPlainString() + " " + price.currency();
     }
 
-    public String reviewSummary(Price price, boolean preliminary, Locale locale) {
-        return summary(price, preliminary ? "booking.tariff.preliminary" : "booking.tariff.quote", locale);
+    public String offerSummary(Event event, long playerId, List<Choice> choices, Locale locale) {
+        if (!earlyPrice.allows(playerId)) return "";
+        return choices.stream().filter(choice -> hasOffer(choice.quote().price())).findFirst()
+                .map(choice -> "\n\n" + offerHeader(event, choice.quote().price(), locale) + "\n\n"
+                        + choices.stream().map(row -> choiceSummary(event, row.quote().price(), locale))
+                        .collect(Collectors.joining("\n\n")))
+                .orElse("");
+    }
+
+    public String reviewSummary(Event event, long playerId, Choice choice, boolean preliminary, Locale locale) {
+        Price price = choice.quote().price();
+        String key = preliminary ? "booking.tariff.preliminary" : "booking.tariff.quote";
+        if (!earlyPrice.allows(playerId)) return summary(price, key, locale);
+        return baseSummary(price, key, locale) + (hasOffer(price)
+                ? "\n\n" + offerHeader(event, price, locale) + "\n" + afterPrice(event, price, locale) : "");
+    }
+
+    private String choiceSummary(Event event, Price price, Locale locale) {
+        return messages.text("booking.tariff.early.choice", locale, label(price, locale), amount(price))
+                + (hasOffer(price) ? "\n" + afterPrice(event, price, locale) : "");
+    }
+
+    private String offerHeader(Event event, Price price, Locale locale) {
+        var deadline = price.offerDeadline().atZone(EventSchedule.zone(event.timeZone()));
+        String zoneKey = EventSchedule.DEFAULT_ZONE.equals(deadline.getZone().getId())
+                ? "booking.tariff.early.buenosAires" : "booking.tariff.early.eventZone";
+        String offset = deadline.getOffset().getTotalSeconds() == 0 ? "UTC" : "UTC" + deadline.getOffset().getId();
+        String zone = messages.text(zoneKey, locale, offset);
+        return messages.text("booking.tariff.early.header", locale,
+                NumberFormat.getNumberInstance(locale).format(price.discountPercentage()))
+                + "\n" + messages.text("booking.tariff.early.until", locale, deadline(event, price, locale))
+                + "\n" + zone;
+    }
+
+    private String afterPrice(Event event, Price price, Locale locale) {
+        return messages.text("booking.tariff.early.after", locale, deadline(event, price, locale),
+                price.standardAmount().stripTrailingZeros().toPlainString() + " " + price.currency());
+    }
+
+    private String deadline(Event event, Price price, Locale locale) {
+        return DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", locale)
+                .withZone(EventSchedule.zone(event.timeZone())).format(price.offerDeadline());
+    }
+
+    private boolean hasOffer(Price price) {
+        return price.earlyBooking() && price.discountAmount().signum() > 0
+                && price.finalAmount().compareTo(price.standardAmount()) < 0;
     }
 
     public String summary(Price price, boolean preliminary, Locale locale) {
@@ -69,7 +119,7 @@ public class PlayerTelegramTariffs {
     }
 
     private String summary(Price price, String key, Locale locale) {
-        String text = messages.text(key, locale, label(price, locale), amount(price));
+        String text = baseSummary(price, key, locale);
         if (price.earlyBooking()) {
             text += "\n" + messages.text("booking.tariff.discount", locale,
                     price.standardAmount().stripTrailingZeros().toPlainString() + " " + price.currency());
@@ -77,11 +127,19 @@ public class PlayerTelegramTariffs {
         return text;
     }
 
+    private String baseSummary(Price price, String key, Locale locale) {
+        return messages.text(key, locale, label(price, locale), amount(price));
+    }
+
     public Optional<String> saved(long registrationId, long version, long playerId, Locale locale) {
         return prices.cycle(registrationId, version).filter(cycle -> cycle.playerId() == playerId)
                 .filter(cycle -> supported(cycle.price().tariffCode()))
-                .map(cycle -> summary(cycle.price(), cycle.fixedAt() == null
-                        && cycle.status() == RegistrationStatus.WAITLIST, locale));
+                .map(cycle -> {
+                    String key = cycle.fixedAt() == null && cycle.status() == RegistrationStatus.WAITLIST
+                            ? "booking.tariff.preliminary" : "booking.tariff.fixed";
+                    return earlyPrice.allows(playerId) ? baseSummary(cycle.price(), key, locale)
+                            : summary(cycle.price(), key, locale);
+                });
     }
 
     public String familyHint(Event event, List<Choice> choices, Locale locale) {

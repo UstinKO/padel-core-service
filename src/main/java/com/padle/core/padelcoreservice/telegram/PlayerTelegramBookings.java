@@ -153,6 +153,7 @@ public class PlayerTelegramBookings {
                 .map(choice -> List.of(Button.action(tariffs.label(choice.quote().price(), locale) + " — "
                         + tariffs.amount(choice.quote().price()), "b:p:" + Long.toString(eventId, 36) + ":" + choice.selector())))
                 .toList();
+        body += tariffs.offerSummary(event, review.player().id(), choices, locale);
         if (!choices.isEmpty()) body += "\n\n" + messages.text("booking.tariff.choose", locale)
                 + tariffs.familyHint(event, choices, locale);
         if (Category.PAIRS.matches(event)) {
@@ -246,7 +247,7 @@ public class PlayerTelegramBookings {
         }
         var locale = review.player().locale();
         String body = description(review.event(), locale, true) + "\n\n"
-                + tariffs.reviewSummary(priced.choice().quote().price(), review.waitlist(), locale) + "\n\n"
+                + tariffs.reviewSummary(review.event(), review.player().id(), priced.choice(), review.waitlist(), locale) + "\n\n"
                 + messages.text(review.waitlist() ? "booking.tariff.reserveHelp" : "booking.tariff.review", locale);
         send(key, userId, body, List.of(
                 List.of(Button.action(messages.text(review.waitlist() ? "booking.joinReserve" : "booking.tariff.register",

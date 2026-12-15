@@ -903,3 +903,9 @@ TV для старого браузера: `frontend/television/entry.js` и `co
 ответа (резерв — серверный рендер), зона события; после срока только GET и повторная
 проверка выбора. Приёмка расширяет tests/browser/cancha-site-booking.mjs в
 AllLevelsBrowserTest. [Правила](../docs/early-booking.md#ранняя-цена-на-странице-мероприятия).
+
+Условия ранней цены в Telegram: PlayerTelegramTariffs форматирует существующий Price
+в зоне события для карточки и просмотра тарифа. PlayerTelegramEarlyPriceProperties
+задаёт отдельный выключенный по умолчанию личный допуск. Оба класса — bootstrap.
+После срока новый расчёт не содержит акции; сохранённая цена не меняется.
+[Правила](../docs/early-booking.md#условия-ранней-цены-в-telegram).
