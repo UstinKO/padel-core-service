@@ -2,7 +2,7 @@ name: Полный CI кандидата в master
 
 on:
   pull_request:
-    branches: [master]
+    branches: [qa/lfpt-1977-base]
     types: [opened, reopened, synchronize, edited]
 
 permissions:

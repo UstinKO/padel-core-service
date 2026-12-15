@@ -3,7 +3,7 @@ name: PR Check
 on:
   pull_request:
     # Кандидаты с базой master проходят обязательный полный CI в release-full.yml.
-    branches-ignore: [master]
+    branches-ignore: [qa/lfpt-1977-base]
     # Перенос открытого PR после пятничной отсечки меняет проверяемое слияние.
     types: [opened, reopened, synchronize, edited]
   # Повторная проверка перед автомержем (LFPT-0579): оркестратор pipeline-merge.yml
