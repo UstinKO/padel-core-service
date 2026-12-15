@@ -79,13 +79,14 @@ class TournamentParticipationTelegramTest {
         when(requests.findById(request.id())).thenAnswer(call -> Optional.of(request));
     }
 
-    @Test void confirmsSeparatelyFromRegistrationAndRepeatIsSafe() {
+    @Test void confirmsOnceWithoutChangingRosterAttendanceOrPayments() {
         long start = TournamentParticipationService.startsAt(tournament.getFechaInicio(), tournament.getHoraInicio(), tournament.getTimeZone()).getEpochSecond();
         assertThat(service.confirmTelegram(request.id(), player.getId(), start).status()).isEqualTo(ParticipationStatus.CONFIRMED);
         assertThat(service.confirmTelegram(request.id(), player.getId(), start).status()).isEqualTo(ParticipationStatus.CONFIRMED);
         verify(requests, times(1)).respond(eq(request.id()), eq(ParticipationStatus.CONFIRMED), eq(player.getId()), any());
+        verify(registrations, times(1)).confirmParticipation(registration.getId());
         assertThat(registration.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
-        assertThat(registration.getParticipationConfirmed()).isFalse();
+        assertThat(registration.getAttended()).isFalse();
         assertThat(registration.getPayments()).isEmpty();
     }
     @Test void verifiedTelegramCanAnswerAfterTheEmailLinkExpired() {
@@ -124,7 +125,8 @@ class TournamentParticipationTelegramTest {
 
         assertThat(answer.status()).isEqualTo(ParticipationStatus.CONFIRMED);
         assertThat(answer.canDecline()).isFalse();
-        assertThat(registration.getParticipationConfirmed()).isFalse();
+        verify(registrations).confirmParticipation(registration.getId());
+        assertThat(registration.getAttended()).isFalse();
         assertThat(registration.getPayments()).isEmpty();
     }
 

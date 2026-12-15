@@ -1,6 +1,7 @@
 package com.padle.core.persistence.testtournament;
 
 import com.padle.core.application.testtournament.ManualTournamentRegistration;
+import com.padle.core.persistence.tournament.JdbcCanchaBookingStore;
 import com.padle.core.persistence.testtournament.TestRegistrationWrites.AlreadyRegistered;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -124,6 +125,7 @@ public class JdbcManualTournamentRegistration implements ManualTournamentRegistr
             saveRegistration(conn, tournamentId, ids.get(i), doubles ? ids.get(1 - i) : null,
                     doubles ? ids.get(0) : null, bookingId, bookedAt, position, "CONFIRMED", null);
         }
+        JdbcCanchaBookingStore.recordManual(conn, tournamentId, ids);
         return new Registered(tournamentId, ids, position, JdbcTestTournamentRoster.stats(conn, tournamentId));
     }
 

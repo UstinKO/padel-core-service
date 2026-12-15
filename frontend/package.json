@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/build-television.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint . --max-warnings=0",
@@ -32,6 +32,8 @@
     "sockjs-client": "1.6.1"
   },
   "devDependencies": {
+    "@babel/core": "7.29.13",
+    "@babel/preset-env": "7.29.17",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.0",
     "@size-limit/file": "14.3.0",
@@ -43,6 +45,8 @@
     "@types/react-dom": "19.2.2",
     "@types/sockjs-client": "1.5.4",
     "@vitejs/plugin-react": "6.3.0",
+    "acorn": "8.19.0",
+    "core-js": "3.51.0",
     "eslint": "10.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "31.0.0",
@@ -76,6 +80,12 @@
       "name": "live route",
       "path": "../target/generated-resources/frontend/static/web/assets/LivePage-*.js",
       "limit": "75 kB",
+      "gzip": true
+    },
+    {
+      "name": "television compatibility",
+      "path": "../target/generated-resources/frontend/static/js/television-tv.js",
+      "limit": "60 kB",
       "gzip": true
     }
   ]

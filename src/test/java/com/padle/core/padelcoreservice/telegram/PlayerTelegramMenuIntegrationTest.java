@@ -12,10 +12,23 @@ import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.receipts.ReceiptData.State;
 
 import com.padle.core.application.telegram.TelegramPlayer;
+import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.dao.DataAccessResourceFailureException;
+import jakarta.persistence.EntityManager;
+import org.springframework.jdbc.core.ConnectionCallback;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.CanchaBookingStore;
+import com.padle.core.application.registration.CanchaBookingPricing;
+import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -35,10 +48,15 @@ import com.padle.core.persistence.tournament.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.LocalDateTime;
@@ -54,6 +73,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -66,7 +87,8 @@ import static org.mockito.Mockito.*;
         "telegram.players.enabled=true", "telegram.players.pilot-enabled=false",
         "telegram.players.menu.enabled=true", "telegram.players.menu.pilot-enabled=false",
         "telegram.players.automatic-enabled=false", "telegram.players.daily-summary-enabled=false",
-        "telegram.players.bot-username=OnePadelFixtureBot", "app.base-url=https://padel.example"})
+        "telegram.players.bot-username=OnePadelFixtureBot", "telegram.players.bot-token=fixture-booking-key",
+        "app.base-url=https://padel.example"})
 @Transactional
 class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramApi api;
@@ -74,6 +96,15 @@ class PlayerTelegramMenuIntegrationTest {
     @MockitoBean PlayerTelegramFiles files;
     @MockitoBean ReceiptProperties receiptProperties;
     @MockitoBean EmailService email;
+    @MockitoBean PlayerTelegramBookingProperties bookingProperties;
+    @Autowired PlayerTelegramProperties telegramProperties;
+    @Autowired PlayerTelegramBookingService bookingService;
+    @Autowired CanchaBookingStore prices;
+    @MockitoBean PlayerTelegramTariffProperties tariffProperties;
+    @MockitoBean PlayerTelegramEarlyPriceProperties earlyPrice;
+    @Autowired PlayerTelegramBookingStatistics bookingStatistics;
+    @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
+    @Autowired EntityManager entityManager;
     @Autowired PlayerTelegramUpdateHandler poller;
     @Autowired PlayerTelegramLinks links;
     @Autowired PlayerTelegramStore connections;
@@ -92,6 +123,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired TournamentService tournamentService;
     private static final AtomicLong IDS = new AtomicLong(8_165_700_000L);
     private final List<SentTelegramMessage> sent = new ArrayList<>();
+    private final Set<Long> observedPlayers = new HashSet<>();
     private long userId;
     private long initialDeliveryId;
 
@@ -112,9 +144,12 @@ class PlayerTelegramMenuIntegrationTest {
     @AfterEach void cleanupDeliveryLedgerOnlyForThisTest() {
         var cleanup = new TransactionTemplate(transactions);
         cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        cleanup.executeWithoutResult(status -> jdbc.update(
-                "DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
-                initialDeliveryId, IDS.get()));
+        cleanup.executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM player_telegram_deliveries WHERE chat_id>=? AND chat_id<=?",
+                    initialDeliveryId, IDS.get());
+            observedPlayers.forEach(playerId -> jdbc.update(
+                    "DELETE FROM player_telegram_booking_steps WHERE player_id=?", playerId));
+        });
     }
 
     @Test void expiredCancellationExplainsNextStepAndContactCommandsDoNotChangeRegistration() {
@@ -476,7 +511,546 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(sent).hasSize(before);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TournamentType.class, names = {"CANCHA_ABIERTA", "PADEL_CLINIC", "KING_OF_COURT", "AMERICANO"})
+    void botBookingUsesTheRealRegistrationAndOldButtonCannotRebookAfterCancellation(TournamentType type) {
+        var event = row("ru").getTournament();
+        event.setTipo(type);
+        tournaments.saveAndFlush(event);
+        var player = bookingPlayer("ru");
+        connect(player);
+        assertThat(button("b:home").text()).isEqualTo("Записаться на мероприятие");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        click("b:home");
+        assertThat(buttons()).extracting(Button::text).contains("Канча-абьерта", "Тренировка + игры", "Турниры");
+        String category = type == TournamentType.CANCHA_ABIERTA ? "CANCHA"
+                : type == TournamentType.PADEL_CLINIC ? "TRAINING" : "INDIVIDUAL";
+        click("b:l:" + category + ":0");
+        click("b:v:" + Long.toString(event.getId(), 36));
+        String register = buttonStarting("b:r:").callbackData();
+        assertThat(register.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(64);
+        click(register);
+        assertThat(last().text()).contains("Ты записан в основной состав");
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 1, 0));
+        var journey = bookingJourney.journey(Instant.now()).allTime();
+        assertThat(List.of(journey.catalogPlayers(), journey.selectedPlayers(), journey.attemptPlayers(), journey.bookedPlayers()))
+                .containsExactly(1L, 1L, 1L, 1L);
+        click(register);
+        assertThat(last().text()).contains("уже записан");
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow().getId())
+                .isEqualTo(saved.getId());
+        click("m:events:0");
+        assertThat(buttons()).anyMatch(button -> button.callbackData() != null
+                && button.callbackData().startsWith("m:v:" + Long.toString(saved.getId(), 36) + ":"));
+        tournamentService.cancelRegistration(event.getId(), player.getId(), "fixture cancellation");
+        click(register);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(saved.getIsActive()).isFalse();
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+        assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
+        assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isEqualTo(1);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        click(buttonStarting("b:r:").callbackData());
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(2, 1, 2, 0));
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isEqualTo(1);
+        assertThat(observedOutcome(player.getId(), Reason.ALREADY_REGISTERED)).isGreaterThan(0);
+        assertThat(observedOutcome(player.getId(), Reason.CARD_CHANGED)).isGreaterThan(0);
+    }
+
+    @Test void changedPriceAndLastPlaceRequireNewReviewBeforeJoiningReserve() {
+        var event = row("ru").getTournament();
+        event.setCupoMax(2);
+        tournaments.saveAndFlush(event);
+        var player = bookingPlayer("ru");
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        String old = buttonStarting("b:r:").callbackData();
+        event.setPrecio(new BigDecimal("2000"));
+        tournaments.saveAndFlush(event);
+        click(old);
+        assertThat(last().text()).contains("Новая запись пока не создана", "2000 ARS");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        String current = buttonStarting("b:r:").callbackData();
+        var other = player("ru");
+        other.setTelefono("+5491155551235");
+        players.saveAndFlush(other);
+        tournamentService.registerPlayer(event.getId(), other.getId());
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        click(current);
+        assertThat(last().text()).contains("Новая запись пока не создана", "в резерв");
+        assertThat(buttonStarting("b:r:").text()).isEqualTo("Встать в резерв");
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        click(buttonStarting("b:r:").callbackData());
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(last().text()).contains("резерв · позиция 1");
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime())
+                .isEqualTo(new PlayerTelegramBookingStatistics.Counts(1, 1, 0, 1));
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isEqualTo(1);
+        assertThat(observedOutcome(player.getId(), Reason.CARD_CHANGED)).isEqualTo(2);
+    }
+
+    @Test void pairsOnlyOpenTheirOwnWebsiteAndNeverOfferBookingCallbacks() {
+        var event = row("en").getTournament();
+        event.setModalidad(Modalidad.DOBLES);
+        event.setTipo(TournamentType.AMERICANO_TEAMS);
+        tournaments.saveAndFlush(event);
+        var player = bookingPlayer("en");
+        connect(player);
+        click("b:tournaments");
+        assertThat(buttons()).extracting(Button::text).contains("Individual", "Doubles");
+        click("b:l:PAIRS:0");
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(buttons()).anySatisfy(button -> {
+            assertThat(button.text()).isEqualTo("Register on the website");
+            assertThat(button.url()).isEqualTo("https://padel.example/torneo/" + event.getId());
+        });
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && button.callbackData().startsWith("b:r:"));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(observedOutcome(player.getId(), Reason.PAIRS_ON_SITE)).isEqualTo(1);
+        assertThat(bookingJourney.journey(Instant.now()).allTime().attemptPlayers()).isZero();
+    }
+
+    @Test void bookingPilotRevocationForgedQuoteAndStartedEventCannotCreateRegistration() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        String register = buttonStarting("b:r:").callbackData();
+        click(register.substring(0, register.lastIndexOf(':') + 1) + "forged");
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        jdbc.update("UPDATE player_telegram_connections SET linked_at=linked_at+INTERVAL '1 second' WHERE player_id=?", player.getId());
+        click(register);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        click(view);
+        String renewed = buttonStarting("b:r:").callbackData();
+        when(bookingProperties.allows(player.getId())).thenReturn(false);
+        click(renewed);
+        assertThat(last().text()).contains("Сейчас записаться");
+        when(bookingProperties.allows(player.getId())).thenReturn(true);
+        var started = ZonedDateTime.now(ZoneId.of("America/Argentina/Buenos_Aires")).minusMinutes(1);
+        event.setFechaInicio(started.toLocalDate());
+        event.setHoraInicio(started.toLocalTime());
+        tournaments.saveAndFlush(event);
+        click(renewed);
+        assertThat(last().text()).contains("Сейчас записаться");
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(observedOutcome(player.getId(), Reason.EVENT_STARTED)).isEqualTo(1);
+    }
+
+    @Test void bookingFactRollsBackWithTheActualRegistration() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        connect(player);
+        var parts = bookingService.review(userId, event.getId()).actionData().split(":");
+        entityManager.flush();
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            var savepoint = connection.setSavepoint();
+            bookingService.register(userId, event.getId(), Long.parseLong(parts[3], 36), parts[4]);
+            entityManager.flush();
+            assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isEqualTo(1);
+            connection.rollback(savepoint);
+            entityManager.clear();
+            return null;
+        });
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+        assertThat(bookingJourney.journey(Instant.now()).allTime().bookedPlayers()).isZero();
+    }
+
+    @Test void journeyDeduplicatesCallbacksAndIgnoresGroupsUnlinkedAndMalformedActions() {
+        var player = bookingPlayer("ru");
+        connect(player);
+        var callback = new Callback("same-journey-" + IDS.incrementAndGet(), new User(userId),
+                new Message(1, new User(999), new Chat(userId, "private"), "fixture"), "b:home");
+        poller.handle(new Update(IDS.incrementAndGet(), null, callback));
+        poller.handle(new Update(IDS.incrementAndGet(), null, callback));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM player_telegram_booking_steps WHERE player_id=? AND step='CATALOG'",
+                Long.class, player.getId())).isEqualTo(1);
+        poller.handle(new Update(IDS.incrementAndGet(), null, new Callback("group-journey", new User(userId),
+                new Message(1, new User(999), new Chat(-100, "group"), "fixture"), "b:home")));
+        click("b:v:broken!");
+        command("/stop");
+        click("b:home");
+        var counts = bookingJourney.journey(Instant.now()).allTime();
+        assertThat(List.of(counts.catalogPlayers(), counts.selectedPlayers(), counts.attemptPlayers(), counts.bookedPlayers()))
+                .containsExactly(1L, 0L, 0L, 0L);
+        assertThat(counts.outcomes()).allMatch(row -> row.players() == 0);
+    }
+
+    @Test void journeyObservesRealContactAndLevelObstaclesWithoutPretendingThePlayerAttemptedBooking() {
+        var event = row("ru").getTournament();
+        var player = player("ru");
+        when(bookingProperties.allows(player.getId())).thenReturn(true);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(last().text()).contains("контакт");
+        assertThat(observedOutcome(player.getId(), Reason.CONTACT_REQUIRED)).isEqualTo(1);
+        player.setTelefono("+5491155551234");
+        players.saveAndFlush(player);
+        event.setTipo(TournamentType.AMERICANO);
+        event.setCategoriaNivel(Nivel.C3);
+        tournaments.saveAndFlush(event);
+        click(view);
+        assertThat(observedOutcome(player.getId(), Reason.LEVEL_REQUIRED)).isEqualTo(1);
+        event.setEstado(TournamentStatus.CERRADO);
+        tournaments.saveAndFlush(event);
+        click(view);
+        assertThat(observedOutcome(player.getId(), Reason.REGISTRATION_CLOSED)).isEqualTo(1);
+        assertThat(bookingJourney.journey(Instant.now()).allTime().attemptPlayers()).isZero();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void independentObservationFailureDoesNotBreakThePreviousCatalog() {
+        var player = bookingPlayer("en");
+        connect(player);
+        doThrow(new DataAccessResourceFailureException("fixture"))
+                .when(bookingJourney).observe(any());
+        click("b:home");
+        assertThat(buttons()).extracting(Button::text).contains("Open court", "Training + games", "Tournaments");
+        verify(bookingJourney).observe(any());
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+    }
+
+    private long observedOutcome(long playerId, Reason reason) {
+        return jdbc.queryForObject("SELECT count(*) FROM player_telegram_booking_steps WHERE player_id=? AND step='OUTCOME' AND reason=?",
+                Long.class, playerId, reason.name());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ru,Записаться на мероприятие", "es,Inscribirme a un evento", "en,Register for an event"})
+    void bookingHomeUsesProfileLanguageAndKeepsOldNavigation(String language, String label) {
+        var player = bookingPlayer(language);
+        connect(player);
+        assertThat(button("b:home").text()).isEqualTo(label);
+        assertThat(buttons()).anyMatch(button -> "https://padel.example/players/dashboard".equals(button.url()));
+        assertThat(buttons()).anyMatch(button -> "m:events:0".equals(button.callbackData()));
+        click("m:events:0");
+        assertThat(button("b:home").text()).isEqualTo(label);
+    }
+
+    @Test void expiredSignedCardForeignProfileAndHiddenOrClosedEventCannotCreateRegistration() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        connect(player);
+        long realUser = userId;
+        long issued = Instant.now().minusSeconds(901).getEpochSecond();
+        PlayerTelegramBookingService target = AopTestUtils.getUltimateTargetObject(bookingService);
+        PlayerTelegramBookingService.Review expired = ReflectionTestUtils.invokeMethod(
+                target, "review", userId, event.getId().longValue(), issued);
+        assertThat(expired).isNotNull();
+        click(expired.actionData());
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        String valid = buttonStarting("b:r:").callbackData();
+        userId = IDS.incrementAndGet();
+        var other = bookingPlayer("ru");
+        other.setTelefono("+5491155551236");
+        players.saveAndFlush(other);
+        connect(other);
+        click(valid);
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), other.getId())).isEmpty();
+        userId = realUser;
+        event.setVisibilidad(TournamentVisibility.SOLO_POR_ENLACE);
+        tournaments.saveAndFlush(event);
+        click(valid);
+        assertThat(last().text()).contains("Сейчас записаться");
+        event.setVisibilidad(TournamentVisibility.PUBLICO);
+        event.setEstado(TournamentStatus.CERRADO);
+        tournaments.saveAndFlush(event);
+        click(valid);
+        assertThat(last().text()).contains("Сейчас записаться");
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3,THREE_HOURS,30000,3 часа", "5,FIVE_HOURS,40000,5 часов"})
+    void selectedTariffIsFixedInRealRegistrationAndShownInOwnMenu(String selector, String code, String amount, String label) {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(last().text()).contains("Семейный тариф", "50 000 песо");
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null && button.callbackData().startsWith("b:r:"));
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        assertThat(last().text()).contains(label, amount + " ARS").doesNotContain("1000 ARS", "Стоимость зафиксирована");
+        String action = buttonStarting("b:q:").callbackData();
+        assertThat(action.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(64);
+        click(action);
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().tariffCode()).isEqualTo(code);
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo(amount);
+        assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
+        assertThat(cycle.fixedAt()).isNotNull();
+        assertThat(last().text()).contains(label, amount + " ARS");
+        assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        click(view);
+        assertThat(last().text()).contains(label, amount + " ARS").doesNotContain("1000 ARS");
+        click(action);
+        assertThat(last().text()).contains("уже записан");
+        assertThat(prices.cycles(event.getId())).hasSize(1);
+        click("m:events:0");
+        click(buttonStarting("m:v:" + Long.toString(saved.getId(), 36) + ":").callbackData());
+        assertThat(last().text()).contains(label, amount + " ARS");
+        tournamentService.cancelRegistration(event.getId(), player.getId(), "fixture cancellation");
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(saved.getIsActive()).isFalse();
+        click(view);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(prices.cycles(event.getId())).hasSize(2);
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+        assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
+    }
+
+    @Test void personalPublicationShowsTariffsOnlyToItsTelegramProfile() {
+        var event = row("ru").getTournament();
+        var target = bookingPlayer("ru");
+        enableTariffs(event, target, CanchaBookingPricing.Offer.disabled(), true);
+        prices.publishPilot(event.getId(), 1, target.getId(), event.getOwnerId(), Instant.now());
+        connect(target);
+        long targetUser = userId;
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":5";
+        click(view);
+        assertThat(buttons()).anyMatch(button -> select.equals(button.callbackData()));
+        click(select);
+        String targetAction = buttonStarting("b:q:").callbackData();
+        var other = bookingPlayer("ru");
+        when(tariffProperties.allows(other.getId())).thenReturn(true);
+        userId = IDS.incrementAndGet();
+        connect(other);
+        click(targetAction);
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), other.getId())).isEmpty();
+        click(view);
+        assertThat(buttons()).noneMatch(button -> select.equals(button.callbackData()));
+        click(buttonStarting("b:r:").callbackData());
+        var normal = registrations.findByTournamentIdAndPlayerId(event.getId(), other.getId()).orElseThrow();
+        assertThat(prices.cycle(normal.getId(), 0).orElseThrow().price().tariffCode()).isEqualTo(CanchaBookingPricing.STANDARD);
+        userId = targetUser;
+        click(select);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(last().text()).contains("5 часов", "40000 ARS");
+        assertThat(prices.configuration(event.getId())).isEmpty();
+    }
+
+    @Test void draftDoesNotEnableTariffSelectionOrChangeLegacyPrice() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), true);
+        connect(player);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null && button.callbackData().startsWith("b:p:"));
+        click(buttonStarting("b:r:").callbackData());
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        assertThat(prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow().price().tariffCode())
+                .isEqualTo(CanchaBookingPricing.STANDARD);
+        assertThat(prices.configuration(event.getId())).isEmpty();
+    }
+
+    @Test void tariffPriceChangeAndTamperedSelectionRequireAnotherReview() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        String action = buttonStarting("b:q:").callbackData();
+        click(action.replace(":5:", ":3:"));
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        var revised = new CanchaBookingPricing.Configuration(2, List.of(
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("30000"), "ARS", true),
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal("45000"), "ARS", true)),
+                CanchaBookingPricing.Offer.disabled());
+        prices.configure(event.getId(), 1, revised, event.getOwnerId(), Instant.now());
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(buttons()).anyMatch(button -> button.text().contains("45000 ARS"));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        click(view);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(last().text()).contains("45000 ARS");
+    }
+
+    @Test void tariffQuoteCannotBeForwardedAndInactiveTariffCannotBeBooked() {
+        var event = row("ru").getTournament();
+        var first = bookingPlayer("ru");
+        enableTariffs(event, first, CanchaBookingPricing.Offer.disabled(), false);
+        connect(first);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":5";
+        click(select);
+        String action = buttonStarting("b:q:").callbackData();
+        var second = bookingPlayer("ru");
+        when(tariffProperties.allows(second.getId())).thenReturn(true);
+        userId = IDS.incrementAndGet();
+        connect(second);
+        assertThat(bookingService.actor(userId)).hasValueSatisfying(profile -> assertThat(profile.id()).isEqualTo(second.getId()));
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        click(select);
+        String ownAction = buttonStarting("b:q:").callbackData();
+        click(ownAction.substring(0, ownAction.lastIndexOf(':') + 1) + "forged-signature");
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        var tariffs = List.of(
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.THREE_HOURS, 180, new BigDecimal("30000"), "ARS", true),
+                new CanchaBookingPricing.Tariff(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal("40000"), "ARS", false));
+        prices.configure(event.getId(), 1, new CanchaBookingPricing.Configuration(2, tariffs,
+                CanchaBookingPricing.Offer.disabled()), event.getOwnerId(), Instant.now());
+        click(ownAction);
+        assertThat(buttons()).noneMatch(button -> select.equals(button.callbackData()));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), first.getId())).isEmpty();
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), second.getId())).isEmpty();
+    }
+
+    @Test void eligibleEarlyPriceIsSavedWithTelegramChannelWithoutChangingPayment() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = new CanchaBookingPricing.Offer(true, new BigDecimal("10"), null,
+                Instant.now().plusSeconds(3600), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
+        enableTariffs(event, player, offer, false);
+        connect(player);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(last().text()).doesNotContain("РАННЕЕ БРОНИРОВАНИЕ");
+        when(earlyPrice.allows(player.getId())).thenReturn(true);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "До ", "включительно", "После ", "30000 ARS", "40000 ARS");
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "включительно", "После ");
+        assertThat(last().text()).contains("36000 ARS", "40000 ARS").doesNotContain("Стоимость зафиксирована");
+        click(buttonStarting("b:q:").callbackData());
+        var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(saved.getId(), saved.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo("36000");
+        assertThat(cycle.price().earlyBooking()).isTrue();
+        assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
+        assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS")
+                .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена");
+    }
+
+    @Test void tariffDeadlineAndOldQuoteAreRecheckedWithoutClientPrice() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = new CanchaBookingPricing.Offer(true, new BigDecimal("10"), null,
+                Instant.now().minusSeconds(5), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
+        enableTariffs(event, player, offer, false);
+        when(earlyPrice.allows(player.getId())).thenReturn(true);
+        connect(player);
+        var target = AopTestUtils.getUltimateTargetObject(bookingService);
+        PlayerTelegramBookingService.PricedReview old = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
+                event.getId().longValue(), "3", Instant.now().minusSeconds(10).getEpochSecond());
+        assertThat(old).isNotNull();
+        assertThat(old.choice().quote().price().finalAmount()).isEqualByComparingTo("27000");
+        click(old.actionData());
+        assertThat(last().text()).contains("Новая запись пока не создана")
+                .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена", "27000 ARS");
+        assertThat(buttons()).anyMatch(button -> button.text().contains("30000 ARS"));
+        PlayerTelegramBookingService.PricedReview expired = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
+                event.getId().longValue(), "3", Instant.now().minusSeconds(901).getEpochSecond());
+        assertThat(expired).isNotNull();
+        click(expired.actionData());
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void tariffPilotAndLinkSessionAreCheckedAgainAndNoLegacyButtonIsOffered() {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String select = "b:p:" + Long.toString(event.getId(), 36) + ":3";
+        click(select);
+        String action = buttonStarting("b:q:").callbackData();
+        jdbc.update("UPDATE player_telegram_connections SET linked_at=linked_at+INTERVAL '1 second' WHERE player_id=?", player.getId());
+        click(action);
+        assertThat(last().text()).contains("Новая запись пока не создана");
+        click(select);
+        action = buttonStarting("b:q:").callbackData();
+        when(tariffProperties.allows(player.getId())).thenReturn(false);
+        click(action);
+        assertThat(buttons()).noneMatch(button -> button.callbackData() != null
+                && (button.callbackData().startsWith("b:r:") || button.callbackData().startsWith("b:q:")));
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+    }
+
+    @Test void reserveTariffPriceIsPreliminaryAndRegistrationRollsBackWithPriceAndStatistics() {
+        var event = row("ru").getTournament();
+        event.setCupoMax(1);
+        tournaments.saveAndFlush(event);
+        var player = bookingPlayer("ru");
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertThat(last().text()).contains("Предварительная стоимость", "по очереди");
+        var parts = buttonStarting("b:q:").callbackData().split(":");
+        entityManager.flush();
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            var savepoint = connection.setSavepoint();
+            var result = bookingService.registerTariff(userId, event.getId(), parts[3], Long.parseLong(parts[4], 36), parts[5]);
+            entityManager.flush();
+            assertThat(result.result().status()).isEqualTo(RegistrationStatus.WAITLIST);
+            assertThat(prices.cycle(result.registrationId(), result.version()).orElseThrow().fixedAt()).isNull();
+            connection.rollback(savepoint);
+            entityManager.clear();
+            // ConnectionCallback<Void> требует null после проверки отката.
+            return null;
+        });
+        assertThat(registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId())).isEmpty();
+        assertThat(prices.cycles(event.getId())).isEmpty();
+        assertThat(bookingStatistics.statistics(Instant.now()).allTime().registrations()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"es,3 horas,Tarifa familiar", "en,3 hours,Family rate"})
+    void tariffLanguageComesFromProfileAndFamilyHintIsExplicitlyScoped(String language, String label, String hint) {
+        var event = row(language).getTournament();
+        var player = bookingPlayer(language);
+        enableTariffs(event, player, CanchaBookingPricing.Offer.disabled(), false);
+        connect(player);
+        String view = "b:v:" + Long.toString(event.getId(), 36);
+        click(view);
+        assertThat(buttons()).anyMatch(button -> button.text().contains(label));
+        assertThat(last().text()).doesNotContain(hint);
+        when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
+        click(view);
+        assertThat(last().text()).contains(hint);
+    }
+
+    private void enableTariffs(Tournament event, PlayerPadel player, CanchaBookingPricing.Offer offer, boolean draft) {
+        when(tariffProperties.allows(player.getId())).thenReturn(true);
+        var configuration = new CanchaBookingPricing.Configuration(1, CanchaBookingPricing.standardTariffs(), offer);
+        if (draft) prices.saveDraft(event.getId(), 0, configuration, event.getOwnerId(), Instant.now());
+        else prices.configure(event.getId(), 0, configuration, event.getOwnerId(), Instant.now());
+    }
+
+    private PlayerPadel bookingPlayer(String language) {
+        var player = player(language);
+        player.setTelefono("+5491155%06d".formatted(player.getId()));
+        players.saveAndFlush(player);
+        when(bookingProperties.allows(player.getId())).thenReturn(true);
+        return player;
+    }
+
     private void connect(PlayerPadel player) {
+        observedPlayers.add(player.getId());
         var profile = new TelegramPlayer(player.getId(), player.getNombreCompleto(),
                 player.isActivo(), player.isGuestAccount(), player.getLocale());
         String url = links.issue(profile, player.getLocale()).url();

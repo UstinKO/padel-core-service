@@ -42,6 +42,7 @@
     <th:block th:replace="~{fragments/analytics :: cookie-consent}"></th:block>
     <th:block th:replace="~{fragments/analytics :: clarity}"></th:block>
     <link rel="stylesheet" th:href="@{/css/contact-check.css}">
+    <link rel="stylesheet" th:href="@{/css/cancha-site-booking.css}">
 </head>
 <body data-clarity-mask="true">
 <!-- Header -->
@@ -127,6 +128,8 @@
                     </span>
                 </div>
 
+                <p th:if="${isTeamPlayoffFormat == true}"><a class="btn btn-primary" style="display:inline-flex;align-items:center;min-height:48px;padding:12px 20px" data-tv-entry
+                    th:href="@{/tournaments/team-playoff/{id}/tv(id=${tournament.id},lang=${#locale.language})}"><span aria-hidden="true">📺 </span><span th:text="#{tv.open}"></span></a></p>
                 <p th:if="${isTeamAmericanoInitialized == true}"><a class="btn btn-primary" th:href="@{'/tournaments/team-americano/' + ${tournament.id}}" th:text="#{rr.results}">Результаты турнира</a></p>
                 <!-- Кнопка быстрого доступа к сетке — только когда турнир инициализирован -->
                 <div th:if="${kingOfCourtActive or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad.name() != 'DOBLES' and isInitialized) or (isTeamPlayoffFormat == true and isPlayoffQualStarted == true)}"
@@ -161,8 +164,10 @@
                 </div>
             </div>
             <div class="tournament-price">
+                <span class="cancha-early-marker" data-cancha-early-marker hidden></span>
                 <span class="price-value" th:text="${tournament.precio} + ' ' + ${tournament.moneda}">50 ARS</span>
                 <span class="price-label" th:text="#{tournament.price.label}">por persona</span>
+                <span class="cancha-early-header-deadline" data-cancha-header-deadline hidden></span>
             </div>
         </div>
 
@@ -747,6 +752,8 @@
                         </div>
                     </div>
 
+                    <th:block th:replace="~{fragments/cancha-site-booking :: choice}"></th:block>
+
                     <!-- Botones de acción -->
                     <div id="tournament-registration" class="registration-actions">
                         <div class="tournament-booking-panel"
@@ -1254,6 +1261,10 @@
 <script th:src="@{/js/pair-registration-response.js}"></script>
 <script th:src="@{/js/tournament-availability.js}"></script>
 <script th:src="@{/js/tournament-details.js}"></script>
+<th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
+<script th:src="@{/js/cancha-booking-common.js}"></script>
+<script th:src="@{/js/cancha-early-price.js}"></script>
+<script th:src="@{/js/cancha-site-booking.js}"></script>
 <script th:src="@{/js/calendar-picker.js}"></script>
 <script type="module" th:src="@{/js/public-calendar-return.mjs}"></script>
 <script>

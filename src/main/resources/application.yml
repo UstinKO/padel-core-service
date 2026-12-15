@@ -222,6 +222,19 @@ telegram:
       enabled: ${TELEGRAM_PLAYERS_MENU_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_MENU_PILOT_ENABLED:true}
       pilot-player-id: ${TELEGRAM_PLAYERS_MENU_PILOT_PLAYER_ID:}
+    booking:
+      enabled: ${TELEGRAM_PLAYERS_BOOKING_ENABLED:false}
+      pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_PILOT_ENABLED:true}
+      pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_PILOT_PLAYER_ID:}
+      early-price:
+        enabled: ${TELEGRAM_PLAYERS_BOOKING_EARLY_PRICE_ENABLED:false}
+        pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_EARLY_PRICE_PILOT_ENABLED:true}
+        pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_EARLY_PRICE_PILOT_PLAYER_ID:}
+      tariffs:
+        enabled: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_ENABLED:false}
+        pilot-enabled: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_PILOT_ENABLED:true}
+        pilot-player-id: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_PILOT_PLAYER_ID:}
+        family-event-ids: ${TELEGRAM_PLAYERS_BOOKING_TARIFFS_FAMILY_EVENT_IDS:}
     receipts:
       enabled: ${TELEGRAM_PLAYERS_RECEIPTS_ENABLED:false}
       pilot-enabled: ${TELEGRAM_PLAYERS_RECEIPTS_PILOT_ENABLED:true}

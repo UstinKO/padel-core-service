@@ -30,6 +30,14 @@ const session = async (account, mobile=false) => {
 async function go(page,path,lang='es') {
     const response = await page.goto(new URL(path+'?lang='+lang,base).href);
     assert.equal(response.status(),200,path);
+    if (path.endsWith('/payments')) {
+        const confirmations = await page.locator('#paymentForm input[name$=".participationConfirmed"]').evaluateAll(inputs =>
+            inputs.map(input => ({checked:input.checked, initial:new FormData(input.form)
+                .get(input.name.replace('.participationConfirmed','.originalParticipationConfirmed'))})));
+        assert.ok(confirmations.length > 0);
+        for (const confirmation of confirmations) assert.equal(confirmation.initial,String(confirmation.checked),
+            'Исходное подтверждение передаётся формой без изменения видимой галочки');
+    }
 }
 const formValues = page => page.locator('form').evaluateAll(forms => forms.map(form => [...new FormData(form)].filter(([,value])=>typeof value==='string')));
 async function explanation(s,topic,scope=s.page) {
@@ -97,6 +105,20 @@ async function paidPresent(page,id) {
 }
 async function include(page,id) {
     await navClick(page,page.locator(`button[name="registrationId"][value="${id}"]`));
+}
+async function savePresentPairs(page,pairs) {
+    await navClick(page,page.locator('#paymentForm .action-buttons button[type="submit"]'));
+    for (const pair of pairs) {
+        const main=row(page,pair[0]);
+        assert.equal(await main.locator('.badge-in-tournament').count(),1,'Сохранение включило присутствующую пару');
+        assert.equal(await main.locator('button[name="registrationId"]').count(),0,'Повторное ручное включение не требуется');
+        for (const id of pair) {
+            const player=row(page,id);
+            assert.equal(await player.locator('input[name$=".attended"]').isChecked(),true,'Явка игрока сохранена');
+            assert.equal(await player.locator('select[name$=".paymentStatus"]').inputValue(),'PAID','Оплата игрока сохранена');
+        }
+    }
+    record(`Сохранение оплат автоматически включило ${pairs.length} присутствующих пар без повторных переключений`);
 }
 async function score(page,id,playoff=false) {
     const prefix=playoff?'pg':'qg';
@@ -216,9 +238,29 @@ try {
     record('Клуб создал парное мероприятие через настоящую форму');
 
     await go(page,payments(account.event));
-    for (const id of account.pairs.slice(0,2).flat()) await paidPresent(page,id);
+    for (const id of account.pairs[0]) await paidPresent(page,id);
     await include(page,account.pairs[0][0]);
-    await include(page,account.pairs[1][0]);
+    for (const id of account.pairs[1]) {
+        const target=row(page,id);
+        await target.locator('input[name$=".amount"]').fill('1000');
+        await target.locator('select[name$=".paymentStatus"]').selectOption('PAID');
+        await target.locator('select[name$=".paymentMethod"]').selectOption('CASH');
+    }
+    const save=()=>navClick(page,page.locator('#paymentForm button[type="submit"]:not([name])'));
+    await save();
+    const attendance=page.locator('[data-attendance-review]');
+    await attendance.waitFor({state:'visible'});
+    assert.equal(await attendance.locator('input[type="checkbox"]').count(),2);
+    await attendance.locator('input[type="checkbox"]').first().check();
+    await navClick(page,attendance.locator('button[type="submit"]'));
+    assert.equal(await attendance.count(),0);
+    assert.equal(await row(page,account.pairs[1][0]).locator('input[name$=".attended"]').isChecked(),true);
+    assert.equal(await row(page,account.pairs[1][1]).locator('input[name$=".attended"]').isChecked(),false);
+    await save();
+    assert.equal(await attendance.count(),0,'Повтор той же оплаты не открывает окно');
+    await row(page,account.pairs[1][1]).locator('input[name$=".attended"]').check();
+    await savePresentPairs(page,account.pairs.slice(0,2));
+    record('Оплата показала обоих отсутствующих игроков; выбор изменил только одного, повтор оплаты не показал окно, приход второго включил пару');
     await go(page,conduct(account.event));
     await page.locator('#qualCourtsInput').fill('2');
     await explanation(s,'start');
@@ -292,7 +334,7 @@ try {
 
     await go(page,payments(account.event));
     for (const id of account.pairs.slice(2).flat()) await paidPresent(page,id);
-    for (const pair of account.pairs.slice(2)) await include(page,pair[0]);
+    await savePresentPairs(page,account.pairs.slice(2));
     await go(page,conduct(account.event));
     await page.waitForFunction(()=>document.querySelector('#newMatchTeam1')?.options.length===6);
     const options=await page.locator('#newMatchTeam1 option').evaluateAll(options=>options.map(o=>({id:o.value,name:o.textContent})));

@@ -1,7 +1,46 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.105
+> **Версия схемы:** v1.110
+
+## Цена и история Cancha Abierta
+
+Миграция v1.108 создаёт четыре таблицы без изменения прежних регистраций и платежей.
+Миграция v1.109 добавляет published: API настроек сохраняет новые версии как
+черновики (false), не меняя опубликованное предложение. Прежние конфигурации
+сохраняют публикацию. settings читает последнюю версию, configuration — опубликованную.
+Миграция v1.110 добавляет отдельные персональные публикации: точная версия только
+для одного игрока и канала TELEGRAM, без изменения общего published.
+
+| Таблица | Колонки и назначение |
+|---|---|
+| `cancha_booking_configurations` | PK `event_id/revision`; `enabled` с DEFAULT false, `percentage`, ровно одно из `hours_before/ends_at`; `channels`, `tariff_codes`, `actor_id`, `created_at`. Настройки каждой версии неизменяемы, FK на мероприятие |
+| `cancha_booking_tariffs` | PK `event_id/revision/code`; `duration_minutes`, `amount`, `currency`, `active`; FK на версию конфигурации. Использованный код сохраняется при отключении тарифа |
+| `cancha_booking_pilot_publications` | PK `event_id/player_id/revision`; FK на точную версию настроек, `actor_id`, `published_at`. Последний опубликованный факт одного игрока применяется только к TELEGRAM; новый черновик не меняет его |
+| `cancha_booking_cycles` | PK `registration_id/registration_version`; `event_id`, `player_id`, `registered_at`, `starts_at`, `channel`, `status`; снимок `tariff_code/duration_minutes/standard_amount/currency/discount_percentage/discount_amount/final_amount/configuration_revision/early_booking/offer_deadline`; `fixed_at` NULL у предварительной цены резерва, `cancelled_at` NULL у действующего цикла |
+| `cancha_booking_history` | PK `id`; FK `registration_id/registration_version` на цикл; `action`, `occurred_at`, `starts_at` на момент действия, `status`, полный снимок цены с теми же колонками, `cancellation_event_id` только для CANCELLED. Отмена ссылается на канонический прежний журнал |
+
+Моменты — TIMESTAMPTZ, денежные суммы — NUMERIC(10,2), процент — NUMERIC(5,2).
+Проверяется равенство standard_amount − discount_amount = final_amount.
+Каналы: WEB, TELEGRAM, ORGANIZER, UNKNOWN. Действия: REGISTERED, OBSERVED,
+PROMOTED, MOVED_TO_RESERVE, PRICE_FIXED, CANCELLED. Индексы по событию/времени
+цикла и регистрационной строке/версии/ID события истории. FK на текущую регистрацию,
+профиль и событие у циклов нет: удаление текущего состава не стирает историю.
+Старые циклы автоматически не восстанавливаются. У OBSERVED значение registered_at
+остаётся NULL: прежнее локальное время без достоверной зоны не превращается в
+выдуманный абсолютный момент; новый факт REGISTERED требует известного времени.
+[Контракт](early-booking.md).
+
+`player_telegram_booking_steps` хранит наблюдаемые шаги и исходы записи через бота:
+технический ID игрока, тип шага, причину, время и ключ дедупликации. Callback хранится
+только как SHA-256; успех имеет ключ регистрация/версия цикла. FK на текущий состав
+нет, удаление заявки не переписывает использование. Прежняя история не переносится;
+успех записывается атомарно с новым `player_telegram_booking_facts`.
+
+Журнал `player_telegram_booking_facts` хранит успешные оформления через бота по
+регистрационной строке и cancellationVersion. Отдельные факты сохраняются после
+отмены/удаления состава и используются только для административных агрегатов;
+контактов и Telegram ID в журнале нет. Новая миграция не меняет прежние регистрации.
 
 Локализованные кампании: v1.96 добавляет `text_es/text_ru/text_en` (TEXT NOT NULL, пустое значение у прежних кампаний) и `message_locale/message_text` в `telegram_campaign_recipients`. Подготовка фиксирует язык профиля и полный текст каждого адресата; очередь, восстановление и retry используют снимок. Старые строки без снимка используют прежний общий текст. Новая схема не переписывает данные существующих кампаний.
 

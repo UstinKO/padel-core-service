@@ -1,3 +1,30 @@
+Тарифы сайта: CanchaSiteBookingService/Controller готовят серверный просмотр и
+подтверждают прежним registerPlayerWithPrice. CanchaSiteBookingProperties задаёт
+выключенный по умолчанию допуск. CanchaBookingSettingsService.publish публикует
+сохранённый черновик без скидки при готовности сайта и Telegram. Личные текущие
+цены читаются через CanchaBookingStore.activeCyclesForPlayer; публично они не
+выдаются. [Контракт](../docs/endpoints/cancha-booking.md#запись-на-сайте).
+
+Персональная публикация тарифов: CanchaBookingStore.configuration(event,player,channel)
+и publishPilot; JdbcCanchaBookingStore / v1.110 хранят точную версию отдельно от
+общего published. CanchaBookingLifecycle проверяет доверенный профиль и исходный
+канал, PlayerTelegramTariffs читает ту же область. WEB/другие игроки не меняются.
+[Правила](../docs/early-booking.md#персональная-публикация-пилота).
+
+Тарифы в боте: PlayerTelegramTariffs читает опубликованные цены через CanchaBookingStore;
+PlayerTelegramBookingService.registerTariff проверяет подписанный выбор и вызывает общую регистрацию.
+PlayerTelegramTariffProperties задаёт закрытый по умолчанию допуск и явный список семейной подсказки.
+Все три класса — bootstrap; расчёт и журнал остаются в application/persistence.
+[Контракт](../docs/endpoints/player-telegram.md#тарифы-cancha-abierta), [правила](../docs/early-booking.md#выбор-тарифа-в-telegram).
+
+Early Booking Cancha Abierta: CanchaBookingPricing/CanchaBookingLifecycle/CanchaBookingStore в application,
+CanchaBookingSettingsService и защищённый API черновика в bootstrap, published/configuration/settings и v1.109 в persistence. AdminTournamentCreationService копирует черновик вместе с новым событием. [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
+Редактор черновика в fragments/cancha-booking-settings.html, cancha-booking-settings.js/CSS; ссылка из карточки и источник копии в форме. Серверный контракт #1906, UI #1907. [Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md).
+JdbcCanchaBookingStore и v1.108 в persistence, CanchaRegistrationPrices в bootstrap.
+Собственная запись и продвижение сохраняют цену и журнал в прежней транзакции;
+отмена ссылается на каноническое событие отмены. Интерфейсы выбора и активация
+в первый этап не входят. [Контракт](../docs/early-booking.md).
+
 Блок связи турнира: видимые счётчики/действия в player-telegram :: admin, правка и финальная проверка запросов в player-telegram-confirmations.js. Редактор мероприятия начинает с MAIN. [Интерфейс](../docs/player-telegram-interface.md).
 
 Ручной запрос участия: TelegramConfirmationComposer готовит короткоживущий предпросмотр и проверяет утверждённые тексты/снимок перед прежней доставкой. [Контракт](../docs/endpoints/player-telegram.md).
@@ -16,6 +43,44 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 Короткий вход Telegram: `TelegramJoinController`, GET/POST `/telegram/join`, новый `/api/admin/telegram/site-invitation`. GET не выдаёт токен; POST PLAYER+CSRF возвращает 303 на прежний персональный bot Start. До выпуска шаблона показывается безопасная заглушка. Старый вход и API приглашения сохраняются.
 
 # PROJECT.md — техническая карта проекта
+
+Шаги записи Telegram: `PlayerTelegramBookingJourney` в application,
+`JdbcPlayerTelegramBookingJourney` и v1.107 в persistence. Наблюдения личных callback
+собирают `PlayerTelegramBookings`/`PlayerTelegramBookingTracking`; успех — в общей
+транзакции прежнего журнала. API `/api/admin/telegram/bookings/journey` только
+SUPER_ADMIN. Отправки/правила не меняются. Контракт — `docs/endpoints/player-telegram.md`.
+
+Интерфейс шагов расширяет прежний `telegram-booking-statistics` без новой страницы:
+четыре шага по разным игрокам, известные препятствия и другие исходы, ES/RU/EN.
+Оба API обновляются вместе; старые цифры скрываются при ошибке. Приёмка — прежний
+TelegramConnectionsBrowserTest с реальными наблюдениями и мобильными ширинами.
+
+Статистика записей Telegram: порт `PlayerTelegramBookingStatistics` в application,
+JDBC-журнал и миграция v1.106 в persistence. Существующий сценарий записи сохраняет
+факт только для CREATED в общей транзакции; контроллер выдаёт агрегаты SUPER_ADMIN.
+Контракт — `docs/endpoints/player-telegram.md`, объём — LFPT-1869.
+
+Интерфейс статистики — `telegram-booking-statistics.html`, одноимённые JS/CSS,
+подключённые рядом с telegram-connections на главной админки и в общем редакторе.
+Права SUPER_ADMIN; реальный API, периоды, ошибка/повтор и ES/RU/EN проверяются
+расширенным TelegramConnectionsBrowserTest. Объём — LFPT-1870.
+
+Запись Telegram: `PlayerTelegramBookings` маршрутизирует `b:`, `PlayerTelegramBookingService`
+читает `PublicTournamentCatalog` и вызывает прежний `TournamentService.registerPlayer`
+с подписанным снимком и блокировкой связи/турнира. Отдельный флаг записи выключен;
+парные турниры открываются на сайте. [Контракт](../docs/endpoints/player-telegram.md#запись-через-бота).
+
+Закрытая сводка наград: ссылка из `admin/panel.html` в `community/awards-admin.html`,
+`community-awards-admin.js` и отдельный CSS. Пять таблиц, ничья/ноль, статус/срок,
+очистка при отказе и обновление после закрытия. [Интерфейс](../docs/community-awards.md).
+
+Закрытые результаты наград: `AwardService.results` в application и `JdbcAwardStore.counts`
+в persistence, GET `/api/admin/community/awards/results` с правами управления событием.
+Согласованный подсчёт текущих голосов без авторов; [контракт](../docs/community-awards.md).
+
+Отдельная закрытая расшифровка `AwardService.voteBreakdown` / `JdbcAwardStore.voteDetails`
+возвращает текущие профили голосовавших и выбор с прежними правами управления событием.
+Сверяет уникальность и итоги по кандидатам в одном снимке, без контактов и записей.
 
 Действующий серверный кабинет `players/dashboard.html` подключает `dashboard-event-actions.js` и его CSS для обычного игрока и preview. Сводка `/api/players/me/events` дополняет прежние карточки; подтверждение и добавление партнёра на виду, остальные действия под «Управление записью». Старый отдельный блок `participationRequests` и его JS в этом шаблоне удалены. Рейтинг/график сохраняются, SPA-маршруты не включаются. Проверка обычного профиля — `SpaRoutingDisabledIntegrationTest` и `ParticipationBrowserTest`. [Объём](../specs/done/LFPT-1227-dashboard-card-actions.md).
 
@@ -86,6 +151,13 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 Для новых потребителей отделённых сценариев используй действующий прикладной порт или сценарий. Новый storage-адаптер получает типы из application, сохраняет текущую транзакцию и общий `DataSource`. Bootstrap подключает адаптеры. Действующие переходные ссылки перечислены точными парами в [реестре](../.github/bin/persistence-bridges.txt), который проверяется по байткоду JAR.
 
 После изменения владельца Java-типа проверь импорты и ссылки в JPQL, шаблонах и тестах на актуальной базе ветки. Компиляцию интеграционного дерева проверяет `./mvnw -B -DskipTests test-compile` из корня. `-DskipTests` пропускает запуск тестов, компиляция входит в сборку релиза.
+
+Принятый ответ участия в `TournamentParticipationService` также отмечает собственную
+строку оплат через `TournamentRegistrations.confirmParticipation`; явка и платежи
+не изменяются. `JpaTournamentRegistrations` очищает отметку при отмене/реактивации.
+Форма оплат передаёт `originalParticipationConfirmed`, чтобы неизменённая старая
+форма не снимала новый ответ игрока; явная ручная правка сохраняется.
+Контракт: [LFPT-1859](../specs/features/LFPT-1859-participation-checkmark.md).
 
 ## Сборка и проверки
 
@@ -804,3 +876,21 @@ AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в pe
 селектор берётся из управляющего workflow SHA, кандидат checkout отдельно.
 verify-candidate.yml передаёт пакет/суммы из единственного полного режима.
 [Правила](../docs/weekly-releases.md#историческая-структура-кандидата).
+
+Телевизионный снимок Team Playoff: `TelevisionService` объединяет `PublicLiveService` и `TeamPlayoffOpponentSources` в одной read-only транзакции. `TelevisionController` — GET `/api/public/events/{eventId}/television`; `TelevisionViewController` — GET `/tournaments/team-playoff/{eventId}/tv` с безопасным возвратом к результатам до установки UI. Маппинг категории/пола — `TelevisionMapper`, права — `PublicLiveAccess`. [Контракт](../docs/endpoints/americano.md).
+
+Телевизионный UI Team Playoff — `tournaments/team-playoff/tv.html`, `television.js` / CSS. Кнопки на `tournament-details` и публичных результатах; общие `playoff-opponents :: labels` и PlayoffBracket, отдельные настройки вида TV. Поллинг 10 секунд, каждый раздел целиком без страниц и прокрутки, клавиатура/пульт, последнее состояние при потере сети. [Инструкция и границы](../docs/television-mode.md). Приёмка `TelevisionBrowserTest` входит в существующую browser-playoff.
+
+TV для старого браузера: `frontend/television/entry.js` и `compat.js` включают исходные PlayoffBracket/television, core-js и дополнения DOM. `frontend/scripts/build-television.mjs` после обычного Vite build формирует ES5 `static/js/television-tv.js` в generated-resources/frontend; Acorn и size-limit проверяют синтаксис и размер. Шаблон TV подключает только эту сборку; данные через XMLHttpRequest, светлая CSS без переменных с flex-раскладкой при отсутствии Grid. Обычные страницы сохраняют исходный компонент. [Сборка и реальный случай TV](../docs/television-mode.md).
+
+Ранняя цена сайта: cancha-early-price.js дополняет прежний cancha-site-booking
+серверным сроком/обычной ценой и таймером общего количества часов. Время из Date
+ответа (резерв — серверный рендер), зона события; после срока только GET и повторная
+проверка выбора. Приёмка расширяет tests/browser/cancha-site-booking.mjs в
+AllLevelsBrowserTest. [Правила](../docs/early-booking.md#ранняя-цена-на-странице-мероприятия).
+
+Условия ранней цены в Telegram: PlayerTelegramTariffs форматирует существующий Price
+в зоне события для карточки и просмотра тарифа. PlayerTelegramEarlyPriceProperties
+задаёт отдельный выключенный по умолчанию личный допуск. Оба класса — bootstrap.
+После срока новый расчёт не содержит акции; сохранённая цена не меняется.
+[Правила](../docs/early-booking.md#условия-ранней-цены-в-telegram).
