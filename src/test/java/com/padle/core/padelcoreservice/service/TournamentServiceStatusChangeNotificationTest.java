@@ -18,6 +18,7 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
+import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.application.registration.RegistrationCancellationHistory;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,9 +69,9 @@ class TournamentServiceStatusChangeNotificationTest {
                 null, clubReads, null,
                 cancellations, emailService, null);
         service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
-                clubReads, emailService, null, null, null, null,
+                clubReads, emailService, mock(TournamentAccessService.class), null, null, null,
                 pairTerms,
-                mock(ParticipationRequests.class), null, cards, registrations, individual, null);
+                mock(ParticipationRequests.class), null, cards, registrations, individual, null, null);
     }
 
     private void commonStubs() {
@@ -139,7 +140,7 @@ class TournamentServiceStatusChangeNotificationTest {
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         when(registrationRepository.countByTournamentIdAndStatus(1L, RegistrationStatus.CONFIRMED)).thenReturn(5L);
 
-        service.moveToWaitlist(1L, 2L);
+        service.moveToWaitlist(1L, 2L, new Owner());
 
         assertThat(reg.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         verify(emailService).sendMovedToReserveEmail(
@@ -165,7 +166,7 @@ class TournamentServiceStatusChangeNotificationTest {
         lenient().when(tournamentRepository.lockById(1L)).thenReturn(Optional.of(tournament));
         when(registrationRepository.countByTournamentIdAndStatus(1L, RegistrationStatus.CONFIRMED)).thenReturn(5L);
 
-        service.moveToMain(1L, 2L);
+        service.moveToMain(1L, 2L, new Owner());
 
         assertThat(reg.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(reg.getPosition()).isEqualTo(6);

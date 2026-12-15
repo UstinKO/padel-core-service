@@ -14,6 +14,7 @@ import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.padelcoreservice.annotation.Counted;
 import com.padle.core.padelcoreservice.annotation.Timed;
@@ -1095,21 +1096,24 @@ public class DoubleTournamentRegistrationService {
     // ── Объединить двух соло-игроков в пару (Variant C — admin) ──────────────
 
     @Transactional
-    public RegistrationStatus adminPairSoloPlayers(Long tournamentId, Long regId1, Long regId2) {
-        TournamentCard tournament = tournaments.lock(tournamentId)
-                .orElseThrow(() -> adminPairError("admin.tournaments.details.pair.invalid"));
+    public RegistrationStatus adminPairSoloPlayers(long tournamentId, long firstId, long secondId, Owner owner) {
+        return pairSoloPlayers(tournamentService.lockAdministrativeRegistrationTournament(tournamentId, owner),
+                firstId, secondId);
+    }
+
+    private RegistrationStatus pairSoloPlayers(TournamentCard tournament, long firstId, long secondId) {
         if (tournament.fields().modalidad() != Modalidad.DOBLES) {
             throw adminPairError("admin.tournaments.details.pair.invalid");
         }
-        if (regId1.equals(regId2)) {
+        if (firstId == secondId) {
             throw adminPairError("admin.tournaments.details.pair.distinct");
         }
 
-        PairRegistration reg1 = requirePairableSolo(tournamentId, regId1);
-        PairRegistration reg2 = requirePairableSolo(tournamentId, regId2);
-        var status = formPairFromSolo(reg1, reg2, null);
+        var pair = registrationCommand.findPairableSolos(tournament.id(), firstId, secondId)
+                .orElseThrow(() -> adminPairError("admin.tournaments.details.pair.invalid"));
+        var status = formPairFromSolo(pair.main(), pair.partner(), null);
         log.info("Сформирована пара администратором: tournamentId={}, regId1={}, regId2={}, status={}",
-                tournamentId, regId1, regId2, status);
+                tournament.id(), firstId, secondId, status);
         return status;
     }
 
@@ -1122,13 +1126,6 @@ public class DoubleTournamentRegistrationService {
             notifyPair(savedMain, pairs.find(partner.getId()).orElseThrow());
         }
         return savedMain.getStatus();
-    }
-
-    private PairRegistration requirePairableSolo(Long tournamentId, Long registrationId) {
-        return pairs.find(registrationId)
-                .filter(reg -> tournamentId.equals(reg.getTournament().id()))
-                .filter(PairRegistration::isPairableSolo)
-                .orElseThrow(() -> adminPairError("admin.tournaments.details.pair.invalid"));
     }
 
     private TournamentRegistrationException adminPairError(String key) {

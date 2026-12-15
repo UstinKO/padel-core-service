@@ -24,6 +24,7 @@ import com.padle.core.padelcoreservice.exception.TournamentRegistrationException
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.application.registration.PairMembershipCommand;
+import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PlayerCancellationPolicy;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
@@ -94,6 +95,7 @@ public class TournamentService {
     private final TournamentRegistrations registrations;
     private final IndividualRegistrationService individual;
     private final PairMembershipCommand membership;
+    private final PairRegistrationCommand pairRegistrationCommand;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -346,7 +348,7 @@ public class TournamentService {
         int waitingPosition = 1;
         for (var pair : readyReservePairs(tournamentId)) {
             if (occupied < tournament.getCupoMax() && pair.stream().noneMatch(row -> deferred.contains(row.getId()))) {
-                confirmReservePair(pair, ++occupied, tournament, true);
+                confirmReservePair(pair, ++occupied, tournament);
             } else {
                 for (var row : pair) row.setWaitlistPosition(waitingPosition);
                 waitingPosition++;
@@ -372,16 +374,11 @@ public class TournamentService {
                 .toList();
     }
 
-    private void confirmReservePair(List<TournamentRegistration> pair, int position, Tournament tournament,
-                                    boolean automatic) {
+    private void confirmReservePair(List<TournamentRegistration> pair, int position, Tournament tournament) {
         for (var row : pair) {
-            row.confirm();
-            row.setPosition(position);
-            row.setPartnerActionToken(null);
-            if (automatic) {
-                participationRequests.open(row.getId(), Trigger.RESERVE);
-            }
-            if (!automatic || !participationRequests.sendsResponseEmail()) {
+            row.confirmPairAt(position);
+            participationRequests.open(row.getId(), Trigger.RESERVE);
+            if (!participationRequests.sendsResponseEmail()) {
                 sendWaitlistAutoConfirmEmail(row, tournament);
             }
         }
@@ -966,10 +963,14 @@ public class TournamentService {
     }
 
     @Transactional
-    public void moveToWaitlist(Long tournamentId, Long playerId) {
+    public void moveToWaitlist(long tournamentId, long playerId, Owner owner) {
+        moveToWaitlist(lockAdministrativeRegistrationTournament(tournamentId, owner), playerId);
+    }
+
+    private void moveToWaitlist(TournamentCard event, Long playerId) {
+        var tournamentId = event.id();
         log.info("Moving player {} from main to waitlist in tournament {}", playerId, tournamentId);
 
-        var event = lockRegistrationTournament(tournamentId);
         var row = registrationFor(tournamentId, playerId);
         if (row.status() != RegistrationStatus.CONFIRMED) {
             throw new InvalidStateException("El jugador no está en el torneo principal");
@@ -982,24 +983,24 @@ public class TournamentService {
         Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         TournamentRegistration registration = registrationRepository.getReferenceById(row.id());
         var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.CONFIRMED);
-        var now = LocalDateTime.now();
-        int position = registrationRepository.findMaxWaitlistPosition(tournamentId).orElse(0) + 1;
-        pair.forEach(member -> {
-            participationRequests.close(member.getId());
-            member.setQueuedAt(now);
-            member.moveToWaitlist(position);
-        });
+        var memberIds = pair.stream().map(TournamentRegistration::getId).toList();
+        memberIds.forEach(participationRequests::close);
+        pairRegistrationCommand.returnToWaitlist(tournamentId, memberIds);
         registrationRepository.flush();
         reorderPairPositions(tournamentId);
-        processDoublesWaitlist(tournament, pair.stream().map(TournamentRegistration::getId).collect(Collectors.toSet()));
+        processDoublesWaitlist(tournament, Set.copyOf(memberIds));
         pair.forEach(member -> sendMovedToReserveEmail(member, tournament));
     }
 
     @Transactional
-    public void moveToMain(Long tournamentId, Long playerId) {
+    public void moveToMain(long tournamentId, long playerId, Owner owner) {
+        moveToMain(lockAdministrativeRegistrationTournament(tournamentId, owner), playerId);
+    }
+
+    private void moveToMain(TournamentCard event, Long playerId) {
+        var tournamentId = event.id();
         log.info("Moving player {} from waitlist to main in tournament {}", playerId, tournamentId);
 
-        var event = lockRegistrationTournament(tournamentId);
         var row = registrationFor(tournamentId, playerId);
         if (row.status() != RegistrationStatus.WAITLIST) {
             throw new InvalidStateException("El jugador no está en la lista de espera");
@@ -1012,12 +1013,19 @@ public class TournamentService {
         Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         TournamentRegistration registration = registrationRepository.getReferenceById(row.id());
         var pair = requirePairForMove(tournamentId, registration, RegistrationStatus.WAITLIST);
-        int occupied = Math.toIntExact(registrationRepository.countConfirmedPairs(tournamentId));
-        if (occupied >= tournament.getCupoMax()) {
+        var memberIds = pair.stream().map(TournamentRegistration::getId).toList();
+        if (!pairRegistrationCommand.admitFromWaitlist(event, memberIds)) {
             throw reserveMoveError("registration.reserve.full");
         }
-        confirmReservePair(pair, occupied + 1, tournament, false);
+        pair.forEach(member -> sendWaitlistAutoConfirmEmail(member, tournament));
         processDoublesWaitlist(tournament, Set.of());
+    }
+
+    TournamentCard lockAdministrativeRegistrationTournament(long tournamentId, Owner owner) {
+        var event = cards.lock(tournamentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+        tournamentAccessService.assertCanManage(owner, event.accessContext());
+        return event;
     }
 
     private TournamentCard lockRegistrationTournament(long tournamentId) {

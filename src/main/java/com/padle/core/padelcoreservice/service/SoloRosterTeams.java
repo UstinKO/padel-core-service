@@ -11,7 +11,7 @@ import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.SoloRosterPayments;
 import com.padle.core.application.registration.SoloRosterPayments.Payment;
-import com.padle.core.padelcoreservice.exception.SoloRosterException;
+import com.padle.core.application.registration.SoloRosterException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
