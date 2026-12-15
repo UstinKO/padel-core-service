@@ -1078,6 +1078,12 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(last().text()).contains("уже записан").doesNotContain("fixture.alias", "Bybit ID");
         click(upload);
         assertThat(last().text()).contains("Отправь фото или PDF чека");
+        tournamentService.cancelRegistration(event.getId(), player.getId(), "fixture receipt version");
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(buttonStarting("r:").callbackData()).isNotEqualTo(upload);
+        click(upload);
+        assertThat(last().text()).doesNotContain("Отправь фото или PDF чека");
         assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
         assertThat(telegramProperties.automaticEnabled()).isFalse();
         assertThat(telegramProperties.dailySummaryEnabled()).isFalse();

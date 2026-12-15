@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -288,8 +289,8 @@ public class PlayerTelegramBookings {
                 + tariffs.saved(priced.registrationId(), priced.version(), playerId, locale).orElse("") + "\n\n"
                 + messages.text("booking.resultHelp", locale);
         var instructions = paymentInstructions.afterBooking(priced, playerId, locale);
-        var upload = instructions.isPresent() ? receipts.confirmationButtons(result.event().id(), playerId, locale)
-                : List.<List<Button>>of();
+        var upload = instructions.isPresent() ? receipts.buttons(new RegistrationRef(priced.registrationId(),
+                priced.version(), playerId, result.event().id()), playerId, locale) : List.<List<Button>>of();
         body += instructions.map(text -> "\n\n" + text).orElse("");
         if (!upload.isEmpty()) body += "\n\n" + messages.text("booking.payment.receiptHelp", locale);
         var buttons = Stream.concat(upload.stream(), back(locale).stream()).toList();
