@@ -1,16 +1,8 @@
-# Архитектура приложения — padel-core-service
+# Запуск и эксплуатация padel-core-service
 
-Среда агентской разработки перенесена на Codex: корневой `AGENTS.md`, правила и навыки в `.agents/`,
-исполняемый Telegram-адаптер в `automation/telegram-relay/`. Порядок отдельной активации воркера —
-[codex-migration.md](codex-migration.md); приложение и его схема развёртывания этим не меняются.
+Приложение собирается из семи Maven-модулей и запускается как один Spring Boot JAR. Граф Maven, владельцы кода, транзакции и устройство PostgreSQL описаны на [странице архитектуры многомодульного монолита](modular-monolith/target-architecture.md). Эта страница описывает настройки, работу клиентов, мониторинг и выпуск.
 
-Приложение собирается одним Maven reactor с пятью модулями. В `padel-persistence` уже перенесены клубы, учётные записи, турнир, регистрации, запросы на подтверждение участия, ответы на предложение пары, уведомления о замене партнёра, хранение напоминаний по одиночным заявкам, журнал операций с одиночными заявками, оплаты и связанные JDBC-журналы. В этом модуле выполняются запросы публичного каталога, главной и календаря, а также пакетный подсчёт основных и резервных мест. Модуль также хранит проведение King of Court, Americano, матчи классической сетки, снимки игровых таблиц, журнал версий, ручные корректировки очков, классический рейтинг игроков и состояние Telegram-конвейера. Все JPA-сущности размещены в этом модуле. [Размещение исходников и тестов](../.agents/PROJECT.md#размещение-исходников) · [Текущая фаза хранения](modular-monolith/phase-6/README.md) · [Целевая архитектура из семи модулей](modular-monolith/target-architecture.md)
-
-[Места кругового POINTS](modular-monolith/phase-3/round-robin-points-extraction.md) и компаратор RoundRobinRules.order также вычисляет engines; MapStruct связывает результат с исходными командами по индексу строки.
-
-Подготовлена [фаза 4](modular-monolith/phase-4/README.md), #1374: baseline #1375 → finalOrder #1376 → application read-сценарий #1377 → приёмка #1378. Baseline #1375 включён через PR #1379, [итоговые места #1376](modular-monolith/phase-4/final-order-extraction.md) выделены в engines (10 вычислений, 24 обязательных вложенных типа). В #1377 [композиция круговой таблицы и итоговых мест перенесена в application](modular-monolith/phase-4/application-query.md); [Независимая техническая приёмка #1378](modular-monolith/phase-4/acceptance.md) включена через PR #1398, read-фаза завершена. [Фаза 5 / #1402](modular-monolith/phase-5/README.md) подготавливает сохранение круговых позиций и завершение; [Команда позиций #1404](modular-monolith/phase-5/position-command.md) уже в application с общей подготовкой standings для query/write; [Команда завершения #1405](modular-monolith/phase-5/finish-command.md) также принадлежит application. Фасад ConductChange и веб-DTO находятся в bootstrap. Реализации трёх портов кругового турнира и их MapStruct-мапперы находятся в `padel-persistence`. [Хранение Americano](modular-monolith/phase-6/americano-storage.md) [Независимая приёмка фазы 5](modular-monolith/phase-5/acceptance.md) подтверждает совместимость принятого JAR и фиксирует следующие границы. [Анализ](modular-monolith/phase-4/code-analysis.md) учитывает ответы initialize/finish внутри write-транзакции и точечные разрешения engines в guards.
-
----
+[Архивная редакция схемы](https://github.com/UstinKO/padel-core-service/blob/a21ae770033aad8d44cb0e472adf8cbb56ad94eb/docs/architecture.md) сохраняет прежние схемы и описания для истории.
 
 ## Содержание
 
@@ -29,53 +21,9 @@
 
 ## 1. Общий обзор
 
-**padel-core-service** — Spring Boot 4.x монолит. Действующие страницы рендерятся через
-Thymeleaf; React UI v2 подключается поэкранно из независимой зоны `/web/**`, а `/app/**` остаётся
-Expo web-клиентом 1Padel.App. REST API выставлен параллельно для мобильных и web-клиентов.
+Spring Boot обслуживает браузерные и API-запросы за внешним прокси. Общие фильтры проверяют сессию, JWT или вход через OAuth2. Выделенные HTTP-адаптеры используют прикладные сценарии и порты. Существующие операции хранения работают в общей PostgreSQL 15.
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                        Браузер / API Client                      │
-└────────────────────────────┬─────────────────────────────────────┘
-                             │ HTTPS
-                             ▼
-                    ┌────────────────┐
-                    │  Nginx 1.18    │  rate limiting, SSL termination,
-                    │  :443          │  proxy → :8080, /grafana/ → :3000
-                    └───────┬────────┘
-                            │
-                            ▼
-             ┌──────────────────────────────┐
-             │   Spring Boot (Docker :8080) │
-             │                              │
-             │  ┌──────────────────────┐    │
-             │  │   Filter Chain       │    │
-             │  │  RateLimit → JWT     │    │
-             │  │  → FormLogin / OAuth │    │
-             │  └──────────┬───────────┘    │
-             │             │                │
-             │  ┌──────────▼───────────┐    │
-             │  │     Controllers      │    │
-             │  │  (MVC + REST)        │    │
-             │  └──────────┬───────────┘    │
-             │             │                │
-             │  ┌──────────▼───────────┐    │
-             │  │      Services        │    │
-             │  │  (@Transactional)    │    │
-             │  └──────────┬───────────┘    │
-             │             │                │
-             │  ┌──────────▼───────────┐    │
-             │  │    Repositories      │    │
-             │  │   (Spring Data JPA)  │    │
-             │  └──────────┬───────────┘    │
-             └─────────────┼────────────────┘
-                           │
-                           ▼
-              ┌────────────────────────┐
-              │  PostgreSQL 15         │
-              │  (Docker :5432)        │
-              └────────────────────────┘
-```
+Thymeleaf рендерит серверные страницы, React UI v2 использует ресурсы под `/web/`, Expo web-клиент 1Padel.App — под `/app/`. Все три получают HTTP-ответы от одного процесса. [Границы публичного веб-контура](modular-monolith/phase-7/acceptance.md), [границы личного контура](modular-monolith/phase-8/acceptance.md)
 
 **Стек:**
 - Java 17 (source) / Java 21 (Docker/CI)
@@ -90,60 +38,17 @@ Expo web-клиентом 1Padel.App. REST API выставлен паралле
 
 ### Сосуществование Thymeleaf, React и Expo
 
-- React shell размещается в `classpath:/static/web/`; `/web/index.html` имеет `no-cache`,
-  `/web/assets/**` — долгий immutable cache.
-- `/preview/**` форвардится на React только после server-side проверки `ROLE_SUPER_ADMIN`.
-- Production forward работает только для `GET|HEAD` patterns из `app.spa.routes`; список пуст
-  по умолчанию, catch-all и серверные namespaces запрещены. Поэтому неизвестный URL остаётся `404`,
-  а старый Thymeleaf-контроллер работает до явного переключения.
-- Allowlist не меняет Security rules исходного URL. Откат экрана — удалить его pattern.
-- `/app/**`, OAuth redirect и JWT-контракт Expo не меняются.
-- React читает same-origin сессию через `GET /api/auth/session` и использует существующий
-  double-submit CSRF. Maven ставит закреплённые Node/pnpm, запускает frozen install и Vite build,
-  затем включает `target/generated-resources/frontend/static/web/**` в jar. Флаг
-  `-Dskip.frontend=true` оставлен для локальных backend-итераций; production/CI его не используют.
+- React shell размещается в `classpath:/static/web/`. `/web/index.html` получает `no-cache`, `/web/assets/**` получает долгий immutable cache.
+- `/preview/**` выбирает оболочку React. Доступ проверяют `SecurityConfig` и `PreviewPagePolicy` с учётом профиля, метода, маршрута и роли.
+- `app.spa.routes` задаёт сопоставление `GET` и `HEAD` для обычных SPA-маршрутов. Конфигурация выпуска допускает пустой список и согласованный маршрут кабинета `/players/dashboard`. Обычные настройки безопасности исходного URL продолжают применяться.
+- `/app/` открывает статический экспорт Expo. Приватные мобильные данные доступны через JWT, React читает сессию через `GET /api/auth/session` и использует CSRF для изменяющих запросов.
+- Maven собирает React через зафиксированные Node/pnpm и помещает результат из `target/generated-resources/frontend/static/web/` в JAR. Scoped CI бэкенда и быстрые локальные проверки могут использовать `-Dskip.frontend=true`. Полная проверка кандидата и пакет релиза включают React и опубликованный экспорт Expo.
 
 ---
 
 ## 2. Слои приложения
 
-Reactor включает `padel-api-contract`, `padel-tournament-engines`, `padel-application`, `padel-persistence` и `padel-bootstrap`. Bootstrap собирает единственный Boot JAR и подключает `PersistenceConfiguration`. Сценарии и порты отделённых областей находятся в application, чистые алгоритмы в engines, выделенный HTTP-контракт клубов в api-contract. Persistence подключает хранилища к общим `DataSource` и `EntityManagerFactory`. [Клубы](modular-monolith/phase-6/club-persistence.md) · [Идентичность](modular-monolith/phase-6/identity-storage.md) · [Регистрации и оплаты](modular-monolith/phase-6/registration-payment-storage.md)
-
-### Структура пакетов
-
-Это пакеты оставшегося кода из корневого `src/main/java`, который компилирует bootstrap. Выделенные классы находятся в [соответствующих модулях](../.agents/PROJECT.md#размещение-исходников).
-
-```
-com.padle.core.padelcoreservice
-├── config/           ← Spring конфиги (Security, WebSocket, Beans)
-├── controller/
-│   ├── view/         ← Thymeleaf-страницы (публичные)
-│   ├── player/       ← Дашборд, профиль, сброс пароля
-│   ├── admin/        ← Панель администратора
-│   ├── api/          ← REST JSON endpoints
-│   │   └── americano/
-│   └── test/         ← Только для тестирования организатором
-├── service/          ← Бизнес-логика
-│   └── americano/
-├── repository/       ← Spring Data JPA
-│   └── americano/
-├── model/            ← JPA entities
-│   ├── americano/
-│   └── enums/
-├── dto/              ← Data Transfer Objects
-│   └── americano/
-├── mapper/           ← MapStruct mappers
-│   └── americano/
-├── security/         ← JWT, фильтры, OAuth2
-│   └── oauth2/
-├── aspect/           ← AOP (Timed, Counted, TrackErrors)
-├── annotation/       ← Кастомные аннотации
-├── metrics/          ← MetricsService, EmailMetricsService
-├── validation/       ← @NoBotPattern, @ValidDomain
-├── exception/        ← Кастомные исключения
-├── logging/          ← MaskingConverter (маскировка PII в логах)
-└── util/             ← SecurityUtils, PasswordGenerator
-```
+`padel-bootstrap` компилирует корневые `src/main/java`, `src/main/resources` и `src/test/java`. Там находятся единая конфигурация Spring, главный класс `PadelCoreServiceApplication`, безопасность, сессии, совместимые HTTP/MVC-маршруты и сквозные интеграционные тесты. Остальные исходники и тесты находятся в модулях-владельцах. [Карта размещения исходников](../.agents/PROJECT.md#размещение-исходников), [владельцы bootstrap](modular-monolith/bootstrap-ownership.md)
 
 ### Слой Controller
 
@@ -158,44 +63,11 @@ com.padle.core.padelcoreservice
 
 `config/PageModelAdvice` через `@ControllerAdvice` и `@ModelAttribute` добавляет общий атрибут `siteBaseUrl: String` в модели публичных страниц, кабинета игрока и админки. В Thymeleaf он доступен как `${siteBaseUrl}`. Значение берётся из `app.base-url` с удалением всех завершающих `/`; схема, порт и префикс пути сохраняются. Заголовки запроса на значение не влияют. Обработчики с `@ResponseBody` на методе или классе, включая `@RestController` и составные аннотации, исключаются. Письма используют отдельный Thymeleaf context. MVC-тесты подтверждают сохранение `Location` с существующими query-параметрами для `redirect:` и `RedirectView` без явного `RedirectAttributes`; глобальные настройки редиректов не менялись.
 
-### Слой Service
+### Прикладные операции и хранение
 
-Все сервисы по умолчанию `@Transactional(readOnly = true)` на уровне класса. Методы записи явно помечены `@Transactional`.
+`padel-application` содержит выделенные команды и запросы, `padel-tournament-engines` выполняет расчёты, `padel-persistence` реализует порты на JPA и JDBC. Bootstrap связывает прежние фасады, например `TournamentService` и `DoubleTournamentRegistrationService`, с выделенными командами. `TestTournamentController` использует прикладной `TestTournamentRoster`. SQL выполняют JDBC-адаптеры хранения. [Порты тестовых турниров](modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами)
 
-Ключевые сервисы:
-
-| Сервис | Ответственность |
-|--------|----------------|
-| `TournamentService` | CRUD турниров + регистрация/отмена + waitlist |
-| `DoubleTournamentRegistrationService` | Парная регистрация, токены партнёра |
-| `KingOfCourtService` | Логика формата King of Court, расчёт очков |
-| `AmericanoService` | Americano: генерация раундов, статистика |
-| `TeamAmericanoService` | Round Robin для фиксированных пар |
-| `TeamPlayoffService` | Плей-офф квалификация + сетка |
-| `BracketService` | Bracket-турниры, продвижение победителей |
-| `PlayerService` | CRUD игроков, регистрация, подтверждение email |
-| `EmailService` | Отправка всех транзакционных писем через Brevo SMTP |
-| `PaymentService` | Учёт оплат |
-| `RankingService` (`padel-application`) | Пересчёт классического рейтинга и обновление статистики участников матча |
-| `JwtService` | Генерация/валидация JWT |
-| `WebSocketService` | Публикация событий в STOMP-топики |
-
-### Слой Repository
-
-Чистые Spring Data JPA репозитории. Кастомные JPQL-запросы через `@Query`.
-
-**Важно:** `TestTournamentController` работает напрямую через `DataSource` (JDBC), минуя JPA — только для внутреннего тестирования.
-
-### Слой Mapper
-
-Все преобразования entity ↔ DTO через **MapStruct** (`componentModel = "spring"`). Ручной маппинг в контроллерах и сервисах запрещён.
-
-```
-Entity → DTO:  mapper.toDto(entity)
-DTO → Entity:  mapper.toEntity(dto)
-```
-
-Lombok отрабатывает до MapStruct — обеспечивается `lombok-mapstruct-binding` в POM.
+Граница транзакции задаётся полным прикладным действием. Читающие операции могут объявлять `readOnly`, изменяющие явно задают нужное поведение при откате и конкурентном доступе. MapStruct связывает JPA-снимки и прикладные модели в `padel-persistence`, HTTP-модели принадлежат модулю входа.
 
 ---
 
@@ -281,18 +153,11 @@ hikari:
 
 ### Именование таблиц
 
-Все таблицы с суффиксом `_db`:
-- `player_padel_db`, `owners_db`, `club_db`
-- `tournaments_db`, `tournament_registrations_db`, `payments_db`
-- `matches_db`, `ranking_db`
-- `tournament_king_of_court_db`, `king_of_court_*_db`
-- `americano_*_db`, `court_players_db`
+Основные игровые таблицы используют существующие имена, в том числе `player_padel_db`, `owners_db`, `tournaments_db`, `tournament_registrations_db` и `payments_db`. Часть более поздних таблиц хранит версионную историю, очереди доставки и аудит. [Справочник схемы](database-architecture.md)
 
 ### Транзакционность
 
-- Read-only операции: `@Transactional(readOnly = true)` (дефолт на классе)
-- Write операции: `@Transactional` на методе (переопределяет дефолт)
-- `open-in-view: false` — соединение с БД не держится открытым в слое представления
+Для записи хранилища и журнал используют общий `DataSource` в той же транзакции, если этого требует сценарий. Состояние отправки и повторов фиксируется отдельно в соответствующих очередях. `open-in-view: false` требует получить данные для представления до выхода из границы транзакции.
 
 ---
 
@@ -483,7 +348,7 @@ public void sendEmail(...) { ... }
 
 ### Шаблоны
 
-Все письма — Thymeleaf HTML-шаблоны в `src/main/resources/templates/email/`:
+HTML-письма используют Thymeleaf-шаблоны в `padel-integrations/src/main/resources/templates/email/`:
 
 | Шаблон | Событие-триггер |
 |--------|----------------|
@@ -504,73 +369,27 @@ public void sendEmail(...) { ... }
 - Письмо не отправляется
 - `EmailMetricsService.recordEmailRejected()` инкрементирует счётчик
 
-### Cron-задача: лист ожидания
-
-```
-0 */10 * * * *  →  TournamentService.checkExpiredInvitations()
-```
-Резерв продвигается автоматически при освобождении места. Парный состав и очередь изменяются под блокировкой турнира.
+Резерв продвигается при выполнении действующих условий освобождения места. Парный состав и очередь изменяются под блокировкой турнира. `EmailService` формирует уведомления, а порт `EmailDelivery` связывает сценарии с SMTP-адаптером и шаблонами `padel-integrations`. [Граница email](../specs/features/LFPT-1932-email-integrations.md)
 
 ---
 
 ## 8. WebSocket
 
-Используется только для формата **King of Court** — real-time обновления состояния турнира на экране организатора и зрителей.
+`WebSocketConfig` в bootstrap подключает SockJS на `/ws` и один брокер `/topic/**`. В `padel-web` находятся правила публичной подписки и модель событий табло. Bootstrap публикует обновления после коммита.
 
-### Конфигурация
+| Топик | Назначение |
+|---|---|
+| `/topic/tournament/{kingId}` | Прежний контракт проведения King of Court. |
+| `/topic/team-playoff/{tournamentId}` | Обновления проведения Team Playoff. |
+| `/topic/public/live/{eventId}` | Публичный сигнал обновления табло. Клиент перечитывает текущий снимок через HTTP. |
 
-```java
-// WebSocketConfig
-registry.addEndpoint("/ws").withSockJS();  // SockJS fallback
-registry.enableSimpleBroker("/topic");
-registry.setApplicationDestinationPrefixes("/app");
-```
-
-### Топики
-
-| Топик | Кто подписывается | Когда публикуется |
-|-------|------------------|------------------|
-| `/topic/king-of-court/{tournamentId}` | Браузер организатора, зрители | После сохранения результата матча или перехода раунда |
-
-### WebSocketService
-
-```java
-simpMessagingTemplate.convertAndSend(
-    "/topic/king-of-court/" + tournamentId,
-    stateDTO
-);
-```
-
-Публикует полный `KingOfCourtStateDTO` — клиент перерисовывает весь экран.
+[Контракт King of Court](endpoints/king-of-court.md), [публичный веб-контур](modular-monolith/phase-7/acceptance.md)
 
 ---
 
 ## 9. Docker и инфраструктура
 
-Актуальная инвентаризация production на 19.11.2026, ресурсный расчёт и ограничения приведены
-в [реестре Swarm](swarm/README.md), целевая схема — в [ADR-0001](swarm/adr/0001-single-vm.md).
-
-Изолированный локальный полный стек LFPT-1208 запускается через
-`automation/swarm/lab.py`: отдельный Engine 4 GiB / 2 CPU, одна app replica,
-синтетическая PostgreSQL, private overlay, digest-образы и Swarm secrets/configs.
-[Запуск и границы проверок](swarm/lab.md).
-
-LFPT-1209 добавляет [репетицию сохранения данных](swarm/data-recovery.md):
-явные external volumes, custom backup PostgreSQL, отдельный restore volume,
-остановленные копии Grafana/Prometheus/Loki, проверка одного писателя и возврат
-Compose на актуальные тома после Swarm. v1.88 устраняет зависимость индексной
-функции телефона от search_path при pg_restore без изменения нормализации.
-RabbitMQ исключён пересмотром 20.11.2026: выбран внутренний REST между app tasks,
-без изменения браузерного WS/STOMP-контракта. Сеть `events` и резерв ключа готовы;
-endpoint, after-commit fan-out/retry/dedup и восстановление пропусков — #1211.
-gRPC рассмотрен и отложен; результаты одной JVM не доказывают достаточность двух.
-Владелец согласовал полный стек Swarm на одной ВМ с двумя app tasks. Сейчас проверены
-Compose и одна JVM. Допуск production требует проверки памяти и репетиции #1217.
-Владелец выбрал текущие 4 GiB RAM (3911 MiB по ОС) для стенда. Добавочная оценка
-второй JVM и Redis оставляет около 1231 MiB MemAvailable до расходов REST. Достаточность
-проверяется нагрузкой; первый режим обновления — stop-first, parallelism=1.
-Приняты цели стенда 15 min первичного окна, 5 min возврата приложения,
-30 min restore БД и аварийный RPO ≤24 h с обязательной проверкой.
+Репозиторий содержит [Compose для приложения и наблюдаемости](../docker-compose.yml) и [отдельный preview-контур](ui-v2-preview.md). Развёртывание использует один сервис приложения и PostgreSQL. [Результаты лаборатории Swarm](swarm/README.md) фиксируют инвентаризацию, исторические решения и репетиции инфраструктурного переноса.
 
 ### Сервисы docker-compose
 
@@ -610,11 +429,7 @@ prometheus
 
 ### Конфигурация Prometheus scrape
 
-Текущий `prometheus.yml` опрашивает `padel-app:8080` по `/actuator/prometheus` каждые
-10 секунд. Для двух реплик #1216 вводит discovery каждой task и service/task/node/revision
-labels. Один балансируемый адрес не доказывает наличие метрик обоих процессов.
-Базовые probes уже включены, effective production health, Docker healthcheck и завершение
-активных операций проверяются по #1216.
+Для локального Compose [Prometheus](../prometheus.yml) запрашивает `padel-app:8080/actuator/prometheus`. Состояние процесса для выпуска проверяется отдельно через readiness. План раздельного мониторинга реплик относится к [истории экспериментов Swarm](swarm/README.md).
 
 ---
 
@@ -622,9 +437,9 @@ labels. Один балансируемый адрес не доказывает
 
 ### GitHub Actions
 
-В PR Check после сборки приложения отдельно запускается `python3 automation/openapi-probe/verify.py`: два ожидаемых отказа исходных шаблонов, две чистые генерации Java DTO, JSON/MapStruct/Jakarta-проверки, сравнение исходников, Java 17 bytecode и дерево зависимостей. Evidence публикуется артефактом `openapi-dto-probe`. Проба не входит в reactor или выпускаемый jar. [Конфигурация и ограничения](modular-monolith/phase-2/generator-probe.md).
+Обычные PR в релизную ветку проверяет PR Scoped. Кандидат в `master` и ручной релиз проходят полную матрицу CI. Она включает проверки сборки, модульных границ, браузерных сценариев и совместимости артефакта. [Действующая политика CI](ci-check-policy.md), [недельные релизы](weekly-releases.md)
 
-Браузерная матрица модульного пилота проверяет отдельные restore MESSAGE и конечный UI legacy/React, переход после квалификации с отрицательными случаями и функциональный API Expo через явно обозначенный QA-адаптер шлюза. После выпуска/отката выполняются ранние 9/16/SF; результаты сохранены в `modular-pilot-qa`. [Границы приёмки](modular-monolith/phase-1/followup-2026-11-20.md).
+Генерация клубных Java DTO и исторические сценарии технической приёмки описаны в [пробе OpenAPI](modular-monolith/phase-2/generator-probe.md) и [отчёте пилота](modular-monolith/phase-1/followup-2026-11-20.md).
 
 Для [ручного выпуска или hotfix](weekly-releases.md) ответственный запускает `.github/workflows/production-release.yml`.
 
@@ -634,17 +449,7 @@ labels. Один балансируемый адрес не доказывает
 4. Readiness, `X-Release-Revision`, HTTP-хеши, cache headers, 404 missing chunk и прежняя публичная главная подтверждают выпуск. После smoke фиксируются версия и указатели current/previous.
 5. При сбое восстанавливаются образ, Compose/env и метаданные предыдущего выпуска; незавершённая операция оставляет журнал для `recover`. Старые hashed React chunks сохраняются для открытых вкладок.
 
-[Подробности, команды восстановления и границы гарантий](ui-v2-release.md). Это транзакционное управление выпуском с перезапуском одного контейнера; zero-downtime и откат данных/миграций не обещаются. Production SPA allowlist остаётся пустым.
-
-### Сервер
-
-| Параметр | Значение |
-|---------|---------|
-| IP | не публикуется (приватная заметка, `.agents/SECURITY.md`) |
-| Домен | `epadel.org` (инфраструктурный — SSH, Grafana, имена сервисных учёток; не публичный домен сайта, см. `APP_BASE_URL` выше) |
-| ОС | Ubuntu 22.04.5 LTS |
-| Docker Compose | `/opt/padel-app/docker-compose.yml` |
-| Снимки выпусков / журнал | `/opt/padel-app/releases/`, `/opt/padel-app/release-state/` (приватные) |
+Перезапускается контейнер приложения. Совместимость с предыдущей версией проверяется на общей схеме PostgreSQL. Маршруты SPA задаёт проверенная конфигурация выпуска. [Порядок переключения, восстановления и границы гарантий](ui-v2-release.md)
 
 ### Локальная сборка для диагностики
 
@@ -664,7 +469,7 @@ docker compose ps
 
 ### Тесты
 
-Тесты поднимают полный Spring-контекст и требуют реальный PostgreSQL.
+Интеграционные тесты поднимают Spring-контекст и используют отдельную PostgreSQL 15.
 
 В CI (GitHub Actions) поднимается service container:
 ```yaml
@@ -679,17 +484,17 @@ services:
 
 Запуск локально:
 ```bash
-./mvnw clean verify   # требует PostgreSQL на localhost:5432
+./mvnw clean verify   # использует тестовую PostgreSQL из DB_URL
 ```
 
 ## Измерение рекламы Meta
 
-JPA callback записывает JDBC-журнал и outbox в `padel-persistence` в транзакции регистрации или оплаты. Bootstrap получает контекст согласия и выполняет фоновую доставку CAPI. Включение и токен задаются конфигурацией. [Контракт и ограничения](endpoints/meta-marketing.md).
+JPA callback записывает JDBC-журнал и outbox в `padel-persistence` в транзакции регистрации или оплаты. Bootstrap получает контекст согласия, а клиент Graph API и фоновый обработчик работают в `padel-integrations` через порт `MarketingEvents`. Настройки доставки подключаются из `padel-meta.yml`. [Контракт и ограничения](endpoints/meta-marketing.md).
 
 
 ### Серверные метаданные SPA
 
-`SpaPageService` формирует SEO head для распознанных карточек события/клуба, сохраняя script/link Vite. Работает только внутри уже сопоставленных `SpaForwardHandlerMapping` путей: `/preview/**` закрыт и noindex; боевые пути останутся legacy до отдельного изменения allowlist. Метаданные экранируются, HTML no-store, неизвестные id дают 404, хранилище — 503. Canonical основан на app.base-url.
+`SpaPageService` формирует SEO head для распознанных карточек события/клуба, сохраняя script/link Vite. Работает только внутри уже сопоставленных `SpaForwardHandlerMapping` путей: страницы preview получают noindex. Для обычных адресов выбор SPA определяет подтверждённая конфигурация выпуска. Метаданные экранируются, HTML no-store, неизвестные id дают 404, хранилище — 503. Canonical основан на app.base-url.
 
 
 ### Ресурсы и логирование тестов

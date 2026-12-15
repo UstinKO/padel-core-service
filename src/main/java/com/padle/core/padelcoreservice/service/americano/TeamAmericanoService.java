@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.roundrobin.RoundRobinMatchCommands;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.roundrobin.RoundRobinFinishCancelled;
@@ -60,6 +61,7 @@ public class TeamAmericanoService {
     private final TournamentCardStore tournaments;
     private final TournamentRegistrations registrations;
     private final RoundRobinStorage storage;
+    private final RoundRobinMatchCommands matchCommands;
 
     // ═══════════════════════════════════════════════════════════════════════
     // ИНИЦИАЛИЗАЦИЯ ТУРНИРА
@@ -422,58 +424,7 @@ public class TeamAmericanoService {
     private Match saveResult(Long matchId, int team1Score, int team2Score) {
         Match match = storage.match(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found: " + matchId));
-
-        Long tournamentId = match.getTournamentId();
-        if (!isInitialized(tournamentId) || (match.getRound().getPhase() != null
-                && !RoundRobinRules.additional(match))) RoundRobinRules.fail("format");
-        RoundRobinRules.validateScore(match, team1Score, team2Score);
-
-        if (match.isCompleted()) {
-            if (Objects.equals(match.getTeam1Score(), team1Score) && Objects.equals(match.getTeam2Score(), team2Score)) {
-                return match;
-            }
-            if (!RoundRobinRules.additional(match)) updateTeamStats(match, -1);
-        }
-
-        match.complete(team1Score, team2Score, LocalDateTime.now());
-        storage.saveResult(match);
-
-        // Применяем новый результат
-        if (!RoundRobinRules.additional(match)) updateTeamStats(match, 1);
-
-        // Автозавершение раунда
-        tryAutoCompleteRound(match.getRound().getId());
-
-        return match;
-    }
-
-    private void updateTeamStats(Match match, int direction) {
-        updateTeamStats(match, match.getTeam1Player1(), match.getTeam1Score(), match.getTeam2Score(), direction);
-        updateTeamStats(match, match.getTeam2Player1(), match.getTeam2Score(), match.getTeam1Score(), direction);
-    }
-
-    private void updateTeamStats(Match match, PlayerName player, int scored, int conceded, int direction) {
-        if (player == null) {
-            return;
-        }
-        storage.teamByPlayer(match.getTournamentId(), player.id()).ifPresent(team -> {
-            RoundRobinRules.apply(team, scored, conceded, RoundRobinRules.mode(match.getRound()), direction);
-            storage.saveStatistics(team);
-        });
-    }
-
-    private void tryAutoCompleteRound(Long roundId) {
-        storage.round(roundId)
-                .filter(r -> r.getStatus() == AmericanoRoundStatus.IN_PROGRESS)
-                .ifPresent(round -> {
-                    long completed = storage.completedMatches(roundId);
-                    if (completed == storage.totalMatches(roundId)) {
-                        round.complete(LocalDateTime.now());
-                        storage.saveRound(round);
-                        updateTeamPositions(round.getTournamentId());
-                        log.info("Round {} auto-completed", round.getRoundNumber());
-                    }
-                });
+        return ConductCommandErrors.translate(() -> matchCommands.recordResult(match, team1Score, team2Score));
     }
 
     // ═══════════════════════════════════════════════════════════════════════

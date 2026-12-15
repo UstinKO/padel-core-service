@@ -1,11 +1,15 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.filter.ThresholdFilter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.PlayerTelegramPolling;
+import com.padle.core.integrations.telegram.PlayerTelegramPollJob;
 import com.padle.core.padelcoreservice.logging.TelegramAlertQueue;
 import com.padle.core.padelcoreservice.logging.TelegramLogAppender;
 import com.padle.core.padelcoreservice.service.TelegramReminderScheduler;
@@ -36,22 +40,26 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PlayerTelegramPollIncidentTest {
     private static final String PRIVATE = "https://api.telegram.org/botfixture-secret/getUpdates";
-    private final Logger logger = (Logger) LoggerFactory.getLogger(PlayerTelegramPoller.class);
+    private final Logger logger = (Logger) LoggerFactory.getLogger(PlayerTelegramPollJob.class);
+    private final Logger alertLogger = (Logger) LoggerFactory.getLogger(PlayerTelegramPollAlerts.class);
     private final ListAppender<ILoggingEvent> journal = new ListAppender<>();
     private Level originalLevel;
 
     @Mock private PlayerTelegramApi api;
-    @Mock private PlayerTelegramStore store;
+    @Mock private PlayerTelegramDeliveryStore store;
+    @Mock private PlayerTelegramPolling.UpdateHandler handler;
     @Mock private TelegramService telegram;
-    @InjectMocks private PlayerTelegramPoller poller;
+    private PlayerTelegramPolling poller;
     @InjectMocks private TelegramReminderScheduler scheduler;
 
     @BeforeEach
     void captureJournal() {
+        poller = new PlayerTelegramPollJob(api, store, handler, new PlayerTelegramPollAlerts());
         originalLevel = logger.getLevel();
         logger.setLevel(Level.INFO);
         journal.start();
         logger.addAppender(journal);
+        alertLogger.addAppender(journal);
         when(api.available()).thenReturn(true);
         when(store.acquirePoll(any())).thenReturn(true);
     }
@@ -59,6 +67,7 @@ class PlayerTelegramPollIncidentTest {
     @AfterEach
     void restoreLogger() {
         logger.detachAppender(journal);
+        alertLogger.detachAppender(journal);
         logger.setLevel(originalLevel);
         journal.stop();
         assertThat(journal.list).allSatisfy(entry -> {
@@ -84,7 +93,7 @@ class PlayerTelegramPollIncidentTest {
         threshold.start();
         appender.addFilter(threshold);
         appender.start();
-        logger.addAppender(appender);
+        alertLogger.addAppender(appender);
         try {
             for (int attempt = 0; attempt < 8; attempt++) {
                 poller.poll();
@@ -106,7 +115,7 @@ class PlayerTelegramPollIncidentTest {
             verify(store, times(8)).release(any());
             verify(store, never()).advance(any(), anyLong());
         } finally {
-            logger.detachAppender(appender);
+            alertLogger.detachAppender(appender);
             appender.stop();
             context.stop();
         }
@@ -133,12 +142,11 @@ class PlayerTelegramPollIncidentTest {
 
     @Test
     void failureHandlingAnUpdateIsSeparateFromReadingIt() {
-        var update = new TelegramModels.Update(15, null, null);
-        var handler = spy(poller);
+        var update = new PlayerTelegramApi.Update(15, null, null);
         when(api.updates(0)).thenReturn(List.of(update));
         when(store.advance(any(), eq(0L))).thenReturn(true);
         doThrow(new RestClientException(PRIVATE)).when(handler).handle(update);
-        handler.poll();
+        poller.poll();
         assertThat(journal.list).singleElement().satisfies(entry -> assertThat(entry.getFormattedMessage())
                 .contains("обработки полученного обновления").doesNotContain("POLL_FAILED", "POLL_RECOVERED"));
         verify(store, never()).advance(any(), eq(16L));

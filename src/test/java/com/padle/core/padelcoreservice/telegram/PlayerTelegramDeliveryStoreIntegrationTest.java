@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
@@ -21,7 +24,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +38,7 @@ class PlayerTelegramDeliveryStoreIntegrationTest {
     @Autowired PlayerTelegramDeliveryStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
-    @Autowired PlayerTelegramStore facade;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired ClubRepository clubs;
     @Autowired TournamentRepository tournaments;
     private final String key = "test-delivery:" + UUID.randomUUID();
@@ -85,7 +90,7 @@ class PlayerTelegramDeliveryStoreIntegrationTest {
         var access = mock(PlayerTelegramAccess.class);
         when(api.available()).thenReturn(true);
         when(access.allowsEvent(fixture.tournamentId())).thenReturn(true);
-        new PlayerTelegramDelivery(facade, api, access).sendOnce(key, fixture.tournamentId(), null, 123, "Fixture", List.of());
+        new StoredPlayerTelegramDelivery(store, connections, api, access).sendOnce(key, fixture.tournamentId(), null, 123, "Fixture", List.of());
         verify(api, never()).send(anyLong(), anyString(), anyList());
         assertThat(store.deliveryResult(key)).contains(new PlayerTelegramDeliveryStore.Outcome("IN_FLIGHT", null));
     }
@@ -108,6 +113,40 @@ class PlayerTelegramDeliveryStoreIntegrationTest {
             pool.shutdownNow();
             assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    @Test
+    void competingDeliveryAdaptersSendOnceAndKeepTheResultForTheNextAttempt() throws Exception {
+        var api = mock(PlayerTelegramApi.class);
+        var access = mock(PlayerTelegramAccess.class);
+        when(api.available()).thenReturn(true);
+        when(api.send(123L, "Fixture", List.of())).thenReturn(new PlayerTelegramApi.Result("SENT", 42L));
+        var first = new StoredPlayerTelegramDelivery(store, connections, api, access);
+        var second = new StoredPlayerTelegramDelivery(store, connections, api, access);
+        var barrier = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var concurrentAttempts = pool.invokeAll(List.of(deliveryAttempt(first, barrier),
+                    deliveryAttempt(second, barrier)), 30, TimeUnit.SECONDS);
+            for (var attempt : concurrentAttempts) {
+                attempt.get();
+            }
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+        }
+
+        second.sendOnce(key, null, null, 123L, "Fixture", List.of());
+        verify(api, times(1)).send(123L, "Fixture", List.of());
+        assertThat(store.deliveryResult(key)).contains(new PlayerTelegramDeliveryStore.Outcome("SENT", 42L));
+    }
+
+    private Callable<Void> deliveryAttempt(StoredPlayerTelegramDelivery delivery, CyclicBarrier barrier) {
+        return () -> {
+            barrier.await(30, TimeUnit.SECONDS);
+            delivery.sendOnce(key, null, null, 123L, "Fixture", List.of());
+            return null;
+        };
     }
 
     @Test

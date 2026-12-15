@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffMatchCommands;
 import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
 import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
 import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
@@ -62,10 +63,10 @@ class TeamPlayoffSevenTeamsTest {
             tournaments, mock(PlayerRepository.class), mock(TournamentRegistrationRepository.class), teams, rounds, matches,
             Mappers.getMapper(TeamPlayoffWriteMapper.class), readMapper);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            readService, writes, mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
+            readService, writes, new TeamPlayoffMatchCommands(writes), mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
             mock(WebSocketService.class), engine, mock(SoloRosterTeams.class),
             mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads);
-    private final TeamPlayoffOpponentSources sources = new TeamPlayoffOpponentSources(matches, teams,
+    private final TeamPlayoffOpponentSources sources = new TeamPlayoffOpponentSources(reads,
             Mappers.getMapper(PlayoffOpponentMapper.class), engine);
     private final Tournament event = Tournament.builder().id(1L).tipo(TournamentType.AMERICANO_TEAMS)
             .estado(TournamentStatus.REGISTRO_ABIERTO).fechaInicio(LocalDate.of(2026, 12, 19)).horaInicio(LocalTime.NOON).build();

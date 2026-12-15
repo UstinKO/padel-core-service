@@ -70,6 +70,8 @@ public interface PlayerProfiles {
     record ProfileUpdate(String nombre, String apellido, String email, String telefono,
                          String telegramUsername, Nivel nivelJugador, String preferredLocale) {}
 
+    record PasswordChange(String currentPassword, String newPassword, String confirmPassword) {}
+
     record NewPlayer(String nombre, String apellido, String email, String telefono, String telegramUsername,
                      Nivel nivelJugador, String preferredLocale, PlayingSide playingSide, String passwordHash,
                      LocalDateTime confirmedAt, boolean oauth2User, String provider, LocalDateTime passwordChangedAt) {

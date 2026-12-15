@@ -1,6 +1,10 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -12,8 +16,6 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramBookingService.Category;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Callback;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

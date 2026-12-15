@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.integrations.telegram.TelegramCampaignWorker;
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -125,7 +127,7 @@ class TelegramMessagePreviewBrowserTest {
         var retries = new AtomicInteger();
         when(api.send(anyLong(),anyString(),anyList())).thenAnswer(invocation -> {
             String text=invocation.getArgument(1);
-            return new TelegramModels.Result(text.equals("UNCERTAIN") ? "UNKNOWN"
+            return new PlayerTelegramApi.Result(text.equals("UNCERTAIN") ? "UNKNOWN"
                     : text.equals("RETRY") && retries.getAndIncrement()==0 ? "FAILED" : "SENT",123L);
         });
         var scheduler=Executors.newSingleThreadScheduledExecutor();
@@ -199,7 +201,7 @@ class TelegramMessagePreviewBrowserTest {
                     spanish ? "Играем в 18:30 — https://1-padel.com" : source,
                     "We play at 18:30 — https://1-padel.com");
         });
-        when(api.send(anyLong(), anyString(), anyList())).thenReturn(new TelegramModels.Result("SENT", 123L));
+        when(api.send(anyLong(), anyString(), anyList())).thenReturn(new PlayerTelegramApi.Result("SENT", 123L));
         var scheduler = Executors.newSingleThreadScheduledExecutor();
         scheduler.scheduleWithFixedDelay(campaignWorker::tick, 0, 100, TimeUnit.MILLISECONDS);
         Path directory = Files.createTempDirectory("telegram-languages-browser-");

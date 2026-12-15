@@ -27,6 +27,8 @@ public interface PlayerContacts {
 
     void updateContacts(Long id, String phone, String telegram);
 
+    record ContactUpdate(String telefono, String phoneCountry, String telegramUsername) {}
+
     static boolean hasValidContact(String phone, String telegram) {
         return phone != null && !phone.isBlank();
     }

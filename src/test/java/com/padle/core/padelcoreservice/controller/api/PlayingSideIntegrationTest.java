@@ -49,6 +49,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.time.temporal.ChronoUnit;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.oauthPrincipal;
@@ -61,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties={"recaptcha.enabled=false", "app.security.whitelisted-ips=127.0.0.1", "app.auth.google-enabled=false"})
 @AutoConfigureMockMvc
+@Import(LegacyTournamentRegistrationMapper.class)
 @Transactional
 class PlayingSideIntegrationTest {
     @Autowired MockMvc mvc;

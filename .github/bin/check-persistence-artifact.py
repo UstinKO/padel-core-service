@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Проверяет размещение перенесённого JPA/JDBC и дерева Liquibase в исполняемом JAR."""
+"""Проверяет сборку монолита и владельца ресурсов хранения в исполняемом JAR."""
 import argparse
+from collections import Counter
+from email.parser import BytesParser
 import io
 from pathlib import Path
+import re
+from xml.etree import ElementTree
 import zipfile
 
 from storage_bytecode import WIRING, check_bridges, load_bridges
@@ -12,6 +16,13 @@ CHANGELOG = 'db/changelog/'
 AUDIT_QUERY = 'sql/tournament-audit-export.sql'
 LIB = 'BOOT-INF/lib/'
 CLASSES = 'BOOT-INF/classes/'
+MANIFEST = 'META-INF/MANIFEST.MF'
+POM = Path(__file__).resolve().parents[2] / 'pom.xml'
+BOOTSTRAP = 'padel-bootstrap'
+APPLICATION_MODULES = frozenset({
+    'padel-api-contract', 'padel-tournament-engines', 'padel-application',
+    'padel-persistence', 'padel-web', 'padel-integrations',
+})
 PERSISTENCE = 'com/padle/core/persistence/'
 CLUB_CLASSES = {
     PERSISTENCE + 'clubs/' + name + '.class'
@@ -82,6 +93,8 @@ RANKING_CLASSES = {RANKING + name + '.class' for name in (
     'Ranking', 'RankingRepository', 'JpaClassicRankings', 'RankingStorageMapper', 'RankingStorageMapperImpl')}
 HISTORY_CLASSES = {PERSISTENCE + 'conduct/history/' + name + '.class'
                    for name in ('JdbcConductSnapshots', 'JdbcConductSnapshots$SnapshotTable', 'JdbcConductVersions')}
+FINISHED_RESULTS_CLASSES = {PERSISTENCE + 'conduct/results/' + name + '.class'
+                            for name in ('JpaFinishedResultsReads', 'FinishedResultsReadMapper', 'FinishedResultsReadMapperImpl')}
 PUBLIC_LIVE_CLASSES = {PERSISTENCE + 'conduct/live/' + name + '.class'
                        for name in ('JpaPublicLiveData', 'PublicLiveDataMapper', 'PublicLiveDataMapperImpl')}
 RECEIPT_ADAPTER = PERSISTENCE + 'receipts/JdbcReceiptStorage'
@@ -96,7 +109,7 @@ TEST_TOOL_ADAPTERS = {PERSISTENCE + 'testtournament/' + name + '.class' for name
     'JdbcTestTournamentRosterReader', 'TestRegistrationWrites')}
 REQUIRED = (HISTORY_CLASSES | CLUB_CLASSES | IDENTITY_CLASSES | TOURNAMENT_CLASSES | KING_OF_COURT_CLASSES
             | AMERICANO_CLASSES | BRACKET_CLASSES | RANKING_CLASSES | PARTICIPATION_CLASSES | PREVIEW_ADAPTERS | ELO_ADAPTERS
-            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES
+            | TEST_TOOL_ADAPTERS | PUBLIC_LIVE_CLASSES | FINISHED_RESULTS_CLASSES
             | {RECEIPT_ADAPTER + '.class',
                PERSISTENCE + 'marketing/JdbcQrCounters.class', PERSISTENCE + 'marketing/JdbcMarketingPaymentsReader.class', PERSISTENCE + 'marketing/JdbcSourceReportReader.class', PERSISTENCE + 'marketing/JdbcInternalAttribution.class', PERSISTENCE + 'marketing/JdbcMetaAttribution.class',
                PERSISTENCE + 'publication/JdbcTournamentSocialDraftSource.class', SOCIAL_PACKAGE_ADAPTER + '.class', PAIR_NOTICE_ADAPTER + '.class',
@@ -157,7 +170,7 @@ EMAIL_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'service/IndividualTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
     CLASSES + LEGACY + 'service/PairTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
     CLASSES + LEGACY + 'service/TournamentNotificationService': (REGISTRATION_PORT + b'$View',),
-    CLASSES + LEGACY + 'service/EmailService': (b'com/padle/core/application/identity/PlayerIdentity',),
+    CLASSES + LEGACY + 'service/EmailService': (b'com/padle/core/application/notification/EmailDelivery',),
 }
 PUBLIC_LIVE_PORT = b'com/padle/core/application/conduct/live/PublicLiveData'
 HISTORY_PORT = b'com/padle/core/application/conduct/history/'
@@ -170,11 +183,19 @@ TEAM_PLAYOFF_READS = b'com/padle/core/application/conduct/playoff/TeamPlayoffRea
 TEAM_PLAYOFF_WRITES = b'com/padle/core/application/conduct/playoff/TeamPlayoffWrites'
 TEAM_PLAYOFF_STATE = b'com/padle/core/application/conduct/playoff/TeamPlayoffState'
 CONDUCT_CLIENT_CONTRACTS = {
+    CLASSES + LEGACY + 'service/conduct/FinishedResultsService': (
+        b'com/padle/core/application/conduct/results/FinishedResultsQuery',
+        b'com/padle/core/application/conduct/results/FinishedResultsCommand',
+        b'com/padle/core/application/tournament/TournamentCardStore'),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffService': (TEAM_PLAYOFF_WRITES, TEAM_PLAYOFF_READS, REGISTRATION_PORT),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffCourts': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffQuarterFinals': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/PlayoffPairExchange': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffReadService': (TEAM_PLAYOFF_READS,),
+    CLASSES + LEGACY + 'service/americano/TeamPlayoffOpponentSources': (
+        TEAM_PLAYOFF_READS, TEAM_PLAYOFF_READS + b'$OpponentFacts'),
+    CLASSES + LEGACY + 'mapper/PlayoffOpponentMapper': (
+        TEAM_PLAYOFF_READS + b'$OpponentMatch', TEAM_PLAYOFF_READS + b'$OpponentTeam'),
     CLASSES + LEGACY + 'service/americano/TeamQualificationScheduling': (TEAM_PLAYOFF_READS, REGISTRATION_PORT),
     CLASSES + LEGACY + 'mapper/TeamPlayoffRoundMapper': (TEAM_PLAYOFF_READS + b'$Round',),
     CLASSES + LEGACY + 'mapper/TeamPlayingSideMapper': (TEAM_PLAYOFF_READS + b'$Team',),
@@ -198,12 +219,15 @@ CONDUCT_CLIENT_CONTRACTS = {
         AMERICANO_CONDUCT_PORT + b'$MatchState'),
     CLASSES + LEGACY + 'mapper/americano/AmericanoMapperImpl': (
         AMERICANO_CONDUCT_PORT + b'$PlayerName',),
-    CLASSES + LEGACY + 'service/KingOfCourtService': (KING_CONDUCT_PORT,),
+    CLASSES + LEGACY + 'service/KingOfCourtService': (KING_CONDUCT_PORT + b'$Run',),
+    CLASSES + LEGACY + 'service/KingOfCourtStateReader': (KING_CONDUCT_PORT,),
+    CLASSES + LEGACY + 'service/KingOfCourtWebSocketNotifications': (KING_CONDUCT_PORT + b'$Result',),
+    CLASSES + LEGACY + 'config/KingOfCourtConfiguration': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapper': (KING_CONDUCT_PORT + b'$Run', KING_CONDUCT_PORT + b'$Court'),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
     CLASSES + LEGACY + 'controller/admin/AdminKingOfCourtController': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'controller/view/KingOfCourtViewController': (KING_CONDUCT_PORT,),
-    CLASSES + LEGACY + 'controller/api/KingOfCourtApiController': (KING_CONDUCT_PORT + b'$Run',),
+    CLASSES + LEGACY + 'controller/api/KingOfCourtApiController': (KING_CONDUCT_PORT + b'$RawStats',),
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),
@@ -253,13 +277,13 @@ LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Ada
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'telegram/PlayerTelegramLinks', 'telegram/PlayerTelegramOnboarding', 'telegram/PlayerTelegramOnboardingStore',
-    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramPoller', 'telegram/PlayerTelegramNotifications',
+    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramUpdateHandler', 'telegram/PlayerTelegramNotifications',
     'telegram/PlayerTelegramSummary', 'telegram/PlayerTelegramScheduler', 'service/TelegramBotPoller',
     'service/TelegramParticipationCoordinator', 'service/TelegramReminderScheduler', 'service/TelegramMessagePreviewService',
-    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard', 'telegram/TelegramCampaignWorker',
+    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard',
     'telegram/TelegramCampaignDispatch', 'mapper/TelegramAudienceMapper', 'mapper/TelegramAudienceMapperImpl',
     'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
-    'controller/api/PaymentReceiptController', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
+    'receipts/PaymentReceiptWebAdapter', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
     'service/marketing/QrStatsService', 'marketing/MarketingReportService', 'marketing/RegistrationSourceReportService',
     'marketing/AttributionRegistrationJournal', 'marketing/InternalAttributionService', 'marketing/MarketingContextService',
     'service/TournamentSocialDraftService', 'controller/admin/TournamentSocialDraftController',
@@ -268,7 +292,7 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
     'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
     'service/TournamentAccessService',
-    'service/conduct/AdditionalPointsService', 'controller/admin/AdditionalPointsController',
+    'service/conduct/AdditionalPointsService', 'service/conduct/ConductAdminWebAdapter',
     'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
     'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
     'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',
@@ -374,8 +398,50 @@ def check_library(library, source):
     return len(packaged)
 
 
+def manifest(archive):
+    # Продолжение строки манифеста JAR помечено одним начальным пробелом.
+    raw = re.sub(rb'\r?\n ', b'', archive.read(MANIFEST))
+    return BytesParser().parsebytes(raw)
+
+
+def check_monolith_assembly(app):
+    pom_namespace = {'pom': 'http://maven.apache.org/POM/4.0.0'}
+    modules = [module.text for module in ElementTree.parse(POM).findall('pom:modules/pom:module', pom_namespace)]
+    if Counter(modules) != Counter(APPLICATION_MODULES | {BOOTSTRAP}):
+        raise ValueError('Maven reactor должен содержать семь согласованных модулей')
+
+    entries = app.namelist()
+    if entries.count(MANIFEST) != 1 or entries.count(BOOTSTRAP_APPLICATION) != 1:
+        raise ValueError('Требуется по одному манифесту и классу запуска в bootstrap')
+    boot = manifest(app)
+    expected_start = WIRING[0].replace('/', '.')
+    if (boot.get_all('Main-Class') != ['org.springframework.boot.loader.launch.JarLauncher']
+            or boot.get_all('Start-Class') != [expected_start] or boot.get('Implementation-Title') != BOOTSTRAP):
+        raise ValueError('Манифест Boot JAR должен запускать PadelCoreServiceApplication через JarLauncher')
+    version = boot.get('Implementation-Version')
+    if not version:
+        raise ValueError('В манифесте Boot JAR отсутствует версия приложения')
+    expected = {f'{LIB}{name}-{version}.jar': name for name in APPLICATION_MODULES}
+    actual = [name for name in entries if name.startswith(LIB + 'padel-') and name.endswith('.jar')]
+    if Counter(actual) != Counter(expected.keys()):
+        raise ValueError('Boot JAR должен содержать ровно по одной библиотеке шести внутренних модулей')
+
+    for entry, name in sorted(expected.items()):
+        with zipfile.ZipFile(io.BytesIO(app.read(entry))) as library:
+            library_entries = library.namelist()
+            identity = f'META-INF/maven/com.padle.core/{name}/pom.properties'
+            if library_entries.count(MANIFEST) != 1 or library_entries.count(identity) != 1:
+                raise ValueError('Библиотека не соответствует модулю Maven: ' + entry)
+            metadata = manifest(library)
+            if (metadata.get('Main-Class') or metadata.get('Start-Class')
+                    or any(path.startswith('BOOT-INF/') for path in library_entries)
+                    or WIRING[0] + '.class' in library_entries):
+                raise ValueError('Библиотека не должна содержать вторую точку запуска: ' + entry)
+
+
 def check_archive(path, source):
     with zipfile.ZipFile(path) as app:
+        check_monolith_assembly(app)
         names = app.namelist()
         libraries = [name for name in names if name.startswith(LIB) and name.endswith('.jar')]
         persistence = [name for name in libraries if name.startswith(LIB + 'padel-persistence-')]
@@ -538,4 +604,5 @@ if __name__ == '__main__':
     parser.add_argument('--changelog', type=Path, default=Path('padel-persistence/src/main/resources/db/changelog'))
     args = parser.parse_args()
     files, bridges = check_archive(args.jar, args.changelog)
-    print(f'persistence-artifact: один Liquibase, {files} ресурсов совпадают, {bridges} переходных зависимостей учтены')
+    print(f'persistence-artifact: семь модулей, один запуск и Liquibase. {files} ресурсов совпадают, '
+          f'{bridges} переходных зависимостей учтены')

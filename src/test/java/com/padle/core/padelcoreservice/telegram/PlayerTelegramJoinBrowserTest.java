@@ -1,5 +1,11 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -49,7 +55,7 @@ class PlayerTelegramJoinBrowserTest {
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
     @Autowired PasswordEncoder passwords;
-    @Autowired PlayerTelegramPoller poller;
+    @Autowired PlayerTelegramUpdateHandler poller;
     @Autowired PlayerTelegramStore connections;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
@@ -57,7 +63,7 @@ class PlayerTelegramJoinBrowserTest {
     @MockitoBean PlayerTelegramApi api;
     @MockitoBean PlayerTelegramProperties properties;
     @MockitoBean EmailService email;
-    private final List<Send> sent=new CopyOnWriteArrayList<>();
+    private final List<SentTelegramMessage> sent=new CopyOnWriteArrayList<>();
 
     record Scenario(String language,int width,String email) {}
     record Handoff(String email,String url) {}
@@ -72,7 +78,7 @@ class PlayerTelegramJoinBrowserTest {
         when(properties.botUsername()).thenReturn("OnePadelQaBot");
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(),anyString(),anyList())).thenAnswer(call -> {
-            sent.add(new Send(call.getArgument(0),call.getArgument(1),new Keyboard(call.getArgument(2))));
+            sent.add(new SentTelegramMessage(call.getArgument(0),call.getArgument(1),call.getArgument(2)));
             return new Result("SENT",(long)sent.size());
         });
         String password="Qa-"+UUID.randomUUID();

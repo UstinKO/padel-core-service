@@ -1,0 +1,164 @@
+name: Проверки обычного кандидата
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      base_ref:
+        type: string
+        required: true
+      head_ref:
+        type: string
+        required: true
+      restacked:
+        type: boolean
+        default: false
+      merge_pr:
+        type: number
+        default: 0
+    outputs:
+      revision:
+        value: ${{ jobs.plan.outputs.revision }}
+      base:
+        value: ${{ jobs.plan.outputs.base }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      revision: ${{ steps.plan.outputs.revision }}
+      base: ${{ steps.plan.outputs.base }}
+      scopes: ${{ steps.plan.outputs.scopes }}
+      reused: ${{ steps.plan.outputs.reused }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Определить проверки кандидата
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.ref }}
+          BASE: ${{ inputs.base_ref }}
+          HEAD_SHA: ${{ inputs.head_ref }}
+          RESTACKED: ${{ inputs.restacked }}
+          MERGE_PR: ${{ inputs.merge_pr }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --quiet --no-tags origin "$CANDIDATE"
+          restacked=()
+          if [[ "$RESTACKED" == true ]]; then restacked=(--restacked); fi
+          python3 .github/bin/ci_pr_scope.py --base "$BASE" --head "$HEAD_SHA" \
+            --revision "$CANDIDATE" "${restacked[@]}" >> "$GITHUB_OUTPUT"
+          PYTHONPATH=.github/bin python3 - <<'PY'
+          import os
+          from ci_reuse import api
+          from ci_scoped_evidence import reusable
+
+          env = os.environ
+          pr = int(env["MERGE_PR"])
+          hit = pr > 0 and env["RESTACKED"] != "true" and reusable(
+              api, env["GITHUB_REPOSITORY"], pr, env["BASE"], env["HEAD_SHA"],
+              env["CANDIDATE"], env["GITHUB_WORKFLOW_SHA"])
+          with open(env["GITHUB_OUTPUT"], "a") as out:
+              print(f"reused={str(hit).lower()}", file=out)
+          if hit:
+              with open(env["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(f'Зачтён успешный PR Scoped для #{pr} на ревизии {env["CANDIDATE"]}.', file=summary)
+          PY
+
+  backend:
+    needs: plan
+    if: needs.plan.outputs.reused == 'false' && fromJSON(needs.plan.outputs.scopes).backend
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      ref: ${{ needs.plan.outputs.revision }}
+      base_ref: ${{ needs.plan.outputs.base }}
+
+  frontend:
+    needs: plan
+    if: needs.plan.outputs.reused == 'false' && fromJSON(needs.plan.outputs.scopes).frontend
+    uses: ./.github/workflows/ci-frontend.yml
+    with:
+      ref: ${{ needs.plan.outputs.revision }}
+      web: ${{ fromJSON(needs.plan.outputs.scopes).web }}
+      mobile: ${{ fromJSON(needs.plan.outputs.scopes).mobile }}
+
+  docs:
+    needs: plan
+    if: needs.plan.outputs.reused == 'false' && fromJSON(needs.plan.outputs.scopes).docs
+    uses: ./.github/workflows/ci-docs.yml
+    with:
+      ref: ${{ needs.plan.outputs.revision }}
+
+  contract:
+    needs: plan
+    if: needs.plan.outputs.reused == 'false' && fromJSON(needs.plan.outputs.scopes).contract
+    uses: ./.github/workflows/ci-contract.yml
+    with:
+      ref: ${{ needs.plan.outputs.revision }}
+      base_ref: ${{ needs.plan.outputs.base }}
+
+  automation:
+    needs: plan
+    if: needs.plan.outputs.reused == 'false' && fromJSON(needs.plan.outputs.scopes).automation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
+      - name: Проверить автоматизацию
+        env:
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
+          python3 -m unittest discover -s .github/bin -p 'test_*.py'
+          python3 .github/bin/check-agent-migration.py
+          for suite in telegram-relay codex-worker ui-preview releases swarm openapi-probe; do
+            python3 -m unittest discover -s "automation/$suite" -p 'test_*.py'
+          done
+
+  verify:
+    needs: [plan, backend, frontend, docs, contract, automation]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Подтвердить результаты выбранных проверок
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN: ${{ needs.plan.outputs.scopes }}
+          REUSED: ${{ needs.plan.outputs.reused }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RESULT" == success ]]
+          PYTHONPATH=.github/bin python3 - <<'PY'
+          import json
+          import os
+          from ci_pr_scope import PROFILES, matches_plan
+
+          needs = json.loads(os.environ["RESULTS"])
+          results = {profile: needs[profile]["result"] for profile in PROFILES}
+          reused = os.environ["REUSED"]
+          if reused == "true":
+              valid = all(result == "skipped" for result in results.values())
+          else:
+              valid = reused == "false" and matches_plan(json.loads(os.environ["PLAN"]), results)
+          if not valid:
+              raise SystemExit(f"Проверки не подтвердили выбранный профиль: {results}")
+          PY

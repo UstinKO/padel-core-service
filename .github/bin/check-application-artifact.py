@@ -14,8 +14,14 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
                          'ClubTournamentUsage']}
 REQUIRED.update(PREFIX + 'registration/IndividualRegistrationCommand' + suffix + '.class'
                 for suffix in ('', '$Enrollment'))
+REQUIRED.update(PREFIX + 'registration/PairRegistrationCommand' + suffix + '.class'
+                for suffix in ('', '$Enrollment', '$Members'))
+REQUIRED.update(PREFIX + 'registration/' + name + '.class'
+                for name in ('PairMembershipCommand', 'PlayerCancellationPolicy', 'PlayerCancellationPolicy$RosterUpdate'))
 REQUIRED.update(PREFIX + 'registration/PlayerEventOverview' + suffix + '.class'
                 for suffix in ('', '$Action', '$Mode', '$ParticipationAction', '$Event', '$Entry', '$Participation'))
+REQUIRED.update(PREFIX + 'registration/PlayerParticipation' + suffix + '.class'
+                for suffix in ('', '$Decision', '$RequestSummary', '$Review'))
 REQUIRED.update(PREFIX + 'preview/' + name + '.class' for name in (
     'PreviewDatabaseVerifier', 'PreviewFixtureState', 'PreviewFixtureStorage', 'PreviewFixtureStorage$Player',
     'PlayoffPilotResults'))
@@ -26,6 +32,8 @@ REQUIRED.update(PREFIX + 'elo/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'testtournament/' + name + '.class' for name in (
     'ManualTournamentRegistration', 'TestTournamentPlayers', 'TestTournamentRoster',
     'TestTournamentRoster$Stats', 'TestTournamentRosterReader'))
+REQUIRED.update(PREFIX + 'notification/' + name + '.class'
+                for name in ('EmailDelivery', 'EmailDelivery$Failure'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
@@ -51,6 +59,11 @@ REQUIRED.update(PREFIX + 'marketing/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
     'ReceiptStorage', 'ReceiptData', 'ReceiptData$State', 'ReceiptData$Receipt', 'ReceiptData$Upload',
     'ReceiptData$File', 'ReceiptData$RegistrationRef', 'ReceiptData$Player', 'ReceiptData$Registration'))
+REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
+    'ReceiptReview', 'ReceiptReview$Outcome', 'ReceiptReview$RegistrationCycle', 'ReceiptReview$Unavailable', 'ReceiptWindow'))
+REQUIRED.update(PREFIX + 'registration/ManualPaymentCommands' + suffix + '.class' for suffix in (
+    '', '$Update', '$Confirmation', '$MissingPaymentData', '$ReceiptPaymentConflict'))
+REQUIRED.add(PREFIX + 'tournament/EventTiming.class')
 READ_PREFIX = PREFIX + 'roundrobin/'
 REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PlayerDirectory', 'PlayerDirectory$Page', 'PlayerSidePreferences', 'PlayerSidePreferences$State',
@@ -58,6 +71,7 @@ REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in [
     'PasswordResetTokens', 'PasswordResetTokens$Token', 'OwnerAccount', 'OwnerAccount$Role',
     'OwnerAccounts', 'OwnerAccounts$Login', 'OwnerAccounts$Profile', 'PlayerIdentity',
     'PlayerProfiles', 'PlayerProfiles$Profile', 'PlayerProfiles$Login', 'PlayerProfiles$ProfileUpdate',
+    'PlayerProfiles$PasswordChange', 'PlayerContacts$ContactUpdate',
     'PlayerProfiles$NewPlayer', 'PlayerDuplicateAuditSource', 'PlayerDuplicateAuditSource$Snapshot',
     'ProfileMergePlayers', 'ProfileMergePreparation', 'ProfileMergePreparation$Plan',
     'PlayerContacts', 'PlayingSide', 'GuestProfileClaims', 'GuestProfileClaims$Claim',
@@ -73,11 +87,15 @@ REQUIRED.update(PREFIX + 'tournament/' + name + '.class' for name in (
     'TournamentEmailReminders', 'TournamentEmailReminders$Candidate', 'TournamentEmailReminders$Recipient'))
 REQUIRED.update(PREFIX + 'conduct/bracket/' + name + '.class' for name in (
     'BracketMatchLookup', 'BracketMatchLookup$Participants', 'MatchType', 'MatchStatus', 'ClassicMatchData',
-    'ClassicMatches', 'ClassicMatches$NewMatch', 'ClassicMatches$Score', 'ClassicMatches$Result'))
+    'ClassicMatches', 'ClassicMatches$NewMatch', 'ClassicMatches$Score', 'ClassicMatches$Result',
+    'ClassicBracketCommands', 'ClassicBracketCommands$Round'))
 REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
     'ConductAction', 'ConductSubject', 'ConductResultTarget', 'ConductSnapshots', 'ConductSnapshots$Target',
     'ConductSnapshots$RegistrationDifference', 'ConductVersions', 'ConductVersions$Version',
     'ConductVersions$StoredVersion', 'ConductVersions$NewVersion', 'ConductVersions$PointsAuditEntry'))
+REQUIRED.update(PREFIX + 'conduct/kingofcourt/' + name + '.class' for name in (
+    'KingOfCourtCommands', 'KingOfCourtCommands$InvalidState', 'KingOfCourtCommands$NotFound',
+    'KingOfCourtNotifications'))
 REQUIRED.update(PREFIX + 'conduct/kingofcourt/KingOfCourtConduct' + suffix + '.class' for suffix in (
     '', '$Event', '$Player', '$Roster', '$Run', '$Round', '$Court', '$Team', '$Result', '$Stats', '$RawStats'))
 REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
@@ -105,13 +123,19 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'PairSettlements', 'PairSettlements$Settlement', 'PairSettlements$Cancellation'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
+    'AmericanoRoundCommands',
     'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',
     'SoloRosterTeamStore$Pair', 'SoloRosterTeamStore$State'))
 REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class' for suffix in (
     '', '$PlayerState', '$PlayerState$PlayerStateBuilder', '$RoundState', '$RoundState$RoundStateBuilder',
     '$MatchState', '$MatchState$MatchStateBuilder', '$PlayerName'))
+REQUIRED.update(PREFIX + 'conduct/results/' + name + '.class' for name in (
+    'FinishedResults', 'FinishedResults$Change', 'FinishedResults$Editor', 'FinishedResults$Format',
+    'FinishedResults$Match', 'FinishedResults$Team', 'FinishedResultsReads', 'FinishedResultsReads$AmericanoRows',
+    'FinishedResultsQuery', 'FinishedResultsCommand'))
 REQUIRED.update(PREFIX + 'conduct/playoff/' + name + '.class' for name in (
     'TeamPlayoffWrites', 'TeamPlayoffParticipants', 'TeamPlayoffState',
+    'TeamPlayoffMatchCommands', 'TeamPlayoffMatchCommands$PlayoffScoreChange',
     'TeamPlayoffState$EventState', 'TeamPlayoffState$Participant', 'TeamPlayoffState$RegistrationState',
     'TeamPlayoffState$TeamState', 'TeamPlayoffState$RoundState', 'TeamPlayoffState$MatchState',
     'TeamPlayoffState$TeamDraft', 'TeamPlayoffState$RoundDraft', 'TeamPlayoffState$MatchDraft',
@@ -132,15 +156,21 @@ REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinStandingsCalculation'])
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinFinishCommand', 'RoundRobinFinishPort', 'RoundRobinFinishEvent',
-    'RoundRobinFinishCancelled', 'RoundRobinFinishIncomplete'])
+    'RoundRobinFinishCancelled', 'RoundRobinFinishIncomplete',
+    'RoundRobinScoring', 'RoundRobinMatchCommands', 'RoundRobinMatchCommands$Placement'])
 ENGINE_PREFIX = 'com/padle/core/padelcoreservice/service/americano/'
 ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinSetStandingsEngine', 'RoundRobinSetStandingsEngine$Team',
     'RoundRobinSetStandingsEngine$Match', 'RoundRobinSetStandingsEngine$Ranked',
     'RoundRobinPointsStandingsEngine', 'RoundRobinPointsStandingsEngine$Team',
     'RoundRobinPointsStandingsEngine$Ranked', 'RoundRobinFinalOrderEngine',
-    'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
-FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
+    'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked',
+    'EarlyPlayoffSeeding']}
+ALLOWED_ENGINES.update('com/padle/core/padelcoreservice/service/' + name for name in (
+    'KingOfCourtPairingEngine', 'KingOfCourtPairingEngine$PartnershipKey',
+    'KingOfCourtPairingEngine$PartnershipStats', 'KingOfCourtPairingEngine$PlayedCourt'))
+FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/',
+             b'com/padle/core/integrations/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
 

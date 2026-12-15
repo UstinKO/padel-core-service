@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** Рассчитывает 1/8 по всем допустимым счетам ещё не сыгранных встреч. */
-final class EarlyPlayoffSeeding {
+public final class EarlyPlayoffSeeding {
     static final int WINNING_GAMES = 6;
     private static final int SCENARIO_LIMIT = 4096;
     static final String OPEN_ROUND_NOTE = "EARLY_ROUND_OF_16";
@@ -54,7 +54,7 @@ final class EarlyPlayoffSeeding {
         return OPEN_ROUND_NOTE.equals(note) || CLOSED_ROUND_NOTE.equals(note);
     }
 
-    static boolean validScore(int first, int second) {
+    public static boolean validScore(int first, int second) {
         return Math.max(first, second) == WINNING_GAMES && Math.min(first, second) >= 0
                 && Math.min(first, second) < WINNING_GAMES;
     }

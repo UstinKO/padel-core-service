@@ -1,5 +1,13 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Document;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
@@ -8,7 +16,6 @@ import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.receipts.*;
 import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;

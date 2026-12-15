@@ -4,6 +4,7 @@ import com.padle.core.padelcoreservice.dto.AccountDtos;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.dto.PasswordResetConfirm;
 import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.mapper.AccountMapper;
 import com.padle.core.padelcoreservice.security.AccountDestination;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
 import com.padle.core.padelcoreservice.service.AccountService;
@@ -27,6 +28,7 @@ public class AccountController {
     private final RecaptchaService captcha;
     private final PasswordResetService resets;
     private final RateLimitFilter limiter;
+    private final AccountMapper mapper;
 
     @ModelAttribute
     public void noStore(HttpServletResponse response) {
@@ -51,7 +53,7 @@ public class AccountController {
 
     @PutMapping("/players/me")
     public PlayerProfileResponse update(Authentication authentication, @Valid @RequestBody AccountDtos.ProfileUpdate request) {
-        return accounts.update(authentication, request);
+        return accounts.update(authentication, mapper.profileUpdate(request));
     }
 
     @PatchMapping("/players/me/level")
@@ -62,7 +64,7 @@ public class AccountController {
 
     @PostMapping("/players/me/password")
     public AccountDtos.Result password(Authentication authentication, @Valid @RequestBody AccountDtos.PasswordChange request) {
-        accounts.changePassword(authentication, request);
+        accounts.changePassword(authentication, mapper.passwordChange(request));
         return new AccountDtos.Result(true, "PASSWORD_CHANGED", null);
     }
 

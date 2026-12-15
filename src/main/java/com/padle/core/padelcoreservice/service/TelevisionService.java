@@ -1,31 +1,33 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
 import com.padle.core.application.tournament.TournamentCardStore;
-import java.util.stream.Collectors;
-import com.padle.core.web.event.PublicEventResponse.Format;
-import com.padle.core.web.live.PublicLiveDtos.Pending;
-import com.padle.core.web.live.PublicLiveDtos.Playoff;
-import com.padle.core.web.live.PublicLiveSnapshot;
+import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.live.TelevisionSnapshot;
-import com.padle.core.web.live.PublicLiveException;
 import com.padle.core.padelcoreservice.mapper.TelevisionMapper;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffOpponentSources;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
+import com.padle.core.web.event.PublicEventResponse.Format;
+import com.padle.core.web.live.PublicLive;
+import com.padle.core.web.live.PublicLiveDtos.Pending;
+import com.padle.core.web.live.PublicLiveDtos.Playoff;
+import com.padle.core.web.live.PublicLiveException;
+import com.padle.core.web.live.PublicLiveReadAccess;
+import com.padle.core.web.live.PublicLiveSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class TelevisionService {
-    private final PublicLiveAccess access;
-    private final PublicLiveService live;
+    private final PublicLiveReadAccess access;
+    private final PublicLive live;
     private final TeamPlayoffService playoffs;
     private final TeamPlayoffOpponentSources sources;
     private final TelevisionMapper mapper;

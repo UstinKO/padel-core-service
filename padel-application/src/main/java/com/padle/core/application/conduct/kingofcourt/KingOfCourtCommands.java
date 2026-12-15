@@ -1,0 +1,796 @@
+package com.padle.core.application.conduct.kingofcourt;
+
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Court;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Event;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Player;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Result;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Round;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Stats;
+import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Team;
+import com.padle.core.application.tournament.TournamentAccessContext;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.padelcoreservice.service.KingOfCourtPairingEngine;
+import com.padle.core.application.tournament.TournamentType;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class KingOfCourtCommands {
+    private static final System.Logger log = System.getLogger(KingOfCourtCommands.class.getName());
+
+    private final KingOfCourtConduct conduct;
+    private final KingOfCourtNotifications notifications;
+
+    public KingOfCourtCommands(KingOfCourtConduct conduct, KingOfCourtNotifications notifications) {
+        this.conduct = conduct;
+        this.notifications = notifications;
+    }
+
+    /**
+     * Инициализация турнира "Король Корта"
+     */
+    public Run initializeTournament(Long tournamentId, Integer maxCourts, Integer calibrationRounds,
+                                    Consumer<TournamentAccessContext> authorize) {
+        log.log(System.Logger.Level.INFO, "Initializing King of Court tournament with ID: {0}", tournamentId);
+
+        Event tournament = conduct.event(tournamentId)
+                .orElseThrow(() -> new NotFound("Tournament not found with ID: " + tournamentId));
+
+        authorize.accept(tournament.access());
+        if (tournament.tipo() != TournamentType.KING_OF_COURT) {
+            throw new InvalidState("Tournament is not King of Court");
+        }
+
+        var savedRun = conduct.preferredRun(tournamentId);
+        if (savedRun.isPresent()) {
+            return savedRun.orElseThrow();
+        }
+
+        var roster = conduct.roster(tournamentId);
+        List<Player> confirmedPlayers = roster.confirmed();
+        long waitlistCount = roster.waitlistCount();
+        log.log(System.Logger.Level.INFO, "Tournament has {0} confirmed players", confirmedPlayers.size());
+
+        if (waitlistCount > 0) {
+            log.log(System.Logger.Level.INFO, "Tournament has {0} players in waitlist - they will NOT participate", waitlistCount);
+        }
+
+        // Проверяем минимальное количество игроков (хотя бы 4 для King of Court)
+        if (confirmedPlayers.size() < 4) {
+            throw new InvalidState(
+                    String.format("Not enough confirmed players to start tournament. Minimum 4 players required, but only %d are confirmed.",
+                            confirmedPlayers.size())
+            );
+        }
+
+        // Определяем, сколько игроков будем использовать в турнире
+        // Отсекаем лишних, если количество не кратно 4
+        int playersToUse = confirmedPlayers.size();
+        int playersToRemove = playersToUse % 4;
+
+        if (playersToRemove > 0) {
+            playersToUse = playersToUse - playersToRemove;
+            log.log(System.Logger.Level.WARNING, "Number of confirmed players ({0}) is not multiple of 4. Tournament will start with {1} players (removing {2} players from the bottom).",
+                    confirmedPlayers.size(), playersToUse, playersToRemove);
+
+            confirmedPlayers = confirmedPlayers.stream()
+                    .limit(playersToUse)
+                    .toList();
+        }
+
+        // Рассчитываем необходимое количество кортов
+        int requiredCourts = playersToUse / 4;
+        log.log(System.Logger.Level.INFO, "Required courts based on {0} players: {1}", playersToUse, requiredCourts);
+
+        // Проверка: достаточно ли кортов
+        if (requiredCourts > maxCourts) {
+            throw new InvalidState(
+                    String.format("Not enough courts. Required: %d, Available: %d", requiredCourts, maxCourts)
+            );
+        }
+
+        // Создаем турнир, используем ТОЛЬКО нужное количество кортов
+        Run kingTournament = new Run();
+        kingTournament.setTournament(tournament);
+        kingTournament.setMaxCourts(requiredCourts); // Важно: используем только нужное количество!
+        kingTournament.setCalibrationRounds(calibrationRounds);
+        kingTournament.setCurrentRound(1);
+        kingTournament.setIsActive(true);
+        kingTournament.setIsFinished(false);
+        kingTournament.setStartedAt(LocalDateTime.now());
+
+        conduct.saveRun(kingTournament);
+
+        for (Player player : confirmedPlayers) {
+            Stats stats = new Stats();
+            stats.setPlayer(player);
+            conduct.savePlayerStats(kingTournament.getId(), stats);
+        }
+
+        // Создаем первый раунд с правильным количеством кортов
+        createFirstRound(kingTournament, confirmedPlayers);
+
+        notifications.stateUpdated(kingTournament.getId());
+
+        log.log(System.Logger.Level.INFO, "King of Court tournament initialized successfully with ID: {0}, using {1} players on {2} courts",
+                kingTournament.getId(), playersToUse, requiredCourts);
+
+        // Логируем информацию о неиспользованных игроках
+        if (playersToRemove > 0) {
+            log.log(System.Logger.Level.INFO, "{0} players remain in waitlist and will not participate in this tournament", playersToRemove);
+        }
+
+        return kingTournament;
+    }
+
+    /**
+     * Создание первого раунда (рандомное распределение)
+     */
+    private void createFirstRound(Run kingTournament, List<Player> players) {
+        log.log(System.Logger.Level.INFO, "Creating first round for tournament ID: {0}", kingTournament.getId());
+
+        Round round = new Round();
+        round.setTournamentKing(kingTournament);
+        round.setRoundNumber(1);
+        round.setIsCompleted(false);
+        round.setCreatedAt(LocalDateTime.now());
+
+        conduct.saveRound(round);
+
+        // Перемешиваем игроков
+        List<Player> shuffledPlayers = new ArrayList<>(players);
+        Collections.shuffle(shuffledPlayers);
+
+        // Распределяем по кортам (фиксированное количество кортов)
+        int playersPerCourt = 4;
+        int totalCourts = kingTournament.getMaxCourts();
+
+        for (int courtNum = 1; courtNum <= totalCourts; courtNum++) {
+            int startIdx = (courtNum - 1) * playersPerCourt;
+            int endIdx = Math.min(startIdx + playersPerCourt, shuffledPlayers.size());
+
+            if (startIdx >= shuffledPlayers.size()) {
+                break;
+            }
+
+            List<Player> courtPlayers = shuffledPlayers.subList(startIdx, endIdx);
+
+            Court court = new Court();
+            court.setRound(round);
+            court.setCourtNumber(courtNum);
+            court.setPlayers(new ArrayList<>(courtPlayers));
+
+            // Формируем команды
+            createTeamsForCourt(court, courtPlayers);
+
+            conduct.createCourt(court);
+        }
+
+        log.log(System.Logger.Level.INFO, "First round created with {0} courts", totalCourts);
+    }
+
+    /**
+     * Создание команд для корта первого раунда — история партнёрств пуста, поэтому все 3
+     * варианта равнозначны и выбор эквивалентен случайному.
+     */
+    private void createTeamsForCourt(Court court, List<Player> players) {
+        createTeamsByPartnershipHistory(court, players, Map.of(), 0);
+    }
+
+    /**
+     * Формирует команды на корте, выбирая из 3 возможных разбиений четвёрки игроков вариант,
+     * наименее повторяющий прошлые партнёрства ({@link KingOfCourtPairingEngine}).
+     */
+    private void createTeamsByPartnershipHistory(Court court, List<Player> players,
+            Map<KingOfCourtPairingEngine.PartnershipKey, KingOfCourtPairingEngine.PartnershipStats> partnershipHistory,
+            int justCompletedRoundNumber) {
+        if (players.size() != 4) {
+            log.log(System.Logger.Level.WARNING, "Court {0} has {1} players, expected 4", court.getCourtNumber(), players.size());
+            return;
+        }
+
+        List<Long> playerIds = players.stream().map(Player::id).toList();
+        List<List<Long>> selectedTeamIds = KingOfCourtPairingEngine.selectBestTeams(
+                playerIds, partnershipHistory, justCompletedRoundNumber, new Random());
+
+        Map<Long, Player> playersById = players.stream()
+                .collect(Collectors.toMap(Player::id, Function.identity()));
+
+        court.setTeams(List.of(
+                new Team(1, playersById.get(selectedTeamIds.get(0).get(0)), playersById.get(selectedTeamIds.get(0).get(1))),
+                new Team(2, playersById.get(selectedTeamIds.get(1).get(0)), playersById.get(selectedTeamIds.get(1).get(1)))));
+    }
+
+    /**
+     * Строит историю партнёрств по всем фактически сыгранным кортам турнира (включая
+     * калибровочные раунды) — только корты с введённым результатом.
+     */
+    private Map<KingOfCourtPairingEngine.PartnershipKey, KingOfCourtPairingEngine.PartnershipStats> buildPartnershipHistory(
+            List<Round> rounds) {
+        List<KingOfCourtPairingEngine.PlayedCourt> playedCourts = results(rounds)
+                .map(this::toPlayedCourt)
+                .toList();
+        return KingOfCourtPairingEngine.buildPartnershipHistory(playedCourts);
+    }
+
+    private KingOfCourtPairingEngine.PlayedCourt toPlayedCourt(Result result) {
+        return new KingOfCourtPairingEngine.PlayedCourt(result.getCourt().getRound().getRoundNumber(),
+                result.getWinners().stream().map(Player::id).toList(),
+                result.getLosers().stream().map(Player::id).toList());
+    }
+
+    /**
+     * Сохранение результата матча
+     */
+    public void saveMatchResult(Long roundId, Integer courtNumber,
+                                List<Long> winnerIds, List<Long> loserIds,
+                                Integer winnersScore, Integer losersScore, boolean assignedPairRequired) {
+        log.log(System.Logger.Level.INFO, "Saving result for round: {0}, court: {1}", roundId, courtNumber);
+
+        Round round = conduct.round(roundId)
+                .orElseThrow(() -> new NotFound("Round not found with ID: " + roundId));
+
+        Court court = conduct.court(round, courtNumber)
+                .orElseThrow(() -> new NotFound("Court not found in round"));
+
+        validateCourtPlayers(court, winnerIds, loserIds, assignedPairRequired);
+        if (losersScore < 0 || winnersScore <= losersScore) {
+            throw new InvalidState("koc.admin.error_score");
+        }
+        if (court.getResult() != null) {
+            if (matchesResult(court.getResult(), winnerIds, winnersScore, losersScore)) {
+                return;
+            }
+            throw new InvalidState("Result already entered for this court");
+        }
+        requireCurrentRound(round);
+
+        Result result = new Result();
+        result.setCourt(court);
+        applyScore(result, winnerIds, loserIds, winnersScore, losersScore);
+        conduct.saveResult(result);
+
+        // Обновляем статистику игроков
+        updatePlayerStats(round.getTournamentKing(), winnerIds, loserIds, winnersScore, losersScore,
+                round.getRoundNumber(), courtNumber);
+
+        notifications.resultSaved(round.getTournamentKing().getId(), roundId, courtNumber, result);
+
+        // Проверяем, все ли результаты введены в раунде
+        checkAndCompleteRound(round);
+    }
+
+    /**
+     * Обновление статистики игроков
+     */
+    private void updatePlayerStats(Run kingTournament,
+                                   List<Long> winnerIds, List<Long> loserIds,
+                                   Integer winnersScore, Integer losersScore,
+                                   Integer roundNumber, Integer courtNumber) {
+
+        boolean isCalibrationRound = roundNumber <= kingTournament.getCalibrationRounds();
+
+        // Расчет бонусов согласно правилам
+        int bonusWin = 0;
+        int bonusLose = 0;
+
+        if (!isCalibrationRound) { // Бонусные раунды
+            if (courtNumber == 1) {
+                bonusWin = 3;
+                bonusLose = 1;
+            } else if (courtNumber == 2) {
+                bonusWin = 2;
+                bonusLose = 1;
+            } else if (courtNumber == 3) {
+                bonusWin = 1;
+            }
+        }
+
+        log.log(System.Logger.Level.INFO, "Updating stats - Round: {0}, Court: {1}, Calibration: {2}, Bonus Win: {3}, Bonus Lose: {4}",
+                roundNumber, courtNumber, isCalibrationRound, bonusWin, bonusLose);
+
+        // Обновляем победителей
+        for (Long winnerId : winnerIds) {
+            Stats stats = conduct.playerStats(kingTournament.getId(), winnerId)
+                    .orElseThrow(() -> new NotFound("Player stats not found"));
+
+            stats.setTotalPoints(stats.getTotalPoints() + winnersScore + bonusWin);
+            stats.setBonusPoints(stats.getBonusPoints() + bonusWin);
+            stats.setGamesPlayed(stats.getGamesPlayed() + 1);
+            stats.setWins(stats.getWins() + 1);
+
+            conduct.savePlayerStats(kingTournament.getId(), stats);
+        }
+
+        // Обновляем проигравших
+        for (Long loserId : loserIds) {
+            Stats stats = conduct.playerStats(kingTournament.getId(), loserId)
+                    .orElseThrow(() -> new NotFound("Player stats not found"));
+
+            stats.setTotalPoints(stats.getTotalPoints() + losersScore + bonusLose);
+            stats.setBonusPoints(stats.getBonusPoints() + bonusLose);
+            stats.setGamesPlayed(stats.getGamesPlayed() + 1);
+            stats.setLosses(stats.getLosses() + 1);
+
+            conduct.savePlayerStats(kingTournament.getId(), stats);
+        }
+    }
+
+    /**
+     * Проверка и завершение раунда
+     */
+    private void checkAndCompleteRound(Round round) {
+        boolean allResultsIn = conduct.allResultsEntered(round.getId());
+        log.log(System.Logger.Level.INFO, "Checking round {0} completion: allResultsIn={1}, round completed={2}",
+                round.getRoundNumber(), allResultsIn, round.getIsCompleted());
+
+        if (allResultsIn && !round.getIsCompleted()) {
+            round.setIsCompleted(true);
+            round.setCompletedAt(LocalDateTime.now());
+            conduct.saveRound(round);
+
+            log.log(System.Logger.Level.INFO, "Round {0} completed", round.getRoundNumber());
+
+            Long kingId = round.getTournamentKing().getId();
+            notifications.roundCompleted(kingId, round.getRoundNumber());
+            notifications.stateUpdated(kingId);
+        }
+    }
+
+    /**
+     * Переход к следующему раунду
+     */
+    public void nextRound(Long kingTournamentId) {
+        log.log(System.Logger.Level.INFO, "Moving to next round for tournament ID: {0}", kingTournamentId);
+
+        Run kingTournament = conduct.run(kingTournamentId)
+                .orElseThrow(() -> new NotFound("King tournament not found"));
+
+        // Проверяем, не завершен ли турнир
+        if (kingTournament.getIsFinished()) {
+            throw new InvalidState("Cannot proceed to next round: tournament is finished");
+        }
+
+        // Получаем все раунды
+        List<Round> rounds = conduct.rounds(kingTournament);
+
+        if (rounds.isEmpty()) {
+            throw new InvalidState("No rounds found for this tournament");
+        }
+
+        // Получаем последний раунд
+        Round lastRound = rounds.get(rounds.size() - 1);
+
+        // После старого отката сыгранный раунд мог остаться отмеченным как незавершённый.
+        if (!conduct.allResultsEntered(lastRound.getId())) {
+            throw new InvalidState("Cannot proceed to next round: not all results are entered");
+        }
+
+        checkAndCompleteRound(lastRound);
+
+        // Получаем ВСЕХ игроков турнира
+        int playerCount = conduct.playerCount(kingTournamentId);
+        log.log(System.Logger.Level.INFO, "Total players in tournament: {0}", playerCount);
+
+        // Проверяем, что количество игроков кратно 4
+        if (playerCount % 4 != 0) {
+            throw new InvalidState("Number of players must be multiple of 4. Current: " + playerCount);
+        }
+
+        // Создаем следующий раунд
+        createNextRound(kingTournament, lastRound, playerCount, buildPartnershipHistory(rounds));
+
+        // Обновляем номер текущего раунда в турнире
+        kingTournament.setCurrentRound(kingTournament.getCurrentRound() + 1);
+        conduct.saveRun(kingTournament);
+
+        notifications.nextRoundStarted(kingTournamentId, kingTournament.getCurrentRound());
+        notifications.stateUpdated(kingTournamentId);
+
+        log.log(System.Logger.Level.INFO, "Next round created. New round number: {0}, players count: {1}",
+                kingTournament.getCurrentRound(), playerCount);
+    }
+
+    /**
+     * Создание следующего раунда со ВСЕМИ игроками
+     */
+    private void createNextRound(Run kingTournament, Round currentRound, int playerCount,
+                                 Map<KingOfCourtPairingEngine.PartnershipKey, KingOfCourtPairingEngine.PartnershipStats> partnershipHistory) {
+        log.log(System.Logger.Level.INFO, "Creating next round with all {0} players", playerCount);
+
+        // Определяем реальное количество кортов
+        int requiredCourts = playerCount / 4;
+        log.log(System.Logger.Level.INFO, "Required courts: {0}", requiredCourts);
+
+        // Определяем новое распределение по кортам на основе результатов
+        Map<Integer, List<Player>> courtAssignments = calculateCourtAssignments(currentRound, playerCount);
+
+        // Создаем новый раунд
+        Round nextRound = new Round();
+        nextRound.setTournamentKing(kingTournament);
+        nextRound.setRoundNumber(kingTournament.getCurrentRound() + 1);
+        nextRound.setIsCompleted(false);
+        nextRound.setCreatedAt(LocalDateTime.now());
+
+        conduct.saveRound(nextRound);
+        log.log(System.Logger.Level.INFO, "Created new round with ID: {0}, number: {1}", nextRound.getId(), nextRound.getRoundNumber());
+
+        // Создаем корты с новыми командами (только нужное количество)
+        int courtsCreated = 0;
+        for (int courtNum = 1; courtNum <= requiredCourts; courtNum++) {
+            List<Player> courtPlayers = courtAssignments.get(courtNum);
+
+            if (courtPlayers != null && !courtPlayers.isEmpty()) {
+                // Убеждаемся, что на корте ровно 4 игрока
+                if (courtPlayers.size() != 4) {
+                    log.log(System.Logger.Level.ERROR, "Court {0} has {1} players, expected 4!", courtNum, courtPlayers.size());
+                    throw new InvalidState("Invalid number of players on court " + courtNum);
+                }
+
+                Court court = new Court();
+                court.setRound(nextRound);
+                court.setCourtNumber(courtNum);
+                court.setPlayers(new ArrayList<>(courtPlayers));
+
+                // Создаем команды, выбирая вариант с наименьшим количеством повторов по истории турнира
+                createTeamsByPartnershipHistory(court, courtPlayers, partnershipHistory, currentRound.getRoundNumber());
+
+                conduct.createCourt(court);
+                courtsCreated++;
+
+                log.log(System.Logger.Level.INFO, "Court {0} created with players: {1}", courtNum,
+                        courtPlayers.stream().map(p -> p.id().toString()).collect(Collectors.joining(", ")));
+            }
+        }
+
+        log.log(System.Logger.Level.INFO, "Created {0} courts for round {1}", courtsCreated, nextRound.getRoundNumber());
+    }
+
+    /**
+     * Расчет распределения по кортам на следующий раунд
+     */
+    private Map<Integer, List<Player>> calculateCourtAssignments(Round currentRound, int playerCount) {
+
+        // Определяем реальное количество кортов, которое нужно заполнить
+        int requiredCourts = playerCount / 4;
+        log.log(System.Logger.Level.INFO, "Required courts based on {0} players: {1}", playerCount, requiredCourts);
+
+        // Инициализируем списки только для нужного количества кортов
+        Map<Integer, List<Player>> assignments = new HashMap<>();
+        for (int i = 1; i <= requiredCourts; i++) {
+            assignments.put(i, new ArrayList<>());
+        }
+
+        // Распределяем игроков на основе результатов
+        for (Court court : currentRound.getCourts()) {
+            if (court.getResult() != null) {
+                int currentCourt = court.getCourtNumber();
+
+                // Победители поднимаются на корт выше (но не выше 1)
+                int winnersNextCourt = Math.max(1, currentCourt - 1);
+                // Убеждаемся, что корт существует в новом раунде
+                if (winnersNextCourt > requiredCourts) {
+                    winnersNextCourt = requiredCourts;
+                }
+
+                // Проигравшие опускаются на корт ниже (но не ниже максимального)
+                int losersNextCourt = Math.min(requiredCourts, currentCourt + 1);
+
+                assignments.get(winnersNextCourt).addAll(court.getResult().getWinners());
+                assignments.get(losersNextCourt).addAll(court.getResult().getLosers());
+
+                log.log(System.Logger.Level.DEBUG, "Court {0}: Winners -> {1}, Losers -> {2}",
+                        currentCourt, winnersNextCourt, losersNextCourt);
+            }
+        }
+
+        // Проверяем, что все игроки распределены
+        int totalAssigned = assignments.values().stream().mapToInt(List::size).sum();
+        if (totalAssigned != playerCount) {
+            log.log(System.Logger.Level.ERROR, "Player count mismatch! Assigned: {0}, Expected: {1}", totalAssigned, playerCount);
+
+            // Дополнительная диагностика
+            for (Map.Entry<Integer, List<Player>> entry : assignments.entrySet()) {
+                log.log(System.Logger.Level.ERROR, "Court {0}: {1} players", entry.getKey(), entry.getValue().size());
+            }
+
+            throw new InvalidState("Failed to assign all players to courts");
+        }
+
+        // Проверяем, что на каждом корте по 4 игрока
+        for (int courtNum = 1; courtNum <= requiredCourts; courtNum++) {
+            List<Player> courtPlayers = assignments.get(courtNum);
+            if (courtPlayers.size() != 4) {
+                log.log(System.Logger.Level.ERROR, "Court {0} has {1} players, expected 4!", courtNum, courtPlayers.size());
+                log.log(System.Logger.Level.ERROR, "Players on court {0}: {1}", courtNum,
+                        courtPlayers.stream().map(p -> p.id().toString()).collect(Collectors.joining(", ")));
+                throw new InvalidState("Court " + courtNum + " does not have 4 players");
+            }
+        }
+
+        return assignments;
+    }
+
+    private Stream<Result> results(List<Round> rounds) {
+        return rounds.stream().flatMap(round -> round.getCourts().stream())
+                .map(Court::getResult).filter(Objects::nonNull);
+    }
+
+    /**
+     * Завершение турнира
+     */
+    public void finishTournament(Long kingTournamentId) {
+        Run king = conduct.run(kingTournamentId)
+                .orElseThrow(() -> new NotFound("King tournament not found"));
+
+        if (king.getIsFinished()) {
+            return;
+        }
+        Round current = conduct.rounds(king).stream()
+                .filter(round -> round.getRoundNumber().equals(king.getCurrentRound()))
+                .findFirst().orElseThrow(() -> new InvalidState("No current round"));
+        if (!conduct.allResultsEntered(current.getId())) {
+            throw new InvalidState("Not all results are entered");
+        }
+        checkAndCompleteRound(current);
+        king.setIsActive(false);
+        king.setIsFinished(true);
+        king.setFinishedAt(LocalDateTime.now());
+
+        conduct.saveRun(king);
+
+        notifications.tournamentFinished(kingTournamentId);
+
+        log.log(System.Logger.Level.INFO, "Tournament {0} finished", kingTournamentId);
+    }
+
+    /**
+     * Полный сброс King of Court: удаляет все раунды, корты, результаты и статистику.
+     * Возвращает турнир в статус REGISTRO_ABIERTO, чтобы можно было поменять состав и запустить заново.
+     * Возвращает ID основного турнира для редиректа.
+     */
+    public Long resetTournament(Long kingId) {
+        log.log(System.Logger.Level.INFO, "Resetting King of Court tournament: {0}", kingId);
+
+        Run king = conduct.run(kingId)
+                .orElseThrow(() -> new NotFound("King tournament not found"));
+
+        Long tournamentId = king.getTournament().id();
+
+        conduct.resetRun(kingId, TournamentStatus.REGISTRO_ABIERTO);
+
+        log.log(System.Logger.Level.INFO, "King of Court {0} reset: tournament {1} returned to REGISTRO_ABIERTO", kingId, tournamentId);
+        return tournamentId;
+    }
+
+    /**
+     * Обновление YouTube ссылки
+     */
+    public void updateYoutubeLink(Long kingTournamentId, String youtubeLink) {
+        Run king = conduct.run(kingTournamentId)
+                .orElseThrow(() -> new NotFound("King tournament not found"));
+
+        king.setYoutubeLink(youtubeLink);
+        conduct.saveRun(king);
+
+        notifications.stateUpdated(kingTournamentId);
+
+        log.log(System.Logger.Level.INFO, "YouTube link updated for tournament: {0}", kingTournamentId);
+    }
+
+    /**
+     * Обновление результата матча
+     */
+    public void updateMatchResult(Long resultId, Integer courtNumber,
+                                  List<Long> winnerIds, List<Long> loserIds,
+                                  Integer winnersScore, Integer losersScore, boolean assignedPairRequired) {
+        Result result = conduct.result(resultId)
+                .orElseThrow(() -> new NotFound("Result not found with id: " + resultId));
+        updateResult(result, courtNumber, winnerIds, loserIds, winnersScore, losersScore, assignedPairRequired, false);
+    }
+
+    public void correctFinishedScore(Long resultId, Integer winnersScore, Integer losersScore,
+                                     Consumer<TournamentAccessContext> authorize) {
+        var result = conduct.result(resultId)
+                .orElseThrow(() -> new NotFound("Result not found"));
+        var tournament = result.getCourt().getRound().getTournamentKing().getTournament();
+        authorize.accept(tournament.access());
+        if (tournament.estado() != TournamentStatus.FINALIZADO) {
+            throw new InvalidState("finished.results.unavailable");
+        }
+        updateResult(result, result.getCourt().getCourtNumber(),
+                result.getWinners().stream().map(Player::id).toList(),
+                result.getLosers().stream().map(Player::id).toList(),
+                winnersScore, losersScore, false, true);
+    }
+
+    private void updateResult(Result existingResult, int courtNumber, List<Long> winnerIds, List<Long> loserIds,
+                              int winnersScore, int losersScore, boolean assignedPairRequired, boolean finishedResults) {
+        Court court = existingResult.getCourt();
+        Round round = court.getRound();
+
+        // Проверяем, что корт соответствует
+        if (court.getCourtNumber() != courtNumber) {
+            throw new InvalidState("Court number mismatch");
+        }
+
+        validateCourtPlayers(court, winnerIds, loserIds, assignedPairRequired);
+        if (losersScore < 0 || winnersScore <= losersScore) {
+            throw new InvalidState("koc.admin.error_score");
+        }
+        if (matchesResult(existingResult, winnerIds, winnersScore, losersScore)) {
+            return;
+        }
+        if (round.getTournamentKing().getIsFinished() && !finishedResults) {
+            throw new InvalidState("Tournament is finished");
+        }
+        if (!round.getRoundNumber().equals(round.getTournamentKing().getCurrentRound())
+                && !sameWinners(existingResult, winnerIds)) {
+            throw new InvalidState("conduct.history.king_dependency");
+        }
+        revertPlayerStats(round.getTournamentKing(), existingResult);
+
+        applyScore(existingResult, winnerIds, loserIds, winnersScore, losersScore);
+        conduct.saveResult(existingResult);
+
+        // Начисляем новые очки
+        updatePlayerStats(round.getTournamentKing(), winnerIds, loserIds,
+                winnersScore, losersScore,
+                round.getRoundNumber(), court.getCourtNumber());
+
+        notifications.resultSaved(round.getTournamentKing().getId(), round.getId(), courtNumber, existingResult);
+
+        // Проверяем завершение раунда после обновления
+        checkAndCompleteRound(round);
+
+        log.log(System.Logger.Level.INFO, "Match result updated successfully with id: {0}", existingResult.getId());
+    }
+
+    private void applyScore(Result result, List<Long> winners, List<Long> losers, int winnersScore, int losersScore) {
+        List<Player> players = result.getCourt().getPlayers();
+        result.setWinner1(findPlayer(players, winners.get(0)));
+        result.setWinner2(findPlayer(players, winners.get(1)));
+        result.setLoser1(findPlayer(players, losers.get(0)));
+        result.setLoser2(findPlayer(players, losers.get(1)));
+        result.setWinnersScore(winnersScore);
+        result.setLosersScore(losersScore);
+    }
+
+    private Player findPlayer(List<Player> players, Long playerId) {
+        return players.stream().filter(player -> player.id().equals(playerId)).findFirst()
+                .orElseThrow(() -> new NotFound("Player not found"));
+    }
+
+    /**
+     * Отмена старых очков перед обновлением
+     */
+    private void revertPlayerStats(Run kingTournament,
+                                   Result result) {
+        List<Long> winnerIds = List.of(result.getWinner1().id(), result.getWinner2().id());
+        List<Long> loserIds = List.of(result.getLoser1().id(), result.getLoser2().id());
+
+        boolean isCalibrationRound = result.getCourt().getRound().getRoundNumber() <= kingTournament.getCalibrationRounds();
+        int courtNumber = result.getCourt().getCourtNumber();
+
+        int bonusWin = 0;
+        int bonusLose = 0;
+
+        if (!isCalibrationRound) {
+            if (courtNumber == 1) {
+                bonusWin = 3;
+                bonusLose = 1;
+            } else if (courtNumber == 2) {
+                bonusWin = 2;
+                bonusLose = 1;
+            } else if (courtNumber == 3) {
+                bonusWin = 1;
+            }
+        }
+
+        // Отнимаем очки у победителей
+        for (Long winnerId : winnerIds) {
+            Stats stats = conduct.playerStats(kingTournament.getId(), winnerId)
+                    .orElseThrow(() -> new NotFound("Player stats not found for winner: " + winnerId));
+
+            stats.setTotalPoints(stats.getTotalPoints() - result.getWinnersScore() - bonusWin);
+            stats.setBonusPoints(stats.getBonusPoints() - bonusWin);
+            stats.setGamesPlayed(stats.getGamesPlayed() - 1);
+            stats.setWins(stats.getWins() - 1);
+
+            conduct.savePlayerStats(kingTournament.getId(), stats);
+        }
+
+        // Отнимаем очки у проигравших
+        for (Long loserId : loserIds) {
+            Stats stats = conduct.playerStats(kingTournament.getId(), loserId)
+                    .orElseThrow(() -> new NotFound("Player stats not found for loser: " + loserId));
+
+            stats.setTotalPoints(stats.getTotalPoints() - result.getLosersScore() - bonusLose);
+            stats.setBonusPoints(stats.getBonusPoints() - bonusLose);
+            stats.setGamesPlayed(stats.getGamesPlayed() - 1);
+            stats.setLosses(stats.getLosses() - 1);
+
+            conduct.savePlayerStats(kingTournament.getId(), stats);
+        }
+    }
+
+    public void resetRound(Long roundId) {
+        Round round = conduct.round(roundId)
+                .orElseThrow(() -> new NotFound("Round not found"));
+        requireCurrentRound(round);
+
+        for (Result result : conduct.resultsIn(round)) {
+            revertPlayerStats(round.getTournamentKing(), result);
+        }
+        conduct.resetRound(round);
+
+        Long kingId = round.getTournamentKing().getId();
+        notifications.stateUpdated(kingId);
+    }
+
+    private void requireCurrentRound(Round round) {
+        Run king = round.getTournamentKing();
+        if (king.getIsFinished() || !round.getRoundNumber().equals(king.getCurrentRound())) {
+            throw new InvalidState("This action requires the current round of an active tournament");
+        }
+    }
+
+    private void validateCourtPlayers(Court court, List<Long> winners, List<Long> losers,
+                                      boolean assignedPairRequired) {
+        if (winners.size() != 2 || losers.size() != 2) {
+            throw new InvalidState("koc.admin.error_match_players");
+        }
+        if (Objects.equals(winners.get(0), winners.get(1))) {
+            throw new InvalidState("koc.admin.error_same_winners");
+        }
+        Set<Long> submitted = new HashSet<>(winners);
+        submitted.addAll(losers);
+        Set<Long> assigned = court.getPlayers().stream().map(Player::id).collect(Collectors.toSet());
+        if (submitted.size() != 4 || !submitted.equals(assigned)) {
+            throw new InvalidState("koc.admin.error_match_players");
+        }
+        if (assignedPairRequired && court.getTeams().stream().noneMatch(team -> isAssignedPair(team, winners))) {
+            throw new InvalidState("koc.admin.error_assigned_pair");
+        }
+    }
+
+    private boolean isAssignedPair(Team team, List<Long> winners) {
+        return team.player1() != null && team.player2() != null
+                && !Objects.equals(team.player1().id(), team.player2().id())
+                && winners.contains(team.player1().id()) && winners.contains(team.player2().id());
+    }
+
+    private boolean matchesResult(Result result, List<Long> winners, Integer winnerScore, Integer loserScore) {
+        return sameWinners(result, winners) && winnerScore.equals(result.getWinnersScore())
+                && loserScore.equals(result.getLosersScore());
+    }
+
+    private boolean sameWinners(Result result, List<Long> winners) {
+        return winners.contains(result.getWinner1().id()) && winners.contains(result.getWinner2().id());
+    }
+
+    public static final class InvalidState extends RuntimeException {
+        public InvalidState(String message) {
+            super(message);
+        }
+    }
+
+    public static final class NotFound extends RuntimeException {
+        public NotFound(String message) {
+            super(message);
+        }
+    }
+}

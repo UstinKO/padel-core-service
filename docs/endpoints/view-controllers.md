@@ -1,5 +1,7 @@
 # View-контроллеры — карта Thymeleaf SSR
 
+> Исходный аудит Thymeleaf и предложения по SPA. Проверяйте текущего владельца маршрута по [архитектуре модулей](../modular-monolith/target-architecture.md) и [карте совместимых и служебных входов](../modular-monolith/bootstrap-ownership.md).
+
 Этот файл документирует все серверные контроллеры, которые рендерят HTML через Thymeleaf.  
 **Назначение файла:** при выделении фронтенда в отдельный SPA (React/Vue/Next.js) этот список показывает, что именно нужно убрать из монолита, какие данные каждая страница получает от сервера, и что должно стать REST API.
 
@@ -299,7 +301,7 @@ JWT-эндпоинты остаются для мобильного клиент
 
 **GET /perfil** обслуживает `PlayerProfileViewController` в `padel-web`. Bootstrap читает `PlayerProfiles.Profile` по ID текущего игрока и добавляет действующие данные Elo. Шаблон получает профиль как `player`.
 
-**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он обновляет поля профиля по действующим правилам.
+**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он связывает поля типизированной формы с `LegacyPlayerProfileEditor`, передаёт flash-сообщения и обновляет существующий principal после успешной записи. Сценарий использует действующие операции `PlayerService` для записи профиля и пароля.
 - `nombre`, `apellido` — если изменились
 - `telefono` — валидация `+54`, `null` если пустой
 - `telegramUsername` — автодобавление `@`

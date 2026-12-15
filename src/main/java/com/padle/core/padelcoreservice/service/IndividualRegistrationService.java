@@ -7,6 +7,7 @@ import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 import com.padle.core.application.registration.IndividualRegistrationCommand;
+import com.padle.core.application.registration.PlayerCancellationPolicy;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
 import com.padle.core.application.registration.CanchaBookingPricing.Quote;
@@ -36,7 +37,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Objects;
 import java.util.function.BiConsumer;
 
 /** Операции индивидуального состава в транзакции турнирного сценария. */
@@ -118,12 +118,10 @@ class IndividualRegistrationService {
     }
 
     void moveToWaitlist(TournamentCard event, View row) {
-        if (registrations.confirmedCount(event.id()) <= 4) {
+        if (!registrationCommand.moveToWaitlist(event, row)) {
             throw new InvalidStateException("No se puede mover al último jugador. El torneo necesita al menos 4 jugadores.");
         }
-        registrations.place(row.id(), Placement.waiting(registrations.nextWaitlistPosition(event.id())));
         prices.movedToReserve(event, row);
-        registrations.reorderMain(event.id());
         notifyPlayer(row, event, GuestPartnerNotice.Kind.WAITLIST, (player, details) -> email.sendMovedToReserveEmail(
                 player.email(), player.nombre(), details.name(), details.date(), details.time(),
                 details.club(), player.locale()));
@@ -131,13 +129,7 @@ class IndividualRegistrationService {
 
     void moveToMain(TournamentCard event, View row) {
         prices.promoted(event, row);
-        int position = registrations.confirmedCount(event.id()) + 1;
-        if (position > event.fields().cupoMax()) {
-            registrations.setCapacity(event.id(), position);
-        }
-        registrations.place(row.id(), Placement.confirmed(position));
-        registrations.reorderMain(event.id());
-        registrations.reorderWaitlist(event.id());
+        registrationCommand.moveToMain(event, row);
         notifyPromoted(row, event);
     }
 
@@ -145,13 +137,10 @@ class IndividualRegistrationService {
         if (!Boolean.TRUE.equals(row.isActive())) {
             return;
         }
-        if (expectedVersion != null && !expectedVersion.equals(row.cancellationVersion())) {
+        if (PlayerCancellationPolicy.versionChanged(row.isActive(), row.cancellationVersion(), expectedVersion)) {
             throw new TournamentRegistrationException(message("registration.cancellation.changed"));
         }
-        var fields = event.fields();
-        var deadline = Objects.requireNonNullElseGet(fields.deadlineCancelacion(),
-                () -> fields.fechaInicio().atTime(fields.horaInicio()).minusHours(24));
-        if (!LocalDateTime.now().isBefore(deadline)) {
+        if (!PlayerCancellationPolicy.beforeDeadline(event, LocalDateTime.now())) {
             throw new TournamentRegistrationException("Cannot cancel registration after deadline");
         }
         withdraw(event, row, playerId, reason);

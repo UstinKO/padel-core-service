@@ -1,9 +1,11 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.application.registration.ParticipationStatus;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

@@ -1,5 +1,14 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Document;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.receipts.ReceiptData.State;
 
 import com.padle.core.application.telegram.TelegramPlayer;
@@ -96,7 +105,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
     @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
-    @Autowired PlayerTelegramPoller poller;
+    @Autowired PlayerTelegramUpdateHandler poller;
     @Autowired PlayerTelegramLinks links;
     @Autowired PlayerTelegramStore connections;
     @Autowired PlayerRepository players;
@@ -113,7 +122,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired TournamentParticipationService participation;
     @Autowired TournamentService tournamentService;
     private static final AtomicLong IDS = new AtomicLong(8_165_700_000L);
-    private final List<Send> sent = new ArrayList<>();
+    private final List<SentTelegramMessage> sent = new ArrayList<>();
     private final Set<Long> observedPlayers = new HashSet<>();
     private long userId;
     private long initialDeliveryId;
@@ -123,7 +132,7 @@ class PlayerTelegramMenuIntegrationTest {
         initialDeliveryId = userId;
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(), anyString(), anyList())).thenAnswer(call -> {
-            sent.add(new Send(call.getArgument(0), call.getArgument(1), new Keyboard(call.getArgument(2))));
+            sent.add(new SentTelegramMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
             return new Result("SENT", IDS.incrementAndGet());
         });
         when(receiptProperties.enabled()).thenReturn(true);
@@ -1060,8 +1069,8 @@ class PlayerTelegramMenuIntegrationTest {
                 new Chat(userId, "private"), "fixture"), data)));
     }
 
-    private Send last() { return sent.get(sent.size() - 1); }
-    private List<Button> buttons() { return last().keyboard().rows().stream().flatMap(List::stream).toList(); }
+    private SentTelegramMessage last() { return sent.get(sent.size() - 1); }
+    private List<Button> buttons() { return last().buttons().stream().flatMap(List::stream).toList(); }
     private Button button(String data) {
         return buttons().stream().filter(b -> data.equals(b.callbackData())).findFirst().orElseThrow();
     }

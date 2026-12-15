@@ -1,0 +1,34 @@
+package com.padle.core.application.registration;
+
+import com.padle.core.application.identity.PlayingSide;
+import com.padle.core.application.registration.SoloRosterOperations.Action;
+import com.padle.core.application.registration.SoloRosterOperations.History;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+public final class SoloRoster {
+    private SoloRoster() {}
+    public enum Kind { SEARCH, ADD_LATER }
+    public record PlayerInput(Long id, String firstName, String lastName, String phone, String telegram,
+                              PlayingSide playingSide) {
+        public PlayerInput(Long id, String firstName, String lastName, String phone, String telegram) {
+            this(id, firstName, lastName, phone, telegram, null);
+        }
+    }
+    public record Command(UUID requestId, Action action, Long registrationId,
+                          Long partnerRegistrationId, PlayerInput player, Kind kind,
+                          boolean overrideLevel, String expectedState) {}
+    public record Money(Long id, BigDecimal amount, String currency, String status, String method,
+                        String transactionId, String notes) {}
+    public record Participant(Long registrationId, Long playerId, String name, String level, String status,
+                              boolean reserve, boolean attended, List<Money> payments, PlayingSide playingSide) {}
+    public record Preview(String state, List<Participant> participants, String resultingStatus,
+                          boolean levelOverrideRequired, Long existingRegistrationId, String existingPair) {}
+    public record Result(UUID requestId, Long registrationId, Long partnerRegistrationId,
+                         String status, boolean existing) {}
+    public record Board(List<Participant> singles, List<Participant> cancelled, List<History> history) {}
+    public record Found(Long playerId, String name, String level, Long registrationId,
+                        boolean single, String pair, String status, PlayingSide playingSide) {}
+}
