@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from ci_reuse import BROWSER_WORKFLOW
 import sync_weekly as weekly
+from test_ci_scoped_evidence import BASE, CANDIDATE, HEAD, PR, direct_run, successful_jobs
 
 
 FRIDAY = date(2026, 12, 4)
@@ -93,6 +94,26 @@ class WeeklyTest(unittest.TestCase):
                             (workflow, {"ref": "refs/pull/42/merge"}), (workflow, {"sha": "b" * 40}),
                             (run, {"conclusion": "failure"}), (build, {"conclusion": "skipped"}), (first, {"sha": "moved"})]:
             with self.subTest(change=change), patch.dict(obj, change), patch.object(weekly, "api", side_effect=replies) as api, \
+                    patch.object(weekly, "latest_scoped", return_value=None), \
                     self.assertRaises(ValueError):
                 check()
             self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+
+    def test_scoped_candidate_validates_latest_attempt_and_both_parents(self):
+        repo = {"full_name": REPO}
+        pull = {"number": PR, "state": "open", "draft": False, "mergeable": True,
+                "mergeable_state": "clean", "merge_commit_sha": CANDIDATE,
+                "base": {"ref": TARGET, "sha": BASE, "repo": repo},
+                "head": {"ref": STAGING, "sha": HEAD, "repo": repo}}
+        runs = [{"workflow_runs": []}, {"workflow_runs": [direct_run()]}]
+        with patch.object(weekly, "api", side_effect=[
+                *runs, successful_jobs(), {"parents": [{"sha": BASE}, {"sha": HEAD}]}]) as api:
+            self.assertEqual(weekly.checked_merge(pull, REPO, STAGING, HEAD, TARGET, BASE), CANDIDATE)
+            self.assertIn("pr-scoped.yml", api.call_args_list[1].args[0])
+        for jobs, parents in [
+            (successful_jobs() | {"total_count": 3}, [BASE, HEAD]),
+            (successful_jobs(), [HEAD, BASE]),
+        ]:
+            with patch.object(weekly, "api", side_effect=[
+                    *runs, jobs, {"parents": [{"sha": sha} for sha in parents]}]), self.assertRaises(ValueError):
+                weekly.checked_merge(pull, REPO, STAGING, HEAD, TARGET, BASE)
