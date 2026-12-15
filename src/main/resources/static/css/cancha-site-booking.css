@@ -41,3 +41,21 @@
 @media (max-width:400px) { .cancha-site-dialog-actions button { flex-basis: 100%; } }
 
 .cancha-base-price[hidden] { display: none !important; }
+
+.cancha-early-price { display: grid; gap: .35rem; padding: .8rem .85rem; background: #fff3ed; border-radius: 9px; }
+.cancha-early-price[hidden], .cancha-early-marker[hidden], .cancha-early-header-deadline[hidden], .cancha-site-saving[hidden] { display: none !important; }
+.cancha-early-caption { display: flex; align-items: center; justify-content: space-between; gap: .4rem; color: #b9421c; font-size: .75rem; }
+.cancha-early-caption strong { font-weight: 700; }
+.cancha-early-percent { background: #fff; padding: .1rem .35rem; border-radius: 4px; white-space: nowrap; font-weight: 700; }
+.cancha-early-until { font-size: .8rem; font-weight: 600; }
+.cancha-early-zone { font-size: .7rem; color: #626d7c; overflow-wrap: anywhere; }
+.cancha-early-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; border-top: 1px solid #ecd6cd; margin-top: .25rem; padding: .75rem 0 .1rem; text-align: center; }
+.cancha-early-clock > span { font-size: .75rem; color: #4f535a; }
+.cancha-early-clock > strong { display: inline-block; max-width: 100%; padding: .5rem .85rem; border-radius: 9px; background: #c4471d; color: #fff; font-size: 1.5rem; line-height: 1.25; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
+.cancha-early-clock > small { font-size: .7rem; color: #626d7c; }
+.cancha-site-option .cancha-site-after-price { grid-column: 1 / -1; display: grid; gap: .1rem; font-size: .7rem; line-height: 1.5; color: #657082; }
+.cancha-site-after-price > span { font: inherit; }
+.cancha-site-after-price > b { color: #495567; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cancha-site-saving { color: #ae411d; font-size: .75rem; font-weight: 600; }
+.cancha-early-marker { display: block; margin-bottom: .4rem; color: #b9421c; font-size: .8rem; font-weight: 600; }
+.cancha-early-header-deadline { display: block; margin-top: .35rem; color: #6c757d; font-size: .75rem; }

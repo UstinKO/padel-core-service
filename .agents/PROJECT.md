@@ -897,3 +897,9 @@ AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в pe
 Телевизионный UI Team Playoff — `tournaments/team-playoff/tv.html`, `television.js` / CSS. Кнопки на `tournament-details` и публичных результатах; общие `playoff-opponents :: labels` и PlayoffBracket, отдельные настройки вида TV. Поллинг 10 секунд, каждый раздел целиком без страниц и прокрутки, клавиатура/пульт, последнее состояние при потере сети. [Инструкция и границы](../docs/television-mode.md). Приёмка `TelevisionBrowserTest` входит в существующую browser-playoff.
 
 TV для старого браузера: `frontend/television/entry.js` и `compat.js` включают исходные PlayoffBracket/television, core-js и дополнения DOM. `frontend/scripts/build-television.mjs` после обычного Vite build формирует ES5 `static/js/television-tv.js` в generated-resources/frontend; Acorn и size-limit проверяют синтаксис и размер. Шаблон TV подключает только эту сборку; данные через XMLHttpRequest, светлая CSS без переменных с flex-раскладкой при отсутствии Grid. Обычные страницы сохраняют исходный компонент. [Сборка и реальный случай TV](../docs/television-mode.md).
+
+Ранняя цена сайта: cancha-early-price.js дополняет прежний cancha-site-booking
+серверным сроком/обычной ценой и таймером общего количества часов. Время из Date
+ответа (резерв — серверный рендер), зона события; после срока только GET и повторная
+проверка выбора. Приёмка расширяет tests/browser/cancha-site-booking.mjs в
+AllLevelsBrowserTest. [Правила](../docs/early-booking.md#ранняя-цена-на-странице-мероприятия).
