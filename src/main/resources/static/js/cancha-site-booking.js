@@ -5,6 +5,7 @@
         const ui = window.CanchaBookingUI;
         if (!root || !ui) return;
         const { text, money, label, summary, request } = ui;
+        ui.setServerTime(Number(root.dataset.canchaServerNow));
         const id = root.dataset.canchaSite;
         const el = key => root.querySelector('[data-cancha-' + key + ']');
         const oldPanel = document.querySelector('.tournament-booking-panel');
@@ -14,7 +15,25 @@
         oldPanel?.classList.add('cancha-tariffs-legacy');
         if (oldButton) oldButton.disabled = true;
         const dialog = el('dialog');
-        let view = null, selected = null, review = null, busy = false, uncertain = false;
+        let view = null, selected = null, review = null, busy = false, uncertain = false, refreshPending = false;
+        const heading = document.querySelector('.tournament-price .price-value');
+        const originalPrice = heading?.textContent;
+        const earlyPrice = window.CanchaEarlyPrice(root, expireOffer);
+        function expireOffer() {
+            earlyPrice.clear();
+            review = null;
+            if (dialog.open) dialog.close();
+            uncertain = true;
+            el('fields').hidden = true;
+            if (heading) heading.parentElement.hidden = true;
+            if (busy) { refreshPending = true; controls(); return; }
+            load();
+        }
+        function finish() {
+            busy = false;
+            if (refreshPending) { refreshPending = false; expireOffer(); }
+            else controls();
+        }
         const canBook = () => view?.enabled && oldButton && !originallyDisabled && root.dataset.canchaRegistered !== 'true' && !view.registrationPrices.length;
         function status(key, error = false, detail) {
             el('status').textContent = detail || (key ? text(key) : '');
@@ -38,8 +57,8 @@
                 radio.value = price.tariffCode; radio.checked = selected?.tariffCode === price.tariffCode;
                 const name = document.createElement('span'); name.textContent = label(price);
                 const amount = document.createElement('strong'); amount.textContent = money(price);
-                radio.addEventListener('change', () => { selected = price; review = null; status(''); controls(); });
-                wrapper.append(radio, name, amount); choices.append(wrapper);
+                radio.addEventListener('change', () => { selected = price; review = null; earlyPrice.selection(selected); status(''); controls(); });
+                wrapper.append(radio, name, amount); earlyPrice.tariffDetails(wrapper, price); choices.append(wrapper);
             }
         }
         function render() {
@@ -60,9 +79,13 @@
                 showChoices();
                 const ordered = [...view.tariffs].sort((a, b) => Number(a.finalAmount) - Number(b.finalAmount));
                 const range = ordered.length === 1 ? money(ordered[0]) : money(ordered[0]) + ' – ' + money(ordered.at(-1));
-                const heading = document.querySelector('.tournament-price .price-value');
                 if (heading) heading.textContent = range;
             }
+            if (heading) {
+                if (!view.configured) heading.textContent = originalPrice;
+                heading.parentElement.hidden = false;
+            }
+            earlyPrice.update(view.tariffs, selected, saved);
             controls();
         }
         async function load(checkResult = false) {
@@ -75,12 +98,13 @@
                 if (checkResult && view.registrationPrices.length) { window.location.reload(); return; }
                 status(view.configured && !view.enabled ? 'unavailable' : '');
             } catch (error) {
-                view = null; selected = null; uncertain = true;
+                view = null; selected = null; uncertain = true; earlyPrice.clear();
+                if (heading) heading.parentElement.hidden = true;
                 el('fields').hidden = true; el('saved-price').hidden = true;
                 el('continue').hidden = true; el('family').hidden = true;
                 root.hidden = false; status(error.message === 'session' ? 'session' : 'error', true);
                 el('retry').hidden = false;
-            } finally { busy = false; controls(); }
+            } finally { finish(); }
         }
         async function prepare() {
             if (busy || uncertain || !canBook() || !selected) return;
@@ -88,6 +112,7 @@
             try {
                 review = await request('/players/tournaments/' + id + '/booking-review', {
                     method: 'POST', body: JSON.stringify({ tariffCode: selected.tariffCode }) });
+                if (refreshPending) return;
                 el('review-context').textContent = Array.from(el('event-context').querySelectorAll('span'), node => node.textContent.trim()).join(' · ');
                 el('review-tariff').textContent = label(review.price);
                 el('review-amount').textContent = money(review.price);
@@ -97,7 +122,7 @@
             } catch (error) {
                 review = null; status(error.message in { session: 1, changed: 1, unavailable: 1 } ? error.message : 'error', true, error.detail);
                 el('retry').hidden = false;
-            } finally { busy = false; controls(); }
+            } finally { finish(); }
         }
         el('continue').addEventListener('click', () => {
             if (busy || uncertain) return;
@@ -123,7 +148,7 @@
                 uncertain = !error.status || error.status >= 500;
                 status(uncertain ? 'uncertain' : error.message === 'session' ? 'session' : 'changed', true, uncertain ? undefined : error.detail);
                 el('retry').hidden = false;
-            } finally { busy = false; controls(); }
+            } finally { finish(); }
         });
         el('retry').addEventListener('click', () => load(true));
         load();

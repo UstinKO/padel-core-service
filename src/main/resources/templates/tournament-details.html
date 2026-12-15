@@ -164,8 +164,10 @@
                 </div>
             </div>
             <div class="tournament-price">
+                <span class="cancha-early-marker" data-cancha-early-marker hidden></span>
                 <span class="price-value" th:text="${tournament.precio} + ' ' + ${tournament.moneda}">50 ARS</span>
                 <span class="price-label" th:text="#{tournament.price.label}">por persona</span>
+                <span class="cancha-early-header-deadline" data-cancha-header-deadline hidden></span>
             </div>
         </div>
 
@@ -1261,6 +1263,7 @@
 <script th:src="@{/js/tournament-details.js}"></script>
 <th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
 <script th:src="@{/js/cancha-booking-common.js}"></script>
+<script th:src="@{/js/cancha-early-price.js}"></script>
 <script th:src="@{/js/cancha-site-booking.js}"></script>
 <script th:src="@{/js/calendar-picker.js}"></script>
 <script type="module" th:src="@{/js/public-calendar-return.mjs}"></script>

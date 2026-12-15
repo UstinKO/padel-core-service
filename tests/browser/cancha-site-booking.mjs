@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
+import {checkEarlyPrice} from './cancha-early-price.mjs';
 
 export async function checkSiteBooking(browser, admin, base, id, fixture, output) {
     await admin.goto(new URL(`/admin/tournaments/${id}/edit?lang=ru`,base).href);
@@ -51,7 +52,7 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
     const website=await (await admin.request.get(new URL(`/api/tournaments/${id}/booking-prices`,base).href)).json();
     assert.deepEqual(website.tariffs.map(row=>Number(row.finalAmount)).sort((a,b)=>a-b),[27000,36000]);
 
-    const context=await browser.newContext({viewport:{width:390,height:844}});
+    const context=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Tokyo'});
     await context.route('**/*',route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort());
     await context.addCookies([{name:'cookieConsent',value:'rejected',url:base.href}]);
     const page=await context.newPage();
@@ -59,6 +60,8 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
     try {
         await page.goto(new URL(`/torneo/${id}?lang=ru`,base).href);
         await page.locator('[data-cancha-fields]:not([hidden])').waitFor();
+        assert.equal(await page.locator('[data-cancha-early]').isVisible(),true);
+        assert.equal(await page.locator('[data-cancha-early-marker]').isVisible(),true);
         assert.equal(await page.locator('[data-cancha-continue]').isHidden(),true);
         assert.equal(await page.locator('[data-cancha-fields] input').first().isDisabled(),true);
         await page.goto(new URL('/login',base).href);
@@ -71,6 +74,9 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
             const root=page.locator('[data-cancha-site]');
             await page.waitForFunction(()=>!document.querySelector('[data-cancha-continue]').disabled);
             assert.equal((await root.innerText()).includes('cancha.site.'),false);
+            assert.equal(await root.locator('[data-cancha-early]').isVisible(),true);
+            assert.match(await root.locator('[data-cancha-countdown]').innerText(), /^\d{2,}:\d{2}:\d{2}$/);
+            assert.equal(await root.locator('.cancha-site-after-price').count(),2);
             assert.equal(await root.locator('input[type=radio]').count(),2);
             await root.locator('input[value=FIVE_HOURS]').check();
             await root.locator('[data-cancha-continue]').click();
@@ -97,6 +103,7 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
             await page.waitForLoadState('domcontentloaded');
             await page.locator('[data-cancha-saved-price]:not([hidden])').waitFor();
             assert.match(await page.locator('[data-cancha-saved-price]').innerText(),/36.?000.*ARS/);
+            assert.equal(await page.locator('[data-cancha-early]').isHidden(),true);
             const privateResponse=await page.request.get(new URL('/players/booking-prices',base).href);
             const price=(await privateResponse.json()).find(row=>row.eventId===id);
             assert.equal(price.price.tariffCode,'FIVE_HOURS');assert.equal(Number(price.price.finalAmount),36000);
@@ -117,6 +124,7 @@ export async function checkSiteBooking(browser, admin, base, id, fixture, output
             await page.reload();
             await page.waitForFunction(()=>!document.querySelector('[data-cancha-continue]').disabled);
         }
+        await checkEarlyPrice(context,base,id,website,output);
         assert.deepEqual(errors,[]);
         console.log(JSON.stringify({siteBooking:true,languages:3,guest:true,review:true,change:true,privatePrice:true,cancelRebook:true}));
     } finally {await context.close();}
