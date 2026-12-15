@@ -324,3 +324,15 @@ entities: 🔥 перед названием, ⏳ перед включител�
 Остальные цены не конвертируются, резерв и повторная оплата не запрашиваются.
 Доступная кнопка чека использует прежние права и версию записи. Автоматика выключена.
 [Правила и приёмка](../specs/features/LFPT-2016-telegram-payment-instructions.md).
+
+В карточке «Моих мероприятий» callback `m:p:<registration>:<version>:<start>:<session>`
+открывает сохранённую оплату Cancha Abierta. Новый независимый допуск:
+`TELEGRAM_PLAYERS_MENU_PAYMENT_ENABLED=false`,
+`TELEGRAM_PLAYERS_MENU_PAYMENT_PILOT_ENABLED=true`,
+`TELEGRAM_PLAYERS_MENU_PAYMENT_PILOT_PLAYER_ID` пуст по умолчанию. При каждом нажатии
+проверяются прежние личная сессия и запись, затем новый допуск и организатор.
+WEB и TELEGRAM используют зафиксированную цену цикла; другие суммы не конвертируются.
+Резерв, активная PAID/PROCESSING и PENDING-чек точного цикла показывают статус,
+не приглашая платить. Доступный чек использует RegistrationRef и прежний срок.
+Действующая отправка реквизитов после записи и автоматические сообщения не меняются.
+[Правила и приёмка](../specs/features/LFPT-2018-telegram-my-event-payment.md).
