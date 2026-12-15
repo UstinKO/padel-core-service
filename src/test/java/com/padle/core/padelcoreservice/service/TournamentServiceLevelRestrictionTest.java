@@ -59,6 +59,7 @@ class TournamentServiceLevelRestrictionTest {
     @Mock private PlayerProfiles profiles;
     @Mock private EmailService emailService;
     @Mock private MessageSource messageSource;
+    @Mock private CanchaRegistrationPrices prices;
 
     private IndividualRegistrationService service;
 
@@ -68,7 +69,7 @@ class TournamentServiceLevelRestrictionTest {
     @BeforeEach
     void setUp() {
         service = new IndividualRegistrationService(tournaments, registrations, new IndividualRegistrationCommand(registrations),
-                profiles, clubReads, registrationMapper, null, emailService, messageSource);
+                profiles, clubReads, registrationMapper, null, emailService, messageSource, prices);
         tournament = Tournament.builder()
                 .id(TOURNAMENT_ID)
                 .modalidad(Modalidad.INDIVIDUAL)

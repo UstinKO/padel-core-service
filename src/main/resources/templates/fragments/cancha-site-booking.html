@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="choice" id="cancha-site-booking" class="cancha-site-booking" hidden
+         th:if="${tournament.tipo.name() == 'CANCHA_ABIERTA' and tournament.modalidad.name() != 'DOBLES'}"
+         th:attr="data-cancha-site=${tournament.id},data-cancha-name=${localizedEventName},data-cancha-registered=${isRegistered},data-cancha-time-zone=${#strings.isEmpty(#strings.trim(tournament.timeZone)) ? 'America/Argentina/Buenos_Aires' : tournament.timeZone},data-cancha-server-now=${#dates.createNow().time}">
+    <p class="cancha-site-context" data-cancha-event-context><span th:text="${#temporals.format(tournament.fechaInicio, 'dd/MM/yyyy')} + ' · ' + ${#temporals.format(tournament.horaInicio, 'HH:mm')}"></span><br><span th:text="${tournament.clubNombre}"></span></p>
+    <div data-cancha-saved-price hidden></div>
+    <section class="cancha-early-price" data-cancha-early hidden aria-labelledby="cancha-early-title">
+        <div class="cancha-early-caption"><strong id="cancha-early-title" th:text="#{cancha.site.early_title}"></strong><span class="cancha-early-percent" data-cancha-early-percent></span></div>
+        <p class="cancha-early-until" data-cancha-early-until></p>
+        <p class="cancha-early-zone" data-cancha-early-zone></p>
+        <div class="cancha-early-clock"><span th:text="#{cancha.site.early_countdown}"></span><strong data-cancha-countdown></strong><small th:text="#{cancha.site.early_units}"></small></div>
+    </section>
+    <fieldset data-cancha-fields disabled hidden><legend th:text="#{cancha.site.choose}"></legend><div class="cancha-site-options" data-cancha-options></div></fieldset>
+    <p class="cancha-site-saving" data-cancha-saving hidden></p>
+    <p class="cancha-site-family" data-cancha-family hidden th:text="#{cancha.site.family}"></p>
+    <button type="button" class="btn-primary btn-block cancha-site-continue" data-cancha-continue hidden disabled></button>
+    <p class="cancha-site-status" data-cancha-status role="status" aria-live="polite"></p>
+    <button type="button" class="btn-outline cancha-site-retry" data-cancha-retry hidden th:text="#{cancha.site.retry}"></button>
+    <a data-cancha-login hidden th:href="@{/login(tournamentId=${tournament.id})}" th:text="#{cancha.site.login}"></a>
+    <dialog class="cancha-site-dialog" data-cancha-dialog aria-labelledby="cancha-site-review-title">
+        <h3 id="cancha-site-review-title" th:text="#{cancha.site.review}"></h3>
+        <p th:text="${localizedEventName}"></p><p class="cancha-site-review-context" data-cancha-review-context></p>
+        <dl><div><dt th:text="#{cancha.site.tariff}"></dt><dd data-cancha-review-tariff></dd></div><div><dt th:text="#{cancha.site.amount}"></dt><dd data-cancha-review-amount></dd></div><div><dt th:text="#{cancha.site.place}"></dt><dd data-cancha-review-place></dd></div></dl>
+        <p class="cancha-site-family" data-cancha-review-family hidden th:text="#{cancha.site.family}"></p>
+        <p class="cancha-site-deadline" th:if="${tournament.cancellationDeadlineFormatted != null}" th:text="#{tournament.cancel.hint(${tournament.cancellationDeadlineFormatted})}"></p>
+        <div class="cancha-site-dialog-actions"><button type="button" class="btn-outline" data-cancha-change th:text="#{cancha.site.change}"></button><button type="button" class="btn-primary" data-cancha-confirm th:text="#{cancha.site.confirm}"></button></div>
+    </dialog>
+</section>
+<div th:fragment="strings" hidden data-cancha-strings><span th:each="key : ${ {'choose','three','five','family','continue','review','tariff','amount','place','main','waiting','preliminary','saved','change','confirm','loading','error','changed','unavailable','session','uncertain','retry','login','owned_loading','owned_error','early_title','early_header','early_until','early_after','early_countdown','early_units','early_saving','early_buenos_aires'} }" th:attr="data-key=${key}" th:text="#{__${'cancha.site.' + key}__}"></span></div>
+</body>
+</html>

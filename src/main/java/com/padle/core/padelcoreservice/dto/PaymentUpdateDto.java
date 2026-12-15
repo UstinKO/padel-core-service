@@ -5,6 +5,7 @@ import com.padle.core.application.registration.PaymentStatus;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * Write-модель для PaymentManagementController.savePayments() —
@@ -19,7 +20,10 @@ public class PaymentUpdateDto {
     private boolean hasPayment;
     private boolean partnerRow;
     private boolean attended;
+    private Boolean originalAttended;
+    private UUID originalPairBookingId;
     private boolean participationConfirmed;
+    private Boolean originalParticipationConfirmed;
     private BigDecimal amount;
     private String currency;
     private PaymentStatus paymentStatus;

@@ -114,6 +114,7 @@ public class JpaTournamentRegistrations implements TournamentRegistrations {
         row.setRegistrationDate(at);
         row.setCancellationDate(null);
         row.setCancellationReason(null);
+        row.setParticipationConfirmed(false);
         row.invalidateActionTokens();
     }
 
@@ -153,6 +154,12 @@ public class JpaTournamentRegistrations implements TournamentRegistrations {
         row.setCancellationVersion(version);
         row.cancel(reason);
         row.setCancellationDate(at);
+        row.setParticipationConfirmed(false);
+    }
+
+    @Override
+    public void confirmParticipation(long registrationId) {
+        registrations.getReferenceById(registrationId).setParticipationConfirmed(true);
     }
 
     @Override

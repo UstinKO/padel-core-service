@@ -3,6 +3,8 @@ package com.padle.core.padelcoreservice.telegram;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
@@ -10,10 +12,16 @@ import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
+import org.springframework.dao.DataAccessResourceFailureException;
 import com.padle.core.application.tournament.*;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.application.registration.PlayerParticipation;
+import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.application.registration.PlayerEventOverview;
 import com.padle.core.application.registration.PlayerEventOverview.*;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
@@ -32,9 +40,13 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -54,16 +66,19 @@ class PlayerTelegramMenuTest {
     private final UUID requestId = UUID.randomUUID();
     private final OffsetDateTime start = OffsetDateTime.parse("2030-12-01T12:00:00-03:00");
     private PlayerTelegramMenu menu;
+    private PlayerTelegramMessages messages;
 
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource();
         source.setBasename("i18n/messages");
         source.setDefaultEncoding("UTF-8");
+        messages = new PlayerTelegramMessages(source);
         menu = new PlayerTelegramMenu(store, players,
                 new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelFixtureBot", false, 24, 3,
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
-                new PlayerTelegramMessages(source), delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact);
+                messages, delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact,
+                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class));
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
@@ -118,6 +133,22 @@ class PlayerTelegramMenuTest {
                         && rows.get(0).get(0).url().equals("https://t.me/fixture_organizer")
                         && rows.get(0).get(0).callbackData() == null));
         verifyNoInteractions(events, participation);
+    }
+
+    @Test void tariffDefaultsAndPilotFailClosedAndFamilyHintUsesExplicitEventIds() {
+        var defaults = new Binder(new MapConfigurationPropertySource(Map.of()))
+                .bindOrCreate("telegram.players.booking.tariffs", PlayerTelegramTariffProperties.class);
+        assertThat(defaults.enabled()).isFalse();
+        assertThat(defaults.pilotEnabled()).isTrue();
+        assertThat(defaults.allows(42L)).isFalse();
+        assertThat(defaults.familyHintFor(20L)).isFalse();
+        assertThat(new PlayerTelegramTariffProperties(true, true, null, null).allows(42L)).isFalse();
+        var pilot = new PlayerTelegramTariffProperties(true, true, 42L, Set.of(20L));
+        assertThat(pilot.allows(42L)).isTrue();
+        assertThat(pilot.allows(43L)).isFalse();
+        assertThat(pilot.familyHintFor(20L)).isTrue();
+        assertThat(pilot.familyHintFor(21L)).isFalse();
+        assertThat(new PlayerTelegramTariffProperties(true, false, null, null).allows(43L)).isTrue();
     }
 
     @Test void unconnectedPlayerCanContactOrganizerWithoutLinkingProfile() {
@@ -225,6 +256,73 @@ class PlayerTelegramMenuTest {
         assertThat(new PlayerTelegramMenuProperties(true, true, 42L).allows(42L)).isTrue();
         assertThat(new PlayerTelegramMenuProperties(true, true, 42L).allows(99L)).isFalse();
         assertThat(new PlayerTelegramMenuProperties(true, false, null).allows(99L)).isTrue();
+        var booking = new Binder(new MapConfigurationPropertySource(Map.of("telegram.players.booking.enabled", "true")))
+                .bind("telegram.players.booking", PlayerTelegramBookingProperties.class).orElseThrow(IllegalStateException::new);
+        assertThat(booking.pilotEnabled()).isTrue();
+        assertThat(booking.allows(42L)).isFalse();
+        assertThat(new PlayerTelegramBookingProperties(false, false, null).allows(42L)).isFalse();
+        assertThat(new PlayerTelegramBookingProperties(true, true, 42L).allows(42L)).isTrue();
+        assertThat(new PlayerTelegramBookingProperties(true, true, 42L).allows(99L)).isFalse();
+    }
+
+    @Test void emptyBookingCatalogHasClearReturnWithoutRegistration() {
+        var service = mock(PlayerTelegramBookingService.class);
+        var profile = mock(PlayerProfiles.Profile.class);
+        when(profile.locale()).thenReturn(Locale.forLanguageTag("ru"));
+        when(service.actor(123L)).thenReturn(Optional.of(profile));
+        when(service.page(123L, PlayerTelegramBookingService.Category.CANCHA, 0))
+                .thenReturn(new PlayerTelegramBookingService.Page(List.of(), 0, 1));
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
+        booking.callback(new Callback("empty", new User(123L), new Message(8L, new User(999L),
+                new Chat(123L, "private"), "fixture"), "b:l:CANCHA:0"));
+        verify(delivery).sendOnce(eq("booking:empty"), isNull(), isNull(), eq(123L), contains("Пока нет ближайших"),
+                argThat(rows -> rows.size() == 1 && rows.get(0).get(0).callbackData().equals("b:home")));
+        verify(service, never()).register(anyLong(), anyLong(), anyLong(), anyString());
+    }
+
+    @Test void bookingPagesKeepCategoryAndOfferBothDirectionsWithoutMutation() {
+        var service = mock(PlayerTelegramBookingService.class);
+        var profile = mock(PlayerProfiles.Profile.class);
+        when(profile.locale()).thenReturn(Locale.forLanguageTag("en"));
+        when(service.actor(123L)).thenReturn(Optional.of(profile));
+        var event = mock(PublicTournamentCatalog.Event.class);
+        when(event.id()).thenReturn(10L);
+        when(event.nombre()).thenReturn("Fixture");
+        when(event.fechaInicio()).thenReturn(LocalDate.of(2030, 12, 1));
+        when(event.horaInicio()).thenReturn(LocalTime.NOON);
+        when(service.page(123L, PlayerTelegramBookingService.Category.INDIVIDUAL, 1))
+                .thenReturn(new PlayerTelegramBookingService.Page(List.of(event), 1, 3));
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
+        booking.callback(new Callback("page", new User(123L), new Message(8L, new User(999L),
+                new Chat(123L, "private"), "fixture"), "b:l:INDIVIDUAL:1"));
+        verify(delivery).sendOnce(eq("booking:page"), isNull(), isNull(), eq(123L), contains("page 2 of 3"),
+                argThat(rows -> rows.stream().flatMap(List::stream).map(Button::callbackData).toList()
+                        .containsAll(List.of("b:v:a", "b:l:INDIVIDUAL:0", "b:l:INDIVIDUAL:2", "b:tournaments"))));
+        verify(service, never()).register(anyLong(), anyLong(), anyLong(), anyString());
+    }
+
+    @Test void failedBookingKeepsAttemptAndTechnicalOutcomeWithoutInventingSuccess() {
+        var service = mock(PlayerTelegramBookingService.class);
+        var tracking = mock(PlayerTelegramBookingTracking.class);
+        var profile = mock(PlayerProfiles.Profile.class);
+        when(profile.id()).thenReturn(42L);
+        when(profile.locale()).thenReturn(Locale.ENGLISH);
+        when(service.actor(123L)).thenReturn(Optional.of(profile));
+        when(service.register(123L, 10L, 1L, "signed"))
+                .thenThrow(new DataAccessResourceFailureException("fixture"));
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, false, null),
+                messages, delivery, api, tracking);
+        assertThatThrownBy(() -> booking.callback(new Callback("failure", new User(123L),
+                new Message(8L, new User(999L), new Chat(123L, "private"), "fixture"), "b:r:a:1:signed")))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        verify(tracking).observe("booking:failure", 42L,
+                Step.ATTEMPT, Reason.NONE);
+        verify(tracking).observe("booking:failure", 42L,
+                Step.OUTCOME, Reason.TECHNICAL_ERROR);
+        verifyNoMoreInteractions(tracking);
+        verifyNoInteractions(delivery);
     }
 
     @Test void savedConnectionOfAnotherPlayerCannotOpenTheMenuDuringPilot() {

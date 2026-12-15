@@ -18,6 +18,7 @@ import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
 import com.padle.core.padelcoreservice.dto.PaymentMethodAmountDto;
 import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
+import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.PaymentMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -163,7 +164,8 @@ public class PaymentService {
         boolean reserve = row.getStatus() == RegistrationStatus.WAITLIST
                 || row.getStatus() == RegistrationStatus.SOLO_SEARCH || row.getStatus() == RegistrationStatus.SOLO_ADD_LATER;
         boolean doubleRegistration = Boolean.TRUE.equals(row.getIsDoubleRegistration());
-        boolean main = !doubleRegistration || row.getPlayer().id().equals(row.getMainPlayerId());
+        boolean main = !doubleRegistration || row.getMainPlayerId() == null
+                || row.getPlayer().id().equals(row.getMainPlayerId());
         var player = playerRow(row, main, doubleRegistration, reserve);
         player.setPosition(positions.getOrDefault(player.getPairGroupId(), row.getPosition()));
         fillPayment(player, rowPayments, row.getPairBookingId(), defaultCurrency(row));
@@ -184,6 +186,7 @@ public class PaymentService {
         var player = row.getPlayer();
         var dto = new PaymentManagementViewDto();
         dto.setRegistrationId(row.getId());
+        dto.setPairBookingId(row.getPairBookingId());
         dto.setPlayerId(player.id());
         dto.setPlayerName(participantName(player.nombre(), player.apellido(),
                 doubleRegistration && row.getMainPlayerId() != null && !main));
@@ -207,6 +210,7 @@ public class PaymentService {
     private PaymentManagementViewDto guestRow(PairRegistration row, boolean reserve) {
         var dto = new PaymentManagementViewDto();
         dto.setRegistrationId(row.getId());
+        dto.setPairBookingId(row.getPairBookingId());
         dto.setMainRegistrationId(row.getId());
         dto.setPartnerRow(true);
         dto.setPlayerName(participantName(row.getPartnerFirstName(), row.getPartnerLastName(), true));
@@ -295,13 +299,16 @@ public class PaymentService {
             manualPayments.save(tournamentId, updates.stream().map(PaymentService::manualUpdate).toList(), updatedBy);
         } catch (ManualPaymentCommands.MissingPaymentData failure) {
             throw new ResourceNotFoundException(failure.getMessage());
+        } catch (ManualPaymentCommands.StaleAttendance failure) {
+            throw new InvalidStateException(failure.getMessage());
         }
     }
 
     private static ManualPaymentCommands.Update manualUpdate(PaymentUpdateDto dto) {
         return new ManualPaymentCommands.Update(dto.getRegistrationId(), dto.getPaymentId(), dto.isHasPayment(),
                 dto.isPartnerRow(), dto.isAttended(), dto.isParticipationConfirmed(), dto.getAmount(), dto.getCurrency(),
-                dto.getPaymentStatus(), dto.getPaymentMethod(), dto.getTransactionId(), dto.getNotes());
+                dto.getPaymentStatus(), dto.getPaymentMethod(), dto.getTransactionId(), dto.getNotes(),
+                dto.getOriginalAttended(), dto.getOriginalParticipationConfirmed(), dto.getOriginalPairBookingId());
     }
 
     static boolean isOwnPayment(UUID paymentBookingId, String notes, UUID registrationBookingId) {

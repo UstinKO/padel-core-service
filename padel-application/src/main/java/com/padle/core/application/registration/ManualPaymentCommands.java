@@ -59,7 +59,7 @@ public class ManualPaymentCommands {
                 Boolean.TRUE.equals(row.getAttended()), Boolean.TRUE.equals(row.getParticipationConfirmed()),
                 decision.amount(), decision.currency(), PaymentStatus.PAID, decision.method(),
                 payment.map(entry -> entry.details().transactionId()).orElse(null),
-                payment.map(entry -> entry.details().notes()).orElse(null));
+                payment.map(entry -> entry.details().notes()).orElse(null), null, null, null);
         save(row.getTournament().id(), List.of(update), ownerId);
         return ownActivePayments(row).findFirst().orElseThrow(ReceiptPaymentConflict::new).id();
     }
@@ -96,13 +96,22 @@ public class ManualPaymentCommands {
         var row = Optional.ofNullable(registrationId).flatMap(registrations::lock)
                 .filter(registration -> registration.getTournament().id().equals(tournamentId))
                 .orElseThrow(() -> new MissingPaymentData("Registration not found: " + registrationId));
+        if (update.originalAttended() != null
+                && !Objects.equals(update.originalPairBookingId(), row.getPairBookingId())) {
+            throw new StaleAttendance();
+        }
         var existingPaymentId = existingPaymentId(update, row);
 
         boolean wasPresent = Boolean.TRUE.equals(update.partnerRow() ? row.getPartnerAttended() : row.getAttended());
+        boolean attended = update.originalAttended() != null && update.originalAttended() == update.attended()
+                ? wasPresent : update.attended();
         if (update.partnerRow()) {
-            registrations.setGuestAttendance(registrationId, update.attended());
+            registrations.setGuestAttendance(registrationId, attended);
         } else {
-            registrations.setPlayerAttendance(registrationId, update.attended(), update.participationConfirmed());
+            boolean confirmed = update.originalParticipationConfirmed() != null
+                    && update.originalParticipationConfirmed() == update.participationConfirmed()
+                    ? Boolean.TRUE.equals(row.getParticipationConfirmed()) : update.participationConfirmed();
+            registrations.setPlayerAttendance(registrationId, attended, confirmed);
         }
 
         if (existingPaymentId.isPresent()) {
@@ -110,7 +119,7 @@ public class ManualPaymentCommands {
         } else if (hasPaymentData(update)) {
             createManualPayment(row, update, updatedBy);
         }
-        return wasPresent != update.attended() ? Optional.of(registrationId) : Optional.empty();
+        return wasPresent != attended || attended ? Optional.of(registrationId) : Optional.empty();
     }
 
     private Optional<Long> existingPaymentId(Update update, PairRegistration row) {
@@ -215,13 +224,20 @@ public class ManualPaymentCommands {
 
     public record Update(Long registrationId, Long paymentId, boolean hasPayment, boolean partnerRow, boolean attended,
                          boolean participationConfirmed, BigDecimal amount, String currency, PaymentStatus paymentStatus,
-                         PaymentMethod paymentMethod, String transactionId, String notes) {}
+                         PaymentMethod paymentMethod, String transactionId, String notes, Boolean originalAttended,
+                         Boolean originalParticipationConfirmed, UUID originalPairBookingId) {}
 
     public record Confirmation(BigDecimal amount, String currency, PaymentMethod method) {}
 
     public static final class MissingPaymentData extends RuntimeException {
         public MissingPaymentData(String message) {
             super(message);
+        }
+    }
+
+    public static final class StaleAttendance extends RuntimeException {
+        public StaleAttendance() {
+            super("admin.payments.presence.stale");
         }
     }
 

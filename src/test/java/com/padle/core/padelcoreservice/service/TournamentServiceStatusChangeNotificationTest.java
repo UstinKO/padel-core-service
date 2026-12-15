@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.IndividualRegistrationCommand;
+import com.padle.core.application.registration.CanchaBookingLifecycle;
 
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.tournament.TournamentCardStore;
@@ -63,11 +64,11 @@ class TournamentServiceStatusChangeNotificationTest {
         lenient().when(cards.lock(1L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
         var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository,
                 null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), null);
-        var cancellations = new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
+        var cancellations = new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                 registrations, null, null, null, null);
         var individual = new IndividualRegistrationService(cards, registrations, new IndividualRegistrationCommand(registrations),
                 null, clubReads, null,
-                cancellations, emailService, null);
+                cancellations, emailService, null, mock(CanchaRegistrationPrices.class));
         service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
                 clubReads, emailService, mock(TournamentAccessService.class), null, null, null,
                 pairTerms,

@@ -10,6 +10,9 @@ import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.Locale;
+import java.time.Instant;
+import com.padle.core.application.telegram.PlayerTelegramBookingStatistics;
+import com.padle.core.application.telegram.PlayerTelegramBookingJourney;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class PlayerTelegramController {
+    private final PlayerTelegramBookingStatistics bookingStatistics;
+    private final PlayerTelegramBookingJourney bookingJourney;
     private final AccountService accounts;
     private final PlayerTelegramLinks links;
     private final PlayerTelegramStore store;
@@ -62,6 +67,18 @@ public class PlayerTelegramController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ConnectionStatistics connections() {
         return store.connectionStatistics();
+    }
+
+    @GetMapping("/admin/telegram/bookings/statistics")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public PlayerTelegramBookingStatistics.Statistics bookingStatistics() {
+        return bookingStatistics.statistics(Instant.now());
+    }
+
+    @GetMapping("/admin/telegram/bookings/journey")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public PlayerTelegramBookingJourney.Statistics bookingJourney() {
+        return bookingJourney.journey(Instant.now());
     }
 
     @DeleteMapping("/players/me/telegram")
