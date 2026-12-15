@@ -888,6 +888,9 @@
           "blockedUntil": {
             "type": "string",
             "format": "date-time"
+          },
+          "qaCiTrace": {
+            "type": "string"
           }
         },
         "required": [
