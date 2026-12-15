@@ -1,0 +1,23 @@
+name: Полный CI кандидата в master
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: release-full-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' && github.run_attempt == '1' }}
+
+jobs:
+  full:
+    # Точный SHA слияния включает полный режим. Пакет для выкладки
+    # по-прежнему получает только ручной workflow через verify-candidate.
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ github.sha }}
