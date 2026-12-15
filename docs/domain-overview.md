@@ -661,7 +661,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 
 **Сервисы:** `EmailService`, `TournamentNotificationService`, `EmailMetricsService`
 
-**Шаблоны:** Thymeleaf в `src/main/resources/templates/email/`
+**Шаблоны** Thymeleaf в `padel-integrations/src/main/resources/templates/email/`
 
 | Шаблон | Триггер |
 |--------|---------|

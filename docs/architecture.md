@@ -484,7 +484,7 @@ public void sendEmail(...) { ... }
 
 ### Шаблоны
 
-Все письма — Thymeleaf HTML-шаблоны в `src/main/resources/templates/email/`:
+HTML-письма используют Thymeleaf-шаблоны в `padel-integrations/src/main/resources/templates/email/`:
 
 | Шаблон | Событие-триггер |
 |--------|----------------|

@@ -11,7 +11,7 @@ FLAGS = (*PROFILES, "web", "mobile")
 ALL = frozenset(FLAGS)
 SHA = re.compile(r"[0-9a-f]{40}")
 JAVA_ROOTS = (
-    "padel-application/", "padel-bootstrap/", "padel-persistence/",
+    "padel-application/", "padel-bootstrap/", "padel-integrations/", "padel-persistence/",
     "padel-tournament-engines/", "padel-web/",
 )
 WEB_RESOURCES = (

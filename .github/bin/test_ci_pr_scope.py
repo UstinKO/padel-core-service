@@ -13,6 +13,7 @@ class RoutingTest(unittest.TestCase):
             "padel-persistence/src/main/resources/db/changelog/db.yaml": {"backend"},
             "padel-web/src/main/java/Controller.java": {"backend"},
             "src/main/resources/templates/email/letter.html": {"backend"},
+            "padel-integrations/src/main/resources/templates/email/letter.html": {"backend"},
             "padel-web/src/main/resources/templates/clubs/view.html": {"frontend", "web"},
             "frontend/e2e/mobile.spec.ts": {"frontend", "web"},
             "mobile-app/package.json": {"frontend", "mobile"},

@@ -71,6 +71,8 @@ jobs:
         uses: ./.github/actions/maven-reactor-cache
       - name: Собрать бэкенд и выполнить штатные тесты на PostgreSQL
         run: mvn -B -Dskip.frontend=true clean verify
+      - name: Проверить владельца SMTP-адаптера и почтовых ресурсов
+        run: python3 .github/bin/check-integrations-artifact.py
       - name: Запустить JAR на пустой PostgreSQL
         run: |
           mkdir -p target/ci-backend

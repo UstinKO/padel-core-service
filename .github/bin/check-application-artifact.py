@@ -32,6 +32,8 @@ REQUIRED.update(PREFIX + 'elo/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'testtournament/' + name + '.class' for name in (
     'ManualTournamentRegistration', 'TestTournamentPlayers', 'TestTournamentRoster',
     'TestTournamentRoster$Stats', 'TestTournamentRosterReader'))
+REQUIRED.update(PREFIX + 'notification/' + name + '.class'
+                for name in ('EmailDelivery', 'EmailDelivery$Failure'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
@@ -167,7 +169,8 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
 ALLOWED_ENGINES.update('com/padle/core/padelcoreservice/service/' + name for name in (
     'KingOfCourtPairingEngine', 'KingOfCourtPairingEngine$PartnershipKey',
     'KingOfCourtPairingEngine$PartnershipStats', 'KingOfCourtPairingEngine$PlayedCourt'))
-FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/', b'org/springframework/data/',
+FORBIDDEN = [b'com/padle/core/padelcoreservice/', b'com/padle/core/persistence/',
+             b'com/padle/core/integrations/', b'org/springframework/data/',
              b'org/springframework/jdbc/', b'org/springframework/web/', b'org/springframework/security/', b'jakarta/persistence/',
              b'tools/jackson/', b'com/fasterxml/jackson/', b'java/sql/', b'javax/sql/', b'jakarta/servlet/', b'org/apache/poi/']
 

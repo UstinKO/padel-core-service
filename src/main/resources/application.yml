@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: classpath:padel-email.yml
   application:
     name: padel-core-service
 
@@ -71,25 +73,6 @@ spring:
     servlet:
       content-type: text/html
     check-template-location: false
-
-  # ------ MAIL ------
-  mail:
-    host: ${MAIL_HOST:smtp-relay.brevo.com}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
-    protocol: smtp
-    default-encoding: UTF-8
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:true}
-          starttls:
-            enable: ${MAIL_STARTTLS:true}
-            required: ${MAIL_STARTTLS_REQUIRED:true}
-          connectiontimeout: ${MAIL_TIMEOUT:5000}
-          timeout: ${MAIL_TIMEOUT:5000}
-          writetimeout: ${MAIL_TIMEOUT:5000}
 
   # ------ SECURITY OAUTH2 ------
   security:
@@ -168,10 +151,6 @@ app:
       test-event-code: ${META_TEST_EVENT_CODE:}
   demo:
     auto-confirm-email: ${AUTO_CONFIRM_EMAIL:false}
-  email:
-    from: ${EMAIL_FROM:info@epadel.org}
-    sender-name: ${EMAIL_SENDER_NAME:E-Padel}
-    support-address: ${EMAIL_SUPPORT_ADDRESS:soporte@1-padel.com}
   security:
     registration:
       max-attempts-per-hour: 10  # По умолчанию выше для dev
