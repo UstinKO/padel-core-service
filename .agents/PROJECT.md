@@ -68,7 +68,8 @@ Telegram в кабинете: fragments/player-telegram :: invitation и player-
 | Административные платежи и чеки | `padel-application` содержит `ManualPaymentCommands`, `ReceiptReview` и `ReceiptWindow`. `padel-web` владеет REST-маршрутами и валидацией формы чека. Bootstrap подключает права, транзакции, Thymeleaf-форму оплат и уведомление после фиксации. `padel-persistence` через `Payments` и `ReceiptStorage` ведёт строки платежей, файлы и решения. [Контракт](../docs/endpoints/payment-receipts.md) |
 | Чистые расчёты турнирных форматов | `padel-tournament-engines/src/main/java/`. Входы и результаты принадлежат engines. Зависимости ограничены JDK |
 | Выделенный HTTP-контракт клубов | `padel-api-contract/src/main/openapi/public-clubs.openapi.json`. Изменения generated Java DTO вносятся через JSON и генерацию Maven |
-| Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, email/Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
+| Email | Порт `EmailDelivery` принадлежит `padel-application`. SMTP, рендер, шаблоны `templates/email/**` и основные параметры почты находятся в `padel-integrations`. Bootstrap подключает модуль, сохраняет правила формирования писем, лимиты, метрики, асинхронность и транзакционные вызовы. |
+| Точки входа, связывание Spring и переходные адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java` и `src/main/resources`. Здесь пока живут MVC/HTTP/WS, безопасность, почтовые сценарии, Telegram, Thymeleaf, фасад транзакции проведения, проверка прав редактора очков и SQL отчётов. Работай с текущим владельцем нужного сценария, а перенос связной группы веди в рамках её задачи |
 | Публичный каталог клубов | HTTP/MVC, модель страницы и шаблоны списка/карточки находятся в `padel-web`. Bootstrap подключает `WebConfiguration`, предоставляет JSON-фасад и общий обработчик ошибок. [Маршруты](../docs/endpoints/view-controllers.md#clubviewcontroller--get-clubs-get-clubsid) |
 | Личный календарь, профиль, кабинет и участие | HTTP-чтение календаря и профиля, обзор и личные действия участия, GET кабинета и профиля находятся в `padel-web`. Типизированные сценарии записи и отмены находятся в `padel-application`. Bootstrap связывает текущего игрока, сессии, транзакции и старые HTTP-маршруты записи. [Карта владельцев фазы 8](../docs/modular-monolith/phase-8/acceptance.md#границы-после-фазы-8) |
 | Управление мероприятием и права организатора | `TournamentAdministration` в `padel-application` определяет доступ к событию, назначение и активность новой площадки и правила базовых команд. Bootstrap подключает порты, разрешает ID HTTP-ресурсов, применяет прежние ошибки, заполняет формы и ведёт транзакции. [Граница управления](../specs/features/LFPT-1925-admin-tournament-management.md) |
@@ -534,7 +535,7 @@ model/
 
 ### Email Templates
 
-Все письма — Thymeleaf-шаблоны в `src/main/resources/templates/email/`:
+HTML-письма используют Thymeleaf-шаблоны в `padel-integrations/src/main/resources/templates/email/`:
 
 | Файл | Когда отправляется |
 |------|--------------------|

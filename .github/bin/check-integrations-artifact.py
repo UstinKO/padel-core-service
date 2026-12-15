@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Проверяет размещение почтового адаптера и его ресурсов в Boot JAR."""
+
+import argparse
+from collections import Counter
+import io
+from pathlib import Path
+import zipfile
+
+from java_classfile import type_references
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PREFIX = 'com/padle/core/integrations/'
+PORT = 'com/padle/core/application/notification/EmailDelivery'
+REQUIRED = {
+    PREFIX + 'email/EmailIntegrationConfiguration.class',
+    PREFIX + 'email/SmtpEmailDelivery.class',
+    'padel-email.yml',
+}
+FORBIDDEN = ('com/padle/core/padelcoreservice/', 'com/padle/core/persistence/',
+             'com/padle/core/web/', 'com/padle/core/contract/', 'jakarta/persistence/',
+             'org/springframework/data/', 'org/springframework/jdbc/', 'java/sql/', 'javax/sql/')
+
+
+def resources(paths):
+    return {path for path in paths if path.startswith('templates/email/') and not path.endswith('/')}
+
+
+def check(jar):
+    source_dir = ROOT / 'padel-integrations/src/main/resources'
+    expected = resources(path.relative_to(source_dir).as_posix()
+                         for path in source_dir.glob('templates/email/**/*.html'))
+    if not expected:
+        raise ValueError('В исходниках модуля нет шаблонов писем')
+
+    with zipfile.ZipFile(jar) as boot:
+        libraries = [entry for entry in boot.namelist()
+                     if entry.startswith('BOOT-INF/lib/') and entry.endswith('.jar')]
+        owned = [entry for entry in libraries if entry.startswith('BOOT-INF/lib/padel-integrations-')]
+        if len(owned) != 1:
+            raise ValueError('Требуется ровно одна библиотека padel-integrations')
+
+        bootstrap = 'BOOT-INF/classes/'
+        bootstrap_entries = [entry.removeprefix(bootstrap)
+                             for entry in boot.namelist() if entry.startswith(bootstrap)]
+        if duplicates(bootstrap_entries):
+            raise ValueError('В bootstrap остались классы или ресурсы адаптера рассылки')
+
+        for consumer in ('service/EmailService', 'rating/feedback/EloPilotFeedbackService'):
+            path = bootstrap + 'com/padle/core/padelcoreservice/' + consumer + '.class'
+            references = type_references(boot.read(path))
+            if PORT not in references or any(reference.startswith(
+                    ('jakarta/mail/', 'org/springframework/mail/', 'org/thymeleaf/')) for reference in references):
+                raise ValueError(f'Клиент {consumer} должен использовать нейтральный порт доставки')
+
+        for library in (entry for entry in libraries
+                        if entry.startswith('BOOT-INF/lib/padel-') and entry != owned[0]):
+            with zipfile.ZipFile(io.BytesIO(boot.read(library))) as other:
+                if duplicates(other.namelist()):
+                    raise ValueError(f'Почтовые ресурсы или классы дублируются в {library}')
+
+        with zipfile.ZipFile(io.BytesIO(boot.read(owned[0]))) as module:
+            files = module.namelist()
+            if any(path.startswith('BOOT-INF/') for path in files):
+                raise ValueError('Библиотека интеграций упакована как исполняемый JAR')
+            occurrences = Counter(files)
+            if resources(files) != expected or any(occurrences[path] != 1 for path in expected | REQUIRED):
+                raise ValueError('Требуется ровно один экземпляр каждого класса и ресурса почтового адаптера')
+            for path in files:
+                if path.startswith(PREFIX) and path.endswith('.class'):
+                    code = module.read(path)
+                    if code[:4] != b'\xca\xfe\xba\xbe' or code[6:8] != b'\x00\x3d':
+                        raise ValueError(f'Класс {path} должен быть скомпилирован для Java 17')
+                    if any(reference.startswith(FORBIDDEN) for reference in type_references(code)):
+                        raise ValueError(f'Класс {path} зависит от запрещённого слоя')
+            adapter = module.read(PREFIX + 'email/SmtpEmailDelivery.class')
+            if PORT not in type_references(adapter):
+                raise ValueError('SMTP-адаптер не использует прикладной порт доставки')
+
+
+def duplicates(paths):
+    return bool(resources(paths)) or any(path == 'padel-email.yml' or
+                                         path.startswith(PREFIX) and path.endswith('.class')
+                                         for path in paths)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jar', type=Path,
+                        default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
+    check(parser.parse_args().jar)
+    print('integrations-artifact: один модуль, SMTP-адаптер Java 17 и единый владелец почтовых ресурсов')

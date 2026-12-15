@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.PairReplacementNotices;
+import com.padle.core.integrations.email.SmtpEmailDelivery;
 import com.padle.core.padelcoreservice.metrics.EmailMetricsService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.mail.MessagingException;
@@ -9,6 +10,7 @@ import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -43,7 +45,7 @@ class EmailFooterLinksRenderTest {
     private static final String TOURNAMENT_URL = BASE_URL + "/torneo/" + TOURNAMENT_ID;
     private static final Locale LOCALE = Locale.forLanguageTag("es");
 
-    private static final Path TEMPLATES = Path.of("src/main/resources/templates/email");
+    private static final Path TEMPLATES = Path.of("padel-integrations/src/main/resources/templates/email");
     private static final Pattern ANCHOR = Pattern.compile("<a\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern HREF = Pattern.compile("\\shref=\"([^\"]+)\"");
 
@@ -91,6 +93,38 @@ class EmailFooterLinksRenderTest {
                 assertThat(links).contains(TOURNAMENT_URL, BASE_URL + "/torneos");
             }
         }
+    }
+
+    @Test
+    void confirmationSubjectUsesRequestedLocaleAndUtf8() throws MessagingException, IOException {
+        var sender = new CapturingMailSender();
+        var service = emailService(sender);
+        var subjects = Map.of(Locale.forLanguageTag("es"), "Confirma tu email — 1-Padel",
+                Locale.forLanguageTag("ru"), "Подтвердите email — 1-Padel",
+                Locale.ENGLISH, "Confirm your email — 1-Padel");
+
+        for (var entry : subjects.entrySet()) {
+            service.sendConfirmationEmail(TO, PLAYER, "code", entry.getKey());
+            sender.message.saveChanges();
+            assertThat(sender.message.getSubject()).isEqualTo(entry.getValue());
+            assertThat(sender.message.getFrom()).extracting(Object::toString).containsExactly("no-reply@padel.example");
+            assertThat(htmlBody(sender.message)).contains(PLAYER, BASE_URL + "/players/confirmar-email?codigo=code");
+        }
+    }
+
+    @Test
+    void sendsPlainTextThroughTheSameTransport() {
+        var sender = new CapturingMailSender();
+        var delivery = new SmtpEmailDelivery(sender, new SpringTemplateEngine(), "no-reply@padel.example", BASE_URL, SUPPORT);
+
+        delivery.sendText(TO, "Новый отзыв №42", "Отзыв сохранён\n" + BASE_URL + "/admin/rating-feedback#42");
+
+        assertThat(sender.plain).isNotNull();
+        assertThat(sender.plain.getFrom()).isEqualTo("no-reply@padel.example");
+        assertThat(sender.plain.getTo()).containsExactly(TO);
+        assertThat(sender.plain.getSubject()).isEqualTo("Новый отзыв №42");
+        assertThat(sender.plain.getText()).isEqualTo("Отзыв сохранён\n" + BASE_URL + "/admin/rating-feedback#42");
+        assertThat(sender.message).isNull();
     }
 
     private static String href(String anchor, String template) {
@@ -176,11 +210,10 @@ class EmailFooterLinksRenderTest {
         engine.setTemplateResolver(resolver);
         engine.setTemplateEngineMessageSource(messages);
 
-        var service = new EmailService(sender, engine, new EmailMetricsService(new SimpleMeterRegistry()), messages);
+        var delivery = new SmtpEmailDelivery(sender, engine, "no-reply@padel.example", BASE_URL + "/", SUPPORT);
+        var service = new EmailService(delivery, new EmailMetricsService(new SimpleMeterRegistry()), messages);
         service.setBaseUrl(BASE_URL + "/");
-        ReflectionTestUtils.setField(service, "supportAddress", SUPPORT);
         ReflectionTestUtils.setField(service, "dailyEmailLimit", 300);
-        ReflectionTestUtils.setField(service, "fromEmail", "no-reply@padel.example");
         return service;
     }
 
@@ -194,6 +227,12 @@ class EmailFooterLinksRenderTest {
 
     private static final class CapturingMailSender extends JavaMailSenderImpl {
         private MimeMessage message;
+        private SimpleMailMessage plain;
+
+        @Override
+        public void send(SimpleMailMessage message) {
+            plain = new SimpleMailMessage(message);
+        }
 
         @Override
         public void send(MimeMessage mimeMessage) {
