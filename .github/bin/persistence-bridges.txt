@@ -2,7 +2,6 @@
 # Каждая строка задаёт класс bootstrap и точные допустимые цели.
 mapper/LegacyPlayerMapper com/padle/core/persistence/identity/PlayerPadel
 mapper/LegacyPlayerMapperImpl com/padle/core/persistence/identity/PlayerPadel
-mapper/LegacyTournamentRegistrationMapper com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/TournamentRegistration
 service/LegacyGuestPartnerNotice com/padle/core/persistence/identity/PlayerPadel com/padle/core/persistence/tournament/TournamentRegistration
 service/PlayerService com/padle/core/persistence/identity/PlayerPadel com/padle/core/persistence/identity/PlayerPadel$PlayerPadelBuilder com/padle/core/persistence/identity/PlayerRepository com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/Tournament com/padle/core/persistence/tournament/TournamentRegistration com/padle/core/persistence/tournament/TournamentRegistrationRepository com/padle/core/persistence/tournament/TournamentStorageMapper
 service/TournamentService com/padle/core/persistence/identity/PlayerPadel com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/Tournament com/padle/core/persistence/tournament/TournamentRegistration com/padle/core/persistence/tournament/TournamentRegistrationRepository com/padle/core/persistence/tournament/TournamentRepository org/springframework/data/jpa/repository/JpaRepository

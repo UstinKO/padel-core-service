@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Проверяет размещение перенесённого JPA/JDBC и дерева Liquibase в исполняемом JAR."""
+"""Проверяет сборку монолита и владельца ресурсов хранения в исполняемом JAR."""
 import argparse
+from collections import Counter
+from email.parser import BytesParser
 import io
 from pathlib import Path
+import re
+from xml.etree import ElementTree
 import zipfile
 
 from storage_bytecode import WIRING, check_bridges, load_bridges
@@ -12,6 +16,13 @@ CHANGELOG = 'db/changelog/'
 AUDIT_QUERY = 'sql/tournament-audit-export.sql'
 LIB = 'BOOT-INF/lib/'
 CLASSES = 'BOOT-INF/classes/'
+MANIFEST = 'META-INF/MANIFEST.MF'
+POM = Path(__file__).resolve().parents[2] / 'pom.xml'
+BOOTSTRAP = 'padel-bootstrap'
+APPLICATION_MODULES = frozenset({
+    'padel-api-contract', 'padel-tournament-engines', 'padel-application',
+    'padel-persistence', 'padel-web', 'padel-integrations',
+})
 PERSISTENCE = 'com/padle/core/persistence/'
 CLUB_CLASSES = {
     PERSISTENCE + 'clubs/' + name + '.class'
@@ -387,8 +398,50 @@ def check_library(library, source):
     return len(packaged)
 
 
+def manifest(archive):
+    # Продолжение строки манифеста JAR помечено одним начальным пробелом.
+    raw = re.sub(rb'\r?\n ', b'', archive.read(MANIFEST))
+    return BytesParser().parsebytes(raw)
+
+
+def check_monolith_assembly(app):
+    pom_namespace = {'pom': 'http://maven.apache.org/POM/4.0.0'}
+    modules = [module.text for module in ElementTree.parse(POM).findall('pom:modules/pom:module', pom_namespace)]
+    if Counter(modules) != Counter(APPLICATION_MODULES | {BOOTSTRAP}):
+        raise ValueError('Maven reactor должен содержать семь согласованных модулей')
+
+    entries = app.namelist()
+    if entries.count(MANIFEST) != 1 or entries.count(BOOTSTRAP_APPLICATION) != 1:
+        raise ValueError('Требуется по одному манифесту и классу запуска в bootstrap')
+    boot = manifest(app)
+    expected_start = WIRING[0].replace('/', '.')
+    if (boot.get_all('Main-Class') != ['org.springframework.boot.loader.launch.JarLauncher']
+            or boot.get_all('Start-Class') != [expected_start] or boot.get('Implementation-Title') != BOOTSTRAP):
+        raise ValueError('Манифест Boot JAR должен запускать PadelCoreServiceApplication через JarLauncher')
+    version = boot.get('Implementation-Version')
+    if not version:
+        raise ValueError('В манифесте Boot JAR отсутствует версия приложения')
+    expected = {f'{LIB}{name}-{version}.jar': name for name in APPLICATION_MODULES}
+    actual = [name for name in entries if name.startswith(LIB + 'padel-') and name.endswith('.jar')]
+    if Counter(actual) != Counter(expected.keys()):
+        raise ValueError('Boot JAR должен содержать ровно по одной библиотеке шести внутренних модулей')
+
+    for entry, name in sorted(expected.items()):
+        with zipfile.ZipFile(io.BytesIO(app.read(entry))) as library:
+            library_entries = library.namelist()
+            identity = f'META-INF/maven/com.padle.core/{name}/pom.properties'
+            if library_entries.count(MANIFEST) != 1 or library_entries.count(identity) != 1:
+                raise ValueError('Библиотека не соответствует модулю Maven: ' + entry)
+            metadata = manifest(library)
+            if (metadata.get('Main-Class') or metadata.get('Start-Class')
+                    or any(path.startswith('BOOT-INF/') for path in library_entries)
+                    or WIRING[0] + '.class' in library_entries):
+                raise ValueError('Библиотека не должна содержать вторую точку запуска: ' + entry)
+
+
 def check_archive(path, source):
     with zipfile.ZipFile(path) as app:
+        check_monolith_assembly(app)
         names = app.namelist()
         libraries = [name for name in names if name.startswith(LIB) and name.endswith('.jar')]
         persistence = [name for name in libraries if name.startswith(LIB + 'padel-persistence-')]
@@ -551,4 +604,5 @@ if __name__ == '__main__':
     parser.add_argument('--changelog', type=Path, default=Path('padel-persistence/src/main/resources/db/changelog'))
     args = parser.parse_args()
     files, bridges = check_archive(args.jar, args.changelog)
-    print(f'persistence-artifact: один Liquibase, {files} ресурсов совпадают, {bridges} переходных зависимостей учтены')
+    print(f'persistence-artifact: семь модулей, один запуск и Liquibase. {files} ресурсов совпадают, '
+          f'{bridges} переходных зависимостей учтены')

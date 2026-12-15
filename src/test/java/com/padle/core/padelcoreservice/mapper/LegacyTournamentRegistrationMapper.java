@@ -5,10 +5,8 @@ import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 
-/** Переходная точка входа для операций, ещё работающих с сущностью регистрации. */
-@Component
+/** Преобразует тестовую сущность регистрации в DTO через рабочий маппер. */
 @RequiredArgsConstructor
 public class LegacyTournamentRegistrationMapper {
     private final RegistrationSnapshotMapper snapshots;

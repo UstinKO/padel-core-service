@@ -12,6 +12,7 @@ concurrency:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 jobs:
   scoped:
@@ -20,6 +21,14 @@ jobs:
       ref: ${{ github.sha }}
       base_ref: ${{ github.event.pull_request.base.sha }}
       head_ref: ${{ github.event.pull_request.head.sha }}
+
+  release-package-qa:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.body, 'Release-Package-QA: verify')
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ github.sha }}
 
   build:
     needs: scoped
