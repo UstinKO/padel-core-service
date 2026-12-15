@@ -16,6 +16,7 @@ import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -91,6 +92,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired PlayerTelegramBookingService bookingService;
     @Autowired CanchaBookingStore prices;
     @MockitoBean PlayerTelegramTariffProperties tariffProperties;
+    @MockitoBean PlayerTelegramEarlyPriceProperties earlyPrice;
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
     @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
@@ -916,7 +918,13 @@ class PlayerTelegramMenuIntegrationTest {
                 Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
         enableTariffs(event, player, offer, false);
         connect(player);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(last().text()).doesNotContain("РАННЕЕ БРОНИРОВАНИЕ");
+        when(earlyPrice.allows(player.getId())).thenReturn(true);
+        click("b:v:" + Long.toString(event.getId(), 36));
+        assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "До ", "включительно", "После ", "30000 ARS", "40000 ARS");
         click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "включительно", "После ");
         assertThat(last().text()).contains("36000 ARS", "40000 ARS").doesNotContain("Стоимость зафиксирована");
         click(buttonStarting("b:q:").callbackData());
         var saved = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
@@ -925,7 +933,8 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(cycle.price().earlyBooking()).isTrue();
         assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
         assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
-        assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS");
+        assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS")
+                .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена");
     }
 
     @Test void tariffDeadlineAndOldQuoteAreRecheckedWithoutClientPrice() {
@@ -935,6 +944,7 @@ class PlayerTelegramMenuIntegrationTest {
                 Instant.now().minusSeconds(5), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
                 Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS));
         enableTariffs(event, player, offer, false);
+        when(earlyPrice.allows(player.getId())).thenReturn(true);
         connect(player);
         var target = AopTestUtils.getUltimateTargetObject(bookingService);
         PlayerTelegramBookingService.PricedReview old = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
@@ -942,7 +952,9 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(old).isNotNull();
         assertThat(old.choice().quote().price().finalAmount()).isEqualByComparingTo("27000");
         click(old.actionData());
-        assertThat(last().text()).contains("Новая запись пока не создана");
+        assertThat(last().text()).contains("Новая запись пока не создана")
+                .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена", "27000 ARS");
+        assertThat(buttons()).anyMatch(button -> button.text().contains("30000 ARS"));
         PlayerTelegramBookingService.PricedReview expired = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
                 event.getId().longValue(), "3", Instant.now().minusSeconds(901).getEpochSecond());
         assertThat(expired).isNotNull();
