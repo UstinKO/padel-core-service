@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import com.padle.core.padelcoreservice.receipts.ReceiptProperties;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.receipts.ReceiptIntake;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;

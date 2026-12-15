@@ -8,7 +8,6 @@ import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.padelcoreservice.receipts.*;
 import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import org.junit.jupiter.api.BeforeEach;

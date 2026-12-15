@@ -18,7 +18,8 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels.*;
+import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.application.registration.ManualPaymentCommands.Confirmation;
 import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
@@ -29,7 +30,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import com.padle.core.padelcoreservice.telegram.PlayerTelegramApi;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramReceipts;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -42,12 +45,18 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -60,7 +69,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ReceiptIntegrationTest {
     @MockitoBean ReceiptProperties receiptProperties;
     @Autowired ReceiptIntake intake;
-    @MockitoSpyBean ReceiptStore store;
+    @Autowired ReceiptStore store;
+    @MockitoSpyBean ReceiptStorage storage;
+    @MockitoBean PlayerTelegramApi telegram;
     @Autowired JdbcClient jdbc;
     @Autowired ReceiptReviewService reviews;
     @Autowired TournamentRepository events;
@@ -145,7 +156,7 @@ class ReceiptIntegrationTest {
                 .isInstanceOf(AccountException.class);
         assertThat(reviews.file(owner, event.getId(), received.id()).content()).isEqualTo(FILE.content());
         var accepted = reviews.accept(owner, event.getId(), received.id(),
-                new Accept(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER));
+                new Confirmation(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER));
         assertThat(accepted.state()).isEqualTo(State.ACCEPTED);
         assertThat(payments.findByRegistrationId(row.getId())).hasSize(1);
     }
@@ -179,12 +190,12 @@ class ReceiptIntegrationTest {
         var owner = owner(); var row = row(owner); var receipt = receipt(row,11004);
         row.setCancellationVersion(1L); registrations.saveAndFlush(row);
         assertThatThrownBy(() -> reviews.accept(owner,row.getTournament().getId(),receipt.id(),
-                new Accept(new BigDecimal("1000"),"ARS",PaymentMethod.BANK_TRANSFER))).isInstanceOf(AccountException.class);
+                new Confirmation(new BigDecimal("1000"),"ARS",PaymentMethod.BANK_TRANSFER))).isInstanceOf(AccountException.class);
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
     }
     @Test void rejectingAReceiptDoesNotCreatePaymentAndRetainsTheReason() {
         var owner = owner(); var row = row(owner); var receipt = receipt(row,11005);
-        var rejected = reviews.reject(owner,row.getTournament().getId(),receipt.id(),new Reject("Нужен итоговый чек"));
+        var rejected = reviews.reject(owner,row.getTournament().getId(),receipt.id(),"Нужен итоговый чек");
         assertThat(rejected.state()).isEqualTo(State.REJECTED);
         assertThat(rejected.rejectionReason()).isEqualTo("Нужен итоговый чек");
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
@@ -204,28 +215,102 @@ class ReceiptIntegrationTest {
                 assertThat(payments.findByRegistrationId(registrationId)).hasSize(1);
                 throw new IllegalStateException("Ошибка записи решения");
             })
-                    .when(store).review(org.mockito.ArgumentMatchers.eq(receipt.id()),
+                    .when(storage).review(org.mockito.ArgumentMatchers.eq(receipt.id()),
                             org.mockito.ArgumentMatchers.eq(State.ACCEPTED), org.mockito.ArgumentMatchers.eq(ownerId),
                             org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.isNull());
             assertThatThrownBy(() -> reviews.accept(owner, tournamentId, receipt.id(),
-                    new Accept(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER)))
-                    .isInstanceOf(IllegalStateException.class);
+                    new Confirmation(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER)))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Ошибка записи решения");
             assertThat(payments.findByRegistrationId(registrationId)).isEmpty();
             assertThat(store.require(tournamentId, receipt.id(), false).state()).isEqualTo(State.PENDING);
         } finally {
-            TestTransaction.start();
-            jdbc.sql("DELETE FROM telegram_receipt_uploads WHERE receipt_id=:id").param("id", receipt.id()).update();
-            jdbc.sql("DELETE FROM payment_receipts WHERE id=:id").param("id", receipt.id()).update();
-            jdbc.sql("DELETE FROM marketing_registrations_db WHERE registration_id=:id").param("id", registrationId).update();
-            jdbc.sql("DELETE FROM tournament_registrations_db WHERE id=:id").param("id", registrationId).update();
-            jdbc.sql("DELETE FROM tournaments_db WHERE id=:id").param("id", tournamentId).update();
-            jdbc.sql("DELETE FROM player_padel_db WHERE id=:id").param("id", playerId).update();
-            jdbc.sql("DELETE FROM club_db WHERE id=:id").param("id", clubId).update();
-            jdbc.sql("DELETE FROM owners_db WHERE id=:id").param("id", ownerId).update();
-            TestTransaction.flagForCommit();
-            TestTransaction.end();
+            cleanupCommittedReceipt(receipt.id(), registrationId, tournamentId, playerId, clubId, ownerId);
         }
     }
+
+    @Test void approvalAuditsTheOrganizerAndDeliversOnlyAfterCommitEvenOnRetry() {
+        var owner = owner();
+        var row = row(owner);
+        var receipt = receipt(row,11009);
+        long tournamentId = row.getTournament().getId();
+        long clubId = row.getTournament().getClubId();
+        long registrationId = row.getId();
+        long playerId = row.getPlayer().getId();
+        long requestedChatId = 3_192_700_000L + playerId;
+        String deliveryKey = "receipt-review:" + receipt.id();
+        jdbc.sql("INSERT INTO player_telegram_connections (player_id, user_id, chat_id) VALUES (:player, :chat, :chat)")
+                .param("player", playerId).param("chat", requestedChatId).update();
+        when(telegram.available()).thenReturn(true);
+        when(telegram.send(eq(requestedChatId), anyString(), anyList())).thenReturn(new Result("SENT", 1827L));
+        var confirmation = new Confirmation(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        try {
+            TestTransaction.start();
+            assertThat(reviews.accept(owner, tournamentId, receipt.id(), confirmation).state()).isEqualTo(State.ACCEPTED);
+            assertThat(deliveryState(deliveryKey)).isEmpty();
+            verifyNoInteractions(telegram);
+            TestTransaction.flagForRollback();
+            TestTransaction.end();
+
+            assertThat(store.require(tournamentId, receipt.id(), false).state()).isEqualTo(State.PENDING);
+            assertThat(payments.findByRegistrationId(registrationId)).isEmpty();
+            assertThat(deliveryState(deliveryKey)).isEmpty();
+            verifyNoInteractions(telegram);
+
+            TestTransaction.start();
+            var accepted = reviews.accept(owner, tournamentId, receipt.id(), confirmation);
+            assertThat(reviews.accept(owner, tournamentId, receipt.id(), confirmation)).isEqualTo(accepted);
+            assertThat(accepted.reviewedAt()).isNotNull();
+            assertThat(jdbc.sql("SELECT reviewed_by FROM payment_receipts WHERE id = :id")
+                    .param("id", receipt.id()).query(Long.class).single()).isEqualTo(owner.getId());
+            assertThat(deliveryState(deliveryKey)).isEmpty();
+            TestTransaction.flagForCommit();
+            TestTransaction.end();
+
+            assertThat(deliveryState(deliveryKey)).containsExactly("SENT");
+            assertThat(reviews.accept(owner, tournamentId, receipt.id(), confirmation)).isEqualTo(accepted);
+            assertThat(deliveryState(deliveryKey)).containsExactly("SENT");
+            verify(telegram).send(eq(requestedChatId), anyString(), anyList());
+            assertThat(payments.findByRegistrationId(registrationId)).singleElement()
+                    .satisfies(payment -> assertThat(payment.getId()).isEqualTo(accepted.paymentId()));
+        } finally {
+            if (TestTransaction.isActive()) {
+                TestTransaction.flagForRollback();
+                TestTransaction.end();
+            }
+            cleanupCommittedReceipt(receipt.id(), registrationId, tournamentId, playerId, clubId, owner.getId());
+        }
+    }
+
+    private List<String> deliveryState(String key) {
+        return jdbc.sql("SELECT state FROM player_telegram_deliveries WHERE dedupe_key = :key")
+                .param("key", key).query(String.class).list();
+    }
+
+    private void cleanupCommittedReceipt(UUID receipt, long registration, long tournament, long player, long club, long owner) {
+        TestTransaction.start();
+        jdbc.sql("DELETE FROM player_telegram_deliveries WHERE dedupe_key = :key").param("key", "receipt-review:" + receipt).update();
+        jdbc.sql("DELETE FROM telegram_receipt_uploads WHERE receipt_id = :id").param("id", receipt).update();
+        jdbc.sql("DELETE FROM payment_receipts WHERE id = :id").param("id", receipt).update();
+        jdbc.sql("DELETE FROM marketing_events_db WHERE registration_id = :id").param("id", registration).update();
+        jdbc.sql("""
+                DELETE FROM marketing_payment_progress_db
+                WHERE payment_id IN (SELECT id FROM payments_db WHERE registration_id = :id)
+                """).param("id", registration).update();
+        jdbc.sql("DELETE FROM payments_db WHERE registration_id = :id").param("id", registration).update();
+        jdbc.sql("DELETE FROM marketing_paid_slots_db WHERE registration_id = :id").param("id", registration).update();
+        jdbc.sql("DELETE FROM marketing_registrations_db WHERE registration_id = :id").param("id", registration).update();
+        jdbc.sql("DELETE FROM tournament_registrations_db WHERE id = :id").param("id", registration).update();
+        jdbc.sql("DELETE FROM tournaments_db WHERE id = :id").param("id", tournament).update();
+        jdbc.sql("DELETE FROM player_padel_db WHERE id = :id").param("id", player).update();
+        jdbc.sql("DELETE FROM club_db WHERE id = :id").param("id", club).update();
+        jdbc.sql("DELETE FROM owners_db WHERE id = :id").param("id", owner).update();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+    }
+
     @Test void fileAndReviewRequireTheCorrectOrganizerAndCsrf() throws Exception {
         var owner = owner(); var other = owner(); var row = row(owner); var receipt = receipt(row,11006);
         mvc.perform(get(url(row,receipt.id())+"/file").with(user(other))).andExpect(status().isForbidden());
