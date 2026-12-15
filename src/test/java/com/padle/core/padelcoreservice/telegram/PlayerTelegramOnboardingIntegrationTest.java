@@ -1,5 +1,15 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.telegram.TelegramPlayer;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -49,13 +59,14 @@ class PlayerTelegramOnboardingIntegrationTest {
     @MockitoBean PlayerTelegramProperties properties;
     @Autowired PlayerTelegramOnboarding onboarding;
     @Autowired PlayerTelegramOnboardingStore pending;
-    @Autowired PlayerTelegramPoller poller;
+    @Autowired PlayerTelegramUpdateHandler poller;
     @Autowired PlayerTelegramStore connections;
     @Autowired PlayerRepository players;
+    @Autowired PlayerProfiles profiles;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired PlatformTransactionManager transactions;
-    private final List<Send> sent=new ArrayList<>();
+    private final List<SentTelegramMessage> sent=new ArrayList<>();
     private final List<String> deliveryKeys=new ArrayList<>();
 
     @BeforeEach void setup() {
@@ -64,13 +75,13 @@ class PlayerTelegramOnboardingIntegrationTest {
         when(properties.botUsername()).thenReturn("OnePadelQaBot");
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(),anyString(),anyList())).thenAnswer(call -> {
-            sent.add(new Send(call.getArgument(0),call.getArgument(1),new Keyboard(call.getArgument(2))));
+            sent.add(new SentTelegramMessage(call.getArgument(0),call.getArgument(1),call.getArgument(2)));
             return new Result("SENT",(long)sent.size());
         });
     }
 
     @AfterEach void removeOnlyOwnCommittedDeliveryMarks() {
-        sent.stream().flatMap(s -> s.keyboard().rows().stream()).flatMap(List::stream)
+        sent.stream().flatMap(s -> s.buttons().stream()).flatMap(List::stream)
                 .map(Button::callbackData).filter(data -> data!=null && data.startsWith("l:"))
                 .forEach(data -> {
                     deliveryKeys.add("onboarding:"+data.substring(2));
@@ -163,9 +174,9 @@ class PlayerTelegramOnboardingIntegrationTest {
         var first=player(); var second=player();
         String one=start(74101); String two=start(74102);
         assertThat(one).isNotEqualTo(two).matches("[A-Za-z0-9_-]{32}");
-        assertThat(onboarding.review(one,TelegramPlayerAdapter.from(first)).state()).isEqualTo("READY");
+        assertThat(onboarding.review(one,telegramPlayer(first)).state()).isEqualTo("READY");
         assertThat(connections.preference(first.getId())).isEqualTo(ContactPreference.UNSPECIFIED);
-        assertThat(onboarding.stage(one,TelegramPlayerAdapter.from(first),Locale.forLanguageTag("ru")).state()).isEqualTo("PENDING");
+        assertThat(onboarding.stage(one,telegramPlayer(first),Locale.forLanguageTag("ru")).state()).isEqualTo("PENDING");
         assertThat(connections.connection(first.getId())).isEmpty();
         UUID id=requestId(one);
         assertThat(onboarding.complete(id,74102)).isEmpty();
@@ -173,10 +184,10 @@ class PlayerTelegramOnboardingIntegrationTest {
         var linkedAt=jdbc.queryForObject("SELECT linked_at FROM player_telegram_connections WHERE player_id=?",Object.class,first.getId());
         assertThat(onboarding.complete(id,74101)).contains(first.getId());
         assertThat(jdbc.queryForObject("SELECT linked_at FROM player_telegram_connections WHERE player_id=?",Object.class,first.getId())).isEqualTo(linkedAt);
-        onboarding.stage(two,TelegramPlayerAdapter.from(second),Locale.ENGLISH);
+        onboarding.stage(two,telegramPlayer(second),Locale.ENGLISH);
         assertThat(onboarding.complete(requestId(two),74102)).contains(second.getId());
         assertThat(connections.preference(first.getId())).isEqualTo(ContactPreference.TELEGRAM);
-        assertThat(onboarding.review(one,TelegramPlayerAdapter.from(first)).state()).isEqualTo("CONNECTED");
+        assertThat(onboarding.review(one,telegramPlayer(first)).state()).isEqualTo("CONNECTED");
         assertThat(jdbc.queryForObject("SELECT preferred_locale FROM player_padel_db WHERE id=?",String.class,first.getId())).isEqualTo("ru");
     }
 
@@ -191,7 +202,7 @@ class PlayerTelegramOnboardingIntegrationTest {
                 .andExpect(jsonPath("$.playerName").value(first.getNombreCompleto()))
                 .andExpect(jsonPath("$.state").value("PENDING"))
                 .andExpect(header().string("Cache-Control","no-store"));
-        assertThatThrownBy(() -> onboarding.stage(token,TelegramPlayerAdapter.from(second),Locale.ENGLISH)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> onboarding.stage(token,telegramPlayer(second),Locale.ENGLISH)).isInstanceOf(AccountException.class);
         assertThat(onboarding.complete(requestId(token),74202)).isEmpty();
         assertThat(connections.connection(first.getId())).isEmpty();
         assertThat(connections.connection(second.getId())).isEmpty();
@@ -201,18 +212,18 @@ class PlayerTelegramOnboardingIntegrationTest {
     @Test void expiryStopAndWhatsappRevokeOutstandingConfirmation() {
         var player=player();
         String expired=start(74301);
-        onboarding.stage(expired,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(expired,telegramPlayer(player),Locale.ENGLISH);
         UUID expiredId=requestId(expired);
         jdbc.update("UPDATE player_telegram_onboarding SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?",expiredId);
-        assertThatThrownBy(() -> onboarding.review(expired,TelegramPlayerAdapter.from(player))).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> onboarding.review(expired,telegramPlayer(player))).isInstanceOf(AccountException.class);
         assertThat(onboarding.complete(expiredId,74301)).isEmpty();
         String stopped=start(74302);
-        onboarding.stage(stopped,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(stopped,telegramPlayer(player),Locale.ENGLISH);
         UUID stoppedId=requestId(stopped);
         poller.handle(new Update(uniqueUpdate(),new Message(1,new User(74302),new Chat(74302,"private"),"/stop"),null));
         assertThat(onboarding.complete(stoppedId,74302)).isEmpty();
         String whatsapp=start(74303);
-        onboarding.stage(whatsapp,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(whatsapp,telegramPlayer(player),Locale.ENGLISH);
         UUID whatsappId=requestId(whatsapp);
         connections.preference(player.getId(),ContactPreference.WHATSAPP);
         assertThat(onboarding.complete(whatsappId,74303)).isEmpty();
@@ -224,9 +235,9 @@ class PlayerTelegramOnboardingIntegrationTest {
         connections.token(first.getId(),"legacy-hash",java.time.OffsetDateTime.now().plusMinutes(10),"es");
         assertThat(connections.bind("legacy-hash",74401,74401)).contains(first.getId());
         String other=start(74402);
-        assertThatThrownBy(() -> onboarding.stage(other,TelegramPlayerAdapter.from(first),Locale.ENGLISH)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> onboarding.stage(other,telegramPlayer(first),Locale.ENGLISH)).isInstanceOf(AccountException.class);
         String token=start(74403);
-        onboarding.stage(token,TelegramPlayerAdapter.from(second),Locale.ENGLISH);
+        onboarding.stage(token,telegramPlayer(second),Locale.ENGLISH);
         connections.token(second.getId(),"another-legacy",java.time.OffsetDateTime.now().plusMinutes(10),"es");
         assertThat(connections.bind("another-legacy",74404,74404)).contains(second.getId());
         assertThat(pending.review(PlayerTelegramLinks.hash(token))).isEmpty();
@@ -236,20 +247,20 @@ class PlayerTelegramOnboardingIntegrationTest {
     @Test void disabledPilotInactiveGuestAndGroupCannotConnect() {
         var player=player();
         String token=start(74501);
-        onboarding.stage(token,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(token,telegramPlayer(player),Locale.ENGLISH);
         UUID id=requestId(token);
         when(properties.pilotEnabled()).thenReturn(true);
         assertThat(onboarding.invitation().available()).isFalse();
         assertThat(onboarding.complete(id,74501)).isEmpty();
         when(properties.pilotEnabled()).thenReturn(false);
         when(api.available()).thenReturn(false);
-        assertThatThrownBy(() -> onboarding.review(token,TelegramPlayerAdapter.from(player))).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> onboarding.review(token,telegramPlayer(player))).isInstanceOf(AccountException.class);
         when(api.available()).thenReturn(true);
         jdbc.update("UPDATE player_padel_db SET activo=false WHERE id=?",player.getId());
         assertThatThrownBy(() -> onboarding.complete(id,74501)).isInstanceOf(AccountException.class);
         var guest=players.saveAndFlush(PlayerPadel.builder().nombre("Guest").apellido("QA").email(UUID.randomUUID()+"@1padel.guest")
                 .passwordHash("fixture").nivelJugador(Nivel.C7).preferredLocale("es").activo(true).emailConfirmado(true).build());
-        assertThatThrownBy(() -> onboarding.stage(start(74502),TelegramPlayerAdapter.from(guest),Locale.ENGLISH)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> onboarding.stage(start(74502),telegramPlayer(guest),Locale.ENGLISH)).isInstanceOf(AccountException.class);
         int before=sent.size();
         poller.handle(new Update(uniqueUpdate(),new Message(1,new User(74503),new Chat(-74503,"group"),"/start"),null));
         assertThat(sent).hasSize(before);
@@ -261,10 +272,10 @@ class PlayerTelegramOnboardingIntegrationTest {
         onboarding.start(update,new User(74601,"ru"));
         String token=lastToken();
         onboarding.start(update,new User(74601,"ru"));
-        assertThat(onboarding.review(token,TelegramPlayerAdapter.from(player)).state()).isEqualTo("READY");
+        assertThat(onboarding.review(token,telegramPlayer(player)).state()).isEqualTo("READY");
         assertThat(sent).hasSize(1);
-        onboarding.stage(token,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
-        onboarding.stage(token,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(token,telegramPlayer(player),Locale.ENGLISH);
+        onboarding.stage(token,telegramPlayer(player),Locale.ENGLISH);
         assertThat(sent).hasSize(2);
         assertThat(onboarding.invitation().url()).isEqualTo("https://t.me/OnePadelQaBot?start=connect");
     }
@@ -272,7 +283,7 @@ class PlayerTelegramOnboardingIntegrationTest {
     @Test void secretTravelsInFragmentThenSessionAndLoginDestinationIsClean() throws Exception {
         var player=player();
         String token=start(74701);
-        assertThat(sent.get(0).keyboard().rows().get(0).get(0).url()).contains("/telegram/connect#token=").doesNotContain("?token=");
+        assertThat(sent.get(0).buttons().get(0).get(0).url()).contains("/telegram/connect#token=").doesNotContain("?token=");
         mvc.perform(post("/telegram/connect/context").contentType("application/json")
                 .content("{\"token\":\""+token+"\"}")).andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/error/403"));
@@ -317,7 +328,7 @@ class PlayerTelegramOnboardingIntegrationTest {
     @Test void callbackRequiresOriginalPrivateTelegramAndIsIdempotent() {
         var player=player();
         String token=start(74801);
-        onboarding.stage(token,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+        onboarding.stage(token,telegramPlayer(player),Locale.ENGLISH);
         UUID id=requestId(token);
         var foreign=new Callback("foreign",new User(74802),new Message(10,new User(74802),new Chat(74802,"private"),""),"l:"+id);
         poller.handle(new Update(uniqueUpdate(),null,foreign));
@@ -354,8 +365,8 @@ class PlayerTelegramOnboardingIntegrationTest {
         var executor=Executors.newFixedThreadPool(2);
         try {
             String one=start(74901); String two=start(74902);
-            onboarding.stage(one,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
-            onboarding.stage(two,TelegramPlayerAdapter.from(player),Locale.ENGLISH);
+            onboarding.stage(one,telegramPlayer(player),Locale.ENGLISH);
+            onboarding.stage(two,telegramPlayer(player),Locale.ENGLISH);
             UUID first=requestId(one); UUID second=requestId(two);
             var gate=new CountDownLatch(1);
             var a=executor.submit(() -> completeAfter(gate,first,74901));
@@ -385,7 +396,7 @@ class PlayerTelegramOnboardingIntegrationTest {
         return lastToken();
     }
     private String lastToken() {
-        String url=sent.get(sent.size()-1).keyboard().rows().get(0).get(0).url();
+        String url=sent.get(sent.size()-1).buttons().get(0).get(0).url();
         return url.substring(url.indexOf("token=")+6);
     }
     private UUID requestId(String token) { return pending.review(PlayerTelegramLinks.hash(token)).orElseThrow().id(); }
@@ -394,6 +405,10 @@ class PlayerTelegramOnboardingIntegrationTest {
         deliveryKeys.add("reply:"+update);
         return update;
     }
+    private TelegramPlayer telegramPlayer(PlayerPadel player) {
+        return TelegramPlayerAdapter.from(profiles.findById(player.getId()).orElseThrow());
+    }
+
     private PlayerPadel player() {
         return players.saveAndFlush(PlayerPadel.builder().nombre("QA").apellido("Onboarding").email(UUID.randomUUID()+"@gmail.com")
                 .passwordHash("fixture").nivelJugador(Nivel.C7).preferredLocale("es").activo(true).emailConfirmado(true).build());

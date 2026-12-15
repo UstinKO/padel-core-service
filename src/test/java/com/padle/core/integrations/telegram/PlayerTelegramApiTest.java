@@ -1,6 +1,6 @@
-package com.padle.core.padelcoreservice.telegram;
+package com.padle.core.integrations.telegram;
 
-import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -18,17 +18,13 @@ class PlayerTelegramApiTest {
     private MockRestServiceServer server;
     private PlayerTelegramApi api;
     @BeforeEach void setup() {
-        var properties = properties(true, "fixture-token");
         var rest = new RestTemplate();
         server = MockRestServiceServer.bindTo(rest).build();
-        api = new PlayerTelegramApi(properties, rest);
-    }
-    private PlayerTelegramProperties properties(boolean enabled, String token) {
-        return new PlayerTelegramProperties(enabled, "OnePadelQaBot", false, 24, 3, null, null, false, token, false, null, null);
+        api = new HttpPlayerTelegramApi(true, "fixture-token", rest);
     }
     @Test void playerBotRequiresItsOwnTokenAndAnExplicitFeatureFlag() {
-        assertThat(new PlayerTelegramApi(properties(true, ""), new RestTemplate()).available()).isFalse();
-        assertThat(new PlayerTelegramApi(properties(false, "fixture-token"), new RestTemplate()).available()).isFalse();
+        assertThat(new HttpPlayerTelegramApi(true, "", new RestTemplate()).available()).isFalse();
+        assertThat(new HttpPlayerTelegramApi(false, "fixture-token", new RestTemplate()).available()).isFalse();
         assertThat(api.available()).isTrue();
     }
     @Test void successfulResponseCarriesActualMessageId() {
@@ -70,6 +66,25 @@ class PlayerTelegramApiTest {
         });
     }
 
+    @Test void preservesPrivateCallbackAndAttachmentMetadata() {
+        server.expect(anything()).andRespond(withSuccess("""
+                {"ok":true,"result":[{"update_id":16,"callback_query":{"id":"fixture",
+                 "from":{"id":123,"language_code":"ru"},"data":"fixture-action","message":{
+                 "message_id":8,"chat":{"id":123,"type":"private"},
+                 "photo":[{"file_id":"photo","width":10,"height":11,"file_size":42}],
+                 "document":{"file_id":"pdf","mime_type":"application/pdf","file_size":20}}}}]}
+                """, MediaType.APPLICATION_JSON));
+        assertThat(api.updates(16)).singleElement().satisfies(update -> {
+            assertThat(update.callback().from()).isEqualTo(new PlayerTelegramApi.User(123, "ru"));
+            assertThat(update.callback().message().chat()).isEqualTo(new PlayerTelegramApi.Chat(123, "private"));
+            assertThat(update.callback().message().photo())
+                    .containsExactly(new PlayerTelegramApi.Photo("photo", 10, 11, 42L));
+            assertThat(update.callback().message().document())
+                    .isEqualTo(new PlayerTelegramApi.Document("pdf", "application/pdf", 20L));
+        });
+        server.verify();
+    }
+
     @Test void rejectedPollingResponsePreservesOnlyItsSafeCode() {
         server.expect(anything()).andRespond(withSuccess("""
                 {"ok":false,"error_code":409,"description":"private-body"}
@@ -92,8 +107,8 @@ class PlayerTelegramApiTest {
                 .andExpect(jsonPath("$.reply_markup.inline_keyboard[0][0].callback_data").doesNotExist())
                 .andRespond(withSuccess("{\"ok\":true,\"result\":true}", MediaType.APPLICATION_JSON));
         api.editKeyboard(123, 8, List.of(List.of(
-                TelegramModels.Button.link("View", "https://padel.example/torneo/10"),
-                TelegramModels.Button.link("Cannot attend", "https://padel.example/players/dashboard"))));
+                PlayerTelegramApi.Button.link("View", "https://padel.example/torneo/10"),
+                PlayerTelegramApi.Button.link("Cannot attend", "https://padel.example/players/dashboard"))));
         server.verify();
     }
 

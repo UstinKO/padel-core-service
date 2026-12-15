@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.telegram;
+package com.padle.core.integrations.telegram;
 
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;

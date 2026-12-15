@@ -1,8 +1,9 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.TelegramCampaignStore;
 import com.padle.core.application.telegram.TelegramCampaignStore.Dispatch;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

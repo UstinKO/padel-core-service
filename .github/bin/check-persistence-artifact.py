@@ -266,10 +266,10 @@ LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Ada
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'telegram/PlayerTelegramLinks', 'telegram/PlayerTelegramOnboarding', 'telegram/PlayerTelegramOnboardingStore',
-    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramPoller', 'telegram/PlayerTelegramNotifications',
+    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramUpdateHandler', 'telegram/PlayerTelegramNotifications',
     'telegram/PlayerTelegramSummary', 'telegram/PlayerTelegramScheduler', 'service/TelegramBotPoller',
     'service/TelegramParticipationCoordinator', 'service/TelegramReminderScheduler', 'service/TelegramMessagePreviewService',
-    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard', 'telegram/TelegramCampaignWorker',
+    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard',
     'telegram/TelegramCampaignDispatch', 'mapper/TelegramAudienceMapper', 'mapper/TelegramAudienceMapperImpl',
     'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
     'receipts/PaymentReceiptWebAdapter', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',

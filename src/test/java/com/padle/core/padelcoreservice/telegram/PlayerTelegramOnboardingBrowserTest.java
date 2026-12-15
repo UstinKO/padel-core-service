@@ -1,5 +1,12 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -48,14 +55,14 @@ class PlayerTelegramOnboardingBrowserTest {
     @Autowired PasswordEncoder passwords;
     @Autowired PlayerTelegramOnboarding onboarding;
     @Autowired PlayerTelegramOnboardingStore pending;
-    @Autowired PlayerTelegramPoller poller;
+    @Autowired PlayerTelegramUpdateHandler poller;
     @Autowired PlayerTelegramStore connections;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @MockitoBean PlayerTelegramApi api;
     @MockitoBean PlayerTelegramProperties properties;
     @MockitoBean EmailService email;
-    private final List<Send> sent=new CopyOnWriteArrayList<>();
+    private final List<SentTelegramMessage> sent=new CopyOnWriteArrayList<>();
 
     record Scenario(String language,int width,String email,String url) {}
     record Fixture(String baseUrl,String password,String adminEmail,List<Scenario> scenarios,Scenario failure) {}
@@ -66,7 +73,7 @@ class PlayerTelegramOnboardingBrowserTest {
         when(properties.botUsername()).thenReturn("OnePadelQaBot");
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(),anyString(),anyList())).thenAnswer(call -> {
-            sent.add(new Send(call.getArgument(0),call.getArgument(1),new Keyboard(call.getArgument(2))));
+            sent.add(new SentTelegramMessage(call.getArgument(0),call.getArgument(1),call.getArgument(2)));
             return new Result("SENT",(long)sent.size());
         });
         String password="Qa-"+UUID.randomUUID();
@@ -88,7 +95,7 @@ class PlayerTelegramOnboardingBrowserTest {
                         .activo(true).emailConfirmado(true).build()));
                 ownPlayers.add(player);
                 onboarding.start(UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE,new User(88100+index,language));
-                String link=sent.get(sent.size()-1).keyboard().rows().get(0).get(0).url();
+                String link=sent.get(sent.size()-1).buttons().get(0).get(0).url();
                 scenarios.add(new Scenario(language,List.of(1440,390,320,390).get(index),player.getEmail(),
                         "http://127.0.0.1:"+port+"/telegram/connect"+link.substring(link.indexOf('#'))));
             }

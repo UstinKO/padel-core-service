@@ -12,7 +12,7 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramMessages;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
 import com.padle.core.padelcoreservice.util.AfterCommit;

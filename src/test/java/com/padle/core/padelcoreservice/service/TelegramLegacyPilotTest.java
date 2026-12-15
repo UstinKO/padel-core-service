@@ -2,18 +2,22 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.telegram.LegacyTelegramPlayers;
 import com.padle.core.application.telegram.LegacyTelegramReminders;
+import com.padle.core.integrations.telegram.HttpLegacyTelegramTransport;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.config.TelegramProperties;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramPoller;
+import com.padle.core.application.telegram.PlayerTelegramPolling;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class TelegramLegacyPilotTest {
     private final PlayerTelegramProperties config = new PlayerTelegramProperties(true, "OnePadelTestBot", false,
@@ -34,19 +38,52 @@ class TelegramLegacyPilotTest {
         verify(telegram, never()).sendDm(eq(123L), anyString(), anyList());
     }
 
+    @Test void alertsUseTheBoundedClientAndKeepTheirThreadAndInlineKeyboard() {
+        var config = new TelegramProperties();
+        config.setEnabled(true);
+        config.setBotToken("fixture-alert");
+        config.setChatId("-501");
+        config.setThreadId(91);
+        var alertClient = new RestTemplate();
+        var server = MockRestServiceServer.bindTo(alertClient).build();
+        var pollClient = mock(RestTemplate.class);
+        server.expect(requestTo("https://api.telegram.org/botfixture-alert/sendMessage"))
+                .andExpect(jsonPath("$.chat_id").value("-501"))
+                .andExpect(jsonPath("$.message_thread_id").value(91))
+                .andExpect(jsonPath("$.text").value("<b>Fixture</b>"))
+                .andExpect(jsonPath("$.parse_mode").value("HTML"))
+                .andExpect(jsonPath("$.reply_markup.inline_keyboard[0][0].url").value("https://padel.example/test"))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+        var transport = new HttpLegacyTelegramTransport(pollClient, alertClient);
+        var telegram = new TelegramService(config, transport);
+        telegram.sendMessageWithButtons("<b>Fixture</b>",
+                List.of(List.of(new TelegramService.UrlButton("Open", "https://padel.example/test"))));
+        server.verify();
+        verifyNoInteractions(pollClient);
+    }
+
     @Test void oldPollingContinuesAlongsideNewBotForNonPilotProfiles() {
         var oldConfig = new TelegramProperties();
         oldConfig.setEnabled(true);
         oldConfig.setBotToken("technical-fixture-token");
         var players = mock(LegacyTelegramPlayers.class);
-        var newPoller = mock(PlayerTelegramPoller.class);
-        var http = mock(RestTemplate.class);
+        var newPoller = mock(PlayerTelegramPolling.class);
+        var http = new RestTemplate();
+        var server = MockRestServiceServer.bindTo(http).build();
         var player = new LegacyTelegramPlayers.Player(99L, "Fixture", "fixture@example.test");
         when(players.findByUsername("fixture")).thenReturn(Optional.of(player));
-        when(http.getForObject(anyString(), eq(Map.class))).thenReturn(Map.of("ok", true, "result", List.of(
-                Map.of("update_id", 1, "message", Map.of("text", "/start", "from", Map.of("username", "fixture"),
-                        "chat", Map.of("id", 999L))))));
-        new TelegramBotPoller(oldConfig, config, newPoller, access, players, http).pollUpdates();
+        server.expect(requestTo("https://api.telegram.org/bottechnical-fixture-token/getUpdates?offset=0"))
+                .andRespond(withSuccess("""
+                        {"ok":true,"result":[{"update_id":1,"message":{"text":"/start",
+                         "from":{"username":"fixture"},"chat":{"id":999}}}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.telegram.org/bottechnical-fixture-token/sendMessage"))
+                .andExpect(jsonPath("$.chat_id").value(999))
+                .andExpect(jsonPath("$.parse_mode").value("HTML"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        var transport = new HttpLegacyTelegramTransport(http, new RestTemplate());
+        new TelegramBotPoller(oldConfig, config, newPoller, access, players, transport).pollUpdates();
+        server.verify();
         verify(newPoller).poll();
         verify(players).updateChat(99L, 999L);
     }
