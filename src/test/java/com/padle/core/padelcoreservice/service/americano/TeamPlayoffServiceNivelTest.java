@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.TeamPlayoffMatchCommands;
 import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
 import com.padle.core.persistence.conduct.americano.JpaTeamPlayoffWrites;
 import com.padle.core.persistence.conduct.americano.TeamPlayoffWriteMapper;
@@ -44,7 +45,7 @@ class TeamPlayoffServiceNivelTest {
             mock(AmericanoRoundRepository.class), mock(AmericanoMatchRepository.class),
             Mappers.getMapper(TeamPlayoffWriteMapper.class), readMapper);
     private final TeamPlayoffService service = new TeamPlayoffService(
-            readService, writes, mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
+            readService, writes, new TeamPlayoffMatchCommands(writes), mock(TeamPlayoffParticipants.class), mock(TournamentRegistrations.class),
             mock(WebSocketService.class), mock(PlayoffMatchingEngine.class), mock(SoloRosterTeams.class),
             mock(TeamQualificationScheduling.class), mock(TeamPlayoffQuarterFinals.class), reads);
 

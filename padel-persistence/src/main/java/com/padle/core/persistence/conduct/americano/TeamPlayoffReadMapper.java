@@ -1,6 +1,8 @@
 package com.padle.core.persistence.conduct.americano;
 
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.OpponentMatch;
+import com.padle.core.application.conduct.playoff.TeamPlayoffReads.OpponentTeam;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Player;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Round;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Team;
@@ -33,4 +35,9 @@ public interface TeamPlayoffReadMapper {
     @Mapping(target = "tournamentId", source = "tournament.id")
     @Mapping(target = "captainId", source = "player1.id")
     TeamSlot slot(AmericanoTeam row);
+
+    OpponentTeam opponentTeam(AmericanoTeam row);
+
+    @Mapping(target = "firstWinner", expression = "java(row.outcome().firstWinner())")
+    OpponentMatch opponentMatch(AmericanoMatch row);
 }

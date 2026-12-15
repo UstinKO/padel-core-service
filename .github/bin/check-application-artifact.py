@@ -121,6 +121,7 @@ REQUIRED.update(PREFIX + 'registration/' + name + '.class' for name in (
     'PairSettlements', 'PairSettlements$Settlement', 'PairSettlements$Cancellation'))
 REQUIRED.update(PREFIX + 'conduct/americano/' + name + '.class' for name in (
     'AmericanoPlayerStatus', 'AmericanoRoundStatus', 'PlayoffStage', 'RoundRobinScoringMode', 'TournamentPhase',
+    'AmericanoRoundCommands',
     'SoloRosterTeamStore', 'SoloRosterTeamStore$Team', 'SoloRosterTeamStore$Match',
     'SoloRosterTeamStore$Pair', 'SoloRosterTeamStore$State'))
 REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class' for suffix in (
@@ -128,6 +129,7 @@ REQUIRED.update(PREFIX + 'conduct/americano/AmericanoConduct' + suffix + '.class
     '$MatchState', '$MatchState$MatchStateBuilder', '$PlayerName'))
 REQUIRED.update(PREFIX + 'conduct/playoff/' + name + '.class' for name in (
     'TeamPlayoffWrites', 'TeamPlayoffParticipants', 'TeamPlayoffState',
+    'TeamPlayoffMatchCommands', 'TeamPlayoffMatchCommands$PlayoffScoreChange',
     'TeamPlayoffState$EventState', 'TeamPlayoffState$Participant', 'TeamPlayoffState$RegistrationState',
     'TeamPlayoffState$TeamState', 'TeamPlayoffState$RoundState', 'TeamPlayoffState$MatchState',
     'TeamPlayoffState$TeamDraft', 'TeamPlayoffState$RoundDraft', 'TeamPlayoffState$MatchDraft',
@@ -148,14 +150,16 @@ REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinStandingsCalculation'])
 REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinFinishCommand', 'RoundRobinFinishPort', 'RoundRobinFinishEvent',
-    'RoundRobinFinishCancelled', 'RoundRobinFinishIncomplete'])
+    'RoundRobinFinishCancelled', 'RoundRobinFinishIncomplete',
+    'RoundRobinScoring', 'RoundRobinMatchCommands', 'RoundRobinMatchCommands$Placement'])
 ENGINE_PREFIX = 'com/padle/core/padelcoreservice/service/americano/'
 ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinSetStandingsEngine', 'RoundRobinSetStandingsEngine$Team',
     'RoundRobinSetStandingsEngine$Match', 'RoundRobinSetStandingsEngine$Ranked',
     'RoundRobinPointsStandingsEngine', 'RoundRobinPointsStandingsEngine$Team',
     'RoundRobinPointsStandingsEngine$Ranked', 'RoundRobinFinalOrderEngine',
-    'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked']}
+    'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked',
+    'EarlyPlayoffSeeding']}
 ALLOWED_ENGINES.update('com/padle/core/padelcoreservice/service/' + name for name in (
     'KingOfCourtPairingEngine', 'KingOfCourtPairingEngine$PartnershipKey',
     'KingOfCourtPairingEngine$PartnershipStats', 'KingOfCourtPairingEngine$PlayedCourt'))

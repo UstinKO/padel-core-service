@@ -28,6 +28,44 @@ public interface TeamPlayoffReads {
     List<Team> ranking(long tournamentId);
     Set<Long> conductIds(List<Long> tournamentIds);
 
+    OpponentFacts opponentFacts(long tournamentId);
+
+    record OpponentFacts(List<OpponentMatch> matches, List<OpponentTeam> ranking) {
+        public OpponentFacts {
+            matches = List.copyOf(matches);
+            ranking = List.copyOf(ranking);
+        }
+    }
+
+    @Value
+    class OpponentMatch {
+        Long id;
+        Integer matchNumber;
+        Integer courtNumber;
+        AmericanoRoundStatus status;
+        Long team1Id;
+        Long team2Id;
+        Integer team1Games;
+        Integer team2Games;
+        PlayoffStage playoffStage;
+        Boolean pairingConfirmed;
+        Long nextMatchId;
+        Integer nextMatchSlot;
+        boolean completed;
+        Boolean firstWinner;
+        boolean team1Winner;
+    }
+
+    @Value
+    class OpponentTeam {
+        Long id;
+        Integer teamNumber;
+        String displayName;
+        AmericanoPlayerStatus status;
+        Integer matchesPlayed;
+        Integer matchesWon;
+    }
+
     @Value
     @Builder
     class Round {

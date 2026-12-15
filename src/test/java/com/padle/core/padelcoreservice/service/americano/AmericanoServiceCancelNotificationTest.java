@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.americano.AmericanoRoundCommands;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.conduct.americano.AmericanoConduct;
 import com.padle.core.application.tournament.TournamentCardStore;
@@ -63,7 +64,7 @@ class AmericanoServiceCancelNotificationTest {
         service = new AmericanoService(
                 new RegistrationCancellationService(mock(RegistrationCancellationHistory.class),
                         registrations, null, null, null, null),
-                tournaments, registrations, conduct, clubReads, null, null, null,
+                tournaments, registrations, conduct, new AmericanoRoundCommands(conduct), clubReads, null, null, null,
                 emailService, tournamentAccessService, null);
 
         LocalDateTime start = LocalDateTime.now().plusDays(2);
