@@ -29,7 +29,7 @@ class ApplicationArchitectureTest {
             "RoundRobinPointsStandingsEngine", "RoundRobinPointsStandingsEngine$Team",
             "RoundRobinPointsStandingsEngine$Ranked", "RoundRobinFinalOrderEngine",
             "RoundRobinFinalOrderEngine$Standing", "RoundRobinFinalOrderEngine$Match",
-            "RoundRobinFinalOrderEngine$Ranked");
+            "RoundRobinFinalOrderEngine$Ranked", "EarlyPlayoffSeeding");
 
     static final Set<String> KING_ENGINE_TYPES = Set.of(
             "KingOfCourtPairingEngine", "KingOfCourtPairingEngine$PartnershipKey",

@@ -20,7 +20,8 @@ import static org.mockito.Mockito.*;
 class TeamPlayoffOpponentSourcesTest {
     private final AmericanoMatchRepository matches = mock(AmericanoMatchRepository.class);
     private final AmericanoTeamRepository teams = mock(AmericanoTeamRepository.class);
-    private final TeamPlayoffOpponentSources service = new TeamPlayoffOpponentSources(matches, teams,
+    private final TeamPlayoffOpponentSources service = new TeamPlayoffOpponentSources(
+            new JpaTeamPlayoffReads(teams, mock(AmericanoRoundRepository.class), matches, Mappers.getMapper(TeamPlayoffReadMapper.class)),
             Mappers.getMapper(PlayoffOpponentMapper.class), new PlayoffMatchingEngine());
     private List<AmericanoTeam> ranked;
     private List<AmericanoMatch> fixtures;

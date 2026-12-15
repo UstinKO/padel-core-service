@@ -175,6 +175,10 @@ CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'service/americano/TeamPlayoffQuarterFinals': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/PlayoffPairExchange': (TEAM_PLAYOFF_WRITES,),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffReadService': (TEAM_PLAYOFF_READS,),
+    CLASSES + LEGACY + 'service/americano/TeamPlayoffOpponentSources': (
+        TEAM_PLAYOFF_READS, TEAM_PLAYOFF_READS + b'$OpponentFacts'),
+    CLASSES + LEGACY + 'mapper/PlayoffOpponentMapper': (
+        TEAM_PLAYOFF_READS + b'$OpponentMatch', TEAM_PLAYOFF_READS + b'$OpponentTeam'),
     CLASSES + LEGACY + 'service/americano/TeamQualificationScheduling': (TEAM_PLAYOFF_READS, REGISTRATION_PORT),
     CLASSES + LEGACY + 'mapper/TeamPlayoffRoundMapper': (TEAM_PLAYOFF_READS + b'$Round',),
     CLASSES + LEGACY + 'mapper/TeamPlayingSideMapper': (TEAM_PLAYOFF_READS + b'$Team',),
