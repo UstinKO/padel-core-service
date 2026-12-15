@@ -1240,7 +1240,8 @@
         },
         "required": [
           "username",
-          "password"
+          "password",
+          "qaCiOptional"
         ]
       }
     },

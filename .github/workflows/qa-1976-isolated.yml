@@ -1,0 +1,46 @@
+name: Приёмка LFPT-1976
+
+on:
+  push:
+    branches: [qa/lfpt-1976-isolated]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    uses: ./.github/workflows/ci-frontend.yml
+    with:
+      ref: ${{ github.sha }}
+      web: false
+      mobile: true
+
+  compatible-contract:
+    uses: ./.github/workflows/ci-contract.yml
+    with:
+      ref: d390d4eeb98bba01462dddd15e941e7211c8b858
+      base_ref: 3e0c8e846e31a7814a840a746961281ed2b627dc
+
+  incompatible-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          BASE: d390d4eeb98bba01462dddd15e941e7211c8b858
+          REVISION: ${{ github.sha }}
+        run: |
+          archive="$RUNNER_TEMP/oasdiff.tar.gz"
+          curl -fsSL --retry 3 https://github.com/oasdiff/oasdiff/releases/download/v1.45.0/oasdiff_1.45.0_linux_amd64.tar.gz --output "$archive"
+          echo "faf630348c2618d855cefa27ecb3b35dd72e3cc4b8d938b9bc3a6cc2689c7d38  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" oasdiff
+          log="$RUNNER_TEMP/openapi.log"
+          if python3 .github/bin/check-openapi-compatibility.py "$BASE" "$REVISION" "$RUNNER_TEMP/oasdiff" > "$log" 2>&1; then
+            echo "Проверка ошибочно разрешила сделать поле обязательным"
+            exit 1
+          fi
+          cat "$log"
+          grep -F 'request-property-became-required' "$log"
+          grep -F 'qaCiOptional' "$log"
