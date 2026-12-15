@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.tournament.TournamentAdministration;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
@@ -547,19 +548,20 @@ public class TournamentService {
     )
     @Transactional
     public TournamentDto createTournament(TournamentDto tournamentDto, Long createdBy) {
-        ownerAccounts.findById(createdBy).ifPresent(owner -> {
+        boolean clubOrganizer = ownerAccounts.findById(createdBy).map(owner -> {
             clubAccounts.assertCanCreateAt(owner, tournamentDto.getClubId());
-            if (owner.isClubAdmin()) {
-                tournamentDto.setEstado(TournamentStatus.REGISTRO_ABIERTO);
-            }
-        });
+            return owner.isClubAdmin();
+        }).orElse(false);
+        var status = TournamentAdministration.creationStatus(clubOrganizer, tournamentDto.getEstado());
+        if (clubOrganizer) {
+            tournamentDto.setEstado(status);
+        }
         if (tournamentDto.getFechaInicio().isBefore(java.time.LocalDate.now())) {
             throw new IllegalArgumentException("Tournament start date cannot be in the past");
         }
 
         var level = tournamentDto.getCategoriaNivel() == null
                 ? null : Nivel.fromValue(tournamentDto.getCategoriaNivel());
-        var status = Objects.requireNonNullElse(tournamentDto.getEstado(), TournamentStatus.REGISTRO_ABIERTO);
         var deadline = tournamentDto.getDeadlineCancelacion() == null
                 ? defaultDeadline(tournamentDto) : tournamentDto.getDeadlineCancelacion();
         var originalContact = tournamentDto.getOrganizerPhone() == null
@@ -576,9 +578,7 @@ public class TournamentService {
         return cards.lock(id).map(existing -> {
             tournamentAccessService.assertCanManage(owner, existing.accessContext());
             var current = existing.fields();
-            if (current.estado() == TournamentStatus.FINALIZADO || current.estado() == TournamentStatus.CANCELADO) {
-                throw new IllegalStateException("Cannot edit finished or cancelled tournament");
-            }
+            TournamentAdministration.assertEditable(current.estado());
 
             int previousCapacity = current.cupoMax();
             if (dto.getModalidad() == Modalidad.DOBLES && dto.getCupoMax() < previousCapacity
@@ -628,7 +628,7 @@ public class TournamentService {
     }
 
     private TournamentDto changeStatus(TournamentCard tournament, TournamentStatus newStatus, Long updatedBy) {
-        validateStatusTransition(tournament.fields().estado(), newStatus);
+        TournamentAdministration.assertStatusTransition(tournament.fields().estado(), newStatus);
         var updated = cards.changeStatus(tournament.id(), newStatus);
         log.info("Updated tournament {} status to: {} by user {}", tournament.id(), newStatus, updatedBy);
         return mapToDtoWithDetails(updated);
@@ -637,9 +637,7 @@ public class TournamentService {
     @Transactional
     public boolean deleteTournament(Long id) {
         return cards.find(id).map(tournament -> {
-            if (tournament.isActive()) {
-                throw new IllegalStateException("Cannot delete active tournament. Please deactivate it first.");
-            }
+            TournamentAdministration.assertDeletable(tournament.isActive());
             cards.delete(id);
             log.info("Permanently deleted tournament with id: {}", id);
             return true;
@@ -839,54 +837,6 @@ public class TournamentService {
             processWaitlistForTournament(tournamentId);
         }
         reorderPositions(tournamentId);
-    }
-
-    private void validateStatusTransition(TournamentStatus current, TournamentStatus newStatus) {
-        // Если статус не меняется - всегда разрешаем
-        if (current == newStatus) {
-            return;
-        }
-
-        // Нельзя изменить FINALIZADO или CANCELADO - это конечные статусы
-        if (current == TournamentStatus.FINALIZADO || current == TournamentStatus.CANCELADO) {
-            throw new IllegalStateException(
-                    String.format("Cannot change status from %s - tournament is finished or cancelled", current)
-            );
-        }
-
-        // Разрешенные переходы
-        boolean isValid = switch (current) {
-            case BORRADOR ->
-                    newStatus == TournamentStatus.PUBLICADO ||
-                            newStatus == TournamentStatus.CANCELADO ||
-                            newStatus == TournamentStatus.REGISTRO_ABIERTO; // Можно сразу открыть регистрацию
-
-            case PUBLICADO ->
-                    newStatus == TournamentStatus.REGISTRO_ABIERTO ||
-                            newStatus == TournamentStatus.BORRADOR ||      // Можно вернуться в черновик
-                            newStatus == TournamentStatus.CANCELADO;
-
-            case REGISTRO_ABIERTO ->
-                    newStatus == TournamentStatus.CERRADO ||
-                            newStatus == TournamentStatus.PUBLICADO ||     // Можно вернуться к публикации
-                            newStatus == TournamentStatus.BORRADOR ||      // Можно вернуться в черновик
-                            newStatus == TournamentStatus.CANCELADO ||
-                            newStatus == TournamentStatus.FINALIZADO;
-
-            case CERRADO ->
-                    newStatus == TournamentStatus.REGISTRO_ABIERTO ||  // Можно снова открыть регистрацию
-                            newStatus == TournamentStatus.PUBLICADO ||         // Можно вернуться к публикации
-                            newStatus == TournamentStatus.FINALIZADO ||
-                            newStatus == TournamentStatus.CANCELADO;
-
-            case FINALIZADO, CANCELADO -> false;  // Эти статусы нельзя изменить
-        };
-
-        if (!isValid) {
-            throw new IllegalStateException(
-                    String.format("Invalid status transition from %s to %s", current, newStatus)
-            );
-        }
     }
 
     private Long updateTournamentClub(TournamentCard tournament, Long clubId, Owner owner) {

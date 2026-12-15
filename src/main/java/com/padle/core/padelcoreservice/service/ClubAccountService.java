@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.application.clubs.ClubAdminReadPort;
+import com.padle.core.application.tournament.TournamentAdministration;
 import com.padle.core.padelcoreservice.dto.ClubDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.ClubDtoMapper;
@@ -23,6 +24,7 @@ public class ClubAccountService {
     private final OwnerAccounts owners;
     private final ClubAdminReadPort clubReads;
     private final ClubDtoMapper mapper;
+    private final TournamentAdministration tournamentAdministration;
 
     public Set<Long> assignedClubIds(Owner account) {
         // Сессия может быть открыта до изменения назначений: читаем актуальные права из базы.
@@ -51,9 +53,10 @@ public class ClubAccountService {
     }
 
     private void assertClubAssignment(Long ownerId, Long clubId) {
-        if (clubId == null || !requireAccount(ownerId).assignedClubIds().contains(clubId)
-                || !clubReads.existsActiveById(clubId)) {
-            throw new AccessDeniedException("club_access.denied");
+        switch (tournamentAdministration.checkCreationClub(ownerId, clubId)) {
+            case ALLOWED -> { }
+            case DENIED -> throw new AccessDeniedException("club_access.denied");
+            case ACCOUNT_NOT_FOUND -> throw new ResourceNotFoundException("Account not found");
         }
     }
 
