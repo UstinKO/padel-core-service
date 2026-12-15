@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.application.marketing.MetaBrowserSettings;
 import com.padle.core.application.registration.MarketingEvents.BrowserEvent;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,7 +20,7 @@ import java.util.UUID;
 @RequestMapping("/api/marketing")
 @RequiredArgsConstructor
 public class MarketingController {
-    private final MetaProperties properties;
+    private final MetaBrowserSettings settings;
     private final MarketingContextService context;
     private final MarketingOutbox outbox;
     private final InternalAttributionService attribution;
@@ -29,9 +30,9 @@ public class MarketingController {
 
     @GetMapping("/config")
     public ResponseEntity<Config> config() {
-        boolean enabled = properties.browserEnabled();
+        boolean enabled = settings.browserEnabled();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new Config(enabled, enabled ? properties.pixelId() : "", properties.testMode(), true));
+                .body(new Config(enabled, enabled ? settings.pixelId() : "", settings.testMode(), true));
     }
 
     @PostMapping("/context")

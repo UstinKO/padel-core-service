@@ -1,0 +1,9 @@
+app:
+  analytics:
+    meta:
+      enabled: ${META_ENABLED:false}
+      pixel-id: ${META_PIXEL_ID:}
+      access-token: ${META_CAPI_ACCESS_TOKEN:}
+      api-version: ${META_API_VERSION:v26.0}
+      test-mode: ${META_TEST_MODE:true}
+      test-event-code: ${META_TEST_EVENT_CODE:}

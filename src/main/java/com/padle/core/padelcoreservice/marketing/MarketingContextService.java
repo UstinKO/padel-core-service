@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.marketing;
 
 import com.padle.core.application.marketing.MetaAttribution;
+import com.padle.core.application.marketing.MetaBrowserSettings;
+import com.padle.core.application.marketing.MetaExternalId;
 import com.padle.core.padelcoreservice.model.Owner;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,7 +29,7 @@ public class MarketingContextService {
     static final String COOKIE = "meta_visitor";
     private final MetaAttribution visitors;
     private final ObjectMapper json;
-    private final MetaProperties properties;
+    private final MetaBrowserSettings settings;
     private final InternalAttributionService attribution;
 
     public record Utm(String source, String medium, String campaign, String content, String term) {
@@ -48,7 +50,7 @@ public class MarketingContextService {
 
     @Transactional
     public Identity capture(Capture capture, HttpServletRequest request, HttpServletResponse response) {
-        if (!properties.browserEnabled() || !MarketingPolicy.hasConsent(request)
+        if (!settings.browserEnabled() || !MarketingPolicy.hasConsent(request)
                 || MarketingPolicy.publicPath(capture.path()).isEmpty()) {
             return new Identity("", "");
         }
@@ -68,7 +70,7 @@ public class MarketingContextService {
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, id.toString())
                 .httpOnly(true).secure(request.isSecure()).sameSite("Lax").path("/")
                 .maxAge(Duration.ofDays(90)).build().toString());
-        return new Identity(MetaCapiClient.hash(id.toString()), storedFbc);
+        return new Identity(MetaExternalId.forVisitor(id), storedFbc);
     }
 
     Optional<UUID> currentVisitor() {

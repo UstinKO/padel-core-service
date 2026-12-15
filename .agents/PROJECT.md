@@ -639,7 +639,9 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 
 ## Измерение рекламы Meta
 
-Модуль `marketing/`: CSRF-защищённые `/api/marketing/config`, `/api/marketing/context`, `/api/marketing/events`, `/api/marketing/ack`; экспорт `/admin/marketing/export.csv` с проверкой доступа к турниру. Схемы v1.58/v1.59, источник поступления сохраняется в очереди (наличные на месте — physical_store, перевод/неизвестный — other), интеграция выключена по умолчанию. [Контракт, статусы, очередь, настройка и Test Events](../docs/endpoints/meta-marketing.md).
+Bootstrap обслуживает CSRF-защищённые `/api/marketing/config`, `/api/marketing/context`, `/api/marketing/events`, `/api/marketing/ack` и экспорт `/admin/marketing/export.csv` с проверкой доступа к турниру. Схемы v1.58/v1.59, источник поступления сохраняется в очереди (наличные на месте — physical_store, перевод/неизвестный — other), интеграция выключена по умолчанию.
+
+CAPI-клиент, фоновая доставка и привязка настроек `padel-meta.yml` принадлежат `padel-integrations`. Очередью управляет адаптер `JdbcMarketingEvents` в `padel-persistence` через порт `MarketingEvents`. HTTP-слой в bootstrap получает `MetaBrowserSettings` из `padel-application`. [Контракт, статусы, очередь, настройка и Test Events](../docs/endpoints/meta-marketing.md).
 
 
 ## QR напечатанных листовок
