@@ -1,5 +1,9 @@
 name: Подготовить окружение фронтенда
 description: Устанавливает закреплённые версии Node и pnpm и зависимости из lock-файла.
+inputs:
+  project:
+    description: Каталог проекта
+    default: frontend
 runs:
   using: composite
   steps:
@@ -11,6 +15,8 @@ runs:
       with:
         node-version: 24.12.0
         cache: pnpm
-        cache-dependency-path: frontend/pnpm-lock.yaml
+        cache-dependency-path: ${{ inputs.project }}/pnpm-lock.yaml
     - shell: bash
-      run: pnpm --dir frontend install --frozen-lockfile
+      env:
+        PROJECT: ${{ inputs.project }}
+      run: pnpm --dir "$PROJECT" install --frozen-lockfile

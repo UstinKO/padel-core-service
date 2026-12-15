@@ -1,0 +1,108 @@
+name: Проверки бэкенда
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Полный SHA проверяемого кандидата
+        type: string
+        required: true
+      base_ref:
+        description: Полный SHA базы для сравнения миграций
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
+        env:
+          POSTGRES_DB: player_padel_db
+          POSTGRES_USER: epadel_user
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -U epadel_user"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      CI_MAVEN_REPOSITORY: .maven-ci/repository
+      MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.maven-ci/repository
+      SPRING_PROFILES_ACTIVE: test
+      DB_USERNAME: epadel_user
+      DB_PASSWORD: test
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Подключить изолированную PostgreSQL
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          echo "CI_POSTGRES_CONTAINER=$POSTGRES_CONTAINER" >> "$GITHUB_ENV"
+          echo "CI_POSTGRES_PORT=$POSTGRES_PORT" >> "$GITHUB_ENV"
+          echo "DB_URL=jdbc:postgresql://127.0.0.1:$POSTGRES_PORT/player_padel_db" >> "$GITHUB_ENV"
+      - name: Подтвердить кандидата и определить базу миграций
+        id: migrations
+        env:
+          REVISION: ${{ inputs.ref }}
+          BASE_REVISION: ${{ inputs.base_ref }}
+        run: |
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$REVISION" ]]
+          python3 .github/bin/ci_backend_migrations.py "$BASE_REVISION" "$REVISION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+      - id: maven-cache
+        uses: ./.github/actions/maven-reactor-cache
+      - name: Собрать бэкенд и выполнить штатные тесты на PostgreSQL
+        run: mvn -B -Dskip.frontend=true clean verify
+      - name: Запустить JAR на пустой PostgreSQL
+        run: |
+          mkdir -p target/ci-backend
+          docker exec "$CI_POSTGRES_CONTAINER" createdb -U epadel_user ci_backend_clean
+          bash .github/bin/ci-backend-smoke.sh padel-bootstrap/target/padel-core-service-*.jar ci_backend_clean target/ci-backend/clean.log
+      - name: Проверить обновление схемы с последнего выпущенного коммита
+        if: steps.migrations.outputs.revision != ''
+        env:
+          PRODUCTION_TAG: ${{ steps.migrations.outputs.tag }}
+          PRODUCTION_SHA: ${{ steps.migrations.outputs.revision }}
+        run: |
+          printf 'База обновления схемы: %s (%s)\n' "$PRODUCTION_TAG" "$PRODUCTION_SHA"
+          baseline="$RUNNER_TEMP/ci-backend-baseline"
+          git worktree add --detach "$baseline" "$PRODUCTION_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          mvn -B -f "$baseline/pom.xml" -Dskip.frontend=true -Dmaven.test.skip=true package
+          docker exec "$CI_POSTGRES_CONTAINER" createdb -U epadel_user ci_backend_upgrade
+          bash .github/bin/ci-backend-smoke.sh "$baseline"/padel-bootstrap/target/padel-core-service-*.jar ci_backend_upgrade target/ci-backend/baseline.log
+          bash .github/bin/ci-backend-smoke.sh padel-bootstrap/target/padel-core-service-*.jar ci_backend_upgrade target/ci-backend/upgrade.log
+      - name: Сохранить Maven-зависимости
+        if: steps.maven-cache.outputs.hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ${{ steps.maven-cache.outputs.key }}
+      - name: Сохранить причину отказа сборки, тестов или Liquibase
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-failure-${{ github.run_attempt }}
+          path: |
+            target/ci-backend/*.log
+            padel-*/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 3
