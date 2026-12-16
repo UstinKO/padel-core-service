@@ -38,6 +38,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'admin/TournamentAuditExportController',
     'admin/ResultExportController',
     'admin/DataExportController',
+    'admin/AdminMetricsController',
     'conduct/kingofcourt/KingOfCourtCommandController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
@@ -60,6 +61,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'testtournament/TestRegistrationCancellation', 'testtournament/TestRegistrationCancellation$Rejected',
     'admin/PaymentReceiptController$AcceptRequest', 'admin/PaymentReceiptController$RejectRequest',
     'admin/PaymentReceiptActions',
+    'admin/EmailMetricsRead', 'admin/EmailMetricsRead$Snapshot',
     'admin/AdditionalPointsActions$Editor', 'admin/AdditionalPointsActions$Change',
     'admin/FinishedResultsActions$Editor', 'admin/FinishedResultsActions$CorrectionRequest',
     'admin/FinishedResultsController$Saved', 'admin/FinishedResultsController$Problem',
@@ -96,6 +98,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/admin/FinishedResultsPageController', 'controller/admin/TournamentConductHistoryController',
     'controller/admin/TournamentAuditExportController',
     'results/ResultExportController', 'results/ResultReport$Preview',
+    'controller/AdminMetricsController',
     'controller/test/DataExportController',
 )}
 

@@ -1,68 +1,20 @@
-# API: Метрики администратора — `/api/admin`
+# API административных метрик почты
 
-**Контроллер:** `AdminMetricsController`  
-**Назначение:** Эндпоинты для мониторинга статистики email-рассылок. Используется дашбордом Grafana и при ручной диагностике.
-
----
+`AdminMetricsController` в `padel-web` обслуживает диагностику рассылок. Оба GET требуют входа и роли `SUPER_ADMIN` или `ORGANIZER`. Bootstrap предоставляет снимок текущих показателей и публикует метрики Micrometer.
 
 ## GET `/api/admin/email-stats`
 
-**Аутентификация:** `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")` (сверено с кодом 2026-10-16).
-
-Аннотирован `@Timed` и `@Counted` — метрики времени и числа обращений уходят в Prometheus.
-
-### Алгоритм
-
-Делегирует в `EmailMetricsService.getEmailStats()` и возвращает агрегат.
-
-### Контракт
-
-**Response 200 OK** `Map<String, Object>`:
-```json
-{
-  "dailyCount":      42,
-  "dailyLimit":      300,
-  "totalSent":       1250,
-  "sentByType": {
-    "BIENVENIDA":             10,
-    "CONFIRMACION":           8,
-    "TOURNAMENT_CONFIRMATION": 15,
-    "VACANCY_INVITATION":     5,
-    "RECUPERAR_PASSWORD":     4
-  },
-  "totalErrors":     2,
-  "totalRejected":   1
-}
-```
-
-(точная структура зависит от `EmailMetricsService.getEmailStats()` — нужно сверить с реализацией)
-
-### Замечания (ревью)
-
-> **[SECURITY — закрыто, сверено с кодом 2026-10-16]** `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")`. Исходное замечание: Нет авторизации. Статистика email-рассылок (типы писем, счётчики) доступна без аутентификации. Нужен `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")`.
-
----
+Возвращает сводку действующих показателей. Остаток квоты ограничен снизу нулём. Запрос регистрирует таймер `admin.email.stats.time`, счётчик `admin.email.stats.access` и счётчик `admin.email.stats.access.by.result` с тегом `result=ResponseEntity`.
 
 ## GET `/api/admin/email-daily-count`
 
-**Аутентификация:** `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")` (сверено с кодом 2026-10-16).
+Возвращает дневной счётчик с проверкой смены даты. После превышения лимита `remainingQuota` отрицателен. Запрос регистрирует таймер `admin.email.daily.count.time`.
 
-Аннотирован `@Timed`.
+## Поля успешного ответа
 
-### Контракт
-
-**Response 200 OK** `Map<String, Object>`:
-```json
-{
-  "dailyCount":        42,
-  "dailyLimit":        300,
-  "remainingQuota":    258,
-  "usagePercentage":   14.0
-}
-```
-
-### Замечания (ревью)
-
-> **[SECURITY — закрыто, сверено с кодом 2026-10-16]** `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")`. Исходное замечание: Нет авторизации — аналогично выше.
-
-> **[закрыто, сверено с кодом 2026-10-16]** `calculateUsagePercentage` возвращает 0 при `limit <= 0`.
+| Поле | Тип и назначение |
+|---|---|
+| `dailyCount` | Целое число попыток отправки |
+| `dailyLimit` | Дневной лимит отправки |
+| `remainingQuota` | Остаток относительно дневного лимита |
+| `usagePercentage` | Процент использования лимита. При неположительном лимите равен нулю |
