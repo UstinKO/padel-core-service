@@ -11,6 +11,7 @@ LEGACY = 'com/padle/core/padelcoreservice/'
 TEMPLATES = {
     'templates/clubs/list.html',
     'templates/clubs/view.html',
+    'templates/community/asado.html',
     'templates/legal/terminos.html',
     'templates/legal/privacidad.html',
     'templates/legal/cookies.html',
@@ -22,6 +23,7 @@ TEMPLATES = {
 }
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
+    'community/AsadoPageController',
     'legal/LegalController',
     'consent/CookieController',
     'mobile/MobileAppViewController',
@@ -55,6 +57,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'marketing/QrRequestPolicy', 'marketing/QrStats', 'marketing/QrStats$Day',
     'marketing/QrSummary', 'marketing/RebyQrActions',
     'consent/MarketingConsentRevocation',
+    'community/AsadoPageAccess', 'community/AsadoPageAccess$Participant', 'community/AsadoPageAccess$Event',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
     'discovery/PublicTournamentController$ApiError', 'discovery/TournamentSchedule',
     'calendar/TournamentCalendarController$CalendarError', 'calendar/TournamentCalendarController$CalendarLinks',
@@ -90,6 +93,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/view/LegalController',
+    'controller/AsadoPageController',
     'controller/api/CookieController',
     'controller/view/MobileAppViewController',
     'controller/view/MarketingRedirectController', 'controller/view/RebyQrController',
