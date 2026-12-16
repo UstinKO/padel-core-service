@@ -21,8 +21,8 @@ final class GuestPartnerNotice {
                         bookedBy, mainPlayerId, eventName, kind));
     }
 
-    static void forward(EmailService email, String guestName, Recipient recipient,
-                        Long bookedBy, Long mainPlayerId, String eventName, Kind kind) {
+    private static void forward(EmailService email, String guestName, Recipient recipient,
+                                Long bookedBy, Long mainPlayerId, String eventName, Kind kind) {
         var bookerId = Optional.ofNullable(bookedBy).orElse(mainPlayerId);
         if (Objects.equals(bookerId, recipient.id()) && recipient.active() && !recipient.guest()
                 && recipient.email() != null && !recipient.email().isBlank()) {
@@ -31,5 +31,5 @@ final class GuestPartnerNotice {
         }
     }
 
-    record Recipient(Long id, boolean active, boolean guest, String email, Locale locale) {}
+    private record Recipient(Long id, boolean active, boolean guest, String email, Locale locale) {}
 }

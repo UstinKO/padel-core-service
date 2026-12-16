@@ -44,6 +44,7 @@ import com.padle.core.persistence.clubs.ClubRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1550,6 +1551,47 @@ class RegistrationCancellationIntegrationTest {
         assertThat(registrations.findById(reserve.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(cancellationHistory.forPlayer(confirmed.getPlayer().getId(),List.of(tournament.getId()))).isEmpty();
         verifyNoInteractions(email);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = GuestPartnerNotice.Kind.class, names = {"CONFIRMED", "CANCELLED", "WAITLIST"})
+    void guestPartnerNoticeUsesBookersLocaleAndRequiresCommit(GuestPartnerNotice.Kind kind) {
+        var tournament = tournament(2);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var initialStatus = kind == GuestPartnerNotice.Kind.CONFIRMED
+                ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
+        var booker = registration(tournament, initialStatus);
+        var guest = registration(tournament, initialStatus);
+        booker.getPlayer().setPreferredLocale("ru");
+        guest.getPlayer().setEmail(UUID.randomUUID() + "@1padel.guest");
+        pair(booker, guest);
+        if (kind != GuestPartnerNotice.Kind.WAITLIST) {
+            guest.setPairBookedBy(booker.getPlayer().getId());
+        }
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var tournamentId = tournament.getId();
+        var bookerId = booker.getPlayer().getId();
+        Runnable changeStatus = switch (kind) {
+            case CONFIRMED -> () -> service.moveToMain(tournamentId, bookerId, rosterAdmin());
+            case CANCELLED -> () -> service.cancelPairRegistration(tournamentId, bookerId, "No puedo asistir");
+            case WAITLIST -> () -> service.moveToWaitlist(tournamentId, bookerId, rosterAdmin());
+            default -> throw new IllegalArgumentException(kind.name());
+        };
+        TestTransaction.start();
+        changeStatus.run();
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        verify(email, never()).sendGuestPartnerNotice(any(), any(), any(), any(), any());
+
+        TestTransaction.start();
+        changeStatus.run();
+        verify(email, never()).sendGuestPartnerNotice(any(), any(), any(), any(), any());
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        verify(email).sendGuestPartnerNotice(booker.getPlayer().getEmail(), guest.getPlayer().getNombreCompleto(),
+                tournament.getNombre(), kind, Locale.forLanguageTag("ru"));
     }
 
     @Test
