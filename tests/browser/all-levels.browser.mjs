@@ -25,6 +25,17 @@ async function checkOption(page,lang) {
     assert.equal(await options.innerText(),labels[lang]);
     assert.equal(await options.evaluate(option=>!option.disabled && !option.hidden),true);
 }
+async function checkTeamAvailability(page) {
+    const status=page.locator('[data-team-playoff-availability]');
+    await status.waitFor({state:'visible'});
+    const expected=await page.evaluate(()=>t(TournamentAvailability.labelKey(
+        TournamentAvailability.getStatus(window.tournament))));
+    assert.equal(await status.innerText(),expected);
+    assert.equal(await page.locator('.spots-number').count(),0);
+    assert.equal(await page.locator('.info-item:has(.fa-user-check)').count(),0);
+    const rosterTitle=page.locator('.tournament-roster .info-card-title');
+    if(await rosterTitle.count()) assert.equal(/\(\d+\/\d+\)/.test(await rosterTitle.innerText()),false);
+}
 async function save(page) {
     const invalid=await page.locator('#tournamentForm').evaluate(form=>[...form.elements]
         .filter(el=>el.willValidate && !el.validity.valid).map(el=>({id:el.id,message:el.validationMessage})));
@@ -124,6 +135,8 @@ try {
                     assert.equal((await page.title()).includes('TODOS'),false);
                     const share = new URL(await page.locator('#shareTelegram').getAttribute('href'));
                     assert.equal(share.searchParams.get('text').includes(labels[lang]),true);
+                    if(type==='AMERICANO_TEAMS') await checkTeamAvailability(page);
+                    else assert.equal(await page.locator('.spots-number').count(),1);
                 }
                 report.push({type,gender,id,checks:'create, persist, public RU ES EN'});
             }
@@ -139,6 +152,8 @@ try {
             await go(page,`/admin/tournaments/${account.events[0]}/edit`,lang);
             await checkOption(page,lang);
             await page.locator('#categoriaNivel').screenshot({path:resolve(output,`level-${account.role}-${lang}-${width}.png`)});
+            await go(page,`/torneo/${account.events[2]}`,lang);
+            await checkTeamAvailability(page);
         }
         if(account.role!=='SUPER_ADMIN') {
             const response=await page.request.get(new URL(`/admin/tournaments/${fixture.accounts[0].events[0]}/edit`,base).href,
