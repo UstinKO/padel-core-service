@@ -1,7 +1,7 @@
-package com.padle.core.padelcoreservice.telegram;
+package com.padle.core.web.telegram;
 
-import com.padle.core.application.telegram.TelegramCampaignStore.TextVersions;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.Candidate;
+import com.padle.core.web.telegram.TelegramAudienceModels.Selection;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.OffsetDateTime;
@@ -18,12 +18,6 @@ public final class CampaignModels {
             en = Objects.requireNonNullElse(en, "");
         }
         public static Texts empty() { return new Texts("", "", ""); }
-        static Texts fromStored(TextVersions versions) {
-            return new Texts(versions.es(), versions.ru(), versions.en());
-        }
-        TextVersions toStored() {
-            return new TextVersions(es, ru, en);
-        }
         public boolean localized() { return !es.isBlank() || !ru.isBlank() || !en.isBlank(); }
         public String forLanguage(String language) {
             return switch (language) { case "ru" -> ru; case "en" -> en; default -> es; };
@@ -40,4 +34,6 @@ public final class CampaignModels {
     public record Recipient(long playerId, String name, String state, String reason, int attempt, String language, String text) {}
     public record View(UUID id, Long tournamentId, String author, String text, String kind, String state,
                        OffsetDateTime createdAt, List<Recipient> recipients, boolean canConfirm, boolean canRetry, Texts texts) {}
+    public record LanguageCount(String language, long count) {}
+    public record Translated(String sourceLanguage, Texts texts, List<LanguageCount> languages) {}
 }

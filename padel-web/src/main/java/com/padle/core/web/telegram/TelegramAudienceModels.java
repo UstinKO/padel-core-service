@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.telegram;
+package com.padle.core.web.telegram;
 
 import com.padle.core.application.tournament.Nivel;
 import jakarta.validation.constraints.*;
