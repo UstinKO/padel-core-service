@@ -18,5 +18,4 @@ public record ResultReport(Event tournament, List<Participant> participants, Lis
                        Long team2Id, String team2Players, String team2Names,
                        Integer score1, Integer score2, String scoreUnit, String sets,
                        String winnerPlayers, String status, String technicalResult) {}
-    public record Preview(boolean preliminary, int participants, int matches, List<String> warnings) {}
 }
