@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.view;
+package com.padle.core.web.mobile;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
