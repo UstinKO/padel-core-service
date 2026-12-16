@@ -877,7 +877,7 @@ AwardService/AwardStore в application/community; JdbcAwardStore и v1.103 в pe
 verify-candidate.yml передаёт пакет/суммы из единственного полного режима.
 [Правила](../docs/weekly-releases.md#историческая-структура-кандидата).
 
-Телевизионный снимок Team Playoff: `TelevisionService` объединяет `PublicLiveService` и `TeamPlayoffOpponentSources` в одной read-only транзакции. `TelevisionController` — GET `/api/public/events/{eventId}/television`; `TelevisionViewController` — GET `/tournaments/team-playoff/{eventId}/tv` с безопасным возвратом к результатам до установки UI. Маппинг категории/пола — `TelevisionMapper`, права — `PublicLiveAccess`. [Контракт](../docs/endpoints/americano.md).
+Телевизионный снимок Team Playoff: `TelevisionController` и `TelevisionViewController` в `padel-web` обслуживают GET `/api/public/events/{eventId}/television` и GET `/tournaments/team-playoff/{eventId}/tv` через порт `Television`. Модели снимка и сетки, маппинг категории и пола и шаблон `tournaments/team-playoff/tv.html` находятся в `padel-web`. Bootstrap реализует порт в `TelevisionService`, где проверяет доступ через `PublicLiveReadAccess` и собирает данные `PublicLive` и `TeamPlayoffOpponentSources` в одной read-only транзакции REPEATABLE_READ. [Контракт](../docs/endpoints/americano.md).
 
 Телевизионный UI Team Playoff — `tournaments/team-playoff/tv.html`, `television.js` / CSS. Кнопки на `tournament-details` и публичных результатах; общие `playoff-opponents :: labels` и PlayoffBracket, отдельные настройки вида TV. Поллинг 10 секунд, каждый раздел целиком без страниц и прокрутки, клавиатура/пульт, последнее состояние при потере сети. [Инструкция и границы](../docs/television-mode.md). Приёмка `TelevisionBrowserTest` входит в существующую browser-playoff.
 

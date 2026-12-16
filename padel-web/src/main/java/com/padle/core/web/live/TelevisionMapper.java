@@ -1,8 +1,8 @@
-package com.padle.core.padelcoreservice.mapper;
+package com.padle.core.web.live;
 
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources;
+import com.padle.core.web.live.PlayoffOpponentSources;
 import com.padle.core.web.live.PublicLiveDtos.Playoff;
-import com.padle.core.padelcoreservice.dto.live.TelevisionSnapshot;
+import com.padle.core.web.live.TelevisionSnapshot;
 import com.padle.core.application.tournament.TournamentCard;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

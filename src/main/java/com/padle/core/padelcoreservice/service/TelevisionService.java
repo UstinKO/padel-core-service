@@ -3,8 +3,6 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.padelcoreservice.dto.live.TelevisionSnapshot;
-import com.padle.core.padelcoreservice.mapper.TelevisionMapper;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffOpponentSources;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import com.padle.core.web.event.PublicEventResponse.Format;
@@ -14,6 +12,9 @@ import com.padle.core.web.live.PublicLiveDtos.Playoff;
 import com.padle.core.web.live.PublicLiveException;
 import com.padle.core.web.live.PublicLiveReadAccess;
 import com.padle.core.web.live.PublicLiveSnapshot;
+import com.padle.core.web.live.Television;
+import com.padle.core.web.live.TelevisionMapper;
+import com.padle.core.web.live.TelevisionSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,7 +26,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class TelevisionService {
+public class TelevisionService implements Television {
     private final PublicLiveReadAccess access;
     private final PublicLive live;
     private final TeamPlayoffService playoffs;
@@ -34,6 +35,7 @@ public class TelevisionService {
     private final TeamPlayoffReads matches;
     private final TournamentCardStore events;
 
+    @Override
     @Timed(name = "public.television.time", tags = {"operation=snapshot"})
     public TelevisionSnapshot snapshot(long eventId) {
         access.readable(eventId);

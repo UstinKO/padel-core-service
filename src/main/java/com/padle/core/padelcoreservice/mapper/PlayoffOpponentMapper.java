@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Source;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Team;
+import com.padle.core.web.live.PlayoffOpponentSources.Source;
+import com.padle.core.web.live.PlayoffOpponentSources.Team;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.OpponentMatch;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.OpponentTeam;
 import org.mapstruct.Mapper;

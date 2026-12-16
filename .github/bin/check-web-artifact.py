@@ -8,7 +8,11 @@ import zipfile
 
 PACKAGE = 'com/padle/core/web/'
 LEGACY = 'com/padle/core/padelcoreservice/'
-TEMPLATES = {'templates/clubs/list.html', 'templates/clubs/view.html'}
+TEMPLATES = {
+    'templates/clubs/list.html',
+    'templates/clubs/view.html',
+    'templates/tournaments/team-playoff/tv.html',
+}
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
@@ -17,6 +21,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
+    'live/TelevisionController', 'live/TelevisionViewController',
     'admin/PaymentReceiptController',
     'admin/AdditionalPointsController', 'admin/FinishedResultsController',
     'admin/FinishedResultsPageController', 'admin/TournamentConductHistoryController',
@@ -30,6 +35,8 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
+    'live/Television', 'live/TelevisionSnapshot', 'live/TelevisionMapper', 'live/TelevisionMapperImpl',
+    'live/PlayoffOpponentSources', 'live/PlayoffOpponentSources$Waiting',
     'admin/PaymentReceiptController$AcceptRequest', 'admin/PaymentReceiptController$RejectRequest',
     'admin/PaymentReceiptActions',
     'admin/AdditionalPointsActions$Editor', 'admin/AdditionalPointsActions$Change',
@@ -50,6 +57,9 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
     'exception/PublicDiscoveryException', 'controller/api/PublicLiveController',
     'security/PublicLiveChannelInterceptor', 'dto/live/PublicLiveSnapshot', 'dto/live/PublicLiveDtos',
+    'controller/api/TelevisionController', 'controller/view/americano/TelevisionViewController',
+    'dto/live/TelevisionSnapshot', 'dto/americano/PlayoffOpponentSources',
+    'mapper/TelevisionMapper', 'mapper/TelevisionMapperImpl',
     'exception/PublicLiveException', 'dto/KingOfCourtInitializationDTO', 'dto/MatchResultRequest',
     'controller/api/PaymentReceiptController', 'receipts/ReceiptModels',
     'controller/admin/AdditionalPointsController', 'controller/admin/FinishedResultsController',
@@ -86,4 +96,4 @@ if __name__ == '__main__':
     parser.add_argument('--jar', type=Path,
                         default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
     check(parser.parse_args().jar)
-    print('web-artifact: один модуль, контроллеры и модели Java 17, шаблоны клубов')
+    print('web-artifact: один модуль, контроллеры и модели Java 17, шаблоны клубов и TV')
