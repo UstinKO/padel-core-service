@@ -84,6 +84,7 @@ public class TournamentService {
     private final TournamentRegistrationRepository registrationRepository;
     private final TournamentMapper tournamentMapper;
     private final TournamentRegistrationMapper registrationMapper;
+    private final RegistrationSnapshotMapper registrationSnapshots;
     private final InternalClubReadPort clubReads;
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
@@ -411,7 +412,7 @@ public class TournamentService {
     private void sendWaitlistAutoConfirmEmail(TournamentRegistration registration, Tournament tournament) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CONFIRMED);
+            sendGuestPartnerNotice(registration, tournament.getNombre(), GuestPartnerNotice.Kind.CONFIRMED);
             return;
         }
         try {
@@ -438,7 +439,7 @@ public class TournamentService {
                                                 PairTermsService.Cancellation quote) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.CANCELLED);
+            sendGuestPartnerNotice(registration, tournament.getNombre(), GuestPartnerNotice.Kind.CANCELLED);
             return;
         }
         try {
@@ -464,7 +465,7 @@ public class TournamentService {
     private void sendMovedToReserveEmail(TournamentRegistration registration, Tournament tournament) {
         PlayerPadel player = registration.getPlayer();
         if (player.isGuestAccount()) {
-            LegacyGuestPartnerNotice.forward(emailService, registration, tournament.getNombre(), GuestPartnerNotice.Kind.WAITLIST);
+            sendGuestPartnerNotice(registration, tournament.getNombre(), GuestPartnerNotice.Kind.WAITLIST);
             return;
         }
         try {
@@ -485,6 +486,12 @@ public class TournamentService {
         } catch (Exception e) {
             log.error("Error sending moved-to-reserve email: {}", e.getMessage(), e);
         }
+    }
+
+    private void sendGuestPartnerNotice(TournamentRegistration registration, String eventName, GuestPartnerNotice.Kind kind) {
+        var snapshot = registrationSnapshots.toView(registration);
+        GuestPartnerNotice.forward(emailService, snapshot.player(), snapshot.partner(),
+                snapshot.pairBookedBy(), snapshot.mainPlayerId(), eventName, kind);
     }
 
     // ==================== Остальные методы без изменений ====================

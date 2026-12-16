@@ -42,6 +42,8 @@
 
 Позднее [LFPT-2012](../../specs/features/LFPT-2012-player-email-confirmation-boundary.md) сняла обе зависимости `LegacyPlayerMapper` от `PlayerPadel`. Актуальный перечень проверяет [реестр](../../.github/bin/persistence-bridges.txt).
 
+[LFPT-2013](../../specs/features/LFPT-2013-guest-partner-notice-boundary.md) сняла две зависимости адаптера `LegacyGuestPartnerNotice` от типов хранения.
+
 ## Проверка границы
 
 `storage_bytecode.py` перечисляет классы `BOOT-INF/classes`, распознаёт типы полей, методов, сигнатур и вложенных классов, учитывает наследников репозиториев и SQL в строковых константах. `check-persistence-artifact.py` требует точного совпадения пар с реестром. Лишняя и исчезнувшая ссылки вызывают разные ошибки. Контроллеры с прямой ссылкой на хранилище отклоняются независимо от реестра.

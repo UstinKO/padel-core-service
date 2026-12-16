@@ -62,14 +62,15 @@ class TournamentServiceStatusChangeNotificationTest {
     private void initService() {
         var cards = mock(TournamentCardStore.class);
         lenient().when(cards.lock(1L)).thenAnswer(call -> Optional.of(TournamentStorageMapper.INSTANCE.snapshot(tournament)));
+        var registrationSnapshots = new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl());
         var registrations = new JpaTournamentRegistrations(tournamentRepository, registrationRepository,
-                null, new RegistrationSnapshotMapperImpl(new PlayerProfileMapperImpl()), null);
+                null, registrationSnapshots, null);
         var cancellations = new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                 registrations, null, null, null, null);
         var individual = new IndividualRegistrationService(cards, registrations, new IndividualRegistrationCommand(registrations),
                 null, clubReads, null,
                 cancellations, emailService, null, mock(CanchaRegistrationPrices.class));
-        service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null,
+        service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null, registrationSnapshots,
                 clubReads, emailService, mock(TournamentAccessService.class), null, null, null,
                 pairTerms,
                 mock(ParticipationRequests.class), null, cards, registrations, individual, null, null);
