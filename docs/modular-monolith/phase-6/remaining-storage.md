@@ -257,7 +257,7 @@ Bootstrap владеет загрузкой файлов, объединение
 
 Порт `results.AdminXlsxExportSource` в `padel-application` возвращает упорядоченные столбцы и типизированные значения строк. `results.JdbcAdminXlsxExportSource` в `padel-persistence` выполняет запросы девятнадцати наборов данных и преобразует значения JDBC перед передачей строк.
 
-`DataExportController` в bootstrap проверяет роль SUPER_ADMIN и в одной транзакции только для чтения последовательно запрашивает данные. Контроллер формирует книгу, служебный лист и HTTP-вложение, сохраняя заголовки, типы ячеек и оформление листов. [HTTP-контракт](../../endpoints/view-controllers.md#dataexportcontroller--adminexport)
+`DataExportController` в `padel-web` проверяет роль SUPER_ADMIN и выдаёт HTTP-вложение. Через порт `AdminXlsxExport` он вызывает `AdminXlsxExportService` в bootstrap. Сервис в одной транзакции только для чтения запрашивает данные листов, формирует книгу и записывает её в выходной поток. [HTTP-контракт](../../endpoints/view-controllers.md#dataexportcontroller--adminexport)
 
 ## Профили при входе и объединении
 
