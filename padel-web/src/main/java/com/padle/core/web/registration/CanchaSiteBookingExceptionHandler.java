@@ -1,8 +1,6 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.registration;
 
-import com.padle.core.padelcoreservice.exception.CanchaSiteBookingException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import lombok.RequiredArgsConstructor;
+import com.padle.core.web.registration.CanchaSiteBookingActions.RegistrationChanged;
 import org.springframework.context.MessageSource;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -17,9 +15,12 @@ import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = CanchaSiteBookingController.class)
-@RequiredArgsConstructor
 public class CanchaSiteBookingExceptionHandler {
     private final MessageSource messages;
+
+    public CanchaSiteBookingExceptionHandler(MessageSource messages) {
+        this.messages = messages;
+    }
 
     @ExceptionHandler(CanchaSiteBookingException.class)
     public ProblemDetail domain(CanchaSiteBookingException exception, Locale locale) {
@@ -33,8 +34,8 @@ public class CanchaSiteBookingExceptionHandler {
                 messages.getMessage("registration.pricing.unavailable", null, locale));
     }
 
-    @ExceptionHandler(TournamentRegistrationException.class)
-    public ProblemDetail registration(TournamentRegistrationException exception) {
+    @ExceptionHandler(RegistrationChanged.class)
+    public ProblemDetail registration(RegistrationChanged exception) {
         return problem(HttpStatus.CONFLICT, "CANCHA_BOOKING_CHANGED", exception.getMessage());
     }
 

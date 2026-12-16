@@ -22,6 +22,8 @@ import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
@@ -37,7 +39,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.padelcoreservice.exception.CanchaSiteBookingException;
+import com.padle.core.web.registration.CanchaSiteBookingException;
 import tools.jackson.databind.json.JsonMapper;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -521,6 +523,7 @@ class AllLevelsRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.configured").value(false)).andExpect(jsonPath("$.tariffs.length()").value(0L));
         bookingStore.configure(event.getId(), 1, new Configuration(2, CanchaBookingPricing.standardTariffs(), Offer.disabled()), 1, Instant.now());
         mvc.perform(get(siteUrl(event))).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.tariffs.length()").value(2L))
                 .andExpect(jsonPath("$.registrationPrices.length()").value(0L));
         var reviewed = siteBooking.review(event.getId(), target.getId(), CanchaBookingPricing.FIVE_HOURS);
@@ -536,6 +539,19 @@ class AllLevelsRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.registrationPrices[0].price.finalAmount").value(40000));
         mvc.perform(get("/players/booking-prices").param("playerId", other.getId().toString()).with(user(principal(target))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1L))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].price.tariffCode").value("FIVE_HOURS"));
+        String organizerUrl = "/api/admin/tournaments/" + event.getId() + "/booking-prices";
+        var administrator = Owner.builder().id(1L).email("admin@example.test").role(OwnerRole.SUPER_ADMIN).build();
+        var outsider = Owner.builder().id(-1L).email("outsider@example.test").role(OwnerRole.ORGANIZER).build();
+        mvc.perform(get(organizerUrl).accept("application/json").with(user(principal(target))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(organizerUrl).accept("application/json").with(user(outsider)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(organizerUrl).accept("application/json").with(user(administrator)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].registrationId").value(confirmed.registrationPrice().registrationId()))
                 .andExpect(jsonPath("$[0].price.tariffCode").value("FIVE_HOURS"));
     }
 
@@ -551,7 +567,9 @@ class AllLevelsRegistrationIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post(reviewUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
                         .content("{\"tariffCode\":\"STANDARD\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("CANCHA_BOOKING_INVALID"));
         var response = mvc.perform(post(reviewUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
                         .content("{\"tariffCode\":\"THREE_HOURS\",\"amount\":1,\"channel\":\"TELEGRAM\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.price.finalAmount").value(30000))
@@ -560,7 +578,9 @@ class AllLevelsRegistrationIntegrationTest {
         String confirmUrl = "/players/tournaments/" + event.getId() + "/booking-confirm";
         mvc.perform(post(confirmUrl).accept("application/json").with(user(principal(other))).with(csrf()).contentType("application/json")
                         .content("{\"token\":\"" + token + "\"}"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("CANCHA_BOOKING_CHANGED"));
         mvc.perform(post(confirmUrl).accept("application/json").with(user(principal(target))).with(csrf()).contentType("application/json")
                         .content("{\"token\":\"" + token + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.registrationPrice.price.finalAmount").value(30000));

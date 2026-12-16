@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.registration;
 
 import com.padle.core.application.registration.CanchaBookingPricing.Price;
 import com.padle.core.application.registration.RegistrationStatus;

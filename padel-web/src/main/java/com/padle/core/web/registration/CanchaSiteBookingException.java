@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.exception;
+package com.padle.core.web.registration;
 
 import org.springframework.http.HttpStatus;
 
