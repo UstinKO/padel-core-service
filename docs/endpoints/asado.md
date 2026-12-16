@@ -47,5 +47,7 @@ paymentMethod (TRANSFER/ON_SITE), unitPrice, amountPaid, total, outstanding, ove
 Форма предварительно заполняет Telegram из профиля, но не изменяет профиль. Количество включает гостей.
 Оплата на месте/перевод — предпочтение, получение денег отмечает организатор отдельно.
 Страницы имеют no-store/noindex и self-only CSP; API использует существующую CSRF-защиту.
-UI: `AsadoPageController`, `templates/community/asado.html`, `community-asado.js/css`.
-Постановка интерфейса: `specs/features/LFPT-1750-asado-web.md`.
+`AsadoPageController` и `templates/community/asado.html` находятся в `padel-web`.
+Адаптер bootstrap читает профиль, проверяет право управления событием и предоставляет данные для шаблона.
+Ресурсы `community-asado.js/css` загружаются по прежним адресам.
+[Постановка интерфейса](../../specs/done/LFPT-1750-asado-web.md)
