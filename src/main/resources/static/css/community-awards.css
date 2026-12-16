@@ -128,3 +128,5 @@
 .partners-actions .btn{white-space:normal;overflow-wrap:anywhere;text-align:center}
 @media(max-width:760px){.partners-section{padding:28px 0}.partners-panel{padding:24px}.partners-options{grid-template-columns:1fr}.partners-option{padding:20px}}
 @media(max-width:420px){.partners-panel{padding:22px 18px}.partners-actions{align-items:stretch;flex-direction:column}.partners-actions .btn{width:100%}.partners-actions p{max-width:none}}
+
+.asado-portion-prices{display:grid;gap:10px;margin:20px 0}.asado-portion-prices>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;border-radius:10px;background:#fff}.asado-portion-prices span{font-size:.875rem;line-height:1.5}.asado-portion-prices b{color:#6d259f;white-space:nowrap}
