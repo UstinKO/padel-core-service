@@ -1,15 +1,16 @@
-package com.padle.core.padelcoreservice.controller.test;
+package com.padle.core.web.testtournament;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.padle.core.application.testtournament.TestPlayerRegistrationCleanup;
 import com.padle.core.application.testtournament.TestTournamentPlayers;
 import com.padle.core.application.testtournament.TestTournamentPlayers.Player;
 import com.padle.core.application.testtournament.TestTournamentPlayers.PlayerInput;
 import com.padle.core.application.testtournament.TestTournamentPlayers.StorageFailure;
 import com.padle.core.application.testtournament.TestTournamentPlayers.TestPlayer;
-import com.padle.core.padelcoreservice.service.TournamentService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import com.padle.core.application.tournament.TournamentCardStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,14 +23,21 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.List;
 
-@Slf4j
 @RestController
 @RequestMapping("/test/tournaments")
-@RequiredArgsConstructor
 public class TestTournamentPlayersController {
+    private static final Logger LOGGER = LoggerFactory.getLogger(TestTournamentPlayersController.class);
 
     private final TestTournamentPlayers players;
-    private final TournamentService tournaments;
+    private final TournamentCardStore tournaments;
+    private final TestPlayerRegistrationCleanup registrations;
+
+    public TestTournamentPlayersController(TestTournamentPlayers players, TournamentCardStore tournaments,
+                                           TestPlayerRegistrationCleanup registrations) {
+        this.players = players;
+        this.tournaments = tournaments;
+        this.registrations = registrations;
+    }
 
     @GetMapping("/available-players")
     public ResponseEntity<Response> getAvailablePlayers(@RequestParam(required = false) Long tournamentId) {
@@ -139,9 +147,9 @@ public class TestTournamentPlayersController {
 
     private void cancelRegistrations(long playerId) {
         try {
-            tournaments.cancelAllRegistrationsForPlayer(playerId);
+            registrations.cancelAllRegistrationsForPlayer(playerId);
         } catch (RuntimeException failure) {
-            log.warn("Не удалось отменить регистрации для игрока {}", playerId, failure);
+            LOGGER.warn("Не удалось отменить регистрации для игрока {}", playerId, failure);
         }
     }
 
@@ -166,7 +174,7 @@ public class TestTournamentPlayersController {
 
     @GetMapping("/available-pairs")
     public ResponseEntity<Response> getAvailablePairs(@RequestParam Long tournamentId) {
-        if (tournaments.getTournamentDtoById(tournamentId).isEmpty()) {
+        if (tournaments.find(tournamentId).isEmpty()) {
             return ResponseEntity.badRequest().body(new ErrorResponse(false, "Турнир не найден"));
         }
         try {
@@ -188,7 +196,7 @@ public class TestTournamentPlayersController {
     }
 
     private ResponseEntity<Response> failure(HttpStatus status, String prefix, StorageFailure failure, String context) {
-        log.error(context, failure);
+        LOGGER.error(context, failure);
         String message = prefix.isEmpty() ? failure.getMessage() : prefix + failure.getMessage();
         return ResponseEntity.status(status).body(new ErrorResponse(false, message));
     }

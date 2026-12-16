@@ -2050,6 +2050,54 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void testTournamentRosterAndPlayersKeepAdminAccessAndResponseShapes() throws Exception {
+        var admin = user("admin").roles("SUPER_ADMIN");
+        var organizer = user("organizer").roles("ORGANIZER");
+        var event = tournament(2);
+        String roster = "/test/tournaments/" + event.getId() + "/players";
+        String createPlayer = "/test/tournaments/create-test-player";
+
+        mvc.perform(get(roster).with(organizer).header("Accept", "application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(roster).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"isDoubles":false,"mainPlayers":[],"waitlistPlayers":[]}
+                        """))
+                .andExpect(jsonPath("$.pairs").doesNotHaveJsonPath());
+        mvc.perform(get("/test/tournaments/available-players").with(admin))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"success":true,"players":[],"count":0}
+                        """));
+
+        mvc.perform(post(createPlayer).with(organizer).with(csrf())
+                        .header("Accept", "application/json").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(createPlayer).with(admin).header("Accept", "application/json")
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(createPlayer).with(admin).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Имя и email обязательны"));
+
+        String email = UUID.randomUUID() + "@example.test";
+        var creation = mvc.perform(post(createPlayer).with(admin).with(csrf())
+                .contentType("application/json").content("""
+                        {"nombre":"Test","apellido":"Roster","email":"%s","telefono":""}
+                        """.formatted(email)));
+        var created = players.findByEmail(email).orElseThrow();
+        playerIds.add(created.getId());
+        creation.andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.id").value(created.getId()))
+                .andExpect(jsonPath("$.player.email").value(email));
+        assertThat(created.getNombreCompleto()).isEqualTo("Test Roster");
+    }
+
+    @Test
     void testTournamentBatchUsesCapacityAndClearOnlyDeletesMatchingTournamentAndPlayerIds() throws Exception {
         var event = tournament(1);
         var otherEvent = tournament(4);

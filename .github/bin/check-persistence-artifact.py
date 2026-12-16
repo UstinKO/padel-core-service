@@ -299,8 +299,10 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
     'rating/feedback/EloPilotFeedbackService'))
 TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name in (
-    'TestTournamentController', 'TestManualRegistrationController', 'TestTournamentPlayersController',
-    'TestTournamentRosterController', 'TestTournamentStatsResponse', 'TestRegistrationMessages'))
+    'TestTournamentController', 'TestManualRegistrationController',
+    'TestTournamentStatsResponse', 'TestRegistrationMessages'))
+TEST_TOOL_WEB_CLIENTS = tuple('com/padle/core/web/testtournament/' + name for name in (
+    'TestTournamentPlayersController', 'TestTournamentRosterController'))
 TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
                  b'admin_registration_requests_db')
 BOOTSTRAP_APPLICATION = CLASSES + WIRING[0] + '.class'
@@ -439,12 +441,27 @@ def check_monolith_assembly(app):
                 raise ValueError('Библиотека не должна содержать вторую точку запуска: ' + entry)
 
 
+def check_test_tool_clients(archive, clients):
+    names = archive.namelist()
+    for facade in clients:
+        if facade + '.class' not in names:
+            raise ValueError('В модуле отсутствует HTTP-адаптер тестовых турниров: ' + facade)
+    for name in names:
+        if name.endswith('.class') and name.removesuffix('.class').split('$', 1)[0] in clients:
+            code = archive.read(name)
+            if any(marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL):
+                raise ValueError('Тестовый инструмент обращается к БД в обход порта: ' + name)
+
+
 def check_archive(path, source):
     with zipfile.ZipFile(path) as app:
         check_monolith_assembly(app)
         names = app.namelist()
         libraries = [name for name in names if name.startswith(LIB) and name.endswith('.jar')]
         persistence = [name for name in libraries if name.startswith(LIB + 'padel-persistence-')]
+        web = next(name for name in libraries if name.startswith(LIB + 'padel-web-'))
+        with zipfile.ZipFile(io.BytesIO(app.read(web))) as library:
+            check_test_tool_clients(library, TEST_TOOL_WEB_CLIENTS)
         liquibase = [name for name in libraries if name.startswith(LIB + 'liquibase-core-')]
         jdbc_sessions = [name for name in libraries if name.startswith(LIB + 'spring-session-jdbc-')]
         if len(persistence) != 1 or len(liquibase) != 1 or len(jdbc_sessions) != 1:
@@ -569,14 +586,7 @@ def check_archive(path, source):
                     raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
                 if any(marker in code for marker in participation_types):
                     raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
-        for facade in TEST_TOOL_CLIENTS:
-            if facade + '.class' not in names:
-                raise ValueError('В bootstrap отсутствует HTTP-адаптер тестовых турниров: ' + facade)
-        for name in names:
-            if name.endswith('.class') and name.removesuffix('.class').split('$', 1)[0] in TEST_TOOL_CLIENTS:
-                code = app.read(name)
-                if any(marker in code for marker in DATABASE_TYPES + TEST_TOOL_SQL):
-                    raise ValueError('Тестовый инструмент обращается к БД в обход порта: ' + name)
+        check_test_tool_clients(app, TEST_TOOL_CLIENTS)
         for facade in STORAGE_CLIENTS:
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):

@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
 import com.padle.core.application.registration.CanchaBookingPricing.Quote;
+import com.padle.core.application.testtournament.TestPlayerRegistrationCleanup;
 import com.padle.core.application.tournament.TournamentAdministration;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.TournamentCard;
@@ -77,7 +78,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class TournamentService {
+public class TournamentService implements TestPlayerRegistrationCleanup {
 
     private final RegistrationCancellationService cancellations;
     private final TournamentRepository tournamentRepository;
@@ -789,6 +790,7 @@ public class TournamentService {
      * для турниров, где игрок занимал подтверждённое место.
      * Вызывается при деактивации или удалении игрока из системы.
      */
+    @Override
     @Transactional
     public void cancelAllRegistrationsForPlayer(Long playerId) {
         var tournamentIds = registrations.activeForPlayer(playerId).stream()
