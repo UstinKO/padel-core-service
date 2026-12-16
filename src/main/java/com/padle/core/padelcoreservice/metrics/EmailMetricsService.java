@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.metrics;
 
+import com.padle.core.web.admin.EmailMetricsRead.Snapshot;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.Getter;
@@ -113,12 +114,8 @@ public class EmailMetricsService {
         }
     }
 
-    public Map<String, Object> getEmailStats() {
-        Map<String, Object> stats = new ConcurrentHashMap<>();
-        stats.put("dailyCount", dailyCounter.get());
-        stats.put("dailyLimit", dailyLimit);
-        stats.put("remainingQuota", Math.max(0, dailyLimit - dailyCounter.get()));
-        stats.put("usagePercentage", calculateUsagePercentage(dailyCounter.get(), dailyLimit));
-        return stats;
+    public Snapshot getEmailStats() {
+        return new Snapshot(dailyCounter.get(), dailyLimit, Math.max(0, dailyLimit - dailyCounter.get()),
+                calculateUsagePercentage(dailyCounter.get(), dailyLimit));
     }
 }
