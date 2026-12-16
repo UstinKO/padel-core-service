@@ -8,8 +8,9 @@
 | GET | `/api/admin/community/asado` | Организатор связанного турнира: реестр и итоги |
 | PUT | `/api/admin/community/asado/{playerId}/payment` | Организатор + CSRF: amount, version |
 
-`AsadoController` получает личность через `AccountService`; `AsadoAdminController` использует
-`TournamentAccessService.assertCanManageTournament`. Ответы no-store. Роли не заменяют проверку владения событием.
+`AsadoController`, `AsadoAdminController` и их HTTP-модели находятся в `padel-web`. Общий адаптер сообщества
+в bootstrap определяет игрока через `AccountService` и проверяет управление событием через
+`TournamentAccessService`. Ответы имеют `Cache-Control: no-store`. Роли дополнены проверкой прав на событие.
 
 GET участника возвращает settings (tournamentId, unitPrice, registrationOpen) и signup (null, если записи нет).
 PUT возвращает сохранённую заявку: tournamentId, playerId, name, telegram, telegramUrl, people,

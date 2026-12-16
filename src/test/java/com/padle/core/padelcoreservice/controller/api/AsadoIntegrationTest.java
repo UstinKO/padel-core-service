@@ -110,6 +110,10 @@ class AsadoIntegrationTest {
                 .with(user(owner(ORGANIZER))).with(csrf()).contentType("application/json")
                 .content("{\"amount\":40000,\"version\":1}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.amountPaid").value(40000));
+        assertThat(jdbc.queryForObject("""
+                SELECT actor_id FROM community_asado_change
+                WHERE tournament_id=? AND player_id=? AND version=2 AND organizer
+                """, Long.class, EVENT, player.getId())).isEqualTo(ORGANIZER);
         mvc.perform(put("/api/players/me/asado").with(playerUser(player)).with(csrf()).contentType("application/json")
                 .content(input("@valid_name", 1, 1))).andExpect(status().isConflict());
         mvc.perform(post("/api/players/me/asado/cancel").with(playerUser(player)).with(csrf()).contentType("application/json")

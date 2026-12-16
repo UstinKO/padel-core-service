@@ -1,7 +1,6 @@
-package com.padle.core.padelcoreservice.mapper;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.AsadoModels;
-import com.padle.core.padelcoreservice.dto.AsadoDtos;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

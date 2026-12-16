@@ -1,8 +1,7 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.*;
 import com.padle.core.application.community.AwardModels.*;
-import com.padle.core.padelcoreservice.service.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -18,19 +17,19 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AwardController {
     private final AwardService awards;
-    private final AccountService accounts;
+    private final CommunityAccess access;
     public record Choice(@Positive Long candidateId,@Min(0) long version,@Size(max=100) String guestCandidateKey) {}
     public record Suggestion(@NotBlank @Size(max=1500) String text) {}
     public record Receipt(long id) {}
     @ModelAttribute public void noStore(HttpServletResponse response) { response.setHeader("Cache-Control","no-store"); }
-    @GetMapping public Overview overview(Authentication auth) { return awards.overview(accounts.player(auth).id()); }
+    @GetMapping public Overview overview(Authentication auth) { return awards.overview(access.playerId(auth)); }
     @GetMapping("/{category}/candidates") public List<Candidate> search(Authentication auth,@PathVariable Category category,@RequestParam String q) {
-        return awards.search(accounts.player(auth).id(),category,q);
+        return awards.search(access.playerId(auth),category,q);
     }
     @PutMapping("/{category}") public Vote vote(Authentication auth,@PathVariable Category category,@Valid @RequestBody Choice input) {
-        return awards.vote(accounts.player(auth).id(),category,input.candidateId(),input.guestCandidateKey(),input.version());
+        return awards.vote(access.playerId(auth),category,input.candidateId(),input.guestCandidateKey(),input.version());
     }
     @PostMapping("/proposals") public Receipt propose(Authentication auth,@Valid @RequestBody Suggestion input) {
-        return new Receipt(awards.propose(accounts.player(auth).id(),input.text()));
+        return new Receipt(awards.propose(access.playerId(auth),input.text()));
     }
 }

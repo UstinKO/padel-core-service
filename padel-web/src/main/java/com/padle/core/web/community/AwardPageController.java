@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AwardPageController {
     private final AwardService awards;
-    private final AwardPageAccess access;
+    private final CommunityAccess access;
     @ModelAttribute public void protect(HttpServletResponse response) {
         response.setHeader("Cache-Control","no-store, no-transform");
         response.setHeader("Referrer-Policy","no-referrer");

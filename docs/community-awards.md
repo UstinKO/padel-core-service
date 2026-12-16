@@ -78,3 +78,6 @@ RU/ES/EN и клавиатура сохранены. [Интерфейс](../spe
 https://t.me/Evgeny_754, без входа на сайт и без автоматической отправки сообщения. Ссылка имеет target=_blank и rel=noopener noreferrer.
 Публичная ссылка для пересылки: /community/awards/2026?lang=ru#partners.
 Контракт: [LFPT-1871](../specs/features/LFPT-1871-year-end-partners.md).
+
+Контроллеры API наград и обработчик их ошибок находятся в `padel-web`. Bootstrap связывает
+их с текущим аккаунтом игрока и проверкой управления турниром.
