@@ -1977,8 +1977,19 @@ class RegistrationCancellationIntegrationTest {
         var guestRequest = requestFor(guest);
         var other = player();
         String link = "/participacion/" + guestRequest.getId();
+        mvc.perform(get(link))
+                .andExpect(redirectedUrl("/login?destination=%2Fparticipacion%2F" + guestRequest.getId()))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "same-origin"));
         mvc.perform(get(link).with(playerUser(booker.getPlayer())))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("participation-response"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "same-origin"));
+        mvc.perform(get(link).with(playerUser(other)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("waitlist-confirmation"))
+                .andExpect(model().attributeDoesNotExist("request"));
         mvc.perform(post(link).param("decision", "CONFIRM").with(playerUser(booker.getPlayer())))
                 .andExpect(redirectedUrl("/error/403"));
         assertThat(guestRequest.getStatus()).isEqualTo(ParticipationStatus.PENDING);

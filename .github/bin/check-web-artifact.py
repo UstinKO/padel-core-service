@@ -17,6 +17,7 @@ TEMPLATES = {
     'templates/tournaments/team-playoff/tv.html',
     'templates/waitlist-confirmation.html',
     'templates/reserve-cancel-confirm.html',
+    'templates/participation-response.html',
 }
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
@@ -29,6 +30,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'player/IndividualRegistrationController',
     'registration/WaitlistController', 'registration/ReserveActionController',
     'player/PlayerParticipationController',
+    'player/ParticipationLinkController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
     'live/PublicLiveController', 'live/PublicLiveChannelInterceptor', 'live/PublicLiveTopic',
@@ -57,6 +59,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
     'player/PlayerEventsController$Withdrawal', 'player/PlayerEventsController$ContactVisibility',
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
+    'player/ParticipationLinkActions', 'player/ParticipationLinkActions$Rejected',
     'registration/ReserveActions', 'registration/ReserveActions$Preview', 'registration/ReserveActions$Rejected',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
@@ -88,6 +91,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'service/calendar/CalendarEvent', 'service/calendar/CalendarEventWriter',
     'controller/api/PlayerEventsController', 'dto/PlayerEvents',
     'controller/api/ParticipationController', 'dto/ParticipationDtos$Review', 'dto/ParticipationDtos$RequestSummary',
+    'controller/ParticipationLinkController',
     'controller/WaitlistController', 'controller/ReserveActionController', 'dto/ReserveCancelPreviewDto',
     'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
