@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.test;
 
-import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.web.testtournament.RegistrationCancellationController;
+import com.padle.core.web.testtournament.TestRegistrationCancellation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,23 +20,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class RegistrationCancellationControllerTest {
-    private TournamentService service;
+    private TestRegistrationCancellation cancellation;
     private MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        service = mock(TournamentService.class);
+        cancellation = mock(TestRegistrationCancellation.class);
         var messages = new ResourceBundleMessageSource();
         messages.setBasename("i18n/messages");
         messages.setDefaultEncoding("UTF-8");
-        mvc = MockMvcBuilders.standaloneSetup(new RegistrationCancellationController(service, messages)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new RegistrationCancellationController(cancellation, messages)).build();
     }
 
     @ParameterizedTest
     @CsvSource({"ru,Не удалось отменить участие", "es,No se pudo cancelar la participación", "en,Unable to cancel participation"})
     void failureIsLocalizedAndDoesNotExposeDatabaseDetails(String language, String expected) throws Exception {
         doThrow(new DataIntegrityViolationException("DELETE SQL marketing_registrations_db_registration_id_fkey"))
-                .when(service).adminRemovePlayerRegistration(eq(1L), eq(2L), any());
+                .when(cancellation).cancel(eq(1L), eq(2L), isNull(), any());
         mvc.perform(post("/test/tournaments/1/remove-player/2").locale(Locale.forLanguageTag(language)))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.success").value(false))
@@ -50,6 +51,6 @@ class RegistrationCancellationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Участие отменено."));
-        verify(service).adminRemovePlayerRegistration(eq(1L), eq(2L), any());
+        verify(cancellation).cancel(eq(1L), eq(2L), isNull(), any());
     }
 }

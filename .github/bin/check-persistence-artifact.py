@@ -299,10 +299,10 @@ STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
     'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
     'rating/feedback/EloPilotFeedbackService'))
 TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name in (
-    'TestTournamentController', 'TestRegistrationMessages'))
+    'TestTournamentController', 'TestRegistrationMessages', 'TestRegistrationCancellationWebAdapter'))
 TEST_TOOL_WEB_CLIENTS = tuple('com/padle/core/web/testtournament/' + name for name in (
     'TestTournamentPlayersController', 'TestTournamentRosterController',
-    'TestManualRegistrationController', 'TestTournamentStatsResponse'))
+    'TestManualRegistrationController', 'TestTournamentStatsResponse', 'RegistrationCancellationController'))
 TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
                  b'admin_registration_requests_db')
 BOOTSTRAP_APPLICATION = CLASSES + WIRING[0] + '.class'

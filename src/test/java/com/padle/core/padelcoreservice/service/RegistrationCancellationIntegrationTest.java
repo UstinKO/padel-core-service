@@ -253,13 +253,25 @@ class RegistrationCancellationIntegrationTest {
         var event=tournament(2);var row=registration(event,RegistrationStatus.CONFIRMED);
         var owner=Owner.builder().id(9001L).role(OwnerRole.SUPER_ADMIN).build();
         String path="/test/tournaments/"+event.getId()+"/remove-player/"+row.getPlayer().getId();
+        mvc.perform(post(path).with(user(owner)).accept("application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).with(user("admin").roles("SUPER_ADMIN")).with(csrf())
+                        .header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("You do not have access to this registration."));
         mvc.perform(post(path).with(user(owner)).with(csrf()).param("comment","<script>private</script>"))
                 .andExpect(status().isBadRequest());
         assertThat(row.getIsActive()).isTrue();
         mvc.perform(post(path).with(user(owner)).with(csrf()).param("comment","Причина для участника"))
                 .andExpect(status().isOk());
-        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(),List.of(event.getId())).get(0).organizerComment())
-                .isEqualTo("Причина для участника");
+        var cancellation = cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId()));
+        assertThat(cancellation).singleElement().satisfies(entry -> {
+            assertThat(entry.organizerComment()).isEqualTo("Причина для участника");
+            assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.OWNER);
+            assertThat(jdbc.queryForObject("SELECT actor_id FROM registration_cancellations WHERE id = ?",
+                    Long.class, entry.eventId())).isEqualTo(owner.getId());
+        });
         assertThat(cancellationHistory.forPlayer(player().getId(),List.of(event.getId()))).isEmpty();
         mvc.perform(get("/api/public/events/"+event.getId())).andExpect(content().string(not(containsString("Причина для участника"))));
     }
