@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.test;
+package com.padle.core.web.testtournament;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -6,10 +6,9 @@ import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.testtournament.TestTournamentRosterReader;
 import com.padle.core.application.testtournament.TestTournamentRosterReader.ReadFailure;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.service.TournamentService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import com.padle.core.application.tournament.TournamentCardStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,18 +20,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-@Slf4j
 @RestController
 @RequestMapping("/test/tournaments")
-@RequiredArgsConstructor
 public class TestTournamentRosterController {
-    private final TournamentService tournamentService;
+    private static final Logger LOGGER = LoggerFactory.getLogger(TestTournamentRosterController.class);
+
+    private final TournamentCardStore tournaments;
     private final TestTournamentRosterReader rosterReader;
+
+    public TestTournamentRosterController(TournamentCardStore tournaments, TestTournamentRosterReader rosterReader) {
+        this.tournaments = tournaments;
+        this.rosterReader = rosterReader;
+    }
 
     @GetMapping("/{tournamentId}/players")
     public ResponseEntity<RosterResponse> getTournamentPlayers(@PathVariable Long tournamentId) {
-        boolean doubles = tournamentService.getTournamentDtoById(tournamentId)
-                .map(TournamentDto::getModalidad)
+        boolean doubles = tournaments.find(tournamentId)
+                .map(event -> event.fields().modalidad())
                 .filter(Modalidad.DOBLES::equals)
                 .isPresent();
         try {
@@ -43,11 +47,11 @@ public class TestTournamentRosterController {
             var waitlist = byWaitlist.get(true);
             var pairs = doubles ? main.stream().filter(player -> player.position() != null)
                     .collect(Collectors.groupingBy(PlayerResponse::position)) : Map.<Integer, List<PlayerResponse>>of();
-            log.info("Найдено игроков: основная группа {}, резерв {}", main.size(), waitlist.size());
+            LOGGER.info("Найдено игроков: основная группа {}, резерв {}", main.size(), waitlist.size());
             return ResponseEntity.ok(new RosterSuccess(true, main, waitlist, pairs, main.size(), waitlist.size(),
                     main.size() + waitlist.size(), doubles));
         } catch (ReadFailure failure) {
-            log.error("Ошибка при получении игроков турнира", failure);
+            LOGGER.error("Ошибка при получении игроков турнира", failure);
             return ResponseEntity.internalServerError().body(new Failure(false, "Ошибка: " + failure.getMessage()));
         }
     }
@@ -60,7 +64,7 @@ public class TestTournamentRosterController {
                     .toList();
             return new DebugSuccess(true, registrations, registrations.size());
         } catch (ReadFailure failure) {
-            log.error("Ошибка при отладке регистраций", failure);
+            LOGGER.error("Ошибка при отладке регистраций", failure);
             return new Failure(false, failure.getMessage());
         }
     }
