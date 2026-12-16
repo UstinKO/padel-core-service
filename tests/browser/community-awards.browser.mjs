@@ -209,7 +209,13 @@ try {
   assert.equal(await page.locator('#asado-register tr').count(),1);
   assert.equal(await page.locator('#asado-register tr td').nth(2).innerText(),'2');
   assert.equal(await page.locator('#asado-register tr td').nth(3).innerText(),'1');
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  await page.screenshot({path:`target/community-awards-qa/asado-admin-${lang}-${width}.png`,fullPage:true});
+  const asadoOverflow=await page.evaluate(()=>({
+   viewport:window.innerWidth,document:document.documentElement.scrollWidth,
+   outside:[...document.querySelectorAll('body *')].filter(element=>element.getBoundingClientRect().right>window.innerWidth+1)
+    .map(element=>({tag:element.tagName,id:element.id,className:element.className})).slice(0,15)
+  }));
+  assert.equal(asadoOverflow.document>asadoOverflow.viewport+1,false,JSON.stringify(asadoOverflow));
   await page.screenshot({path:`target/community-awards-qa/asado-admin-${lang}-${width}.png`,fullPage:true});
 
   await context.close();
