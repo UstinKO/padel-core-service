@@ -19,6 +19,7 @@ TEMPLATES = {
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'legal/LegalController',
+    'mobile/MobileAppViewController',
     'marketing/MarketingRedirectController', 'marketing/RebyQrController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
     'discovery/PublicTournamentController', 'calendar/TournamentCalendarController',
@@ -70,6 +71,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/view/LegalController',
+    'controller/view/MobileAppViewController',
     'controller/view/MarketingRedirectController', 'controller/view/RebyQrController',
     'service/marketing/QrRequestPolicy', 'service/marketing/QrStats', 'service/marketing/QrSummary',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
