@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.telegram;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.padle.core.padelcoreservice.config.TelegramTranslationProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.telegram.CampaignModels.Texts;
+import com.padle.core.web.telegram.CampaignModels.Texts;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

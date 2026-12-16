@@ -17,7 +17,6 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.mapper.OwnerPrincipalMapper;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.telegram.CampaignModels.Texts;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.ContactPreference;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,7 +70,7 @@ public class CampaignAudienceGuard {
     }
 
     public Optional<String> reason(Header campaign, StoredRecipient recipient) {
-        if (Texts.fromStored(campaign.texts()).localized() && recipient.text().isBlank()) {
+        if (CampaignTextSnapshots.fromStored(campaign.texts()).localized() && recipient.text().isBlank()) {
             return Optional.of("TRANSLATION_MISSING");
         }
         var owner = activeOwner(campaign.ownerId());

@@ -10,6 +10,8 @@ import com.padle.core.web.player.PlayerEventOverviewController;
 import com.padle.core.web.player.PlayerEventsController;
 import com.padle.core.web.player.PlayerProfileController;
 import com.padle.core.web.player.PlayerParticipationController;
+import com.padle.core.web.telegram.TelegramCampaignController;
+import com.padle.core.web.telegram.TelegramMessagePreviewController;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;

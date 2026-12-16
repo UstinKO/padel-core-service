@@ -11,8 +11,8 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
-import com.padle.core.padelcoreservice.telegram.CampaignModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.CampaignModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.stream.Stream;
@@ -55,10 +55,10 @@ public class TelegramCampaignService {
         String text = request.selection().text();
         result.recipients().forEach(candidate -> message(texts, text, candidate.language(), true));
         var creation = store.create(new NewCampaign(actor.getId(), actor.getFirstName() + " " + actor.getLastName(),
-                request.selection().tournamentId(), request.requestId(), hash, text, "MESSAGE", null, texts.toStored()));
+                request.selection().tournamentId(), request.requestId(), hash, text, "MESSAGE", null, CampaignTextSnapshots.toStored(texts)));
         var header = checkFingerprint(creation.header(), hash);
         if (creation.created()) {
-            var storedTexts = Texts.fromStored(header.texts());
+            var storedTexts = CampaignTextSnapshots.fromStored(header.texts());
             Stream.concat(result.recipients().stream(), result.unavailable().stream())
                     .forEach(candidate -> {
                         var connection = store.connection(candidate.playerId());
@@ -118,7 +118,7 @@ public class TelegramCampaignService {
         var unavailable = rows.stream().filter(row -> !row.state().equals("PENDING")).map(this::candidate).toList();
         boolean ready = header.state().equals("DRAFT") && header.expiresAt().isAfter(OffsetDateTime.now())
                 && guard.ready(header.tournamentId());
-        var texts = Texts.fromStored(header.texts());
+        var texts = CampaignTextSnapshots.fromStored(header.texts());
         boolean canTest = ready && guard.self(actor, header.tournamentId())
                 .flatMap(link -> audience.player(link.playerId()))
                 .filter(player -> !texts.localized() || !texts.forLanguage(player.locale().getLanguage()).isBlank())
@@ -166,7 +166,7 @@ public class TelegramCampaignService {
         var header = checkFingerprint(creation.header(), hash);
         if (creation.created()) {
             var player = audience.player(self.playerId()).orElseThrow();
-            var texts = Texts.fromStored(source.texts());
+            var texts = CampaignTextSnapshots.fromStored(source.texts());
             String text = message(texts, source.text(), player.locale().getLanguage(), true);
             store.add(header.id(), snapshot(mapper.candidate(player, Set.of(), Availability.AVAILABLE),
                     self, text, texts.localized()));
@@ -212,7 +212,7 @@ public class TelegramCampaignService {
 
     private View view(Owner actor, Header header) {
         boolean own = actor.getId() == header.ownerId();
-        var texts = Texts.fromStored(header.texts());
+        var texts = CampaignTextSnapshots.fromStored(header.texts());
         var rows = store.rows(header.id());
         var recipients = rows.stream().map(row -> new Recipient(row.playerId(), row.name(), row.state(), row.reason(), row.attempt(),
                 row.language(), row.text().isEmpty() && !texts.localized() ? header.text() : row.text())).toList();

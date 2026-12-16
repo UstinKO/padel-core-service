@@ -5,8 +5,11 @@ import com.google.common.cache.CacheBuilder;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
-import com.padle.core.padelcoreservice.telegram.CampaignModels.Texts;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.Selection;
+import com.padle.core.web.telegram.CampaignModels.LanguageCount;
+import com.padle.core.web.telegram.CampaignModels.Texts;
+import com.padle.core.web.telegram.CampaignModels.Translated;
+import com.padle.core.web.telegram.TelegramAudienceModels.Candidate;
+import com.padle.core.web.telegram.TelegramAudienceModels.Selection;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.annotation.Timed;
@@ -43,12 +46,9 @@ public class TelegramCampaignTranslationService {
         }
         var translation = translator.translate(selection.text());
         var counts = audience.recipients().stream().collect(Collectors.groupingBy(
-                TelegramAudienceModels.Candidate::language, Collectors.counting()));
+                Candidate::language, Collectors.counting()));
         var languages = counts.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(entry -> new LanguageCount(entry.getKey(), entry.getValue())).toList();
         return new Translated(translation.sourceLanguage(), translation.texts(), languages);
     }
-
-    public record LanguageCount(String language, long count) {}
-    public record Translated(String sourceLanguage, Texts texts, List<LanguageCount> languages) {}
 }

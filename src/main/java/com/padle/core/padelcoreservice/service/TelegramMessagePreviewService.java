@@ -12,7 +12,7 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import io.micrometer.core.annotation.Timed;
 import java.util.*;
