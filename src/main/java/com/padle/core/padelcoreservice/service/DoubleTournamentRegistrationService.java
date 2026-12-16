@@ -21,7 +21,7 @@ import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.annotation.TrackErrors;
 import com.padle.core.padelcoreservice.dto.LookingForPartnerDto;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
-import com.padle.core.padelcoreservice.dto.ReserveCancelPreviewDto;
+import com.padle.core.web.registration.ReserveActions.Preview;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
@@ -1032,7 +1032,7 @@ public class DoubleTournamentRegistrationService {
     }
 
     @Transactional(readOnly = true)
-    public ReserveCancelPreviewDto previewReserveCancellation(String token) {
+    public Preview previewReserveCancellation(String token) {
         PairRegistration reg = findEligibleReserveByToken(token);
         TournamentCard tournament = reg.getTournament();
         String dateStr = tournament.fields().fechaInicio().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
@@ -1040,7 +1040,7 @@ public class DoubleTournamentRegistrationService {
                         ? " " + tournament.fields().horaInicio().format(DateTimeFormatter.ofPattern("HH:mm"))
                         : "");
 
-        return new ReserveCancelPreviewDto(
+        return new Preview(
                 reg.getPlayer().getNombreCompleto(),
                 tournament.fields().nombre(),
                 dateStr,

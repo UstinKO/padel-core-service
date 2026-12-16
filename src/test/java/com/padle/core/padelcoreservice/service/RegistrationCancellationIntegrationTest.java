@@ -334,15 +334,46 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
-    void reserveLinkDoesNotInventAuthenticatedPlayerAndCannotCancelReactivatedRow() {
-        var event=tournament(2);event.setModalidad(Modalidad.DOBLES);
-        var row=registration(event,RegistrationStatus.WAITLIST);row.setPartnerActionToken("test-"+UUID.randomUUID());
-        registrations.saveAndFlush(row);String token=row.getPartnerActionToken();
-        doubles.cancelReserveByToken(token);doubles.cancelReserveByToken(token);
-        var entry=cancellationHistory.forPlayer(row.getPlayer().getId(),List.of(event.getId())).get(0);
-        assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.UNKNOWN);
-        row.invalidateActionTokens();row.setIsActive(true);row.setStatus(RegistrationStatus.WAITLIST);registrations.saveAndFlush(row);
-        assertThatThrownBy(()->doubles.cancelReserveByToken(token)).isInstanceOf(TournamentRegistrationException.class);
+    void reserveLinkDoesNotInventAuthenticatedPlayerAndCannotCancelReactivatedRow() throws Exception {
+        var event = tournament(2);
+        event.setModalidad(Modalidad.DOBLES);
+        var row = registration(event, RegistrationStatus.WAITLIST);
+        row.setPartnerActionToken("test-" + UUID.randomUUID());
+        registrations.saveAndFlush(row);
+        String token = row.getPartnerActionToken();
+        String cancelPath = "/reserva/accion/cancelar";
+
+        mvc.perform(get("/waitlist/confirm").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("waitlist-confirmation"))
+                .andExpect(model().attribute("type", "warning"));
+        mvc.perform(get("/reserva/accion/confirmar").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("type", "success"));
+        mvc.perform(get(cancelPath).param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("reserve-cancel-confirm"))
+                .andExpect(content().string(containsString(event.getNombre())));
+        mvc.perform(post(cancelPath).param("token", token).accept("application/json"))
+                .andExpect(status().isForbidden());
+        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId()))).isEmpty();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(cancelPath).param("token", token).with(csrf()))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/reserva/accion/resultado"))
+                    .andExpect(flash().attribute("type", "success"));
+        }
+        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId())))
+                .singleElement().satisfies(entry -> assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.UNKNOWN));
+
+        row.invalidateActionTokens();
+        row.setIsActive(true);
+        row.setStatus(RegistrationStatus.WAITLIST);
+        registrations.saveAndFlush(row);
+        mvc.perform(post(cancelPath).param("token", token).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("type", "error"));
     }
 
     @Test

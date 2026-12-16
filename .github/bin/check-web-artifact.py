@@ -15,6 +15,8 @@ TEMPLATES = {
     'templates/legal/privacidad.html',
     'templates/legal/cookies.html',
     'templates/tournaments/team-playoff/tv.html',
+    'templates/waitlist-confirmation.html',
+    'templates/reserve-cancel-confirm.html',
 }
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
@@ -23,6 +25,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
     'discovery/PublicTournamentController', 'calendar/TournamentCalendarController',
     'player/IndividualRegistrationController',
+    'registration/WaitlistController', 'registration/ReserveActionController',
     'player/PlayerParticipationController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
     'player/PlayerProfileController', 'player/PlayerProfileViewController', 'player/PlayerDashboardViewController',
@@ -50,6 +53,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
     'player/PlayerEventsController$Withdrawal', 'player/PlayerEventsController$ContactVisibility',
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
+    'registration/ReserveActions', 'registration/ReserveActions$Preview', 'registration/ReserveActions$Rejected',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
     'live/Television', 'live/TelevisionSnapshot', 'live/TelevisionMapper', 'live/TelevisionMapperImpl',
@@ -77,6 +81,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'service/calendar/CalendarEvent', 'service/calendar/CalendarEventWriter',
     'controller/api/PlayerEventsController', 'dto/PlayerEvents',
     'controller/api/ParticipationController', 'dto/ParticipationDtos$Review', 'dto/ParticipationDtos$RequestSummary',
+    'controller/WaitlistController', 'controller/ReserveActionController', 'dto/ReserveCancelPreviewDto',
     'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',
