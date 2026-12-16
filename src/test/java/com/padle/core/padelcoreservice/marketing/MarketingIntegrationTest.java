@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -315,6 +316,54 @@ class MarketingIntegrationTest {
         assertThat(report.export(payment.getRegistration().getTournament().getId())).doesNotContain("campaign1", "real_click_id");
         browser.setCookies(new Cookie("cookieConsent", "rejected"));
         assertThat(events(registration(RegistrationStatus.CONFIRMED).getId())).isEmpty();
+    }
+
+    @Test
+    void consentRoutesKeepCookieAttributesAndRequireCsrf() throws Exception {
+        mvc.perform(post("/api/cookies/accept")).andExpect(status().isForbidden());
+
+        assertConsentCookie(mvc.perform(post("/api/cookies/accept").with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string(""))
+                .andReturn().getResponse(), "cookieConsent", "accepted", false);
+
+        var customized = mvc.perform(post("/api/cookies/customize").secure(true).with(csrf())
+                        .param("analytics", "true").param("marketing", "true"))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(customized, "cookieConsent", "customized", true);
+        assertConsentCookie(customized, "analyticsConsent", "true", true);
+        assertConsentCookie(customized, "marketingConsent", "true", true);
+        assertThat(customized.getHeaders(HttpHeaders.SET_COOKIE))
+                .noneMatch(header -> header.startsWith("meta_visitor="));
+
+        var defaults = mvc.perform(post("/api/cookies/customize").secure(true).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(defaults, "analyticsConsent", "false", true);
+        assertConsentCookie(defaults, "marketingConsent", "false", true);
+        assertThat(defaults.getHeaders(HttpHeaders.SET_COOKIE))
+                .anySatisfy(header -> assertThat(header).startsWith("meta_visitor=;")
+                        .contains("Max-Age=0", "Secure", "HttpOnly", "SameSite=Lax"));
+
+        var rejected = mvc.perform(post("/api/cookies/reject").secure(true).with(csrf())
+                        .cookie(new Cookie("cookieConsent", "accepted"), new Cookie("meta_visitor", visitor.toString())))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(rejected, "cookieConsent", "rejected", true);
+        for (String revokedCookie : List.of("padel_attribution", "meta_visitor", "_fbp", "_fbc")) {
+            assertThat(rejected.getHeaders(HttpHeaders.SET_COOKIE))
+                    .anySatisfy(header -> assertThat(header).startsWith(revokedCookie + "=;")
+                            .contains("Max-Age=0", "Path=/", "Secure", "SameSite=Lax"));
+        }
+        assertThat(context.visitorId(browser)).isEmpty();
+    }
+
+    private void assertConsentCookie(MockHttpServletResponse response, String name, String value, boolean secure) {
+        assertThat(response.getCookie(name)).isNotNull().satisfies(cookie -> {
+            assertThat(cookie.getValue()).isEqualTo(value);
+            assertThat(cookie.getPath()).isEqualTo("/");
+            assertThat(cookie.getMaxAge()).isEqualTo(365 * 24 * 60 * 60);
+            assertThat(cookie.getSecure()).isEqualTo(secure);
+            assertThat(cookie.isHttpOnly()).isFalse();
+            assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
+        });
     }
 
     @Test
