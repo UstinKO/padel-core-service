@@ -17,6 +17,7 @@ TEMPLATES = {
     'templates/tournaments/team-playoff/tv.html',
     'templates/waitlist-confirmation.html',
     'templates/reserve-cancel-confirm.html',
+    'templates/accept-pair.html',
     'templates/participation-response.html',
 }
 ROUTES = {PACKAGE + path + '.class' for path in (
@@ -29,6 +30,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'discovery/PublicTournamentController', 'calendar/TournamentCalendarController',
     'player/IndividualRegistrationController',
     'registration/WaitlistController', 'registration/ReserveActionController',
+    'registration/PartnerRegistrationController',
     'player/PlayerParticipationController',
     'player/ParticipationLinkController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
@@ -62,6 +64,7 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
     'player/ParticipationLinkActions', 'player/ParticipationLinkActions$Rejected',
     'registration/ReserveActions', 'registration/ReserveActions$Preview', 'registration/ReserveActions$Rejected',
+    'registration/PartnerRegistrationLinks',
     'event/PublicEventResponse', 'spa/PublicPageMetadata', 'discovery/PublicDiscoveryException',
     'live/PublicLiveDtos', 'live/PublicLiveSnapshot', 'live/PublicLiveException',
     'live/Television', 'live/TelevisionSnapshot', 'live/TelevisionMapper', 'live/TelevisionMapperImpl',
@@ -98,6 +101,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/api/ParticipationController', 'dto/ParticipationDtos$Review', 'dto/ParticipationDtos$RequestSummary',
     'controller/ParticipationLinkController',
     'controller/WaitlistController', 'controller/ReserveActionController', 'dto/ReserveCancelPreviewDto',
+    'controller/PartnerRegistrationController',
     'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
     'dto/PublicTournamentDto', 'dto/calendar/PublicCalendarFeed', 'dto/calendar/PublicCalendarFilter',
     'dto/calendar/OrganizerOrganization', 'controller/api/PublicEventController', 'dto/PublicEventResponse',

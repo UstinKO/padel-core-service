@@ -1,8 +1,7 @@
-package com.padle.core.padelcoreservice.controller;
+package com.padle.core.web.registration;
 
-import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,17 +9,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
-@RequiredArgsConstructor
-@Slf4j
 public class PartnerRegistrationController {
 
-    private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
+    private static final Logger log = LoggerFactory.getLogger(PartnerRegistrationController.class);
+
+    private final PartnerRegistrationLinks links;
+
+    public PartnerRegistrationController(PartnerRegistrationLinks links) {
+        this.links = links;
+    }
 
     @GetMapping("/double-registration/complete")
     public String completePartnerRegistration(@RequestParam String token,
                                               RedirectAttributes redirectAttributes) {
         try {
-            doubleTournamentRegistrationService.confirmPartnerRegistration(token);
+            links.complete(token);
             redirectAttributes.addFlashAttribute("successMessage",
                     "¡Registro completado! Por favor confirma tu email para activar tu cuenta.");
         } catch (Exception e) {

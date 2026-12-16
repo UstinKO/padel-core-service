@@ -707,7 +707,7 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
-    void legacyPartnerInvitationCreatesOneGuestPairInReserve() {
+    void legacyPartnerInvitationCreatesOneGuestPairInReserve() throws Exception {
         var tournament = tournament(1);
         tournament.setModalidad(Modalidad.DOBLES);
         pair(registration(tournament, RegistrationStatus.CONFIRMED),
@@ -723,14 +723,17 @@ class RegistrationCancellationIntegrationTest {
         invited.setPartnerInvited(token, LocalDateTime.now().plusHours(1));
         registrations.flush();
 
-        var result = doubles.confirmPartnerRegistration(token);
+        mvc.perform(get("/double-registration/complete").param("token", token))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andExpect(flash().attribute("successMessage",
+                        "¡Registro completado! Por favor confirma tu email para activar tu cuenta."));
         registrations.flush();
         entities.clear();
 
         var current = registrations.findById(invited.getId()).orElseThrow();
         var partner = registrations.findByTournamentIdAndPlayerId(tournament.getId(), current.getPartner().getId()).orElseThrow();
-        assertThat(result.getId()).isEqualTo(current.getId());
-        assertThat(result.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(current.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(current.getPartnerRegistrationToken()).isNull();
         assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(partner.getPairBookingId()).isEqualTo(current.getPairBookingId());
@@ -739,6 +742,10 @@ class RegistrationCancellationIntegrationTest {
         assertThat(partner.getPlayer().isGuestAccount()).isTrue();
         assertThat(partner.getPlayer().isEmailConfirmado()).isFalse();
         assertThat(registrations.findByPartnerRegistrationToken(token)).isEmpty();
+        mvc.perform(get("/double-registration/complete").param("token", token))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andExpect(flash().attribute("errorMessage", "Error al completar el registro: Token inválido o expirado"));
     }
 
     @Test
@@ -831,6 +838,14 @@ class RegistrationCancellationIntegrationTest {
         target.setPartnerTokenExpiry(LocalDateTime.now().plusHours(1));
         target.setPairProposerRegId(proposer.getId());
         registrations.flush();
+
+        mvc.perform(get("/double-registration/accept-pair").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("accept-pair"))
+                .andExpect(model().attribute("token", token))
+                .andExpect(content().string(containsString("pairProposalToken")));
+        assertThat(proposer.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
+        assertThat(target.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
 
         var expected = capacity == 1 ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
         mvc.perform(post("/api/tournaments/double/accept-pair").param("token", token).with(csrf()))
