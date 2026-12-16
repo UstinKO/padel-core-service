@@ -87,6 +87,16 @@ class AwardIntegrationTest {
         mvc.perform(get("/api/players/me/awards").with(playerUser(voter)))
                 .andExpect(jsonPath("$.categories").doesNotExist()).andExpect(jsonPath("$.totals").doesNotExist());
         mvc.perform(get("/community/awards/2026")).andExpect(model().attributeDoesNotExist("results", "totals"));
+
+        var adminPage = "/admin/community/awards";
+        mvc.perform(get(adminPage).with(user(owner(ORGANIZER + 1, OwnerRole.ORGANIZER))))
+                .andExpect(status().isFound()).andExpect(redirectedUrl("/error/403"));
+        mvc.perform(get(adminPage).with(user(owner(ORGANIZER, OwnerRole.ORGANIZER))))
+                .andExpect(status().isOk()).andExpect(view().name("community/awards-admin"))
+                .andExpect(header().string("Cache-Control", "no-store, no-transform"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("X-Robots-Tag", "noindex, nofollow"))
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")));
     }
     @Test void resultsCountOnlyCurrentChoicesAndSeparateYearsCategoriesAndGuest() throws Exception {
         event();
