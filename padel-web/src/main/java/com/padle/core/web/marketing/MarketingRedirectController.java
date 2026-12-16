@@ -1,7 +1,8 @@
-package com.padle.core.padelcoreservice.controller.view;
+package com.padle.core.web.marketing;
 
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -9,9 +10,9 @@ import java.util.Map;
 
 // Короткие маркетинговые ссылки (календарь турниров, профиль Instagram).
 // Редирект на уровне приложения (не nginx), чтобы проходить обычный git-flow/деплой.
-@Slf4j
 @Controller
 public class MarketingRedirectController {
+    private static final Logger log = LoggerFactory.getLogger(MarketingRedirectController.class);
 
     private static final Map<String, String> SHORT_LINK_TARGETS = Map.ofEntries(
             Map.entry("/oct-tg", "https://1-padel.com/?utm_source=telegram&utm_medium=social&utm_campaign=calendar_october"),

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.marketing;
 
+import com.padle.core.web.marketing.QrRequestPolicy;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
