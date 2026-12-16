@@ -1,41 +1,40 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.calendar;
 
-import com.padle.core.padelcoreservice.service.calendar.CalendarEvent;
-import com.padle.core.padelcoreservice.service.calendar.CalendarEventWriter;
-import com.padle.core.padelcoreservice.service.calendar.TournamentCalendarService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
 import java.util.Set;
 
 @RestController
 @RequestMapping("/api/public/tournaments/{id}/calendar")
-@RequiredArgsConstructor
 public class TournamentCalendarController {
-    private final TournamentCalendarService calendarService;
+    private final TournamentCalendar calendar;
+
+    public TournamentCalendarController(TournamentCalendar calendar) {
+        this.calendar = calendar;
+    }
 
     @GetMapping
     public ResponseEntity<CalendarLinks> links(@PathVariable Long id, @RequestParam(required = false) String lang, Locale locale) {
-        CalendarEvent event = calendarService.getEvent(id, language(lang, locale));
+        CalendarEvent event = calendar.getEvent(id, language(lang, locale));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new CalendarLinks(CalendarEventWriter.googleUrl(event)));
     }
 
     @GetMapping("/google")
     public ResponseEntity<Void> google(@PathVariable Long id, @RequestParam(required = false) String lang, Locale locale) {
-        CalendarEvent event = calendarService.getEvent(id, language(lang, locale));
+        CalendarEvent event = calendar.getEvent(id, language(lang, locale));
         return ResponseEntity.status(302).cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.LOCATION, CalendarEventWriter.googleUrl(event)).build();
     }
@@ -43,7 +42,7 @@ public class TournamentCalendarController {
     @GetMapping(value = "/event.ics", produces = "text/calendar;charset=UTF-8")
     public ResponseEntity<byte[]> file(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean download,
                                        @RequestParam(required = false) String lang, Locale locale) {
-        CalendarEvent event = calendarService.getEvent(id, language(lang, locale));
+        CalendarEvent event = calendar.getEvent(id, language(lang, locale));
         ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
                 .filename("1-padel-" + id + ".ics").build();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

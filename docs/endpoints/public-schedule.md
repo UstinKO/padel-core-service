@@ -1,9 +1,12 @@
 # API: Публичное расписание — `/api/public/tournaments`
 
-**Контроллер:** `PublicTournamentController`  
+**Контроллер:** `PublicTournamentController` в `padel-web`
+
 **DTO:** `PublicTournamentDto`  
 **Маппер:** `PublicTournamentMapper`  
-**Назначение:** Анонимное чтение расписания турниров для мобильного приложения (LFPT-0623). Переиспользует те же методы `TournamentService` и правила видимости, что публичные Thymeleaf-страницы `/` и `/torneo/{id}` — новых данных не вводит.
+**Назначение:** Анонимное чтение расписания турниров для мобильного приложения (LFPT-0623). Контроллер получает список и карточку через порт `TournamentSchedule`. Его реализация вызывает методы `TournamentService`, которыми пользуются публичные страницы `/` и `/torneo/{id}`.
+
+Связанные [маршруты Google и ICS](event-calendar.md) обслуживает `TournamentCalendarController` в `padel-web`. Он получает данные через одноимённый порт и формирует ссылки и файлы из единого снимка.
 
 ---
 

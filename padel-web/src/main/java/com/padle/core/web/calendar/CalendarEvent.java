@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.service.calendar;
+package com.padle.core.web.calendar;
 
 import java.time.Instant;
 
