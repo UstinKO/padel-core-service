@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto.americano;
+package com.padle.core.web.live;
 
 import java.util.List;
 

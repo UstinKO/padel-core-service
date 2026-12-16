@@ -2,8 +2,8 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.*;
+import com.padle.core.web.live.PlayoffOpponentSources;
+import com.padle.core.web.live.PlayoffOpponentSources.*;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.mapper.PlayoffOpponentMapper;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads;

@@ -1,7 +1,6 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.live;
 
-import com.padle.core.padelcoreservice.service.TelevisionService;
-import lombok.RequiredArgsConstructor;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
@@ -9,13 +8,15 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-import jakarta.servlet.http.HttpServletResponse;
-
 @Controller
-@RequiredArgsConstructor
 public class TelevisionViewController {
-    private final TelevisionService television;
+    private final Television television;
     private final ResourceLoader resources;
+
+    public TelevisionViewController(Television television, ResourceLoader resources) {
+        this.television = television;
+        this.resources = resources;
+    }
 
     @GetMapping("/tournaments/team-playoff/{eventId}/tv")
     public String view(@PathVariable long eventId, Model model, HttpServletResponse response) {

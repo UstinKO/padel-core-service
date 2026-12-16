@@ -1,11 +1,11 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Direct;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Source;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.State;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Team;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Transition;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.Waiting;
+import com.padle.core.web.live.PlayoffOpponentSources.Direct;
+import com.padle.core.web.live.PlayoffOpponentSources.Source;
+import com.padle.core.web.live.PlayoffOpponentSources.State;
+import com.padle.core.web.live.PlayoffOpponentSources.Team;
+import com.padle.core.web.live.PlayoffOpponentSources.Transition;
+import com.padle.core.web.live.PlayoffOpponentSources.Waiting;
 
 import java.util.ArrayList;
 import java.util.List;

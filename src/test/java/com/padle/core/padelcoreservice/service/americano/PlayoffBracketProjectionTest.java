@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources.*;
+import com.padle.core.web.live.PlayoffOpponentSources.*;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
