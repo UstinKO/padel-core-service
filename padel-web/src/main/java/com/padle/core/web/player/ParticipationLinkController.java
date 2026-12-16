@@ -1,11 +1,7 @@
-package com.padle.core.padelcoreservice.controller;
+package com.padle.core.web.player;
 
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.service.PlayerService;
-import com.padle.core.padelcoreservice.service.TournamentParticipationService;
+import com.padle.core.application.registration.PlayerParticipation.Decision;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.ClassPathResource;
@@ -13,18 +9,26 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.UUID;
 
 @Controller
 @RequestMapping("/participacion")
-@RequiredArgsConstructor
 public class ParticipationLinkController {
-    private final TournamentParticipationService participation;
-    private final PlayerService players;
+    private final ParticipationLinkActions participation;
     private final MessageSource messages;
+
+    public ParticipationLinkController(ParticipationLinkActions participation, MessageSource messages) {
+        this.participation = participation;
+        this.messages = messages;
+    }
 
     @ModelAttribute
     public void noStore(HttpServletResponse response) {
@@ -40,13 +44,13 @@ public class ParticipationLinkController {
             return "redirect:/login";
         }
         try {
-            model.addAttribute("request", participation.review(id, players.authenticatedPlayerIdForTournament(auth), true));
+            model.addAttribute("request", participation.review(id, auth));
             // Ссылка остаётся безопасной при отдельном выпуске серверной части.
             if (new ClassPathResource("templates/participation-response.html").exists()) {
                 return "participation-response";
             }
             model.addAttribute("message", message("participation.cabinet"));
-        } catch (AccountException exception) {
+        } catch (ParticipationLinkActions.Rejected exception) {
             model.addAttribute("message", message("account.PARTICIPATION_REQUEST_NOT_FOUND"));
         }
         model.addAttribute("type", "warning");
@@ -57,8 +61,8 @@ public class ParticipationLinkController {
     public String answer(@PathVariable UUID id, @RequestParam Decision decision,
                          Authentication auth, RedirectAttributes redirect) {
         try {
-            participation.answer(id, players.authenticatedPlayerIdForTournament(auth), decision, true);
-        } catch (AccountException exception) {
+            participation.answer(id, decision, auth);
+        } catch (ParticipationLinkActions.Rejected exception) {
             redirect.addFlashAttribute("responseError", message("account." + exception.getMessage()));
         }
         return "redirect:/participacion/" + id;
