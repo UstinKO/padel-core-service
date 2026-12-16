@@ -15,6 +15,7 @@ TEMPLATES = {
 }
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
+    'marketing/MarketingRedirectController', 'marketing/RebyQrController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
     'discovery/PublicTournamentController', 'calendar/TournamentCalendarController',
     'player/IndividualRegistrationController',
@@ -32,6 +33,8 @@ ROUTES = {PACKAGE + path + '.class' for path in (
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
+    'marketing/QrRequestPolicy', 'marketing/QrStats', 'marketing/QrStats$Day',
+    'marketing/QrSummary', 'marketing/RebyQrActions',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
     'discovery/PublicTournamentController$ApiError', 'discovery/TournamentSchedule',
     'calendar/TournamentCalendarController$CalendarError', 'calendar/TournamentCalendarController$CalendarLinks',
@@ -55,6 +58,8 @@ MODELS = {PACKAGE + path + '.class' for path in (
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
+    'controller/view/MarketingRedirectController', 'controller/view/RebyQrController',
+    'service/marketing/QrRequestPolicy', 'service/marketing/QrStats', 'service/marketing/QrSummary',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
     'controller/api/PublicTournamentController', 'controller/api/TournamentCalendarController',
     'service/calendar/CalendarEvent', 'service/calendar/CalendarEventWriter',

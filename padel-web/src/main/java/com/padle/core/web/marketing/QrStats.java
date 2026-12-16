@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.service.marketing;
+package com.padle.core.web.marketing;
 
 import java.time.LocalDate;
 import java.util.List;

@@ -1,11 +1,6 @@
-package com.padle.core.padelcoreservice.controller.view;
+package com.padle.core.web.marketing;
 
-import com.padle.core.padelcoreservice.service.marketing.QrRequestPolicy;
-import com.padle.core.padelcoreservice.service.marketing.QrStats;
-import com.padle.core.padelcoreservice.service.marketing.QrSummary;
-import com.padle.core.padelcoreservice.service.marketing.QrStatsService;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -20,12 +15,15 @@ import java.time.LocalDate;
 import java.util.Map;
 
 @RestController
-@RequiredArgsConstructor
 public class RebyQrController {
     private static final Map<String, String> TARGETS = Map.of(
             "site", "https://1-padel.com/?utm_source=reby&utm_medium=qr&utm_campaign=offline_tournaments",
             "telegram", "https://t.me/padelarg");
-    private final QrStatsService stats;
+    private final RebyQrActions stats;
+
+    public RebyQrController(RebyQrActions stats) {
+        this.stats = stats;
+    }
 
     @GetMapping("/qr/reby/site")
     public ResponseEntity<Void> site(HttpServletRequest request) {

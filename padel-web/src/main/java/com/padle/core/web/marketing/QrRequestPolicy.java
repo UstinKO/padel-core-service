@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.service.marketing;
+package com.padle.core.web.marketing;
 
 import java.util.List;
 import java.util.Locale;

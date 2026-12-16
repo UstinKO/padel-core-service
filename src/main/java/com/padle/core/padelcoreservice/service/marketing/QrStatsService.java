@@ -2,6 +2,9 @@ package com.padle.core.padelcoreservice.service.marketing;
 
 import com.padle.core.application.marketing.QrCounters;
 import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
+import com.padle.core.web.marketing.QrStats;
+import com.padle.core.web.marketing.QrSummary;
+import com.padle.core.web.marketing.RebyQrActions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -20,12 +23,13 @@ import java.util.List;
 @Slf4j
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class QrStatsService {
+public class QrStatsService implements RebyQrActions {
     private static final ZoneId ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
     private final QrCounters repository;
 
     // Один атомарный SQL выполняется без внешней транзакции: ошибка счётчика
     // не должна откатывать или блокировать пользовательское перенаправление.
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void recordClick(String destination) {
         try {
@@ -47,6 +51,7 @@ public class QrStatsService {
         }
     }
 
+    @Override
     public QrSummary summary(LocalDate from, LocalDate to, String source) {
         List<String> sources = "all".equals(source) ? QrLandingPolicy.REPORT_SOURCES : List.of(source);
         if (!QrLandingPolicy.REPORT_SOURCES.containsAll(sources)) {
@@ -76,6 +81,7 @@ public class QrStatsService {
         return LocalDate.ofInstant(instant, ZONE);
     }
 
+    @Override
     public QrStats stats(LocalDate from, LocalDate to) {
         var period = period(from, to);
         return aggregate("reby", period, toDays(repository.findDays(period.from(), period.to(), "reby")));
