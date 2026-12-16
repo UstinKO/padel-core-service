@@ -1,9 +1,7 @@
-package com.padle.core.padelcoreservice.controller;
+package com.padle.core.web.registration;
 
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,20 +17,25 @@ import java.util.Locale;
 // по токену (аналогично /waitlist/confirm). Переиспользует общий шаблон waitlist-confirmation.
 @Controller
 @RequestMapping("/reserva/accion")
-@RequiredArgsConstructor
-@Slf4j
 public class ReserveActionController {
 
-    private final DoubleTournamentRegistrationService doubleTournamentRegistrationService;
+    private static final Logger log = LoggerFactory.getLogger(ReserveActionController.class);
+
+    private final ReserveActions actions;
     private final MessageSource messageSource;
+
+    public ReserveActionController(ReserveActions actions, MessageSource messageSource) {
+        this.actions = actions;
+        this.messageSource = messageSource;
+    }
 
     @GetMapping("/confirmar")
     public String confirmarActualidad(@RequestParam String token, Model model, Locale locale) {
         try {
-            doubleTournamentRegistrationService.confirmReserveStillActive(token);
+            actions.confirmReserveStillActive(token);
             model.addAttribute("type", "success");
             model.addAttribute("message", messageSource.getMessage("reserve.action.confirm.success", null, locale));
-        } catch (TournamentRegistrationException e) {
+        } catch (ReserveActions.Rejected e) {
             log.info("Reserve confirm-still-active link not eligible: {}", e.getMessage());
             model.addAttribute("type", "error");
             model.addAttribute("message", messageSource.getMessage("reserve.action.link_invalid", null, locale));
@@ -43,10 +46,10 @@ public class ReserveActionController {
     @GetMapping("/cancelar")
     public String cancelarPagina(@RequestParam String token, Model model, Locale locale) {
         try {
-            model.addAttribute("preview", doubleTournamentRegistrationService.previewReserveCancellation(token));
+            model.addAttribute("preview", actions.previewReserveCancellation(token));
             model.addAttribute("token", token);
             return "reserve-cancel-confirm";
-        } catch (TournamentRegistrationException e) {
+        } catch (ReserveActions.Rejected e) {
             log.info("Reserve cancel link not eligible: {}", e.getMessage());
             model.addAttribute("type", "error");
             model.addAttribute("message", messageSource.getMessage("reserve.action.link_invalid", null, locale));
@@ -57,11 +60,11 @@ public class ReserveActionController {
     @PostMapping("/cancelar")
     public String cancelar(@RequestParam String token, RedirectAttributes redirectAttributes, Locale locale) {
         try {
-            doubleTournamentRegistrationService.cancelReserveByToken(token);
+            actions.cancelReserveByToken(token);
             redirectAttributes.addFlashAttribute("type", "success");
             redirectAttributes.addFlashAttribute("message",
                     messageSource.getMessage("reserve.action.cancel.success", null, locale));
-        } catch (TournamentRegistrationException e) {
+        } catch (ReserveActions.Rejected e) {
             log.info("Reserve cancel failed: {}", e.getMessage());
             redirectAttributes.addFlashAttribute("type", "error");
             redirectAttributes.addFlashAttribute("message", messageSource.getMessage("reserve.action.link_invalid", null, locale));

@@ -15,7 +15,7 @@ import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import org.mapstruct.factory.Mappers;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
-import com.padle.core.padelcoreservice.dto.ReserveCancelPreviewDto;
+import com.padle.core.web.registration.ReserveActions.Preview;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
@@ -316,7 +316,7 @@ class DoubleTournamentRegistrationReserveTest {
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
         when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
-        ReserveCancelPreviewDto preview = service.previewReserveCancellation("PAT_X");
+        Preview preview = service.previewReserveCancellation("PAT_X");
 
         assertThat(preview.tournamentName()).isEqualTo("Torneo de prueba");
     }
