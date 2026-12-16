@@ -1,18 +1,16 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.calendar;
 
 import com.padle.core.application.tournament.EventFormat;
-import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth;
-import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.application.tournament.EventTiming;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.service.calendar.AdminCalendarService;
-import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
+import com.padle.core.web.calendar.AdminCalendarRead.Filters;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,10 +23,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'OWNER', 'ORGANIZER', 'CLUB_ADMIN')")
 public class AdminCalendarController {
-    private final AdminCalendarService calendar;
+    private final AdminCalendarRead calendar;
 
     @GetMapping
-    public ResponseEntity<AdminCalendarMonth> month(@AuthenticationPrincipal Owner owner,
+    public ResponseEntity<AdminCalendarMonth> month(Authentication authentication,
             @RequestParam(required = false) String month,
             @RequestParam(required = false) Long clubId,
             @RequestParam(required = false) EventFormat format,
@@ -37,8 +35,8 @@ public class AdminCalendarController {
             @RequestParam(required = false) TournamentStatus status,
             @RequestParam(required = false) Long organizerId) {
         YearMonth selected = Optional.ofNullable(month).map(YearMonth::parse)
-                .orElseGet(() -> YearMonth.now(EventSchedule.zone(EventSchedule.DEFAULT_ZONE)));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(calendar.month(owner, selected,
-                new AdminCalendarService.Filters(clubId, format, gender, level, status, organizerId)));
+                .orElseGet(() -> YearMonth.now(EventTiming.zone(EventTiming.DEFAULT_ZONE)));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(calendar.month(authentication, selected,
+                new Filters(clubId, format, gender, level, status, organizerId)));
     }
 }

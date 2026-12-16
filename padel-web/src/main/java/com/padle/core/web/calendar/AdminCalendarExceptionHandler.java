@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.calendar;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;

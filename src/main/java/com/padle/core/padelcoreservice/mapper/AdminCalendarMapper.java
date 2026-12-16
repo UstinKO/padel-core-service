@@ -4,7 +4,7 @@ import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.application.tournament.EventFormat;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
-import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Event;
+import com.padle.core.web.calendar.AdminCalendarMonth.Event;
 import org.mapstruct.Mapper;
 import org.mapstruct.Context;
 import com.padle.core.web.calendar.OrganizerOrganization;
