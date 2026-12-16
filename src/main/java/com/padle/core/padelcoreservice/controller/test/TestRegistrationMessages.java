@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.test;
 
 import com.padle.core.padelcoreservice.security.RequestIdFilter;
+import com.padle.core.web.testtournament.TestRegistrationFeedback;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -15,14 +16,16 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class TestRegistrationMessages {
+class TestRegistrationMessages implements TestRegistrationFeedback {
     private final MessageSource messages;
 
-    String message(String code) {
+    @Override
+    public String message(String code) {
         return messages.getMessage("admin.manual_registration." + code, null, LocaleContextHolder.getLocale());
     }
 
-    String reportFailure(long tournamentId, Throwable cause, @Nullable String sqlState) {
+    @Override
+    public String reportFailure(long tournamentId, Throwable cause, @Nullable String sqlState) {
         String requestId = Objects.requireNonNullElseGet(MDC.get(RequestIdFilter.MDC_KEY),
                 () -> UUID.randomUUID().toString().substring(0, 8));
         log.error("Ручная регистрация не сохранена: tournamentId={}, requestId={}, type={}, sqlState={}",

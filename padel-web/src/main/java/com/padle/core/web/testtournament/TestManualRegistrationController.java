@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.test;
+package com.padle.core.web.testtournament;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.padle.core.application.testtournament.ManualTournamentRegistration;
@@ -6,7 +6,6 @@ import com.padle.core.application.testtournament.ManualTournamentRegistration.Fa
 import com.padle.core.application.testtournament.ManualTournamentRegistration.Player;
 import com.padle.core.application.testtournament.ManualTournamentRegistration.Registered;
 import com.padle.core.application.testtournament.ManualTournamentRegistration.Rejected;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,11 +23,17 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/test/tournaments")
-@RequiredArgsConstructor
 public class TestManualRegistrationController {
     private final ManualTournamentRegistration registration;
-    private final TestRegistrationMessages messages;
+    private final TestRegistrationFeedback messages;
     private final PasswordEncoder passwordEncoder;
+
+    public TestManualRegistrationController(ManualTournamentRegistration registration,
+                                            TestRegistrationFeedback messages, PasswordEncoder passwordEncoder) {
+        this.registration = registration;
+        this.messages = messages;
+        this.passwordEncoder = passwordEncoder;
+    }
 
     @PostMapping("/{tournamentId}/register-guest-pair")
     public ResponseEntity<ManualRegistrationResponse> registerGuestPair(

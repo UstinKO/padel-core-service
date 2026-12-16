@@ -76,6 +76,7 @@ import java.util.Locale;
 import java.util.Optional;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -2218,11 +2219,13 @@ class RegistrationCancellationIntegrationTest {
                 + " CHECK (tournament_id <> " + event.getId() + " OR player_id = " + booker.getId() + ") NOT VALID");
         try {
             mvc.perform(post(route).with(user("admin").roles("SUPER_ADMIN")).with(csrf())
-                            .header("Idempotency-Key", replayKey).locale(Locale.ENGLISH)
+                            .header("Idempotency-Key", replayKey).header("Accept-Language", "en")
                             .contentType("application/json").content(payload))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("technical"))
-                    .andExpect(jsonPath("$.requestId").exists())
+                    .andExpect(jsonPath("$.message")
+                            .value("Could not save the registration. Try again or give the request ID to support."))
+                    .andExpect(jsonPath("$.requestId").value(matchesPattern("[0-9a-f]{8}"), String.class))
                     .andExpect(content().string(not(containsString(checkName))));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM player_padel_db WHERE nombre = ?", Integer.class, guestName)).isZero();
             assertThat(jdbc.queryForObject("SELECT is_active FROM tournament_registrations_db WHERE id = ?", Boolean.class, original.getId())).isFalse();
