@@ -1,7 +1,6 @@
-package com.padle.core.padelcoreservice.controller.admin;
+package com.padle.core.web.admin;
 
 import com.padle.core.application.results.TournamentAuditExport;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -14,10 +13,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.nio.charset.StandardCharsets;
 
 @RestController
-@RequiredArgsConstructor
 public class TournamentAuditExportController {
 
     private final TournamentAuditExport auditExport;
+
+    public TournamentAuditExportController(TournamentAuditExport auditExport) {
+        this.auditExport = auditExport;
+    }
 
     @GetMapping(value = "/admin/export/tournament-audit", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('SUPER_ADMIN')")
