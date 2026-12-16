@@ -1,10 +1,9 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.consent;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import com.padle.core.padelcoreservice.marketing.MarketingContextService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -15,24 +14,27 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/cookies")
-@RequiredArgsConstructor
 public class CookieController {
 
+    private static final Logger log = LoggerFactory.getLogger(CookieController.class);
     private static final Duration CONSENT_MAX_AGE = Duration.ofDays(365);
-    private final MarketingContextService marketing;
+    private final MarketingConsentRevocation marketing;
+
+    public CookieController(MarketingConsentRevocation marketing) {
+        this.marketing = marketing;
+    }
 
     @PostMapping("/accept")
-    public ResponseEntity<?> acceptCookies(HttpServletRequest request, HttpServletResponse response) {
+    public ResponseEntity<Void> acceptCookies(HttpServletRequest request, HttpServletResponse response) {
         log.info("Usuario aceptó todas las cookies");
         addConsentCookie(request, response, "cookieConsent", "accepted");
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/reject")
-    public ResponseEntity<?> rejectCookies(HttpServletRequest request, HttpServletResponse response) {
+    public ResponseEntity<Void> rejectCookies(HttpServletRequest request, HttpServletResponse response) {
         log.info("Usuario rechazó todas las cookies");
         addConsentCookie(request, response, "cookieConsent", "rejected");
         marketing.revoke(request, response);
@@ -40,10 +42,10 @@ public class CookieController {
     }
 
     @PostMapping("/customize")
-    public ResponseEntity<?> customizeCookies(@RequestParam(required = false) boolean analytics,
-                                              @RequestParam(required = false) boolean marketing,
-                                              HttpServletRequest request,
-                                              HttpServletResponse response) {
+    public ResponseEntity<Void> customizeCookies(@RequestParam(required = false) boolean analytics,
+                                                 @RequestParam(required = false) boolean marketing,
+                                                 HttpServletRequest request,
+                                                 HttpServletResponse response) {
         log.info("Usuario personalizó cookies - analytics: {}, marketing: {}", analytics, marketing);
 
         addConsentCookie(request, response, "cookieConsent", "customized");

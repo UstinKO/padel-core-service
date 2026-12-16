@@ -4,6 +4,7 @@ import com.padle.core.application.marketing.MetaAttribution;
 import com.padle.core.application.marketing.MetaBrowserSettings;
 import com.padle.core.application.marketing.MetaExternalId;
 import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.web.consent.MarketingConsentRevocation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class MarketingContextService {
+public class MarketingContextService implements MarketingConsentRevocation {
     static final String COOKIE = "meta_visitor";
     private final MetaAttribution visitors;
     private final ObjectMapper json;
@@ -91,6 +92,7 @@ public class MarketingContextService {
                 .filter(visitors::isActive);
     }
 
+    @Override
     @Transactional
     public void revoke(HttpServletRequest request, HttpServletResponse response) {
         attribution.revoke(request, response);
