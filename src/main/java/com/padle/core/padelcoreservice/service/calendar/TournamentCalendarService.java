@@ -4,6 +4,8 @@ import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.web.calendar.CalendarEvent;
+import com.padle.core.web.calendar.TournamentCalendar;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
@@ -23,13 +25,14 @@ import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
-public class TournamentCalendarService {
+public class TournamentCalendarService implements TournamentCalendar {
     private final TournamentService tournamentService;
     private final MessageSource messages;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
+    @Override
     public CalendarEvent getEvent(Long id, Locale locale) {
         TournamentDto event = tournamentService.getActiveTournamentById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

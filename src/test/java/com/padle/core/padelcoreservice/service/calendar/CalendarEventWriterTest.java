@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
+import com.padle.core.web.calendar.CalendarEvent;
+import com.padle.core.web.calendar.CalendarEventWriter;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.util.UriComponentsBuilder;
 

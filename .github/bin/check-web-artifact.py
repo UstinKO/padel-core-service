@@ -16,6 +16,7 @@ TEMPLATES = {
 ROUTES = {PACKAGE + path + '.class' for path in (
     'clubs/ClubViewController', 'clubs/PublicClubController',
     'discovery/PublicDiscoveryController', 'calendar/PublicCalendarController', 'event/PublicEventController',
+    'discovery/PublicTournamentController', 'calendar/TournamentCalendarController',
     'player/IndividualRegistrationController',
     'player/PlayerParticipationController',
     'calendar/PersonalCalendarController', 'player/PlayerEventOverviewController', 'player/PlayerEventsController',
@@ -30,6 +31,9 @@ ROUTES = {PACKAGE + path + '.class' for path in (
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
     'calendar/PublicCalendarFeed', 'calendar/PublicCalendarFilter', 'calendar/OrganizerOrganization',
+    'discovery/PublicTournamentController$ApiError', 'discovery/TournamentSchedule',
+    'calendar/TournamentCalendarController$CalendarError', 'calendar/TournamentCalendarController$CalendarLinks',
+    'calendar/TournamentCalendar', 'calendar/CalendarEvent', 'calendar/CalendarEventWriter',
     'calendar/PersonalCalendarResponse', 'player/PlayerProfileResponse', 'player/PlayerDashboardReader$Dashboard',
     'player/PlayerEventsController$Withdrawal', 'player/PlayerEventsController$ContactVisibility',
     'player/PlayerParticipationController$Answer', 'player/PlayerParticipationController$ReplacementSearch',
@@ -50,6 +54,8 @@ MODELS = {PACKAGE + path + '.class' for path in (
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
     'controller/api/PublicCalendarController', 'dto/PublicCatalogPage', 'dto/PublicHomeResponse',
+    'controller/api/PublicTournamentController', 'controller/api/TournamentCalendarController',
+    'service/calendar/CalendarEvent', 'service/calendar/CalendarEventWriter',
     'controller/api/PlayerEventsController', 'dto/PlayerEvents',
     'controller/api/ParticipationController', 'dto/ParticipationDtos$Review', 'dto/ParticipationDtos$RequestSummary',
     'controller/api/PersonalCalendarController', 'dto/calendar/PersonalCalendarResponse',
