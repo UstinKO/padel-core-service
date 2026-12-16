@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.oauthPrincipal;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
@@ -53,11 +55,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class AccountIntegrationTest {
     @Autowired MockMvc mvc;
+    @Autowired EntityManager entityManager;
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
     @Autowired PasswordEncoder encoder;
     @Autowired PasswordResetTokenRepository tokens;
     @Autowired OAuth2UserManagementService oauthUsers;
+    @Autowired PlayerService playerService;
     @MockitoBean EmailService email;
     @MockitoBean RecaptchaService captcha;
     private PlayerPadel player() {
@@ -68,6 +72,45 @@ class AccountIntegrationTest {
     }
     private String update(PlayerPadel p) {
         return "{\"nombre\":\"Changed\",\"apellido\":\"Garcia\",\"email\":\""+p.getEmail()+"\",\"telefono\":\"\",\"telegramUsername\":\""+p.getTelegramUsername()+"\",\"nivelJugador\":\"C7\",\"preferredLocale\":\"ru\"}";
+    }
+
+    @Test
+    void emailConfirmationPersistsTheProfileAndConsumesTheCode() throws Exception {
+        PlayerPadel player = player();
+        String code = UUID.randomUUID().toString();
+        player.setCodigoConfirmacion(code);
+        player.setEmailConfirmado(false);
+        player.setPreferredLocale("en");
+        player.setPlayingSide(PlayingSide.LEFT);
+
+        var response = playerService.confirmarEmail(code);
+
+        assertThat(response.getId()).isEqualTo(player.getId());
+        assertThat(response.getEmail()).isEqualTo(player.getEmail());
+        assertThat(response.getNombreCompleto()).isEqualTo(player.getNombreCompleto());
+        assertThat(response.getPlayingSide()).isEqualTo(PlayingSide.LEFT);
+        assertThat(response.isEmailConfirmado()).isTrue();
+        assertThat(response.getFechaConfirmacionEmail()).isNotNull();
+        players.flush();
+        entityManager.clear();
+        var stored = players.findById(player.getId()).orElseThrow();
+        assertThat(stored.isEmailConfirmado()).isTrue();
+        assertThat(stored.getCodigoConfirmacion()).isNull();
+
+        mvc.perform(get("/players/confirmar-email").param("codigo", code))
+                .andExpect(redirectedUrl("/login?error=confirm"));
+        verify(email, times(1)).sendWelcomeEmail(player.getEmail(), player.getNombre(), Locale.ENGLISH);
+    }
+
+    @Test
+    void confirmedAccountWithAnOldCodeKeepsTheExistingErrorResponse() throws Exception {
+        PlayerPadel player = player();
+        String code = UUID.randomUUID().toString();
+        player.setCodigoConfirmacion(code);
+        mvc.perform(get("/players/confirmar-email").param("codigo", code))
+                .andExpect(redirectedUrl("/login?error=confirm"));
+
+        verify(email, never()).sendWelcomeEmail(any(), any(), any());
     }
 
     @ParameterizedTest

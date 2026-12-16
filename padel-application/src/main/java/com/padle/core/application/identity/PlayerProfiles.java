@@ -3,6 +3,7 @@ package com.padle.core.application.identity;
 import com.padle.core.application.tournament.Nivel;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -10,6 +11,8 @@ import java.util.Set;
 public interface PlayerProfiles {
 
     long countActive();
+
+    List<Profile> findRecent(int limit);
 
     Optional<Profile> findById(Long id);
 
@@ -34,6 +37,8 @@ public interface PlayerProfiles {
     Login create(NewPlayer player);
 
     Profile createUnconfirmed(NewPlayer player);
+
+    Optional<EmailConfirmation> confirmEmail(String code);
 
     Login linkOAuth(Long id, String provider, LocalDateTime confirmedAt);
 
@@ -66,6 +71,8 @@ public interface PlayerProfiles {
                     .map(Locale::forLanguageTag).orElse(Locale.forLanguageTag("es"));
         }
     }
+
+    record EmailConfirmation(Profile profile, boolean changed) {}
 
     record ProfileUpdate(String nombre, String apellido, String email, String telefono,
                          String telegramUsername, Nivel nivelJugador, String preferredLocale) {}

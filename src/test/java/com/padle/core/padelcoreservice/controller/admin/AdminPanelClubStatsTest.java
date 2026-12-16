@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.identity.PlayingSide;
+import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
@@ -21,6 +23,7 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.ExtendedModelMap;
@@ -28,12 +31,14 @@ import org.springframework.ui.Model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 
 /**
  * Главная админ-панель (GET /admin) для CLUB_ADMIN показывает статистику
@@ -66,6 +71,8 @@ class AdminPanelClubStatsTest {
     private TournamentRegistrationRepository registrationRepository;
     @Autowired
     private PlayerRepository playerRepository;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void adminPanel_clubAdminSinTorneosActivos_muestraCero_aunqueOtroClubTengaActivos() {
@@ -224,6 +231,44 @@ class AdminPanelClubStatsTest {
         assertThat(model.getAttribute("activeTournaments")).isNotNull();
         assertThat(model.getAttribute("isSuperAdmin")).isEqualTo(true);
         assertThat(model.getAttribute("isAdminRole")).isEqualTo(false);
+    }
+
+    @Test
+    void adminPanelShowsTheFiveMostRecentlyRegisteredProfiles() {
+        var now = LocalDateTime.now();
+        var recent = createPlayerRegisteredAt(now.plusDays(2), false);
+        var oldest = createPlayerRegisteredAt(now.minusDays(2), true);
+        var second = createPlayerRegisteredAt(now.plusDays(1), true);
+        createPlayerRegisteredAt(now, true);
+        createPlayerRegisteredAt(now.minusHours(1), true);
+        createPlayerRegisteredAt(now.minusHours(2), true);
+
+        Model model = new ExtendedModelMap();
+        adminController.adminPanel(model, createSuperAdmin());
+
+        var profiles = assertThat(model.getAttribute("recentPlayers")).asInstanceOf(list(PlayerResponseDto.class));
+        profiles.hasSize(5).extracting(PlayerResponseDto::getId)
+                .startsWith(recent.getId(), second.getId()).doesNotContain(oldest.getId());
+        profiles.first().satisfies(profile -> {
+            assertThat(profile.getNombreCompleto()).isEqualTo(recent.getNombreCompleto());
+            assertThat(profile.getPlayingSide()).isEqualTo(PlayingSide.LEFT);
+            assertThat(profile.isActivo()).isFalse();
+        });
+    }
+
+    private PlayerPadel createPlayerRegisteredAt(LocalDateTime registeredAt, boolean active) {
+        var player = playerRepository.saveAndFlush(PlayerPadel.builder()
+                .nombre("Test")
+                .apellido("Reciente")
+                .email(UUID.randomUUID() + "@example.com")
+                .passwordHash("irrelevant-hash")
+                .preferredLocale("es")
+                .activo(active)
+                .nivelJugador(Nivel.C7)
+                .playingSide(PlayingSide.LEFT)
+                .build());
+        jdbc.update("UPDATE player_padel_db SET fecha_registro = ? WHERE id = ?", registeredAt, player.getId());
+        return player;
     }
 
     private Owner createClubAdmin(Long clubId) {

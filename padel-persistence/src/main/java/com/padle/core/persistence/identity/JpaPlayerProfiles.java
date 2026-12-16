@@ -26,6 +26,11 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     }
 
     @Override
+    public List<Profile> findRecent(int limit) {
+        return players.findTopByOrderByFechaRegistroDesc(limit).stream().map(mapper::toProfile).toList();
+    }
+
+    @Override
     public Optional<Profile> findById(Long id) {
         return players.findById(id).map(mapper::toProfile);
     }
@@ -88,6 +93,18 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
         var row = mapper.toEntity(player);
         row.setEmailConfirmado(false);
         return mapper.toProfile(players.save(row));
+    }
+
+    @Override
+    @Transactional
+    public Optional<EmailConfirmation> confirmEmail(String code) {
+        return players.findByCodigoConfirmacion(code).map(player -> {
+            if (player.isEmailConfirmado()) {
+                return new EmailConfirmation(mapper.toProfile(player), false);
+            }
+            player.confirmarEmail();
+            return new EmailConfirmation(mapper.toProfile(player), true);
+        });
     }
 
     @Override

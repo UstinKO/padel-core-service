@@ -26,7 +26,7 @@
 
 Последний маппер используется только в `PlayingSideIntegrationTest` и `TournamentRegistrationMapperNivelTest`. Это подтверждено поиском в релизной базе, `origin/master` и всех модулях reactor. Интеграционный тест импортирует маппер явно, модульный создаёт его вручную. В тесте сохраняется прежнее преобразование сущности в снимок и DTO, а в исполняемый JAR маппер больше не входит. Рабочий `TournamentRegistrationMapper` в bootstrap принимает прикладные снимки.
 
-## 19 исключений
+## 19 исключений на момент аудита LFPT-1935
 
 Каждая группа содержит точный перечень типов, которые проверка допускает для указанного класса. Владельцем сущностей, репозиториев и мапперов снимков остаётся `padel-persistence`. Владельцы потребителей и основание сохранения указаны ниже. У всех строк есть одинаковая обязательная проверка точных ссылок байткода. Последний столбец указывает на ближайшие действующие сценарные проверки в дополнение к ней.
 
@@ -39,6 +39,8 @@
 | `service.PlayerService` | `tournament` → `RegistrationSnapshotMapper`, `Tournament`, `TournamentRegistration`, `TournamentRegistrationRepository`, `TournamentStorageMapper` | 5 | Bootstrap, подтверждение почты участника пары. В одной транзакции обновляет связанные заявки и получает снимки заявок и турнира для уведомления. | `PlayingSideIntegrationTest`, `DoubleTournamentRegistrationNewPartnerInstantTest`, проверка байткода |
 | `service.TournamentService` | `identity` → `PlayerPadel`. `tournament` → `RegistrationSnapshotMapper`, `Tournament`, `TournamentRegistration`, `TournamentRegistrationRepository`, `TournamentRepository`. `org.springframework.data.jpa.repository.JpaRepository` | 7 | Bootstrap, координатор совместимых операций отмены, перемещения состава и продвижения парного резерва. Сохраняет блокировку карточки турнира, чтение управляемых сущностей, запись порядка пары, создание снимка отмены и подготовку уведомления в действующих транзакциях. Прямая байткод-ссылка на `JpaRepository` возникает из `registrationRepository::getReferenceById` в `pairMembers`. | `RegistrationCancellationIntegrationTest`, `DoubleTournamentRegistrationReserveTest`, `TournamentServiceDoublesWaitlistPairTest` |
 | **Всего принято** | | **19** | | |
+
+Позднее [LFPT-2012](../../specs/features/LFPT-2012-player-email-confirmation-boundary.md) сняла обе зависимости `LegacyPlayerMapper` от `PlayerPadel`. Актуальный перечень проверяет [реестр](../../.github/bin/persistence-bridges.txt).
 
 ## Проверка границы
 
