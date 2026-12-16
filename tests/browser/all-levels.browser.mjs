@@ -27,10 +27,12 @@ async function checkOption(page,lang) {
 }
 async function checkTeamAvailability(page) {
     const status=page.locator('[data-team-playoff-availability]');
-    await status.waitFor({state:'visible'});
-    const expected=await page.evaluate(()=>t(TournamentAvailability.labelKey(
-        TournamentAvailability.getStatus(window.tournament))));
-    assert.equal(await status.innerText(),expected);
+    if(await page.evaluate(()=>window.tournament.registrationOpen)) {
+        await status.waitFor({state:'visible'});
+        const expected=await page.evaluate(()=>t(TournamentAvailability.labelKey(
+            TournamentAvailability.getStatus(window.tournament))));
+        assert.equal(await status.innerText(),expected);
+    } else assert.equal(await status.count(),0);
     assert.equal(await page.locator('.spots-number').count(),0);
     assert.equal(await page.locator('.info-item:has(.fa-user-check)').count(),0);
     const rosterTitle=page.locator('.tournament-roster .info-card-title');
