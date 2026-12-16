@@ -56,15 +56,18 @@ class SpaRoutingDisabledIntegrationTest {
 
     @Test
     void anonymousVisitorAndPlayerReceiveTheExistingPublicHome() throws Exception {
-        for (var request : List.of(get("/"), get("/").with(user("player").roles("PLAYER")))) {
-            var result = mockMvc.perform(request)
-                    .andExpect(status().isOk())
-                    .andExpect(view().name("index"))
-                    .andReturn();
-            assertThat(result.getResponse().getContentAsString())
-                    .contains("id=\"home-intro-title\"", "class=\"home-camp__link\"",
-                            "utm_content=homepage_banner", "id=\"filterForm\"", "id=\"applyFilters\"")
-                    .doesNotContain("public-home", "/css/home.css", "id=\"root\"");
+        for (var language : List.of("es", "ru", "en")) {
+            for (var request : List.of(get("/").param("lang", language),
+                    get("/").param("lang", language).with(user("player").roles("PLAYER")))) {
+                var result = mockMvc.perform(request)
+                        .andExpect(status().isOk())
+                        .andExpect(view().name("index"))
+                        .andReturn();
+                assertThat(result.getResponse().getContentAsString())
+                        .contains("id=\"home-intro-title\"", "id=\"filterForm\"", "id=\"applyFilters\"")
+                        .doesNotContain("public-home", "/css/home.css", "id=\"root\"",
+                                "home-camp", "camp-mendoza.1-padel.com", "utm_content=homepage_banner");
+            }
         }
     }
 
