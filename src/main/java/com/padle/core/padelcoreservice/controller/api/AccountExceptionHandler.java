@@ -2,6 +2,8 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.AccountFieldError;
 import com.padle.core.application.community.AsadoException;
+import com.padle.core.web.community.AsadoAdminController;
+import com.padle.core.web.community.AsadoController;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.controller.TelegramConnectController;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
