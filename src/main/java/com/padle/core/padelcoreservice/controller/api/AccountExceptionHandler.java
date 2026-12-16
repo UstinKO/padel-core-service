@@ -6,6 +6,8 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.controller.TelegramConnectController;
 import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
 import com.padle.core.padelcoreservice.security.AccountResponses;
+import com.padle.core.web.player.OrganizerParticipationController;
+import com.padle.core.web.player.PlayingSideController;
 import com.padle.core.web.player.PlayerEventOverviewController;
 import com.padle.core.web.player.PlayerEventsController;
 import com.padle.core.web.player.PlayerProfileController;
