@@ -338,13 +338,11 @@ SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /
 
 ---
 
-### `PartnerRegistrationController` → `GET /double-registration/complete`
-**Файл:** `controller/PartnerRegistrationController.java`  
-**Шаблон:** нет (redirect на `/`)
+### Страницы `PartnerRegistrationController`
 
-Игрок 2 переходит по ссылке из email → токен обрабатывается → `redirect:/` с flash.
+Контроллер находится в `padel-web`. На `GET /double-registration/complete` существующий сценарий завершает историческое приглашение по токену. Контроллер перенаправляет на `/` и передаёт flash-сообщение об итоге.
 
-В SPA: `GET /double-registration/complete?token=...` делает API-вызов `POST /api/tournaments/double/confirm?token=...`, получает JSON, фронт показывает результат.
+`GET /double-registration/accept-pair` отображает шаблон `accept-pair.html` из `padel-web`. Он передаёт токен скрипту, который вызывает JSON API принятия или отклонения предложения после действия игрока.
 
 ---
 
@@ -504,7 +502,7 @@ fragments/king-of-court-modals.html
 | `PlayerDashboardController` | `controller/player` | Только REST-методы оставить |
 | `PerfilController` | `controller/player` | REST: `PATCH /api/players/me/profile` (создать) |
 | `PasswordResetController` | `controller/player` | Только REST-методы оставить |
-| `PartnerRegistrationController` | `controller` | Удалить: заменить `GET` ссылкой на SPA-страницу |
+| `PartnerRegistrationController` | `padel-web/registration` | Обслуживает исторические ссылки парной регистрации |
 | `WaitlistController` | `controller` | REST: `GET /api/waitlist/confirm` (создать) |
 | `AdminController` | `controller/admin` | REST: view-методы удалить, `@ResponseBody` перенести |
 | `AdminKingOfCourtController` | `controller/admin` | Перенести POST в `KingOfCourtApiController` |
