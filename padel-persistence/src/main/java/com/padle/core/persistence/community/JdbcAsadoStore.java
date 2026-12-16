@@ -41,22 +41,23 @@ public class JdbcAsadoStore implements AsadoStore {
     public Signup save(Signup s, Action action, long actorId, boolean organizer) {
         jdbc.update("""
                 INSERT INTO community_asado_signup
-                (tournament_id, player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (tournament_id, player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at, standard_portions, standard_unit_price)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (tournament_id, player_id) DO UPDATE SET
                 telegram = EXCLUDED.telegram, people = EXCLUDED.people, payment_method = EXCLUDED.payment_method,
                 amount_paid = EXCLUDED.amount_paid, active = EXCLUDED.active, version = EXCLUDED.version,
-                updated_at = EXCLUDED.updated_at
+                updated_at = EXCLUDED.updated_at, standard_portions = EXCLUDED.standard_portions,
+                standard_unit_price = EXCLUDED.standard_unit_price
                 """, s.tournamentId(), s.playerId(), s.telegram(), s.people(), s.paymentMethod().name(), s.unitPrice(),
-                s.amountPaid(), s.active(), s.version(), java.sql.Timestamp.from(s.updatedAt()));
+                s.amountPaid(), s.active(), s.version(), java.sql.Timestamp.from(s.updatedAt()), s.standardPortions(), s.standardUnitPrice());
         jdbc.update("""
                 INSERT INTO community_asado_change
                 (tournament_id, player_id, version, action, actor_id, organizer, telegram, people,
-                payment_method, unit_price, amount_paid, active, changed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                payment_method, unit_price, amount_paid, active, changed_at, standard_portions, standard_unit_price)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, s.tournamentId(), s.playerId(), s.version(), action.name(), actorId, organizer, s.telegram(),
                 s.people(), s.paymentMethod().name(), s.unitPrice(), s.amountPaid(), s.active(),
-                java.sql.Timestamp.from(s.updatedAt()));
+                java.sql.Timestamp.from(s.updatedAt()), s.standardPortions(), s.standardUnitPrice());
         return find(s.tournamentId(), s.playerId()).orElseThrow();
     }
 
@@ -64,6 +65,7 @@ public class JdbcAsadoStore implements AsadoStore {
         return new Signup(rs.getLong("tournament_id"), rs.getLong("player_id"), rs.getString("player_name"),
                 rs.getString("telegram"), rs.getInt("people"), PaymentMethod.valueOf(rs.getString("payment_method")),
                 rs.getBigDecimal("unit_price"), rs.getBigDecimal("amount_paid"), rs.getBoolean("active"),
-                rs.getLong("version"), rs.getTimestamp("updated_at").toInstant());
+                rs.getLong("version"), rs.getTimestamp("updated_at").toInstant(),
+                rs.getInt("standard_portions"), rs.getBigDecimal("standard_unit_price"));
     }
 }
