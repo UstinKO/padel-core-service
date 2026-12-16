@@ -1,7 +1,5 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.player;
 
-import com.padle.core.padelcoreservice.dto.PlayingSideDtos;
-import com.padle.core.padelcoreservice.service.PlayingSideService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/players/me/playing-side")
 @RequiredArgsConstructor
 public class PlayingSideController {
-    private final PlayingSideService service;
+    private final ParticipantPreferencesAccess service;
 
     @ModelAttribute
     public void noStore(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }

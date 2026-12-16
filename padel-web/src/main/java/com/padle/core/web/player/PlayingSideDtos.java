@@ -1,7 +1,6 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.player;
 
 import com.padle.core.application.identity.PlayingSide;
-
 import com.padle.core.application.tournament.Nivel;
 import jakarta.validation.constraints.NotNull;
 

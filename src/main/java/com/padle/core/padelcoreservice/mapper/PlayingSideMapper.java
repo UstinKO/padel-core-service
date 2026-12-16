@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.PlayingSideDtos;
+import com.padle.core.web.player.PlayingSideDtos;
 import com.padle.core.application.identity.PlayerSidePreferences.State;
 import com.padle.core.application.identity.PlayerSidePreferences.Participant;
 import com.padle.core.application.tournament.Nivel;

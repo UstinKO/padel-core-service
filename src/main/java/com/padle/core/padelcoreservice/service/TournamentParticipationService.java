@@ -12,6 +12,7 @@ import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
+import com.padle.core.web.player.OrganizerParticipationReader.Status;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,17 +64,14 @@ public class TournamentParticipationService {
                 .filter(entry -> entry.canActFor(actorId));
     }
 
-    public record OrganizerStatus(Long registrationId, Long playerId, String playerName,
-                                  ParticipationStatus participationStatus, boolean replacementNeeded) {}
-
-    public List<OrganizerStatus> organizerStatus(long tournamentId, Owner owner) {
+    public List<Status> organizerStatus(long tournamentId, Owner owner) {
         access.assertCanManageTournament(owner, tournamentId);
         var rows = registrations.roster(tournamentId);
         var current = participationRequests.current(rows.stream().map(View::id).toList());
         return rows.stream().filter(row -> Boolean.TRUE.equals(row.isActive()) || current.containsKey(row.id()))
                 .map(row -> {
                     var request = current.get(row.id());
-                    return new OrganizerStatus(row.id(), row.player().id(), row.player().getNombreCompleto(),
+                    return new Status(row.id(), row.player().id(), row.player().getNombreCompleto(),
                             request == null ? ParticipationStatus.NOT_REQUIRED : request.status(),
                             row.needsReplacementInMain());
                 }).toList();

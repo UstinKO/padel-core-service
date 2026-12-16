@@ -1,8 +1,5 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.player;
 
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TournamentParticipationService;
-import com.padle.core.padelcoreservice.service.TournamentParticipationService.OrganizerStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,11 +14,11 @@ import java.util.List;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class OrganizerParticipationController {
-    private final TournamentParticipationService participation;
+    private final OrganizerParticipationReader participation;
 
     @GetMapping("/admin/tournaments/{id}/participation")
     @PreAuthorize("hasAnyRole('OWNER','SUPER_ADMIN','ORGANIZER','ADMIN','CLUB_ADMIN')")
-    public List<OrganizerStatus> tournamentStatus(@PathVariable long id, @AuthenticationPrincipal Owner owner) {
-        return participation.organizerStatus(id, owner);
+    public List<OrganizerParticipationReader.Status> tournamentStatus(@PathVariable long id, @AuthenticationPrincipal Object principal) {
+        return participation.organizerStatus(id, principal);
     }
 }
