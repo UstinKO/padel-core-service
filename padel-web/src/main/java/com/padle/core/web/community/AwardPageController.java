@@ -1,9 +1,7 @@
-package com.padle.core.padelcoreservice.controller;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.AwardService;
 import com.padle.core.application.community.AwardModels.PublicBallot;
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Locale;
 import java.time.ZoneId;
@@ -21,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AwardPageController {
     private final AwardService awards;
-    private final TournamentAccessService access;
+    private final AwardPageAccess access;
     @ModelAttribute public void protect(HttpServletResponse response) {
         response.setHeader("Cache-Control","no-store, no-transform");
         response.setHeader("Referrer-Policy","no-referrer");
@@ -40,8 +38,8 @@ public class AwardPageController {
     }
     @GetMapping("/admin/community/awards")
     @PreAuthorize("hasAnyRole('OWNER','SUPER_ADMIN','ORGANIZER','ADMIN','CLUB_ADMIN')")
-    public String admin(@AuthenticationPrincipal Owner owner) {
-        access.assertCanManageTournament(owner,awards.settings().tournamentId());
+    public String admin(@AuthenticationPrincipal Object principal) {
+        access.assertCanManageTournament(principal, awards.settings().tournamentId());
         return "community/awards-admin";
     }
 }
