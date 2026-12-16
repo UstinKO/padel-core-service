@@ -3,9 +3,9 @@ package com.padle.core.padelcoreservice.service.conduct;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.history.ConductVersions.Version;
 import com.padle.core.application.conduct.history.ConductAction;
-import com.padle.core.padelcoreservice.dto.CourtDTO;
-import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
-import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.web.conduct.kingofcourt.CourtDTO;
+import com.padle.core.web.conduct.kingofcourt.KingOfCourtStateDTO;
+import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.WebSocketMessage;
 import com.padle.core.web.live.PublicLiveDtos.Invalidation;
 import com.padle.core.padelcoreservice.dto.americano.RankingCriteria;
@@ -70,7 +70,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -284,6 +286,40 @@ class TournamentConductHistoryIntegrationTest {
         assertThat(history.list(event, owner)).extracting(Version::action)
                 .contains(ConductAction.RESET_ROUND, ConductAction.CHECKPOINT_RESTORE,
                         ConductAction.FINISH, ConductAction.RESTART, ConductAction.RESTORE);
+    }
+
+    @Test
+    void kingHttpReadRoutesKeepStateRankingHistoryAndAccess() throws Exception {
+        long event = event(TournamentType.KING_OF_COURT, Modalidad.INDIVIDUAL, 4);
+        registerFourPlayers(event);
+        long king = kingOfCourt.initializeTournament(owner, event, 1, 0).getId();
+        long player = kingOfCourt.getCurrentState(king).getCourts().get(0).getTeams().get(0).getPlayers().get(0).getId();
+        score(king, 12, 9);
+        String path = "/api/king-of-court/tournaments/" + king;
+        String debug = "/api/king-of-court/debug/tournaments/" + king + "/check-players";
+
+        mvc.perform(get(path + "/state"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tournamentId").value(event))
+                .andExpect(jsonPath("$.kingId").value(king))
+                .andExpect(jsonPath("$.conductVersion").value(history.revision(event)))
+                .andExpect(jsonPath("$.courts[0].result.winnersScore").value(12));
+        mvc.perform(get(path + "/ranking"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].playerPlayingSide").doesNotHaveJsonPath());
+        mvc.perform(get(path + "/players/" + player + "/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].winnersScore").value(12));
+        mvc.perform(get("/api/king-of-court/ping"))
+                .andExpect(status().isOk()).andExpect(content().string("pong"));
+        mvc.perform(get(debug).accept(MediaType.APPLICATION_JSON)).andExpect(status().isUnauthorized());
+        mvc.perform(get(debug).with(user(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rawPlayerStats[0][1]").value(king))
+                .andExpect(jsonPath("$.state.kingId").value(king));
+        mvc.perform(post(path + "/rollback").with(user(owner)).with(csrf()))
+                .andExpect(status().isConflict());
+        assertThat(kingOfCourt.getCurrentState(king).getHistory()).hasSize(1);
     }
 
     @Test

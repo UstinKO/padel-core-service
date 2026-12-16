@@ -1,6 +1,6 @@
 # API: King of Court — `/api/king-of-court`
 
-**Владельцы маршрутов.** Команды REST обслуживает `KingOfCourtCommandController` в `padel-web`, чтение и совместимый `/rollback` обслуживает `KingOfCourtApiController` в bootstrap. Действия административной страницы проходят через тот же транзакционный фасад `KingOfCourtService`. Фасад фиксирует историю, делегирует спортивные операции в `KingOfCourtCommands` и передаёт типизированные события адаптеру публикации.
+Команды REST обслуживает `KingOfCourtCommandController` в `padel-web`. Чтение и совместимый `/rollback` обслуживает `KingOfCourtApiController` в том же модуле. Bootstrap связывает чтение с `KingOfCourtService` и получает `conductVersion` в одной транзакции `REPEATABLE_READ` со снимком турнира. Фасад фиксирует историю, делегирует спортивные операции в `KingOfCourtCommands` и передаёт типизированные события адаптеру публикации.
 
 Формат «Король корта» публикует события проведения в `/topic/tournament/{kingId}`. Публичное обновление публикуется в `/topic/public/live/{eventId}`. [Хранилище и транзакции](../modular-monolith/phase-6/king-of-court-storage.md)
 

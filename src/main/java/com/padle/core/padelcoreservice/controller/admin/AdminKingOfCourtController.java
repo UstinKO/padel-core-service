@@ -2,7 +2,7 @@ package com.padle.core.padelcoreservice.controller.admin;
 
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
-import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
+import com.padle.core.web.conduct.kingofcourt.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;

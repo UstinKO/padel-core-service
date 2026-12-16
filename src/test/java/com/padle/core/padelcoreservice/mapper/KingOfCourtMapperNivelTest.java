@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.mapper;
 
-import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Stats;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Player;
 import com.padle.core.application.tournament.Nivel;

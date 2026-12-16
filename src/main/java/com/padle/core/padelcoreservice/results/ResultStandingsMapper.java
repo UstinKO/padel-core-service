@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.results;
 
-import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

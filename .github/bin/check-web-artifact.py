@@ -46,6 +46,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'admin/DataExportController',
     'admin/AdminMetricsController',
     'conduct/kingofcourt/KingOfCourtCommandController',
+    'conduct/kingofcourt/KingOfCourtApiController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
@@ -78,6 +79,10 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'conduct/kingofcourt/KingOfCourtCommandController$Initialize',
     'conduct/kingofcourt/KingOfCourtMatchResultRequest',
     'conduct/kingofcourt/KingOfCourtInitializationDTO',
+    'conduct/kingofcourt/KingOfCourtRead', 'conduct/kingofcourt/KingOfCourtRead$DebugInfo',
+    'conduct/kingofcourt/KingOfCourtStateDTO', 'conduct/kingofcourt/CourtDTO',
+    'conduct/kingofcourt/PlayerInfoDTO', 'conduct/kingofcourt/TeamDTO', 'conduct/kingofcourt/CourtResultDTO',
+    'conduct/kingofcourt/PlayerStatsDTO', 'conduct/kingofcourt/MatchHistoryDTO',
 )}
 LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/view/ClubViewController', 'controller/api/PublicDiscoveryController',
@@ -110,6 +115,9 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/admin/FinishedResultsPageController', 'controller/admin/TournamentConductHistoryController',
     'controller/admin/TournamentAuditExportController',
     'results/ResultExportController', 'results/ResultReport$Preview',
+    'controller/api/KingOfCourtApiController',
+    'dto/KingOfCourtStateDTO', 'dto/CourtDTO', 'dto/PlayerInfoDTO', 'dto/TeamDTO', 'dto/CourtResultDTO',
+    'dto/PlayerStatsDTO', 'dto/MatchHistoryDTO',
     'controller/AdminMetricsController',
     'controller/test/DataExportController',
 )}

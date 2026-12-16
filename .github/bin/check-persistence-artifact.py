@@ -227,7 +227,7 @@ CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
     CLASSES + LEGACY + 'controller/admin/AdminKingOfCourtController': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'controller/view/KingOfCourtViewController': (KING_CONDUCT_PORT,),
-    CLASSES + LEGACY + 'controller/api/KingOfCourtApiController': (KING_CONDUCT_PORT + b'$RawStats',),
+    CLASSES + LEGACY + 'controller/api/KingOfCourtReadWebAdapter': (KING_CONDUCT_PORT + b'$RawStats',),
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicEventStateService': (PUBLIC_LIVE_PORT,),
