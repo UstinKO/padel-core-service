@@ -31,6 +31,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'admin/FinishedResultsPageController', 'admin/TournamentConductHistoryController',
     'admin/TournamentAuditExportController',
     'admin/ResultExportController',
+    'admin/DataExportController',
     'conduct/kingofcourt/KingOfCourtCommandController',
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
@@ -84,6 +85,7 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'controller/admin/FinishedResultsPageController', 'controller/admin/TournamentConductHistoryController',
     'controller/admin/TournamentAuditExportController',
     'results/ResultExportController', 'results/ResultReport$Preview',
+    'controller/test/DataExportController',
 )}
 
 def check(jar):

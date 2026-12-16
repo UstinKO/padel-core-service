@@ -329,7 +329,8 @@ PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
     'mapper/PlayingSideMapper', 'mapper/PlayingSideMapperImpl',
     'mapper/PlayerTournamentViewMapper', 'mapper/PlayerTournamentViewMapperImpl')}
 IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
-ADMIN_XLSX_CONTROLLER = CLASSES + LEGACY + 'controller/test/DataExportController'
+ADMIN_XLSX_WEB_CONTROLLER = 'com/padle/core/web/admin/DataExportController.class'
+ADMIN_XLSX_SERVICE = CLASSES + LEGACY + 'results/AdminXlsxExportService'
 OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
 FORBIDDEN = (
@@ -462,6 +463,11 @@ def check_archive(path, source):
         web = next(name for name in libraries if name.startswith(LIB + 'padel-web-'))
         with zipfile.ZipFile(io.BytesIO(app.read(web))) as library:
             check_test_tool_clients(library, TEST_TOOL_WEB_CLIENTS)
+            if ADMIN_XLSX_WEB_CONTROLLER not in library.namelist():
+                raise ValueError('В padel-web отсутствует контроллер административной выгрузки XLSX')
+            xlsx_code = library.read(ADMIN_XLSX_WEB_CONTROLLER)
+            if any(marker in xlsx_code for marker in DATABASE_TYPES + (b'SELECT ', b'/repository/')):
+                raise ValueError('Контроллер административной выгрузки обращается к БД в обход порта')
         liquibase = [name for name in libraries if name.startswith(LIB + 'liquibase-core-')]
         jdbc_sessions = [name for name in libraries if name.startswith(LIB + 'spring-session-jdbc-')]
         if len(persistence) != 1 or len(liquibase) != 1 or len(jdbc_sessions) != 1:
@@ -479,8 +485,8 @@ def check_archive(path, source):
             raise ValueError('Liquibase должен упаковываться только внутри persistence')
         if contains_storage(names, CLASSES):
             raise ValueError('В bootstrap осталась копия перенесённого класса хранения')
-        if ADMIN_XLSX_CONTROLLER + '.class' not in names:
-            raise ValueError('В bootstrap отсутствует контроллер административной выгрузки XLSX')
+        if ADMIN_XLSX_SERVICE + '.class' not in names:
+            raise ValueError('В bootstrap отсутствует сервис формирования административной выгрузки XLSX')
         if TOURNAMENT_ACCESS_SERVICE not in names or TOURNAMENT_ACCESS_PORT not in app.read(TOURNAMENT_ACCESS_SERVICE):
             raise ValueError('В bootstrap отсутствует проверка прав турнира через прикладной порт')
         if TOURNAMENT_SERVICE not in names or TOURNAMENT_CARD_PORT not in app.read(TOURNAMENT_SERVICE):
@@ -523,9 +529,9 @@ def check_archive(path, source):
                 enclosing_class = name.removesuffix('.class').split('$', 1)[0]
                 if b'Ljakarta/persistence/Entity;' in code:
                     raise ValueError('JPA-сущность в bootstrap: ' + name)
-                if name.removesuffix('.class').split('$', 1)[0] == ADMIN_XLSX_CONTROLLER and any(
+                if enclosing_class == ADMIN_XLSX_SERVICE and any(
                         marker in code for marker in DATABASE_TYPES + (b'SELECT ', b'/repository/')):
-                    raise ValueError('Контроллер административной выгрузки обращается к БД в обход порта: ' + name)
+                    raise ValueError('Сервис административной выгрузки обращается к БД в обход порта: ' + name)
                 if name.removesuffix('.class').split('$', 1)[0] in IDENTITY_CLIENTS and any(
                         marker in code for marker in DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)):
                     raise ValueError('Клиент identity обращается к БД в обход порта: ' + name)

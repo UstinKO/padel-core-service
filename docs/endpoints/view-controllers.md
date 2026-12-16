@@ -454,9 +454,9 @@ SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /
 [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами)
 
 ### `DataExportController` → `/admin/export`
-**Файл:** `controller/test/DataExportController.java`
+**Файл:** `padel-web/src/main/java/com/padle/core/web/admin/DataExportController.java`
 
-Суперадминистратор скачивает вложение `padel_db_export_yyyy-MM-dd_HH-mm.xlsx` с типом `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Контроллер собирает книгу и выдаёт вложение. Данные листов читает адаптер хранения. [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#административная-выгрузка-xlsx)
+Суперадминистратор скачивает вложение `padel_db_export_yyyy-MM-dd_HH-mm.xlsx` с типом `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Контроллер передаёт формирование книги через порт `AdminXlsxExport`. Сервис bootstrap формирует книгу Apache POI, данные листов читает адаптер хранения. [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#административная-выгрузка-xlsx)
 
 ---
 
