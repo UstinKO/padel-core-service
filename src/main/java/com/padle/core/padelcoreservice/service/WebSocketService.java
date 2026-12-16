@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
-import com.padle.core.padelcoreservice.dto.MatchHistoryDTO;
+import com.padle.core.web.conduct.kingofcourt.KingOfCourtStateDTO;
+import com.padle.core.web.conduct.kingofcourt.MatchHistoryDTO;
 import com.padle.core.padelcoreservice.dto.WebSocketMessage;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import lombok.RequiredArgsConstructor;

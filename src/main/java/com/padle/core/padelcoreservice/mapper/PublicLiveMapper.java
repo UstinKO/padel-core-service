@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.mapper;
 import com.padle.core.application.conduct.live.PublicLiveData.KingCourt;
 import com.padle.core.application.conduct.live.PublicLiveData.KingPlayer;
 import com.padle.core.application.conduct.live.PublicLiveData.MatchLinks;
-import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoPlayerRankingDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;

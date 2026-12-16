@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.conduct.kingofcourt;
 
 import com.padle.core.application.conduct.points.PointsTotal;
 import com.fasterxml.jackson.annotation.JsonIgnore;
