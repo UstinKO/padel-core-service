@@ -3,7 +3,7 @@
 | Метод | Путь | Доступ |
 |---|---|---|
 | GET | `/api/players/me/asado` | PLAYER: настройки и только собственная заявка |
-| PUT | `/api/players/me/asado` | PLAYER + CSRF: telegram, people, paymentMethod, version |
+| PUT | `/api/players/me/asado` | PLAYER + CSRF: telegram, smallPortions, standardPortions, paymentMethod, version |
 | POST | `/api/players/me/asado/cancel` | PLAYER + CSRF: version |
 | GET | `/api/admin/community/asado` | Организатор связанного турнира: реестр и итоги |
 | PUT | `/api/admin/community/asado/{playerId}/payment` | Организатор + CSRF: amount, version |
@@ -49,3 +49,23 @@ paymentMethod (TRANSFER/ON_SITE), unitPrice, amountPaid, total, outstanding, ove
 Страницы имеют no-store/noindex и self-only CSP; API использует существующую CSRF-защиту.
 UI: `AsadoPageController`, `templates/community/asado.html`, `community-asado.js/css`.
 Постановка интерфейса: `specs/features/LFPT-1750-asado-web.md`.
+
+## Два размера порций
+
+Settings дополнительно содержит `standardUnitPrice` (33 000 ARS); `unitPrice` — цена небольшой
+порции (20 000 ARS). Небольшая ≈250 г, стандартная ≈500 г. Состав — говядина,
+свинина и курица; приготовление, посуда и уборка включены.
+
+PUT принимает `smallPortions` и `standardPortions` (неотрицательные целые, сумма положительная).
+Пропущенное количество при наличии другого равно нулю. Старый запрос только с `people`
+означает небольшие порции. Если переданы обе формы, `people` должен совпадать с суммой.
+Переполнение INTEGER или NUMERIC(14,2) отклоняется как PEOPLE_REQUIRED.
+Цены клиента не используются. Ответ Signup дополнен smallPortions, standardPortions,
+standardUnitPrice, meatGrams. Legacy people означает общее количество порций, не гостей.
+Итог = smallPortions × unitPrice + standardPortions × standardUnitPrice.
+Totals также содержит оба количества и meatGrams только активных заявок.
+
+Добавочная миграция v1.111 сохраняет все существующие заявки как небольшие порции,
+полученные деньги и историю. Цены фиксируются при создании заявки и сохраняются
+при изменении состава, оплате и отмене. Новый параметр запуска
+`app.community.asado.standard-unit-price` по умолчанию 33000.00; старый unit-price остаётся 20000.00.
