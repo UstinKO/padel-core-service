@@ -1133,11 +1133,20 @@ function isTournamentStarted(tournament) {
 const registrationStarted = isTournamentStarted(window.tournament);
 const bookingPanel = document.querySelector('.tournament-booking-panel');
 
-if (bookingPanel && !registrationStarted && window.tournament) {
+if (!registrationStarted && window.tournament) {
     const status = TournamentAvailability.getStatus(window.tournament);
-    bookingPanel.querySelector('.tournament-booking-availability').textContent =
-        t(TournamentAvailability.labelKey(status));
-    bookingPanel.dataset.availability = status;
+    const availabilityLabel = t(TournamentAvailability.labelKey(status));
+    if (bookingPanel) {
+        bookingPanel.querySelector('.tournament-booking-availability').textContent = availabilityLabel;
+        bookingPanel.dataset.availability = status;
+    }
+    const teamAvailability = document.querySelector('[data-team-playoff-availability]');
+    if (teamAvailability) {
+        teamAvailability.querySelector('.spots-text').textContent = availabilityLabel;
+        teamAvailability.querySelector('.spots-available').classList.add(
+            status === 'full' ? 'spots-full' : 'spots-good');
+        teamAvailability.hidden = false;
+    }
 }
 
 // Затем, в том месте где ищешь registerBtn, добавь блокировку:

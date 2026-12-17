@@ -210,7 +210,7 @@
                             </div>
                         </div>
 
-                        <div class="info-item">
+                        <div class="info-item" th:unless="${isTeamPlayoffFormat == true}">
                             <div class="info-icon">
                                 <i class="fas fa-users"></i>
                             </div>
@@ -220,7 +220,7 @@
                             </div>
                         </div>
 
-                        <div class="info-item">
+                        <div class="info-item" th:unless="${isTeamPlayoffFormat == true}">
                             <div class="info-icon">
                                 <i class="fas fa-user-check"></i>
                             </div>
@@ -232,7 +232,7 @@
                             </div>
                         </div>
 
-                        <div class="info-item" th:if="${tournament.waitlistCount > 0}">
+                        <div class="info-item" th:if="${isTeamPlayoffFormat != true and tournament.waitlistCount > 0}">
                             <div class="info-icon">
                                 <i class="fas fa-clock"></i>
                             </div>
@@ -461,7 +461,8 @@
                             <i class="fas fa-users"></i>
                             <th:block th:if="${tournament.modalidad.name() == 'DOBLES'}" th:text="#{tournament.participants.doubles}">Cupos inscritas</th:block>
                             <th:block th:unless="${tournament.modalidad.name() == 'DOBLES'}" th:text="#{tournament.participants.individual}">Participantes inscritos</th:block>
-                            <span style="margin-left:.5rem; font-size:.9rem; font-weight:400; color:#6c757d;"
+                            <span th:unless="${isTeamPlayoffFormat == true}"
+                                  style="margin-left:.5rem; font-size:.9rem; font-weight:400; color:#6c757d;"
                                   th:text="'(' + ${tournament.inscritosActuales} + '/' + ${tournament.cupoMax} + ')'"></span>
                         </h2>
 
@@ -741,7 +742,7 @@
                     </div>
 
                     <!-- Información de disponibilidad -->
-                    <div class="availability-info">
+                    <div class="availability-info" th:unless="${isTeamPlayoffFormat == true}">
                         <div class="spots-available" th:classappend="${availableSpots > 0} ? 'spots-good' : 'spots-full'">
                             <span class="spots-number" th:text="${availableSpots}">8</span>
                             <span class="spots-text" th:text="${availableSpots == 1} ? #{tournament.spots.one} : #{tournament.spots.many}">lugares disponibles</span>
@@ -749,6 +750,13 @@
                         <div class="waitlist-info" th:if="${tournament.waitlistCount > 0}">
                             <i class="fas fa-users"></i>
                             <span th:text="${tournament.waitlistCount} + ' ' + #{tournament.waitlist.count}">5 personas en lista de espera</span>
+                        </div>
+                    </div>
+
+                    <div class="availability-info" data-team-playoff-availability hidden
+                         th:if="${isTeamPlayoffFormat == true and tournament.registrationOpen}">
+                        <div class="spots-available">
+                            <span class="spots-text"></span>
                         </div>
                     </div>
 
@@ -777,7 +785,7 @@
                                th:data-registration-intent="${tournament.id}">
                                 <i class="fas fa-sign-in-alt"></i>
                                 <span class="tournament-booking-desktop-label"
-                                      th:text="#{tournament.btn.login}">Iniciar sesión para inscribirse</span>
+                                      th:text="${isTeamPlayoffFormat == true} ? (${availableSpots > 0} ? #{tournament.btn.register} : #{tournament.btn.mobile_waitlist}) : #{tournament.btn.login}">Iniciar sesión para inscribirse</span>
                                 <span class="tournament-booking-mobile-label"
                                       th:text="${availableSpots > 0} ? #{tournament.btn.register} : #{tournament.btn.mobile_waitlist}"></span>
                             </a>
