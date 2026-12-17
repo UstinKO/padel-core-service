@@ -33,7 +33,8 @@ public class AsadoController {
     @PutMapping
     public AsadoDtos.Signup save(Authentication authentication, @Valid @RequestBody AsadoDtos.Save input) {
         return mapper.signup(asado.save(accounts.player(authentication).id(),
-                new Input(input.telegram(), input.people(), input.paymentMethod(), input.version())));
+                new Input(input.telegram(), input.people(), input.paymentMethod(), input.version(),
+                        input.smallPortions(), input.standardPortions())));
     }
 
     @PostMapping("/cancel")

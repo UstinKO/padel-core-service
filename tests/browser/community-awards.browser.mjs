@@ -12,6 +12,7 @@ try {
   await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
   assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
   if(lang!=='ru')assert.doesNotMatch(await page.locator('#evening').innerText(),/[А-Яа-яЁё]/u);
+  assert.equal(await page.locator('.asado-portion-prices b').allTextContents().then(values=>values.join('|')),'20 000 ARS|33 000 ARS');
   assert.equal(await page.locator('[data-login]:visible').count(),5);
   assert.equal(await page.locator('[data-search]:visible').count(),0);
   assert.match(await page.locator('[data-ballot=DREAM_PARTNER] [data-options]').innerText(),/Nikita Khvostikov/);
@@ -58,6 +59,34 @@ try {
   await page.locator('#award-idea-text').fill('<img src=x onerror=alert(1)> Private award idea');
   await page.locator('#award-idea button').click();await page.waitForFunction(()=>document.querySelector('[data-idea-status]').textContent.length>0);
   assert.equal(await page.locator('#award-idea-text').inputValue(),'');
+  await page.goto(f.baseUrl+'/community/asado?lang='+lang);
+  await page.waitForFunction(()=>!document.querySelector('#asado-fields').disabled);
+  await page.locator('#asado-telegram').fill('@asado_browser');
+  await page.locator('#asado-small').fill('2');await page.locator('#asado-standard').fill('1');
+  await page.locator('#asado-method').selectOption('TRANSFER');
+  const displayedTotal=await page.locator('#asado-total').innerText();
+  assert.equal(displayedTotal,await page.evaluate(language=>new Intl.NumberFormat(language,{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(73000),lang));
+  const saved=page.waitForResponse(response=>response.url().includes('/api/players/me/asado?')&&response.request().method()==='PUT');
+  await page.locator('#asado-save').click();
+  assert.equal((await (await saved).json()).total,73000);
+  await page.waitForFunction(()=>!document.querySelector('#asado-fields').disabled);
+  await page.reload();await page.waitForFunction(()=>!document.querySelector('#asado-fields').disabled);
+  assert.equal(await page.locator('#asado-small').inputValue(),'2');
+  assert.equal(await page.locator('#asado-standard').inputValue(),'1');
+  await page.locator('#asado-small').fill('0');await page.locator('#asado-standard').fill('0');
+  assert.equal(await page.locator('#asado-small').evaluate(input=>input.checkValidity()),false);
+  await page.locator('#asado-small').fill('2');await page.locator('#asado-standard').fill('1');
+  page.once('dialog',dialog=>dialog.accept());
+  const cancelled=page.waitForResponse(response=>response.url().includes('/api/players/me/asado/cancel?'));
+  await page.locator('#asado-cancel').click();
+  const cancellation=await (await cancelled).json();assert.equal(cancellation.total,0);assert.equal(cancellation.standardPortions,1);
+  await page.waitForFunction(()=>document.querySelector('#asado-cancel').hidden);
+  const restored=page.waitForResponse(response=>response.url().includes('/api/players/me/asado?')&&response.request().method()==='PUT');
+  await page.locator('#asado-save').click();assert.equal((await (await restored).json()).total,73000);
+  await page.waitForFunction(()=>!document.querySelector('#asado-fields').disabled);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  await page.screenshot({path:`target/community-awards-qa/asado-${lang}-${width}.png`,fullPage:true});
+
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   assert.deepEqual(errors,[]);await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
   checks.push({lang,width,persistentVote:true,privateResults:true});await context.close();
@@ -172,6 +201,23 @@ try {
   assert.equal(await page.locator('[data-result-category]').count(),0);
   assert.equal(await page.locator('#results-meta').isVisible(),false);
   checks.push({lang,width,privateAdminResults:true,ties:true,escapedNames:true,clearedOnForbidden:true});
+  await page.goto(f.baseUrl+'/admin/community/asado?lang='+lang);
+  await page.locator('#asado-register form').waitFor();
+  const asadoRegister=await (await page.request.get(f.baseUrl+'/api/admin/community/asado')).json();
+  assert.equal(asadoRegister.totals.smallPortions,2);assert.equal(asadoRegister.totals.standardPortions,1);
+  assert.equal(asadoRegister.totals.meatGrams,1000);assert.equal(asadoRegister.totals.total,73000);
+  assert.equal(await page.locator('#asado-register tr').count(),1);
+  assert.equal(await page.locator('#asado-register tr td').nth(2).innerText(),'2');
+  assert.equal(await page.locator('#asado-register tr td').nth(3).innerText(),'1');
+  await page.screenshot({path:`target/community-awards-qa/asado-admin-${lang}-${width}.png`,fullPage:true});
+  const asadoOverflow=await page.evaluate(()=>({
+   viewport:window.innerWidth,document:document.documentElement.scrollWidth,
+   outside:[...document.querySelectorAll('body *')].filter(element=>element.getBoundingClientRect().right>window.innerWidth+1)
+    .map(element=>({tag:element.tagName,id:element.id,className:element.className})).slice(0,15)
+  }));
+  assert.equal(asadoOverflow.document>asadoOverflow.viewport+1,false,JSON.stringify(asadoOverflow));
+  await page.screenshot({path:`target/community-awards-qa/asado-admin-${lang}-${width}.png`,fullPage:true});
+
   await context.close();
  }
  await writeFile('target/community-awards-qa/browser.json',JSON.stringify(checks));

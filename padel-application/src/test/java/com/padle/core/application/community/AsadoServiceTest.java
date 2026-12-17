@@ -85,6 +85,65 @@ class AsadoServiceTest {
         assertThat(service.register().totals().received()).isZero();
     }
 
+    @Test
+    void mixedPortionsArePricedOnServerAndRepeatedSubmissionKeepsVersion() {
+        var input = new Input("@player_123", null, PaymentMethod.TRANSFER, 0, 2, 1);
+        var signup = service.save(10, input);
+        assertThat(signup.people()).isEqualTo(3);
+        assertThat(signup.smallPortions()).isEqualTo(2);
+        assertThat(signup.standardPortions()).isEqualTo(1);
+        assertThat(signup.meatGrams()).isEqualTo(1000);
+        assertThat(signup.total()).isEqualByComparingTo("73000");
+        assertThat(service.save(10, input).version()).isEqualTo(1);
+        assertThat(store.changes).containsExactly(Action.REGISTER);
+        var totals = service.register().totals();
+        assertThat(totals.smallPortions()).isEqualTo(2);
+        assertThat(totals.standardPortions()).isEqualTo(1);
+        assertThat(totals.meatGrams()).isEqualTo(1000);
+    }
+
+    @Test
+    void changingPortionSizeKeepsPaymentsAndCancellationKeepsComposition() {
+        service.save(10, new Input("@player_123", null, PaymentMethod.ON_SITE, 0, 0, 1));
+        service.payment(10, new BigDecimal("33000"), 1, 50);
+        var changed = service.save(10, new Input("@player_123", null, PaymentMethod.ON_SITE, 2, 1, 0));
+        assertThat(changed.total()).isEqualByComparingTo("20000");
+        assertThat(changed.amountPaid()).isEqualByComparingTo("33000");
+        assertThat(changed.overpaid()).isEqualByComparingTo("13000");
+        var cancelled = service.cancel(10, 3);
+        assertThat(cancelled.smallPortions()).isEqualTo(1);
+        assertThat(cancelled.standardPortions()).isZero();
+        assertThat(service.register().totals().smallPortions()).isZero();
+        assertThat(service.register().totals().received()).isEqualByComparingTo("33000");
+    }
+
+    @Test
+    void standardAndSmallOrdersOfSameCountAreDifferentAndPricesSurvivePayment() {
+        var first = service.save(10, input("@player_123", 1, 0));
+        assertThat(first.smallPortions()).isEqualTo(1);
+        var standard = service.save(10, new Input("@player_123", null, PaymentMethod.TRANSFER, 1, 0, 1));
+        assertThat(standard.version()).isEqualTo(2);
+        assertThat(standard.total()).isEqualByComparingTo("33000");
+        var paid = service.payment(10, new BigDecimal("10000"), 2, 50);
+        assertThat(paid.standardPortions()).isEqualTo(1);
+        assertThat(paid.total()).isEqualByComparingTo("33000");
+        assertThat(paid.outstanding()).isEqualByComparingTo("23000");
+    }
+
+    @Test
+    void invalidMixedOrdersCannotOverflowCountsOrStoredMoney() {
+        for (var input : List.of(
+                new Input("@player_123", null, PaymentMethod.TRANSFER, 0, 0, 0),
+                new Input("@player_123", null, PaymentMethod.TRANSFER, 0, -1, 2),
+                new Input("@player_123", null, PaymentMethod.TRANSFER, 0, 1, -1),
+                new Input("@player_123", 3, PaymentMethod.TRANSFER, 0, 1, 1),
+                new Input("@player_123", null, PaymentMethod.TRANSFER, 0, Integer.MAX_VALUE, 1),
+                new Input("@player_123", null, PaymentMethod.TRANSFER, 0, 0, Integer.MAX_VALUE))) {
+            assertThatThrownBy(() -> service.save(10, input)).hasMessage("PEOPLE_REQUIRED");
+        }
+        assertThat(store.signups).isEmpty();
+    }
+
     private Input input(String telegram, int people, long version) {
         return new Input(telegram, people, PaymentMethod.TRANSFER, version);
     }

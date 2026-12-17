@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.110
+> **Версия схемы:** v1.111
 
 ## Цена и история Cancha Abierta
 
@@ -1187,3 +1187,7 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 ## Кандидаты наград без профиля (v1.104)
 
 community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).
+
+Миграция v1.111 добавляет standard_portions и standard_unit_price в заявку асадо и журнал.
+Прежнее people — общее количество порций, небольших people − standard_portions.
+Оплаты и снимки прежних записей сохраняются.
