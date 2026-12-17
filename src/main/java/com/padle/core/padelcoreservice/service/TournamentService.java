@@ -628,6 +628,9 @@ public class TournamentService {
             var contact = current.contact();
             var original = contact.organizerContactOriginal() == null
                     ? contact.contactoOrganizador() : contact.organizerContactOriginal();
+            if (dto.getMostrarParticipantes() == null) {
+                dto.setMostrarParticipantes(current.mostrarParticipantes());
+            }
             var fields = tournamentFields(dto, clubId, level, status, deadline, original);
             cards.update(id, fields);
             log.info("Updated tournament with id: {} by owner: {}", id, owner.getId());
@@ -951,7 +954,8 @@ public class TournamentService {
                 EventSchedule.zone(dto.getTimeZone()).getId(), dto.getGeneroFormato(), level, dto.getTipo(),
                 dto.getModalidad(), dto.getCupoMax(), dto.getPrecio(), dto.getMoneda(), status, deadline,
                 dto.getInfoDetallada(), normalized, dto.getPaymentInstructions(), normalizeFaqUrl(dto.getFaqUrl()),
-                Boolean.TRUE.equals(dto.getMostrarNivel()), Objects.requireNonNullElse(dto.getVisibilidad(), TournamentVisibility.PUBLICO));
+                Boolean.TRUE.equals(dto.getMostrarNivel()), Objects.requireNonNullElse(dto.getVisibilidad(), TournamentVisibility.PUBLICO),
+                !Boolean.FALSE.equals(dto.getMostrarParticipantes()));
     }
 
     private static LocalDateTime defaultDeadline(TournamentDto dto) {

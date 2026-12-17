@@ -534,6 +534,10 @@
               "confirmed",
               "waitlist"
             ]
+          },
+          "participantsVisible": {
+            "type": "boolean",
+            "description": "Только в деталях: false скрывает основной состав и резерв; отсутствие сохраняет прежнее отображение."
           }
         },
         "required": [

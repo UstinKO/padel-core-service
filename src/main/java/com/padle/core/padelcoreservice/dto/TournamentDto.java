@@ -83,6 +83,7 @@ public class TournamentDto {
     private Boolean isActive;
     private Boolean testTournament;
     private Boolean mostrarNivel;
+    private Boolean mostrarParticipantes;
     private TournamentVisibility visibilidad;
 
     @JsonIgnore

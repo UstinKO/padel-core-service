@@ -50,6 +50,7 @@ public interface PublicTournamentMapper {
     @Mapping(target = "description", source = "infoDetallada")
     @Mapping(target = "websiteUrl", expression = "java(websiteUrl(baseUrl, tournament.id()))")
     @Mapping(target = "participants", ignore = true)
+    @Mapping(target = "participantsVisible", ignore = true)
     PublicTournamentDto toPublicDto(PublicTournamentCatalog.Event tournament, @Context String baseUrl);
 
     @Named("toPublicClub")

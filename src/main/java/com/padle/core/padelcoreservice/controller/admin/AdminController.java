@@ -314,7 +314,7 @@ public class AdminController {
         }
         log.info("Showing new tournament form for owner: {}", owner.getEmail());
 
-        model.addAttribute("tournament", new TournamentDto());
+        model.addAttribute("tournament", TournamentDto.builder().mostrarParticipantes(true).build());
         model.addAttribute("clubs", clubsForForm(owner));
         model.addAttribute("genderFormats", Arrays.asList(GenderFormat.values()));
         model.addAttribute("tournamentTypes", Arrays.asList(TournamentType.values()));
