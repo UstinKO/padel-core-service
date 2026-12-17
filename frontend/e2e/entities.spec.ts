@@ -106,6 +106,34 @@ test('event has server state, public participants and canonical share QR', async
   }
 });
 
+test('hidden roster omits both lists and restoring visibility shows them', async ({ page }) => {
+  for (const format of [
+    'TEAM_PLAYOFF',
+    'AMERICANO',
+    'KING_OF_COURT',
+    'CANCHA_ABIERTA',
+    'PADEL_CLINIC',
+  ]) {
+    for (const participantsVisible of [false, true]) {
+      await page.route('**/api/public/events/42', (route) =>
+        route.fulfill({ json: { ...details, format, event: { ...event, participantsVisible } } }),
+      );
+      await page.goto('/preview/torneo/42');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(event.name);
+      await expect(page.getByText('Alice / Bea', { exact: true })).toHaveCount(
+        participantsVisible ? 1 : 0,
+      );
+      await expect(page.getByText('Clara / Dina', { exact: true })).toHaveCount(
+        participantsVisible ? 1 : 0,
+      );
+      await expect(
+        page.getByRole('heading', { name: 'Confirmed participants', exact: true }),
+      ).toHaveCount(participantsVisible ? 1 : 0);
+      await expect(page.getByRole('link', { name: 'Matches and results' })).toBeVisible();
+    }
+  }
+});
+
 test('formats and terminal phases use server fields', async ({ page }) => {
   for (const [format, phase, status, label] of [
     ['TEAM_PAIRS', 'NOT_STARTED', 'REGISTRO_ABIERTO', 'Pairs event'],

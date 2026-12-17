@@ -455,8 +455,8 @@
                     </div>
                 </div>
 
-                <div class="info-card" th:if="${not #lists.isEmpty(registrations) or not #lists.isEmpty(tournamentTeams)}">
-                    <div class="info-card tournament-roster" th:if="${not #lists.isEmpty(registrations) or not #lists.isEmpty(tournamentTeams)}">
+                <div class="info-card" th:if="${tournament.mostrarParticipantes != false and (not #lists.isEmpty(registrations) or not #lists.isEmpty(tournamentTeams))}">
+                    <div class="info-card tournament-roster">
                         <h2 class="info-card-title">
                             <i class="fas fa-users"></i>
                             <th:block th:if="${tournament.modalidad.name() == 'DOBLES'}" th:text="#{tournament.participants.doubles}">Cupos inscritas</th:block>
