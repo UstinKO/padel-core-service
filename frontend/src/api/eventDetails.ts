@@ -11,6 +11,7 @@ export interface EventDetails {
     description: string | null;
     cancellationDeadline: string | null;
     participants: { confirmed: Participant[]; waitlist: Participant[] };
+    participantsVisible?: boolean;
   };
   organizer: { contact: string; whatsappUrl: string } | null;
   format:

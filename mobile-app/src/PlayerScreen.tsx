@@ -176,7 +176,7 @@ export default function PlayerScreen({ language, onBook, onBookPair, refreshRevi
             <Text style={styles.deadlineText}>{eventDate(event.cancellationDeadline, event.timeZone, language)}</Text>
           </View>}
         </View>
-        <ParticipantsCard key={event.id} value={event.participants} language={language} onWebsite={() => openWebsite(event.websiteUrl)} />
+        {event.participantsVisible !== false && <ParticipantsCard key={event.id} value={event.participants} language={language} onWebsite={() => openWebsite(event.websiteUrl)} />}
         {event.description && <View style={styles.infoCard}>
           <Text style={styles.sectionTitle}>{t.about}</Text>
           <Text numberOfLines={descriptionExpanded ? undefined : 5} style={styles.description}>{event.description}</Text>

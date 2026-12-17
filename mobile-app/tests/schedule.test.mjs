@@ -7,6 +7,14 @@ import { messages, organizerMessages } from '../src/copy.ts';
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures/schedule.json', import.meta.url)));
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
+test('detail preserves roster visibility and accepts legacy responses', () => {
+  assert.equal(parseTournament(fixtures[0]).participantsVisible, undefined);
+  for (const participantsVisible of [true, false]) {
+    assert.equal(parseTournament({ ...fixtures[0], participantsVisible }).participantsVisible, participantsVisible);
+  }
+  assert.throws(() => parseTournament({ ...fixtures[0], participantsVisible: 'false' }), { kind: 'unavailable' });
+});
+
 test('public schedule uses the API without cookies and keeps server capacity units', async () => {
   let request;
   const client = createScheduleClient({ baseUrl: 'https://1-padel.com/', fetchImpl: async (url, options) => {
