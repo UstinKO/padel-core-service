@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentVisibility;
 import com.padle.core.web.event.PublicEventResponse.Format;
 import com.padle.core.web.event.PublicEventResponse.Phase;
@@ -86,6 +88,33 @@ class PublicEventIntegrationTest {
         mvc.perform(get("/api/public/tournaments/42"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(42))
                 .andExpect(jsonPath("$.organizer").doesNotExist()).andExpect(jsonPath("$.event").doesNotExist());
+    }
+
+    @Test
+    void webAndMobileDetailsHonorHiddenRosterWithoutChangingAvailability() throws Exception {
+        var event = tournaments.getActiveTournamentById(42L).orElseThrow();
+        var registration = new TournamentRegistrationDto();
+        registration.setId(91L);
+        registration.setIsDoubleRegistration(true);
+        registration.setPlayerNombre("Private participant");
+        registration.setStatus(RegistrationStatus.CONFIRMED);
+        when(tournaments.getActiveRegistrationsByTournament(42L)).thenReturn(List.of(registration));
+        event.setMostrarParticipantes(false);
+        mvc.perform(get("/api/public/events/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.event.participantsVisible").value(false))
+                .andExpect(jsonPath("$.event.participants.confirmed.length()").value(0L))
+                .andExpect(jsonPath("$.event.participants.waitlist.length()").value(0L))
+                .andExpect(jsonPath("$.event.available").value(4));
+        mvc.perform(get("/api/public/tournaments/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.participantsVisible").value(false))
+                .andExpect(jsonPath("$.participants.confirmed.length()").value(0L));
+        event.setMostrarParticipantes(true);
+        mvc.perform(get("/api/public/events/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.event.participantsVisible").value(true))
+                .andExpect(jsonPath("$.event.participants.confirmed[0].names[0]").value("Private participant"));
     }
 
     @Test

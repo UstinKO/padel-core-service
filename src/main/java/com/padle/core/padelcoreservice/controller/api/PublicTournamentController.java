@@ -51,7 +51,8 @@ public class PublicTournamentController {
     public ResponseEntity<PublicTournamentDto> details(@PathVariable Long id) {
         PublicTournamentDto tournament = tournamentService.getActiveTournamentById(id)
                 .map(value -> PublicTournamentDto.withParticipants(mapper.toPublicDto(value, baseUrl),
-                        participantsMapper.map(value, tournamentService.getActiveRegistrationsByTournament(id))))
+                        participantsMapper.map(value, tournamentService.getActiveRegistrationsByTournament(id)),
+                        !Boolean.FALSE.equals(value.getMostrarParticipantes())))
                 .orElseThrow(() -> new ResourceNotFoundException("TOURNAMENT_NOT_FOUND"));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(tournament);
     }

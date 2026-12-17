@@ -348,3 +348,6 @@ databaseChangeLog:
   - include:
       file: versions/v1.111-asado-portions.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.112-tournament-participant-visibility.yaml
+      relativeToChangelogFile: true

@@ -168,6 +168,10 @@ public class Tournament implements EventState {
     @Builder.Default
     private Boolean mostrarNivel = false;
 
+    @Column(name = "mostrar_participantes", nullable = false)
+    @Builder.Default
+    private Boolean mostrarParticipantes = true;
+
     // Видимость турнира — PUBLICO (попадает в публичные списки/расписание) или
     // SOLO_POR_ENLACE (закрытое мероприятие: не в списках/навигации, доступно только по
     // прямой ссылке /torneo/{id}). Enum, а не boolean — задел под будущий третий режим
