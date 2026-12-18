@@ -130,3 +130,6 @@
 @media(max-width:420px){.partners-panel{padding:22px 18px}.partners-actions{align-items:stretch;flex-direction:column}.partners-actions .btn{width:100%}.partners-actions p{max-width:none}}
 
 .asado-portion-prices{display:grid;gap:10px;margin:20px 0}.asado-portion-prices>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;border-radius:10px;background:#fff}.asado-portion-prices span{font-size:.875rem;line-height:1.5}.asado-portion-prices b{color:#6d259f;white-space:nowrap}
+
+.topbar{height:auto;min-height:86px}.topbar .wrap{height:auto;min-height:86px;padding-top:12px;padding-bottom:12px}.account-state{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 12px;min-width:0;max-width:100%;font-size:.8125rem}.account-state>span{overflow-wrap:anywhere;max-width:220px;line-height:1.4}.account-state .account-button{max-width:100%}.account-state .account-button span{overflow-wrap:anywhere}.account-state .account-button svg{flex-shrink:0}
+@media(max-width:600px){.topbar{height:auto;min-height:86px}.topbar .wrap{padding-top:12px;padding-bottom:12px;gap:12px}.account-state{flex:1 1 150px;max-width:100%}.account-state>span{max-width:100%}}
