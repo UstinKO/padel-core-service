@@ -94,6 +94,8 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   await page.screenshot({path:`target/community-awards-qa/asado-${lang}-${width}.png`,fullPage:true});
 
+  await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
+  await page.locator('[data-search]:visible').first().waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   assert.deepEqual(errors,[]);await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
   const fullName='<img src=x onerror=alert(1)> '+ 'VeryLongPlayerName'.repeat(12);
