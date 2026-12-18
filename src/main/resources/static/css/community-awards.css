@@ -128,3 +128,6 @@
 .partners-actions .btn{white-space:normal;overflow-wrap:anywhere;text-align:center}
 @media(max-width:760px){.partners-section{padding:28px 0}.partners-panel{padding:24px}.partners-options{grid-template-columns:1fr}.partners-option{padding:20px}}
 @media(max-width:420px){.partners-panel{padding:22px 18px}.partners-actions{align-items:stretch;flex-direction:column}.partners-actions .btn{width:100%}.partners-actions p{max-width:none}}
+
+.topbar{height:auto;min-height:86px}.topbar .wrap{height:auto;min-height:86px;padding-top:12px;padding-bottom:12px}.account-state{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 12px;min-width:0;max-width:100%;font-size:.8125rem}.account-state>span{overflow-wrap:anywhere;max-width:220px;line-height:1.4}.account-state .account-button{max-width:100%}.account-state .account-button span{overflow-wrap:anywhere}.account-state .account-button svg{flex-shrink:0}
+@media(max-width:600px){.topbar{height:auto;min-height:86px}.topbar .wrap{padding-top:12px;padding-bottom:12px;gap:12px}.account-state{flex:1 1 150px;max-width:100%}.account-state>span{max-width:100%}}
