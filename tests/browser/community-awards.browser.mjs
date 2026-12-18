@@ -12,6 +12,9 @@ try {
   await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
   assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
   if(lang!=='ru')assert.doesNotMatch(await page.locator('#evening').innerText(),/[А-Яа-яЁё]/u);
+  await page.locator('#award-account[aria-busy="false"]').waitFor();
+  assert.equal(await page.locator('#award-account-name').isVisible(),false);
+  assert.ok((await page.locator('#award-account-link').getAttribute('href')).startsWith('/login?destination='));
   assert.equal(await page.locator('[data-login]:visible').count(),5);
   assert.equal(await page.locator('[data-search]:visible').count(),0);
   assert.match(await page.locator('[data-ballot=DREAM_PARTNER] [data-options]').innerText(),/Nikita Khvostikov/);
@@ -25,6 +28,10 @@ try {
   const box=page.locator('[data-ballot=DREAM_PARTNER]');
   await page.locator('[data-search]:visible').first().waitFor();
   assert.equal(await page.locator('[data-login]:visible').count(),0);
+  const session=await (await page.request.get(f.baseUrl+'/api/auth/session')).json();
+  assert.equal(await page.locator('#award-account-name').innerText(),session.fullName);
+  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/players/dashboard');
+  assert.equal(new URL(page.url()).searchParams.get('lang'),lang);
   await box.locator('[data-search]').fill('Awards Target');await box.locator('input[type=radio][value="'+f.targetId+'"]').check();
   await box.locator('[data-save]').click();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
   await page.reload();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
@@ -60,7 +67,28 @@ try {
   assert.equal(await page.locator('#award-idea-text').inputValue(),'');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   assert.deepEqual(errors,[]);await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
-  checks.push({lang,width,persistentVote:true,privateResults:true});await context.close();
+  const fullName='<img src=x onerror=alert(1)> '+ 'VeryLongPlayerName'.repeat(12);
+  await page.route('**/api/auth/session',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...session,fullName})}));
+  await page.reload();await page.locator('[data-search]:visible').first().waitFor();
+  assert.equal(await page.locator('#award-account-name').innerText(),fullName);
+  assert.equal(await page.locator('#award-account img').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  const denied='**/api/players/me/awards/*/candidates?**';
+  await page.route(denied,route=>route.fulfill({status:403,contentType:'application/json',body:'{}'}));
+  await box.locator('[data-search]').fill('Denied lookup');
+  await page.waitForFunction(()=>document.querySelector('[data-search-box]').hidden);
+  assert.equal(await page.locator('#award-account-name').innerText(),fullName);
+  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/players/dashboard');
+  assert.equal(await page.locator('[data-login]:visible').count(),0);
+  assert.equal(await page.locator('[data-save]:enabled').count(),0);
+  await page.unroute(denied);
+  await page.route('**/api/players/me/awards',route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}));
+  await page.reload();await page.locator('#voting-login:visible').waitFor();
+  assert.equal(await page.locator('#award-account-name').isVisible(),false);
+  assert.ok((await page.locator('#award-account-link').getAttribute('href')).startsWith('/login?destination='));
+  assert.equal(await page.locator('[data-login]:visible').count(),5);
+  assert.equal(await page.locator('[data-save]:enabled').count(),0);
+  checks.push({lang,width,persistentVote:true,privateResults:true,accountName:true,longNameEscaped:true,forbiddenKeepsAccount:true,expiredSession:true});await context.close();
  }
  for (const [lang,width] of [['ru',1440],['es',390],['en',320]]) {
   const context=await browser.newContext({locale:lang,viewport:{width,height:950}});
@@ -70,6 +98,21 @@ try {
   await page.locator('#username').fill(f.adminEmail);await page.locator('#password').fill(f.password);
   const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
   await Promise.all([page.waitForURL(url=>url.pathname==='/admin'),page.locator('form.auth-form button[type=submit]').click()]);
+  await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
+  await page.locator('#award-account[aria-busy="false"]').waitFor();
+  const adminSession=await (await page.request.get(f.baseUrl+'/api/auth/session')).json();
+  assert.equal(await page.locator('#award-account-name').innerText(),adminSession.fullName);
+  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/admin');
+  assert.equal(await page.locator('[data-login]:visible').count(),0);
+  assert.equal(await page.locator('[data-save]:enabled').count(),0);
+  assert.equal(await page.locator('#voting-status').innerText(),{
+   ru:'Вы вошли как организатор. Для голосования нужен аккаунт игрока.',
+   es:'Ingresaste como organizador. Para votar necesitás una cuenta de jugador.',
+   en:'You are signed in as an organizer. Voting requires a player account.'
+  }[lang]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  await page.locator('#award-account-link').focus();await page.keyboard.press('Enter');
+  await page.waitForURL(url=>url.pathname==='/admin');
   await page.locator('a[href="/admin/community/awards"]').click();
   await page.locator('#award-results[aria-busy="false"]').waitFor();
   assert.equal(await page.locator('[data-result-category]').count(),5);
