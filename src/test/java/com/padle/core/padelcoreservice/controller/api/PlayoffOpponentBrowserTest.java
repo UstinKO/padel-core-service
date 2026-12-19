@@ -83,6 +83,8 @@ class PlayoffOpponentBrowserTest {
         var fixture = new TransactionTemplate(transactions).execute(status -> {
             var owner = accounts.owner(OwnerRole.SUPER_ADMIN, password);
             var event = seed(owner);
+            matches.findByTournamentIdAndPlayoffStage(event.getId(), PlayoffStage.QUARTER_FINAL)
+                    .get(0).getRound().setNote(null);
             var waiting = sources.read(event.getId()).waiting();
             assertThat(waiting).hasSize(4);
             var first = waiting.get(0).source().matchId();
@@ -97,6 +99,8 @@ class PlayoffOpponentBrowserTest {
             matches.saveAndFlush(source); matches.saveAndFlush(destination);
             // Неполный импортированный источник должен дать UNKNOWN без выдуманного соперника.
             var unknown = seed(owner);
+            matches.findByTournamentIdAndPlayoffStage(unknown.getId(), PlayoffStage.QUARTER_FINAL)
+                    .get(0).getRound().setNote("LEGACY_STAGE");
             matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(unknown.getId()).stream()
                     .filter(m -> m.getPlayoffStage() == PlayoffStage.ROUND_OF_16)
                     .forEach(m -> {m.setTeam2Id(null); matches.save(m);});
