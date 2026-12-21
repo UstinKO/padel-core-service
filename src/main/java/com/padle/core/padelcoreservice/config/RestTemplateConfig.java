@@ -21,12 +21,4 @@ public class RestTemplateConfig {
         return new RestTemplate(factory);
     }
 
-    /** Отдельный RestTemplate для Telegram с жёсткими таймаутами. */
-    @Bean("telegramRestTemplate")
-    public RestTemplate telegramRestTemplate() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5_000);
-        factory.setReadTimeout(10_000);
-        return new RestTemplate(factory);
-    }
 }

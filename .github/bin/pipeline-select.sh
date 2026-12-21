@@ -89,13 +89,13 @@ for pr in $candidates; do
   branch=$(jq -r .headRefName <<<"$info")
   mergeable=$(jq -r .mergeable <<<"$info")
 
-  # Ветку, перестроенную оркестратором, PR Check не проверял — её проверит verify.
+  # Ветку, перестроенную оркестратором, проверит повторный CI кандидата.
   committer=$(gh api "repos/$R/commits/$head" --jq '.commit.committer.name')
   if [ "$committer" != "$BOT_COMMITTER" ]; then
     build=$(gh api "repos/$R/commits/$head/check-runs?per_page=100" |
       jq -r '[ .check_runs[] | select(.name == "build") ] | sort_by(.started_at) | last | .conclusion // "pending"')
     if [ "$build" != "success" ]; then
-      echo "  #$pr: PR Check (build) на $head — ${build}, ждём."
+      echo "  #$pr: build на $head — ${build}, ждём."
       continue
     fi
   fi
@@ -164,6 +164,13 @@ for pr in $candidates; do
   out "base_sha=$base"
   out "base=$BASE"
   out "verify_ref=$verify_ref"
+  # Старые релизные ветки продолжают проходить закреплённый полный регламент.
+  if [[ "$BASE" != "$phase_base" ]] && git cat-file -e "$base:.github/workflows/pr-scoped.yml" 2>/dev/null; then
+    out "scoped=true"
+  else
+    out "scoped=false"
+  fi
+  out "restacked=$restacked"
   exit 0
 done
 

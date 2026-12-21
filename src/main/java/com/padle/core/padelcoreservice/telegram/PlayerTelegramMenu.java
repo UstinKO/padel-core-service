@@ -1,7 +1,12 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.application.registration.PlayerEventOverview.ParticipationAction;
@@ -17,10 +22,8 @@ import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import com.padle.core.padelcoreservice.service.PairTermsService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Button;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Callback;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -43,7 +46,7 @@ public class PlayerTelegramMenu {
     private static final int PAGE_SIZE = 5;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'xxx");
     private final PlayerTelegramStore connections;
-    private final PlayerRepository players;
+    private final PlayerProfiles players;
     private final PlayerTelegramAccess access;
     private final PlayerEventsService events;
     private final TournamentParticipationService participation;
@@ -64,8 +67,8 @@ public class PlayerTelegramMenu {
 
     public boolean home(String key, long userId) {
         return player(userId).map(player -> {
-            send(key, userId, messages.text(bookings.available(player.getId()) ? "booking.welcome" : "menu.welcome",
-                            player.getLocale(), player.getNombreCompleto()),
+            send(key, userId, messages.text(bookings.available(player.id()) ? "booking.welcome" : "menu.welcome",
+                            player.locale(), player.name()),
                     homeButtons(player));
             return true;
         }).orElse(false);
@@ -74,7 +77,7 @@ public class PlayerTelegramMenu {
     public boolean contact(String key, long userId, String languageCode) {
         if (!properties.enabled() || userId <= 0) return false;
         var actor = player(userId);
-        var locale = actor.map(PlayerPadel::getLocale)
+        var locale = actor.map(TelegramPlayer::locale)
                 .orElseGet(() -> PlayerTelegramOnboarding.language(languageCode));
         var url = organizerContact.url();
         String message = url.isPresent() ? "menu.contactIntro" : "menu.contactUnavailable";
@@ -98,7 +101,7 @@ public class PlayerTelegramMenu {
             return false;
         }
         var actor = player(callback.from().id());
-        var locale = actor.map(PlayerPadel::getLocale)
+        var locale = actor.map(TelegramPlayer::locale)
                 .orElseGet(() -> PlayerTelegramOnboarding.language(callback.from().languageCode()));
         api.acknowledge(callback.id(), "");
         String key = "menu:" + callback.id();
@@ -117,15 +120,15 @@ public class PlayerTelegramMenu {
         return true;
     }
 
-    private void handle(String key, Callback callback, PlayerPadel player, String[] parts) {
+    private void handle(String key, Callback callback, TelegramPlayer player, String[] parts) {
         if (parts.length == 2 && parts[1].equals("home")) {
             home(key, callback.from().id());
         } else if (parts.length == 3 && parts[1].equals("events")) {
             list(key, player, callback.from().id(), Integer.parseInt(parts[2]));
         } else if (parts.length == 2 && parts[1].equals("receipts")) {
-            String message = receiptRegistrations.choices(player.getId()).isEmpty()
+            String message = receiptRegistrations.choices(player.id()).isEmpty()
                     ? "receipt.unavailable" : "receipt.help";
-            send(key, callback.from().id(), messages.text(message, player.getLocale()), back(player.getLocale()));
+            send(key, callback.from().id(), messages.text(message, player.locale()), back(player.locale()));
         } else if (parts.length == 6) {
             action(key, callback, player, parts);
         } else {
@@ -133,7 +136,7 @@ public class PlayerTelegramMenu {
         }
     }
 
-    private void action(String key, Callback callback, PlayerPadel player, String[] parts) {
+    private void action(String key, Callback callback, TelegramPlayer player, String[] parts) {
         String session = connections.menuSession(callback.from().id()).orElseThrow(PlayerTelegramMenu::unavailable);
         if (!session.equals(parts[5])) {
             throw unavailable();
@@ -156,9 +159,9 @@ public class PlayerTelegramMenu {
         }
     }
 
-    private List<Entry> entries(PlayerPadel player) {
-        var overview = events.overview(player.getId());
-        var receiptIds = receiptRegistrations.choices(player.getId()).stream()
+    private List<Entry> entries(TelegramPlayer player) {
+        var overview = events.overview(player.id());
+        var receiptIds = receiptRegistrations.choices(player.id()).stream()
                 .map(row -> row.id()).collect(Collectors.toSet());
         var recent = overview.history().stream()
                 .filter(row -> row.registrationStatus() != RegistrationStatus.CANCELLED)
@@ -168,12 +171,12 @@ public class PlayerTelegramMenu {
                 .sorted(Comparator.comparing(row -> row.event().startsAt())).toList();
     }
 
-    private void list(String key, PlayerPadel player, long userId, int page) {
+    private void list(String key, TelegramPlayer player, long userId, int page) {
         var rows = entries(player);
-        var locale = player.getLocale();
+        var locale = player.locale();
         if (rows.isEmpty()) {
-            var navigation = Stream.concat(bookings.homeButtons(player.getId(), locale).stream(), back(locale).stream()).toList();
-            send(key, userId, messages.text(bookings.available(player.getId()) ? "booking.emptyOwn" : "menu.empty", locale), navigation);
+            var navigation = Stream.concat(bookings.homeButtons(player.id(), locale).stream(), back(locale).stream()).toList();
+            send(key, userId, messages.text(bookings.available(player.id()) ? "booking.emptyOwn" : "menu.empty", locale), navigation);
             return;
         }
         int pages = (rows.size() + PAGE_SIZE - 1) / PAGE_SIZE;
@@ -197,13 +200,13 @@ public class PlayerTelegramMenu {
                 + name.substring(0, Math.min(name.length(), 48));
     }
 
-    private void card(String key, PlayerPadel player, long userId, Entry entry, String session) {
-        var locale = player.getLocale();
+    private void card(String key, TelegramPlayer player, long userId, Entry entry, String session) {
+        var locale = player.locale();
         String text = messages.text("menu.card", locale, messages.eventName(entry.event().name(), locale),
                 entry.event().startsAt().format(DATE), Objects.requireNonNullElse(entry.event().clubName(), "—"),
                 messages.text("menu.registration." + entry.registrationStatus(), locale),
                 messages.text("menu.participation." + entry.participationStatus(), locale));
-        text += tariffs.saved(entry.registrationId(), entry.version(), player.getId(), locale)
+        text += tariffs.saved(entry.registrationId(), entry.version(), player.id(), locale)
                 .map(price -> "\n\n" + price).orElse("");
         if (entry.mode() != Mode.INDIVIDUAL) {
             String partner = entry.replacementNeeded() ? messages.text("menu.replacementNeeded", locale)
@@ -226,11 +229,11 @@ public class PlayerTelegramMenu {
                 && entry.event().status() != TournamentStatus.CANCELADO;
     }
 
-    private void payment(String key, PlayerPadel player, long userId, Entry entry, String session) {
-        var locale = player.getLocale();
-        var view = eventPayments.view(entry, player.getId(), locale).orElseThrow(PlayerTelegramMenu::unavailable);
-        var reference = new RegistrationRef(entry.registrationId(), entry.version(), player.getId(), entry.event().id());
-        var upload = view.upload() ? receipts.buttons(reference, player.getId(), locale) : List.<List<Button>>of();
+    private void payment(String key, TelegramPlayer player, long userId, Entry entry, String session) {
+        var locale = player.locale();
+        var view = eventPayments.view(entry, player.id(), locale).orElseThrow(PlayerTelegramMenu::unavailable);
+        var reference = new RegistrationRef(entry.registrationId(), entry.version(), player.id(), entry.event().id());
+        var upload = view.upload() ? receipts.buttons(reference, player.id(), locale) : List.<List<Button>>of();
         var navigation = List.of(List.of(Button.action(messages.text("menu.payment.back", locale), data("v", entry, session))),
                 List.of(Button.action(messages.text("menu.events", locale), "m:events:0")));
         var buttons = Stream.of(upload.stream(), contactButtons(locale), navigation.stream()).flatMap(stream -> stream).toList();
@@ -238,8 +241,8 @@ public class PlayerTelegramMenu {
         send(key, userId, text, buttons);
     }
 
-    private boolean hasPartner(PlayerPadel player, Entry entry) {
-        return entry.mode() == Mode.PAIR && pairTerms.hasActivePartner(entry.event().id(), player.getId());
+    private boolean hasPartner(TelegramPlayer player, Entry entry) {
+        return entry.mode() == Mode.PAIR && pairTerms.hasActivePartner(entry.event().id(), player.id());
     }
 
     private boolean canDecline(Entry entry) {
@@ -247,8 +250,8 @@ public class PlayerTelegramMenu {
                 && row.availableActions().contains(ParticipationAction.DECLINE));
     }
 
-    private List<List<Button>> cardButtons(PlayerPadel player, Entry entry, String session) {
-        var locale = player.getLocale();
+    private List<List<Button>> cardButtons(TelegramPlayer player, Entry entry, String session) {
+        var locale = player.locale();
         boolean partner = hasPartner(player, entry);
         var confirm = entry.participation().stream().filter(row -> participationOpen(entry) && !row.delegated())
                 .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM))
@@ -264,8 +267,8 @@ public class PlayerTelegramMenu {
         var pair = participationOpen(entry) && entry.availableActions().contains(Action.CANCEL_PAIR)
                 ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
-        var upload = receipts.confirmationButtons(entry.event().id(), player.getId(), locale);
-        var payment = eventPayments.view(entry, player.getId(), locale).stream()
+        var upload = receipts.confirmationButtons(entry.event().id(), player.id(), locale);
+        var payment = eventPayments.view(entry, player.id(), locale).stream()
                 .map(view -> List.of(Button.action(messages.text("menu.payment.button", locale), data("p", entry, session))));
         return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, payment, upload.stream(),
                         contactButtons(locale),
@@ -274,13 +277,13 @@ public class PlayerTelegramMenu {
                 .flatMap(stream -> stream).toList();
     }
 
-    private Stream<List<Button>> replacementButtons(PlayerPadel player, Entry entry, boolean partner) {
-        var locale = player.getLocale();
+    private Stream<List<Button>> replacementButtons(TelegramPlayer player, Entry entry, boolean partner) {
+        var locale = player.locale();
         if (entry.mode() == Mode.INDIVIDUAL || !participationOpen(entry)) return Stream.empty();
         var self = partner && entry.availableActions().contains(Action.CANCEL_PAIR)
                 ? Stream.of(List.of(Button.link(messages.text("menu.replaceSelf", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
-        var change = doubleRegistrations.canReplaceCurrentPartner(entry.event().id(), player.getId())
+        var change = doubleRegistrations.canReplaceCurrentPartner(entry.event().id(), player.id())
                 ? Stream.of(List.of(Button.link(messages.text("menu.replacePartner", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
         var add = !partner ? Stream.of(List.of(Button.link(messages.text("menu.addPartner", locale), accountUrl())))
@@ -292,19 +295,19 @@ public class PlayerTelegramMenu {
         return baseUrl + "/players/dashboard";
     }
 
-    private void declinePrompt(String key, long userId, PlayerPadel player, Entry entry, String session) {
+    private void declinePrompt(String key, long userId, TelegramPlayer player, Entry entry, String session) {
         if (!canDecline(entry) || !hasPartner(player, entry)) throw unavailable();
-        send(key, userId, messages.text(withdrawalPromptKey(entry), player.getLocale(),
-                messages.eventName(entry.event().name(), player.getLocale())), List.of(
-                List.of(Button.action(messages.text("menu.declineYes", player.getLocale()), data("n", entry, session))),
-                List.of(Button.action(messages.text("menu.keep", player.getLocale()), data("v", entry, session)))));
+        send(key, userId, messages.text(withdrawalPromptKey(entry), player.locale(),
+                messages.eventName(entry.event().name(), player.locale())), List.of(
+                List.of(Button.action(messages.text("menu.declineYes", player.locale()), data("n", entry, session))),
+                List.of(Button.action(messages.text("menu.keep", player.locale()), data("v", entry, session)))));
     }
 
-    private void decline(String key, Callback callback, PlayerPadel player, Entry entry) {
+    private void decline(String key, Callback callback, TelegramPlayer player, Entry entry) {
         var request = entry.participation().stream().filter(row -> !row.delegated())
                 .filter(row -> row.availableActions().contains(ParticipationAction.DECLINE))
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        participation.declineTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
+        participation.declineTelegram(request.requestId(), player.id(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 
@@ -314,50 +317,50 @@ public class PlayerTelegramMenu {
                 ? "menu.withdrawReservePrompt" : "menu.withdrawPairPrompt";
     }
 
-    private void confirm(String key, Callback callback, PlayerPadel player, Entry entry) {
+    private void confirm(String key, Callback callback, TelegramPlayer player, Entry entry) {
         var request = entry.participation().stream().filter(row -> !row.delegated())
                 .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM)
                         || row.status() == ParticipationStatus.CONFIRMED)
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
-        var review = participation.confirmTelegram(request.requestId(), player.getId(), entry.event().startsAt().toEpochSecond());
+        var review = participation.confirmTelegram(request.requestId(), player.id(), entry.event().startsAt().toEpochSecond());
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }
         send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
-                callback.from().id(), messages.text("confirmationMessage", player.getLocale(),
-                        messages.eventName(entry.event().name(), player.getLocale())), back(player.getLocale()));
-        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.getLocale()));
+                callback.from().id(), messages.text("confirmationMessage", player.locale(),
+                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
     }
 
-    private void withdrawalPrompt(String key, long userId, PlayerPadel player, Entry entry, String session) {
+    private void withdrawalPrompt(String key, long userId, TelegramPlayer player, Entry entry, String session) {
         if (!entry.availableActions().contains(Action.WITHDRAW)
                 || entry.mode() == Mode.PAIR && !hasPartner(player, entry)) {
             throw unavailable();
         }
-        var locale = player.getLocale();
+        var locale = player.locale();
         String prompt = withdrawalPromptKey(entry);
         send(key, userId, messages.text(prompt, locale, messages.eventName(entry.event().name(), locale)), List.of(
                 List.of(Button.action(messages.text("menu.withdrawYes", locale), data("x", entry, session))),
                 List.of(Button.action(messages.text("menu.keep", locale), data("v", entry, session)))));
     }
 
-    private void withdraw(String key, Callback callback, PlayerPadel player, Entry entry) {
-        events.withdrawTelegram(player.getId(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
+    private void withdraw(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        events.withdrawTelegram(player.id(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
         withdrawn(key, callback, player, entry);
     }
 
-    private void withdrawn(String key, Callback callback, PlayerPadel player, Entry entry) {
-        send("menu-withdrawn:" + player.getId() + ":" + entry.registrationId() + ":" + entry.version(),
-                callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.getLocale(),
-                        messages.eventName(entry.event().name(), player.getLocale())), back(player.getLocale()));
-        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.getLocale()));
+    private void withdrawn(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        send("menu-withdrawn:" + player.id() + ":" + entry.registrationId() + ":" + entry.version(),
+                callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.locale(),
+                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
     }
 
-    private List<List<Button>> homeButtons(PlayerPadel player) {
-        var locale = player.getLocale();
-        var upload = receiptRegistrations.choices(player.getId()).isEmpty() ? Stream.<List<Button>>empty()
+    private List<List<Button>> homeButtons(TelegramPlayer player) {
+        var locale = player.locale();
+        var upload = receiptRegistrations.choices(player.id()).isEmpty() ? Stream.<List<Button>>empty()
                 : Stream.of(List.of(Button.action(messages.text("receipt.button", locale), "m:receipts")));
-        return Stream.of(bookings.homeButtons(player.getId(), locale).stream(),
+        return Stream.of(bookings.homeButtons(player.id(), locale).stream(),
                         Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
                         upload, Stream.of(List.of(Button.link(messages.text("menu.account", locale), accountUrl()))),
                         contactButtons(locale))
@@ -377,11 +380,12 @@ public class PlayerTelegramMenu {
                 Button.action(messages.text("menu.home", locale), "m:home")));
     }
 
-    private Optional<PlayerPadel> player(long userId) {
+    private Optional<TelegramPlayer> player(long userId) {
         return connections.byUser(userId).filter(connection -> connection.enabled() && connection.chatId() == userId)
                 .flatMap(connection -> players.findById(connection.playerId()))
-                .filter(PlayerPadel::isActivo).filter(player -> !player.isGuestAccount())
-                .filter(player -> access.allowsPlayer(player.getId()) && properties.allows(player.getId()));
+                .filter(Profile::activo).filter(player -> !player.isGuestAccount())
+                .filter(player -> access.allowsPlayer(player.id()) && properties.allows(player.id()))
+                .map(TelegramPlayerAdapter::from);
     }
 
     private static String data(String action, Entry entry, String session) {

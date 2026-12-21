@@ -4,14 +4,14 @@ import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.tournament.TournamentVisibility;
-import com.padle.core.web.live.PublicLiveDtos;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
-import com.padle.core.padelcoreservice.service.TelevisionService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffOpponentSources;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
+import com.padle.core.web.live.PublicLiveDtos;
+import com.padle.core.web.live.Television;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class TelevisionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired TelevisionFixtures fixtures;
     @Autowired RoundRobinHelpFixtures accounts;
-    @Autowired TelevisionService television;
+    @Autowired Television television;
     @Autowired TeamPlayoffService service;
     @Autowired TeamPlayoffOpponentSources sources;
     @Autowired TournamentConductHistory history;
@@ -128,16 +128,26 @@ class TelevisionIntegrationTest {
         for (String role : List.of("PLAYER", "CLUB_ADMIN", "ORGANIZER", "SUPER_ADMIN")) {
             mvc.perform(get(url(event.getId())).with(user("viewer").roles(role))).andExpect(status().isOk());
         }
+        mvc.perform(get(viewUrl(event.getId())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(view().name("tournaments/team-playoff/tv"))
+                .andExpect(model().attributeExists("television"));
         mvc.perform(head(url(event.getId()))).andExpect(status().isOk());
         mvc.perform(post(url(event.getId())).with(user("admin").roles("SUPER_ADMIN")).with(csrf())).andExpect(status().isMethodNotAllowed());
         event.setEstado(TournamentStatus.BORRADOR); em.flush();
         mvc.perform(get(url(event.getId()))).andExpect(status().isNotFound());
-        mvc.perform(get("/tournaments/team-playoff/" + event.getId() + "/tv")).andExpect(status().isNotFound());
+        mvc.perform(get(viewUrl(event.getId()))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LIVE_EVENT_NOT_FOUND"));
         event.setEstado(TournamentStatus.CERRADO); event.setIsActive(false); em.flush();
         mvc.perform(get(url(event.getId()))).andExpect(status().isNotFound());
         event.setIsActive(true); event.setTipo(TournamentType.KING_OF_COURT); em.flush();
         mvc.perform(get(url(event.getId()))).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("LIVE_FORMAT_UNSUPPORTED"));
+        mvc.perform(get("/tournaments/team-playoff/abc/tv"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("LIVE_INVALID_ID"));
         for (String invalid : List.of("0", "-1", "abc", "9223372036854775808")) {
             mvc.perform(get("/api/public/events/" + invalid + "/television"))
                     .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LIVE_INVALID_ID"));
@@ -145,4 +155,8 @@ class TelevisionIntegrationTest {
     }
 
     private String url(long id) { return "/api/public/events/" + id + "/television"; }
+
+    private String viewUrl(long id) {
+        return "/tournaments/team-playoff/" + id + "/tv";
+    }
 }

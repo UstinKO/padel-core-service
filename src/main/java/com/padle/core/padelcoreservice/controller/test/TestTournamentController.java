@@ -17,6 +17,7 @@ import com.padle.core.application.testtournament.TestTournamentRoster.StorageFai
 import com.padle.core.application.testtournament.TestTournamentRoster.TournamentInfo;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.web.testtournament.TestTournamentStatsResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;

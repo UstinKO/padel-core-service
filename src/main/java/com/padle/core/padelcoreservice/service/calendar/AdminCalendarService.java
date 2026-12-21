@@ -1,35 +1,33 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
 import com.padle.core.application.tournament.DeclaredEventLevel;
+import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.annotation.Timed;
-import com.padle.core.web.calendar.OrganizerOrganization;
-import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
-import java.util.Map;
-import java.util.function.Function;
-import com.padle.core.application.tournament.EventFormat;
-import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth;
-import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Event;
-import com.padle.core.padelcoreservice.dto.calendar.AdminCalendarMonth.Venue;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.mapper.AdminCalendarMapper;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.application.tournament.GenderFormat;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.service.ClubAccountService;
+import com.padle.core.padelcoreservice.service.OrganizerOrganizationService;
 import com.padle.core.padelcoreservice.service.TournamentService;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.padle.core.web.calendar.AdminCalendarMonth;
+import com.padle.core.web.calendar.AdminCalendarMonth.Event;
+import com.padle.core.web.calendar.AdminCalendarMonth.Venue;
+import com.padle.core.web.calendar.AdminCalendarRead.Filters;
+import com.padle.core.web.calendar.OrganizerOrganization;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -51,7 +49,7 @@ public class AdminCalendarService {
                 .sorted(Comparator.comparing(Event::date)
                         .thenComparing(Event::time, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Event::id)).toList();
-        List<Event> selected = period.stream().filter(filters::matches).toList();
+        List<Event> selected = period.stream().filter(event -> matches(event, filters)).toList();
         return new AdminCalendarMonth(month.toString(), LocalDate.now(EventSchedule.zone(EventSchedule.DEFAULT_ZONE)),
                 period.size(), selected, venues(owner, visible), organizers.values().stream()
                         .sorted(Comparator.comparing(OrganizerOrganization::name,
@@ -91,18 +89,14 @@ public class AdminCalendarService {
         return !event.date().isAfter(month.atEndOfMonth()) && !lastDay.isBefore(month.atDay(1));
     }
 
-    public record Filters(Long clubId, EventFormat format, GenderFormat gender, Nivel level, TournamentStatus status, Long organizerId) {
-        boolean matches(Event event) {
-            return (organizerId == null || event.organizer() != null && organizerId.equals(event.organizer().id()))
-                    && (clubId == null || clubId.equals(event.clubId()))
-                    && (format == null || format == event.format())
-                    && (gender == null || gender == event.gender())
-                    && (level == null || matchesLevel(event.level(), level))
-                    && (status == null ? event.status() != TournamentStatus.CANCELADO : status == event.status());
-        }
-
-        private static boolean matchesLevel(String declared, Nivel level) {
-            return DeclaredEventLevel.matches(declared, level);
-        }
+    private static boolean matches(Event event, Filters filters) {
+        return (filters.organizerId() == null
+                || event.organizer() != null && filters.organizerId().equals(event.organizer().id()))
+                && (filters.clubId() == null || filters.clubId().equals(event.clubId()))
+                && (filters.format() == null || filters.format() == event.format())
+                && (filters.gender() == null || filters.gender() == event.gender())
+                && (filters.level() == null || DeclaredEventLevel.matches(event.level(), filters.level()))
+                && (filters.status() == null ? event.status() != TournamentStatus.CANCELADO
+                                             : filters.status() == event.status());
     }
 }

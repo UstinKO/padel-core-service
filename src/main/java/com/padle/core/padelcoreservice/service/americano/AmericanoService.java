@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.application.conduct.americano.AmericanoConduct;
+import com.padle.core.application.conduct.americano.AmericanoRoundCommands;
 import com.padle.core.application.conduct.americano.AmericanoConduct.MatchState;
 import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerName;
 import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState;
@@ -67,6 +68,7 @@ public class AmericanoService {
     private final TournamentCardStore tournaments;
     private final TournamentRegistrations registrations;
     private final AmericanoConduct conduct;
+    private final AmericanoRoundCommands roundCommands;
     private final InternalClubReadPort clubReads;
     private final AmericanoMapper americanoMapper;
     private final TournamentRegistrationMapper registrationMapper;
@@ -285,7 +287,7 @@ public class AmericanoService {
         AmericanoFormatType mode = config.getGenerationMode();
         GenerationResult result = generateRounds(tournamentId, config, mode);
 
-        conduct.rounds(tournamentId).forEach(this::startRound);
+        roundCommands.startInitializedRounds(tournamentId);
 
         log.info("Americano tournament initialized: {} players, {} rounds, format={}",
                 playerCount, config.getTotalRounds(), result.formatType());
@@ -602,22 +604,8 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
-        if (round.getStatus() != AmericanoRoundStatus.PENDING) {
-            throw new InvalidStateException(
-                    "Round cannot be started. Current status: " + round.getStatus());
-        }
-
-        startRound(round);
+        ConductCommandErrors.translate(() -> roundCommands.startRound(round));
         return americanoMapper.toDto(round);
-    }
-
-    private void startRound(RoundState round) {
-        round.start(LocalDateTime.now());
-        round.getMatches().forEach(match -> {
-            match.setStatus(AmericanoRoundStatus.IN_PROGRESS);
-            conduct.saveMatch(match);
-        });
-        conduct.saveRound(round);
     }
 
     @Transactional
@@ -628,24 +616,7 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
-        if (round.getStatus() != AmericanoRoundStatus.IN_PROGRESS) {
-            throw new InvalidStateException(
-                    "Round cannot be completed. Current status: " + round.getStatus());
-        }
-
-        int completed = conduct.completedMatchCount(roundId);
-        if (completed < round.getMatches().size()) {
-            throw new InvalidStateException(String.format(
-                    "Cannot complete round. Only %d of %d matches are completed",
-                    completed, round.getMatches().size()));
-        }
-
-        round.complete(LocalDateTime.now());
-        conduct.saveRound(round);
-
-        updateUniquePartnersOpponents(round.getTournamentId());
-        updatePlayerPositions(round.getTournamentId());
-
+        ConductCommandErrors.translate(() -> roundCommands.completeRound(round));
         return americanoMapper.toDto(round);
     }
 
@@ -677,101 +648,9 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, requireTournament(match.getTournamentId()).accessContext());
 
-        if (match.getStatus() == AmericanoRoundStatus.PENDING) {
-            throw new InvalidStateException(
-                    "Match is not started. Current status: " + match.getStatus());
-        }
-
-        int team1Score = resultDto.getTeam1Score();
-        int team2Score = resultDto.getTeam2Score();
-        int limit = match.getPointsPerMatch();
-
-        // Сумма очков двух команд == лимит матча
-        if (team1Score + team2Score != limit) {
-            throw new InvalidStateException(String.format(
-                    "Total points must equal %d. Current total: %d", limit, team1Score + team2Score));
-        }
-
-        if (match.isCompleted()) {
-            if (Objects.equals(match.getTeam1Score(), team1Score) && Objects.equals(match.getTeam2Score(), team2Score)) {
-                return americanoMapper.toDto(match);
-            }
-            revertAllPlayerStats(match);
-        }
-
-        match.complete(team1Score, team2Score, LocalDateTime.now());
-        conduct.saveMatch(match);
-
-        // Начисляем очки всем 4 игрокам
-        applyAllPlayerStats(match);
-
-        // Автозавершение раунда если все матчи сыграны
-        tryAutoCompleteRound(match.getRoundId(), currentOwner);
-
-        return americanoMapper.toDto(match);
-    }
-
-    /**
-     * Начисляет результат матча всем 4 участникам.
-     */
-    private void applyAllPlayerStats(MatchState match) {
-        Long tid = match.getTournamentId();
-        int t1 = match.getTeam1Score();
-        int t2 = match.getTeam2Score();
-
-        // team1: оба игрока получают team1Score очков, соперник набрал team2Score
-        applyPlayerStat(match.getTeam1Player1(), t1, t2, tid);
-        applyPlayerStat(match.getTeam1Player2(), t1, t2, tid);
-        // team2: оба игрока получают team2Score очков, соперник набрал team1Score
-        applyPlayerStat(match.getTeam2Player1(), t2, t1, tid);
-        applyPlayerStat(match.getTeam2Player2(), t2, t1, tid);
-    }
-
-    private void applyPlayerStat(PlayerName player, int scored, int conceded, Long tournamentId) {
-        if (player == null) return;
-        conduct.player(tournamentId, player.id())
-                .ifPresent(ap -> {
-                    ap.addResult(scored, conceded);
-                    conduct.savePlayer(ap);
-                });
-    }
-
-    /**
-     * Откатывает статистику всех 4 игроков при редактировании результата.
-     */
-    private void revertAllPlayerStats(MatchState match) {
-        Long tid = match.getTournamentId();
-        int t1 = match.getTeam1Score();
-        int t2 = match.getTeam2Score();
-
-        revertPlayerStat(match.getTeam1Player1(), t1, t2, tid);
-        revertPlayerStat(match.getTeam1Player2(), t1, t2, tid);
-        revertPlayerStat(match.getTeam2Player1(), t2, t1, tid);
-        revertPlayerStat(match.getTeam2Player2(), t2, t1, tid);
-    }
-
-    private void revertPlayerStat(PlayerName player, int scored, int conceded, Long tournamentId) {
-        if (player == null) return;
-        conduct.player(tournamentId, player.id())
-                .ifPresent(ap -> {
-                    ap.revertResult(scored, conceded);
-                    conduct.savePlayer(ap);
-                });
-    }
-
-    /**
-     * Автоматически завершает раунд, если все матчи сыграны.
-     * Защита от повторного вызова: проверяем статус раунда.
-     */
-    private void tryAutoCompleteRound(Long roundId, Owner currentOwner) {
-        conduct.round(roundId)
-                .filter(r -> r.getStatus() == AmericanoRoundStatus.IN_PROGRESS)
-                .ifPresent(round -> {
-                    int completed = conduct.completedMatchCount(roundId);
-                    if (completed == round.getMatches().size()) {
-                        completeRound(roundId, currentOwner);
-                    }
-                });
+        var saved = ConductCommandErrors.translate(() -> roundCommands.recordResult(match,
+                resultDto.getTeam1Score(), resultDto.getTeam2Score(), roundId -> completeRound(roundId, currentOwner)));
+        return americanoMapper.toDto(saved);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -784,57 +663,12 @@ public class AmericanoService {
      */
     @Transactional
     public void updateUniquePartnersOpponents(Long tournamentId) {
-        List<PlayerState> players = conduct.players(tournamentId);
-        List<MatchState> allMatches = conduct.matches(tournamentId)
-                .stream()
-                .filter(MatchState::isCompleted)
-                .collect(Collectors.toList());
-
-        for (PlayerState ap : players) {
-            Long pid = ap.getPlayer().id();
-            Set<Long> partners = new HashSet<>();
-            Set<Long> opponents = new HashSet<>();
-
-            for (MatchState match : allMatches) {
-                Long t1p1 = idOf(match.getTeam1Player1());
-                Long t1p2 = idOf(match.getTeam1Player2());
-                Long t2p1 = idOf(match.getTeam2Player1());
-                Long t2p2 = idOf(match.getTeam2Player2());
-
-                if (pid.equals(t1p1)) {
-                    if (t1p2 != null) partners.add(t1p2);
-                    if (t2p1 != null) opponents.add(t2p1);
-                    if (t2p2 != null) opponents.add(t2p2);
-                } else if (pid.equals(t1p2)) {
-                    if (t1p1 != null) partners.add(t1p1);
-                    if (t2p1 != null) opponents.add(t2p1);
-                    if (t2p2 != null) opponents.add(t2p2);
-                } else if (pid.equals(t2p1)) {
-                    if (t2p2 != null) partners.add(t2p2);
-                    if (t1p1 != null) opponents.add(t1p1);
-                    if (t1p2 != null) opponents.add(t1p2);
-                } else if (pid.equals(t2p2)) {
-                    if (t2p1 != null) partners.add(t2p1);
-                    if (t1p1 != null) opponents.add(t1p1);
-                    if (t1p2 != null) opponents.add(t1p2);
-                }
-            }
-
-            ap.setUniquePartners(partners.size());
-            ap.setUniqueOpponents(opponents.size());
-            conduct.savePlayer(ap);
-        }
+        roundCommands.updateUniquePartnersOpponents(tournamentId);
     }
 
     @Transactional
     public void updatePlayerPositions(Long tournamentId) {
-        List<PlayerState> players = conduct.activeRanking(tournamentId);
-        AtomicInteger pos = new AtomicInteger(1);
-        players.forEach(p -> {
-            p.setCurrentPosition(pos.getAndIncrement());
-            conduct.savePlayer(p);
-        });
-        log.info("Player positions updated for tournament {}", tournamentId);
+        roundCommands.updatePlayerPositions(tournamentId);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -851,16 +685,7 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, requireTournament(ap.getTournamentId()).accessContext());
 
-        if (ap.getStatus() != AmericanoPlayerStatus.ACTIVE) {
-            throw new InvalidStateException("Player is already not active");
-        }
-
-        ap.setStatus(AmericanoPlayerStatus.DROPPED_OUT);
-        ap.setDroppedOutAt(LocalDateTime.now());
-        ap.setDroppedOutReason(dropoutDto.getReason());
-        conduct.savePlayer(ap);
-
-        updatePlayerPositions(tournamentId);
+        ConductCommandErrors.translate(() -> roundCommands.withdrawPlayer(ap, dropoutDto.getReason()));
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1049,13 +874,7 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
 
-        int total = conduct.maxRoundNumber(tournamentId);
-        int completed = conduct.completedRoundCount(tournamentId);
-
-        if (completed < total) {
-            throw new InvalidStateException(
-                    "Cannot finish tournament. Some rounds are not completed.");
-        }
+        ConductCommandErrors.translate(() -> roundCommands.requireCompletedRounds(tournamentId));
 
         AmericanoRankingDto ranking = getRankingWithDetails(tournamentId, criteria);
 
@@ -1158,23 +977,7 @@ public class AmericanoService {
 
         tournamentAccessService.assertCanManage(currentOwner, requireTournament(round.getTournamentId()).accessContext());
 
-        // Проверяем, есть ли уже завершенные матчи в этом раунде
-        boolean hasCompleted = round.getMatches().stream().anyMatch(MatchState::isCompleted);
-        if (hasCompleted) {
-            throw new InvalidStateException("Cannot change points limit for completed round");
-        }
-
-        // Получаем все раунды турнира
-        List<RoundState> allRounds = conduct.rounds(round.getTournamentId());
-
-        allRounds.stream()
-                .dropWhile(next -> !next.getId().equals(roundId))
-                .filter(next -> next.getMatches().stream().noneMatch(MatchState::isCompleted))
-                .forEach(next -> {
-                    next.setPointsPerMatch(newLimit);
-                    conduct.saveRound(next);
-                    log.info("Updated round {} points limit to {}", next.getRoundNumber(), newLimit);
-                });
+        ConductCommandErrors.translate(() -> roundCommands.changePointsLimit(round, newLimit));
     }
 
     // ═══════════════════════════════════════════════════════════════════════

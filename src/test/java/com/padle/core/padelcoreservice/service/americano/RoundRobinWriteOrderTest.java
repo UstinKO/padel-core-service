@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.roundrobin.RoundRobinMatchCommands;
 import com.padle.core.application.roundrobin.RoundRobinFinishCommand;
 import com.padle.core.application.roundrobin.RoundRobinNotFound;
 import com.padle.core.application.roundrobin.RoundRobinPositionCommand;
@@ -86,7 +87,7 @@ class RoundRobinWriteOrderTest {
                 Mappers.getMapper(RoundRobinFinishMapper.class), entities);
         var finishCommand = new RoundRobinFinishCommand(finish, positions, query);
         service = new TeamAmericanoService(null, query, positions, finishCommand, mapper,
-                null, registrations, storage);
+                null, registrations, storage, new RoundRobinMatchCommands(storage, positions));
     }
 
     @Test

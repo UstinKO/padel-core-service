@@ -1,11 +1,12 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.conduct.bracket.ClassicBracketCommands;
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.dto.BracketMatchDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.service.BracketService;
 import com.padle.core.padelcoreservice.service.MatchService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
@@ -28,6 +29,7 @@ public class AdminMatchController {
 
     private final MatchService matchService;
     private final BracketService bracketService;
+    private final ClassicBracketCommands bracketCommands;
     private final TournamentService tournamentService;
     private final TournamentAccessService tournamentAccessService;
 
@@ -67,11 +69,11 @@ public class AdminMatchController {
         tournamentAccessService.assertCanManageTournament(owner, tournamentId);
 
         try {
-            matchService.updateMatchResult(matchId, matchDto);
+            matchService.updateMatchResult(tournamentId, matchId, matchDto);
 
-            // Avanzar ganador si es necesario
+            // Продвижение из формы выполняется после фиксации результата.
             if (matchDto.getGanadorId() != null) {
-                bracketService.advanceWinner(matchId, matchDto.getGanadorId());
+                bracketCommands.advanceWinner(tournamentId, matchId, matchDto.getGanadorId());
             }
 
             redirectAttributes.addFlashAttribute("successMessage",
@@ -94,7 +96,7 @@ public class AdminMatchController {
         tournamentAccessService.assertCanManageTournament(owner, tournamentId);
 
         try {
-            bracketService.generateInitialBracket(tournamentId, playerIds);
+            bracketCommands.generateInitialBracket(tournamentId, playerIds);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Bracket generado correctamente");
         } catch (Exception e) {

@@ -2,13 +2,17 @@
 
 ## Назначение и границы
 
+Короткие маркетинговые ссылки, QR-переходы Reby и административные QR-отчёты обслуживает `padel-web`. Bootstrap связывает учёт и отчёты через `RebyQrActions`, а счётчики хранятся через `QrCounters` в `padel-persistence`. [HTTP-перенос](../../specs/features/LFPT-2034-marketing-redirects-web.md)
+
 Интеграция выключена по умолчанию. Бизнес-портфолио E.Padel.Torneos, рекламный аккаунт `1147420211310878`, dataset/Pixel `930260823500064` («1-Padel | Eventos web»). Наличие этих настроек не доказывает, что Meta получила событие.
 
-`marketing/` — отдельный модуль аналитики. `MarketingEntityListener` делегирует наблюдение сохранённых JPA-регистраций/платежей в `MarketingJournal`; журнал использует JDBC в текущей JPA-транзакции. Он не вызывает сеть и не меняет бизнес-статусы. Откат записи откатывает и события. Нативные SQL-операции тестового инструмента не получают атрибуцию браузера администратора.
+Маркетинговая аналитика объединяет браузерную атрибуцию, журнал регистрации и оплат и серверную доставку. `MarketingEntityListener` делегирует наблюдение сохранённых JPA-регистраций/платежей в `MarketingJournal`; журнал использует JDBC в текущей JPA-транзакции. Он не вызывает сеть и не меняет бизнес-статусы. Откат записи откатывает и события. Нативные SQL-операции тестового инструмента не получают атрибуцию браузера администратора.
+
+`padel-integrations` владеет планировщиком `MetaDeliveryJob` и клиентом `MetaCapiClient`. Планировщик захватывает событие через порт `MarketingEvents`, вызывает Graph API после завершения транзакции захвата и тем же портом фиксирует результат в отдельной транзакции. `padel-persistence` ведёт очередь и проверяет согласие и актуальность оплаты. Bootstrap подключает модуль, а HTTP-слой получает только признаки режима и публичный Pixel ID через `MetaBrowserSettings`.
 
 ## Конфигурация
 
-Параметры `app.analytics.meta.*` в `application.yml` читаются из серверного окружения:
+Bootstrap загружает `padel-meta.yml` из `padel-integrations`. Параметры `app.analytics.meta.*` читаются из серверного окружения.
 
 | Переменная | Назначение |
 |---|---|
@@ -113,7 +117,7 @@ PLAYWRIGHT_MODULE=/tmp/padel-meta-browser/node_modules/playwright-core/index.mjs
 CHROMIUM_PATH=/usr/bin/chromium node --test tests/meta-marketing.browser.mjs
 ```
 
-Это отдельный браузерный набор для существующего Thymeleaf-интерфейса, не изменение Expo-зависимостей. Backend-набор: `./mvnw -Dtest=MarketingIntegrationTest,MetaCapiClientTest test`; полный — `./mvnw verify` с отдельной PostgreSQL.
+Это отдельный браузерный набор для существующего Thymeleaf-интерфейса, не изменение Expo-зависимостей. Бэкенд проверяется командой `./mvnw -Dtest=MarketingIntegrationTest,MetaCapiClientTest,MetaDeliveryJobTest -Dsurefire.failIfNoSpecifiedTests=false test` с отдельной PostgreSQL. `MetaDeliveryJobTest` отправляет запросы только в локальный HTTP-стенд. Полный набор запускает `./mvnw verify`.
 
 При включённой интеграции на странице управления платежами турнира есть ссылка «Выгрузить источники рекламы» (ES/RU/EN), ведущая в этот защищённый CSV.
 

@@ -1,5 +1,7 @@
 # Доменная карта — padel-core-service
 
+Доменный справочник дополняет HTTP-контракты. Граф Maven и текущие владельцы опубликованы в [архитектуре модулей](modular-monolith/target-architecture.md), карта сохраняемых входов — в [аудите bootstrap](modular-monolith/bootstrap-ownership.md).
+
 Информационная проекция источников Team Playoff: `/api/public/events/{eventId}/playoff-opponents`, `/api/admin/tournaments/{eventId}/playoff-opponents`; [контракт и доступ](endpoints/tournaments.md). Наблюдение не назначает команды и не изменяет сетку.
 
 > Документ описывает логические домены монолита, их ответственность, зависимости и все эндпоинты.  
@@ -300,7 +302,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 |-------|-----|------|----------|
 | `GET` | `/admin/tournaments/{tournamentId}/matches` | ADMIN | Показать сетку или выбор игроков для её генерации. |
 | `POST` | `/admin/tournaments/{tournamentId}/matches/generate` | ADMIN | Сгенерировать первоначальную сетку матчей на основе списка игроков. |
-| `POST` | `/admin/tournaments/{tournamentId}/matches/{matchId}` | ADMIN | Обновить результат матча. Автоматически продвигает победителя в следующий раунд. |
+| `POST` | `/admin/tournaments/{tournamentId}/matches/{matchId}` | ADMIN | Обновить результат матча этого турнира. После записи продвигает переданного формой победителя в следующую встречу при наличии свободного места. |
 
 ---
 
@@ -661,7 +663,7 @@ BORRADOR → PUBLICADO → REGISTRO_ABIERTO → CERRADO → FINALIZADO
 
 **Сервисы:** `EmailService`, `TournamentNotificationService`, `EmailMetricsService`
 
-**Шаблоны:** Thymeleaf в `src/main/resources/templates/email/`
+**Шаблоны** Thymeleaf в `padel-integrations/src/main/resources/templates/email/`
 
 | Шаблон | Триггер |
 |--------|---------|

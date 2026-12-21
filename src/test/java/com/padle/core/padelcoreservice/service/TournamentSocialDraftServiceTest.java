@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.publication.TournamentSocialDraftSource;
 import com.padle.core.application.publication.TournamentSocialDraftSource.PlayoffFinal;
 import com.padle.core.application.publication.TournamentSocialPackages.Format;
-import com.padle.core.padelcoreservice.dto.PlayerStatsDTO;
+import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentSocialDraft;
 import com.padle.core.padelcoreservice.model.Owner;

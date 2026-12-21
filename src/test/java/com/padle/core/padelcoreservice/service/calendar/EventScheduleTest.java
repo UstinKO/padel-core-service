@@ -19,7 +19,7 @@ class EventScheduleTest {
     @ParameterizedTest
     @CsvSource({"2 horas,120", "1.5 hours,90", "1 минута,1", "90 minutos,90", "2 часа,120", "1 día,1440", "2:15,135", "'1,5 h',90"})
     void understandsOnlyExplicitDuration(String text, long minutes) {
-        assertThat(EventSchedule.parseDuration(text)).contains(Duration.ofMinutes(minutes));
+        assertThat(EventSchedule.duration(null, text)).contains(Duration.ofMinutes(minutes));
     }
 
     @ParameterizedTest
@@ -35,7 +35,7 @@ class EventScheduleTest {
     @ValueSource(strings = {"", "0 h", "-2 h", "unas 2 horas", "2 horas aprox", "2", "2 días o más", "1h30",
             "999999999999999999999999999999 horas", "0.00001 h", "3-4", "0-4 horas", "3–4–5 h", "3– horas"})
     void doesNotInventDuration(String text) {
-        assertThat(EventSchedule.parseDuration(text)).isEmpty();
+        assertThat(EventSchedule.duration(null, text)).isEmpty();
     }
 
     @Test

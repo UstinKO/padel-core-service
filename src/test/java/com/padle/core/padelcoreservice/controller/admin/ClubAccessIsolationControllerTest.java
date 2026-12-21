@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.controller.admin;
 
 import com.padle.core.padelcoreservice.dto.ClubDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
+import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.tournament.Tournament;
@@ -18,9 +19,10 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.ResponseEntity;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
@@ -31,12 +33,17 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Изоляция доступа по клубу: реальные контроллеры (не только TournamentAccessService
@@ -47,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (AdminClubController.newClubForm/createClub) — только SUPER_ADMIN.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "spring.mail.username=test@example.com",
         "spring.mail.password=test-password",
@@ -59,7 +67,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ClubAccessIsolationControllerTest {
 
     @Autowired
-    private AdminController adminController;
+    private MockMvc mvc;
     @Autowired
     private PaymentManagementController paymentManagementController;
     @Autowired
@@ -74,7 +82,7 @@ class ClubAccessIsolationControllerTest {
     private OwnerFixtures ownerRepository;
 
     @Test
-    void moveToWaitlist_clubAdminDeOtroClub_esRechazado_ySuPropioClubFunciona() {
+    void moveToWaitlist_clubAdminDeOtroClub_esRechazado_ySuPropioClubFunciona() throws Exception {
         Club clubA = createClub();
         Club clubB = createClub();
         Long tournamentId = createTournament(clubA.getId()).getId();
@@ -84,21 +92,44 @@ class ClubAccessIsolationControllerTest {
         owned.setOwnerId(clubAdminA.getId());
         Owner clubAdminB = createOwner(clubB.getId());
 
-        // Эндпоинт гасит отказ доступа внутри себя и отвечает 200 с success:false — не 200
-        // с чужими данными, JSON-контракт для AJAX-вызова с фронтенда не меняется. Проверяем
-        // именно это, а не 403.
-        ResponseEntity<Map<String, Object>> foreignResponse =
-                adminController.moveToWaitlist(tournamentId, 999_999L, clubAdminB);
-        assertThat(foreignResponse.getBody().get("success")).isEqualTo(false);
+        var sameClubAdmin = createOwner(clubA.getId());
 
-        // Регресс: свой клуб по-прежнему проходит проверку доступа (тот же ответ по форме —
-        // success:false, но по другой причине: несуществующий playerId, не отказ в доступе).
-        ResponseEntity<Map<String, Object>> ownResponse =
-                adminController.moveToWaitlist(tournamentId, 999_999L, clubAdminA);
-        assertThat(ownResponse.getBody().get("success")).isEqualTo(false);
-        assertThat(ownResponse.getBody().get("message"))
-                .as("клубный админ своего клуба должен получить бизнес-ошибку (нет такого игрока), а не отказ в доступе")
-                .isNotEqualTo(foreignResponse.getBody().get("message"));
+        var path = "/admin/tournaments/" + tournamentId + "/move-to-waitlist/999999";
+        mvc.perform(post(path).with(user(clubAdminA)))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/error/403"));
+
+        mvc.perform(post(path).with(user(clubAdminB)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("No tienes permiso para gestionar este torneo"));
+
+        mvc.perform(post(path).with(user(sameClubAdmin)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("No tienes permiso para gestionar este torneo"));
+
+        mvc.perform(post(path).with(user(clubAdminA)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Registration not found"));
+    }
+
+    @Test
+    void missingEventKeepsRosterCommandErrors() throws Exception {
+        var admin = createSuperAdmin();
+        var path = "/admin/tournaments/" + Long.MAX_VALUE;
+        var error = "Tournament not found with id: " + Long.MAX_VALUE;
+        for (String command : new String[]{"/move-to-main/1", "/move-to-waitlist/1"}) {
+            mvc.perform(post(path + command).with(user(admin)).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value(error));
+        }
+        assertThatThrownBy(() -> mvc.perform(post(path + "/pair-solo").with(user(admin)).with(csrf())
+                        .param("regId1", "1").param("regId2", "2")))
+                .hasRootCauseExactlyInstanceOf(ResourceNotFoundException.class)
+                .hasRootCauseMessage(error);
     }
 
     @Test

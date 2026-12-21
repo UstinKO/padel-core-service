@@ -1,0 +1,28 @@
+name: Проверки документации
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Подтвердить ревизию и проверить документацию
+        env:
+          REVISION: ${{ inputs.ref }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
+          python3 .github/bin/docs-drift.py
+          python3 .github/bin/check-agent-migration.py

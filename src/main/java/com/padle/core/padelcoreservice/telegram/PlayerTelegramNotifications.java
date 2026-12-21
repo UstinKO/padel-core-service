@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.clubs.InternalClubReadPort;
@@ -17,10 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import java.util.Optional;
 import java.util.stream.Stream;
 

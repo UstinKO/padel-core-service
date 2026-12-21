@@ -31,6 +31,10 @@ calculatedAt, prices (Telegram), webPrices (сайт). Каждый Price сод
 
 ## Запись на сайте
 
+`CanchaSiteBookingController` и обработчик его HTTP-ошибок находятся в
+`padel-web`. Bootstrap определяет игрока или организатора из текущего principal
+и делегирует действующему транзакционному сервису записи.
+
 - GET /api/tournaments/{eventId}/booking-prices — опубликованные тарифы и допуск;
   анонимно без личных цен, игроку только его текущая стоимость.
 - POST /players/tournaments/{eventId}/booking-review — PLAYER, CSRF, JSON

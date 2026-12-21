@@ -1,6 +1,6 @@
 # Документация API — padel-core-service
 
-Здесь собрано описание всех REST и MVC эндпоинтов сервиса. Каждый файл содержит: URL, метод, алгоритм работы, контракт запроса/ответа и замечания по коду для последующего устранения.
+Здесь описаны публичные и административные HTTP-контракты. Выделенные API и MVC-адаптеры находятся в `padel-web`, совместимые и служебные входы перечислены в карте bootstrap. Генерируемые Java DTO клубного API принадлежат `padel-api-contract`. [Архитектура модулей](../modular-monolith/target-architecture.md), [карта владельцев маршрутов](../modular-monolith/bootstrap-ownership.md)
 
 ---
 
@@ -26,11 +26,11 @@
 | [tournament-audit-export.md](tournament-audit-export.md) | Выгрузка турниров для сверки (LFPT-0884) |
 | [cookies.md](cookies.md) | Cookie consent (GDPR) |
 | [password-reset.md](password-reset.md) | Сброс пароля по email |
-| [view-controllers.md](view-controllers.md) | Thymeleaf view-контроллеры — карта для выноса фронтенда в SPA |
+| [view-controllers.md](view-controllers.md) | Исторический аудит Thymeleaf и план выборочного переноса в SPA |
 
 ---
 
-## Сводка критичных замечаний
+## Сводка критичных замечаний исходного аудита
 
 ### Безопасность
 

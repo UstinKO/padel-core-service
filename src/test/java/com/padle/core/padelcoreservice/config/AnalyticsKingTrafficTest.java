@@ -5,7 +5,7 @@ import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Event;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
 import com.padle.core.padelcoreservice.controller.admin.AdminKingOfCourtController;
 import com.padle.core.padelcoreservice.controller.view.KingOfCourtViewController;
-import com.padle.core.padelcoreservice.dto.KingOfCourtStateDTO;
+import com.padle.core.web.conduct.kingofcourt.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;

@@ -5,6 +5,7 @@ import com.padle.core.application.conduct.americano.SoloRosterTeamStore;
 import com.padle.core.application.conduct.americano.SoloRosterTeamStore.State;
 import com.padle.core.application.conduct.americano.SoloRosterTeamStore.Team;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads;
+import com.padle.core.application.registration.ManualPaymentCommands;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.Payments;
@@ -107,7 +108,7 @@ class TeamPlayoffPaymentTransferTest {
         var roster = new SoloRosterTeams(rosterStore, pairs, rosterPayments, null);
         writes = new JpaTeamPlayoffWrites(tournaments, null, registrations, teams, rounds, matches,
                 Mappers.getMapper(TeamPlayoffWriteMapper.class), Mappers.getMapper(TeamPlayoffReadMapper.class));
-        conduct = new TeamPlayoffService(null, writes, null, mock(TournamentRegistrations.class),
+        conduct = new TeamPlayoffService(null, writes, null, null, mock(TournamentRegistrations.class),
                 null, null, roster, null, null, mock(TeamPlayoffReads.class));
         when(pairs.roster(10L)).thenAnswer(call -> savedRows.stream().map(this::snapshot).toList());
         when(pairs.lock(anyLong())).thenAnswer(call -> savedRows.stream()
@@ -183,7 +184,7 @@ class TeamPlayoffPaymentTransferTest {
     void savingBothArrivalsWorksBeforeOrAfterImportWithoutToggling(boolean importFirst) {
         pair(1L, false, false, false, false);
         if (importFirst) conduct.importFromRegistrations(10L);
-        var service = new PaymentService(payments, pairs, null, conduct, cards);
+        var service = paymentService();
         var updates = savedRows.stream().map(row -> {
             var update = new PaymentUpdateDto();
             update.setRegistrationId(row.getId());
@@ -255,7 +256,7 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(true);
             return update;
         }).toList();
-        new PaymentService(payments, pairs, null, conduct, cards)
+        paymentService()
                 .savePaymentManagementData(10L, updates, 99L);
         assertThat(team.getAttended()).isTrue();
         assertThat(team.getReadyAt()).isEqualTo(ready);
@@ -278,7 +279,7 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(false);
             return update;
         }).toList();
-        new PaymentService(payments, pairs, null, conduct, cards)
+        paymentService()
                 .savePaymentManagementData(10L, oldForm, 99L);
         assertThat(savedRows).allSatisfy(row -> assertThat(row.getAttended()).isTrue());
         assertThat(team.getAttended()).isTrue();
@@ -301,10 +302,15 @@ class TeamPlayoffPaymentTransferTest {
             update.setAttended(true);
             return update;
         }).toList();
-        new PaymentService(payments, pairs, null, conduct, cards)
+        paymentService()
                 .savePaymentManagementData(10L, oldForm, 99L);
         assertThat(savedRows).allSatisfy(row -> assertThat(row.getAttended()).isFalse());
         assertThat(team.getAttended()).isFalse();
+    }
+
+    private PaymentService paymentService() {
+        var commands = new ManualPaymentCommands(payments, pairs, cards, conduct::syncPaymentStatusForTournament);
+        return new PaymentService(payments, pairs, null, commands, cards);
     }
 
     private PairRegistration snapshot(TournamentRegistration row) {

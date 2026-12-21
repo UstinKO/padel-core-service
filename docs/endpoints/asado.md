@@ -8,8 +8,9 @@
 | GET | `/api/admin/community/asado` | Организатор связанного турнира: реестр и итоги |
 | PUT | `/api/admin/community/asado/{playerId}/payment` | Организатор + CSRF: amount, version |
 
-`AsadoController` получает личность через `AccountService`; `AsadoAdminController` использует
-`TournamentAccessService.assertCanManageTournament`. Ответы no-store. Роли не заменяют проверку владения событием.
+`AsadoController`, `AsadoAdminController` и их HTTP-модели находятся в `padel-web`. Общий адаптер сообщества
+в bootstrap определяет игрока через `AccountService` и проверяет управление событием через
+`TournamentAccessService`. Ответы имеют `Cache-Control: no-store`. Роли дополнены проверкой прав на событие.
 
 GET участника возвращает settings (tournamentId, unitPrice, registrationOpen) и signup (null, если записи нет).
 PUT возвращает сохранённую заявку: tournamentId, playerId, name, telegram, telegramUrl, people,
@@ -47,8 +48,10 @@ paymentMethod (TRANSFER/ON_SITE), unitPrice, amountPaid, total, outstanding, ove
 Форма предварительно заполняет Telegram из профиля, но не изменяет профиль. Количество включает гостей.
 Оплата на месте/перевод — предпочтение, получение денег отмечает организатор отдельно.
 Страницы имеют no-store/noindex и self-only CSP; API использует существующую CSRF-защиту.
-UI: `AsadoPageController`, `templates/community/asado.html`, `community-asado.js/css`.
-Постановка интерфейса: `specs/features/LFPT-1750-asado-web.md`.
+`AsadoPageController` и `templates/community/asado.html` находятся в `padel-web`.
+Адаптер bootstrap читает профиль, проверяет право управления событием и предоставляет данные для шаблона.
+Ресурсы `community-asado.js/css` загружаются по прежним адресам.
+[Постановка интерфейса](../../specs/done/LFPT-1750-asado-web.md)
 
 ## Два размера порций
 

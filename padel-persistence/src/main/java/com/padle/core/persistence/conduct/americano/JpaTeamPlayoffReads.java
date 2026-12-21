@@ -75,6 +75,15 @@ public class JpaTeamPlayoffReads implements TeamPlayoffReads {
         return tournamentIds.isEmpty() ? Set.of() : Set.copyOf(rounds.findTeamPlayoffConductIds(tournamentIds));
     }
 
+    @Override
+    public OpponentFacts opponentFacts(long tournamentId) {
+        var fixtures = matches.findByTournamentIdOrderByRoundIdAscMatchNumberAsc(tournamentId)
+                .stream().map(mapper::opponentMatch).toList();
+        var ranking = teams.findPlayoffRankingByTournamentId(tournamentId)
+                .stream().map(mapper::opponentTeam).toList();
+        return new OpponentFacts(fixtures, ranking);
+    }
+
     private List<Match> matchViews(List<AmericanoMatch> rows) {
         var ids = rows.stream().flatMap(row -> Stream.of(row.getTeam1Id(), row.getTeam2Id()))
                 .filter(Objects::nonNull).distinct().toList();

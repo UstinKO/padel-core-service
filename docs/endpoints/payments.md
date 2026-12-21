@@ -39,7 +39,7 @@
 1. Проверяет доступ к турниру (`TournamentAccessService.assertCanManageTournament`).
 2. Принимает `PaymentUpdateForm` — список строк `payments[i].*` (`PaymentRowForm`, по объекту на строку таблицы).
 3. Парсит сумму в `BigDecimal`, id, статусы и методы в enum; ошибки парсинга логируются с номером строки.
-5. Передаёт в `PaymentService.savePaymentManagementData(tournamentId, updates, ownerId)`.
+4. Передаёт строки в транзакционный фасад `PaymentService.savePaymentManagementData(tournamentId, updates, ownerId)`. `ManualPaymentCommands` в `padel-application` проверяет принадлежность регистрации, записывает оплату и явку через порты и синхронизирует состав Team Playoff в той же транзакции. Подтверждение чека использует ту же операцию записи.
 
 ### Контракт (form params)
 

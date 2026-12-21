@@ -2,6 +2,7 @@ package com.padle.core.application.registration;
 
 import com.padle.core.application.registration.TournamentRegistrations.View;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,10 @@ public interface PairRegistrations {
     PairRegistration saveSolo(PairRegistration row);
 
     void savePair(PairRegistration first, PairRegistration second);
+
+    void returnPairToWaitlist(List<Long> registrationIds, int position, LocalDateTime queuedAt);
+
+    void admitPair(List<Long> registrationIds, int position);
 
     void setTerms(List<Long> registrationIds, PairRegistration.Terms terms);
 

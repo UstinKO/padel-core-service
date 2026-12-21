@@ -11,7 +11,7 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Entity;
+import com.padle.core.application.telegram.PlayerTelegramApi.Entity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

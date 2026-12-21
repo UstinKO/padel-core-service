@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 from ci_reuse import merge_source
+from ci_scoped_evidence import latest as latest_scoped, verified as verified_scoped
 from release_flow import MOSCOW, PREFIX, api, weekly_pair
 
 
@@ -75,11 +76,21 @@ def checked_merge(pull, repo, staging, staged, target, base):
     matching = (r for r in runs["workflow_runs"] if r.get("head_repository") and r["head_sha"] == staged
                 and merge_source(r, repo) == (pull["number"], candidate))
     run = max(matching, key=lambda r: r["id"], default=None)
-    if not run or run["status"] != "completed" or run["conclusion"] != "success":
-        raise ValueError("У текущего слияния нет успешного PR Check. Если база ушла вперёд, обновите служебную ветку из цели.")
-    jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
-    if not any(j["name"] == "build" and j["conclusion"] == "success" for j in jobs["jobs"]):
-        raise ValueError("В актуальной попытке PR Check отсутствует успешный итоговый build.")
+    if run:
+        if run["status"] != "completed" or run["conclusion"] != "success":
+            raise ValueError("У текущего слияния нет успешного PR Check.")
+        jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
+        if not any(j["name"] == "build" and j["conclusion"] == "success" for j in jobs["jobs"]):
+            raise ValueError("В актуальной попытке PR Check отсутствует успешный итоговый build.")
+    else:
+        try:
+            scoped = latest_scoped(api, repo, pull["number"], staged, candidate)
+            verified = verified_scoped(api, scoped, candidate, base)
+        except subprocess.CalledProcessError:
+            verified = False
+        if not verified:
+            raise ValueError("У текущего слияния нет подтверждённого PR Scoped. "
+                             "Если база ушла вперёд, обновите служебную ветку из цели.")
     if pull.get("mergeable_state") not in ("clean", "has_hooks"):
         raise ValueError("GitHub ещё не разрешил слияние. Проверьте блокировки и состояние PR.")
     parents = api(f"git/commits/{candidate}")["parents"]
@@ -101,12 +112,12 @@ def sync_diverged(source, head, target, base, dry_run):
         try:
             pull = api("pulls", "-f", f"head={staging}", "-f", f"base={target}",
                        "-f", f"title=Перенос изменений из {source} в {target}",
-                       "-f", "body=После успешного PR Check ответственный повторяет команду синхронизации недельных выпусков.")
+                       "-f", "body=После успешной проверки слияния ответственный повторяет команду синхронизации недельных выпусков.")
         except subprocess.CalledProcessError:
             pull = find_pull(repo, staging, target)
             if pull is None:
                 raise
-        print(f"PR синхронизации {pull['html_url']}. После PR Check повторите команду.")
+        print(f"PR синхронизации {pull['html_url']}. После успешной проверки повторите команду.")
         return
     print(f"PR синхронизации {pull['html_url']}", flush=True)
     candidate = checked_merge(api(f"pulls/{pull['number']}"), repo, staging, staged, target, base)

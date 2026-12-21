@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.application.marketing.MetaBrowserSettings;
 import com.padle.core.application.registration.RegistrationJournalContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -10,18 +11,18 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 class RequestRegistrationJournalContext implements RegistrationJournalContext {
-    private final MetaProperties properties;
+    private final MetaBrowserSettings settings;
     private final MarketingContextService context;
     private final AttributionRegistrationJournal attribution;
 
     @Override
     public boolean browserEnabled() {
-        return properties.browserEnabled();
+        return settings.browserEnabled();
     }
 
     @Override
     public boolean testMode() {
-        return properties.testMode();
+        return settings.testMode();
     }
 
     @Override

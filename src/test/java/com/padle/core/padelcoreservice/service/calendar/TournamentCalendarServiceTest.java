@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.calendar;
 
+import com.padle.core.web.calendar.CalendarEvent;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentType;

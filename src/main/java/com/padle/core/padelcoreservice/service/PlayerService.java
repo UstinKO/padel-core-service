@@ -8,7 +8,7 @@ import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.mapper.LegacyPlayerMapper;
+import com.padle.core.padelcoreservice.mapper.PlayerMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.application.tournament.Nivel;
@@ -47,7 +47,7 @@ public class PlayerService implements TeamPlayoffParticipants {
     private final PlayerProfiles profiles;
     private final PlayerDirectoryService directory;
     private final PlayerPhoneGuard phoneGuard;
-    private final LegacyPlayerMapper legacyMapper;
+    private final PlayerMapper playerMapper;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final TournamentRegistrationRepository registrationRepository;
@@ -62,46 +62,44 @@ public class PlayerService implements TeamPlayoffParticipants {
     public PlayerResponseDto confirmarEmail(String codigoConfirmacion) {
         log.info("🔍 Buscando jugador con código: {}", codigoConfirmacion);
 
-        PlayerPadel player = playerRepository.findByCodigoConfirmacion(codigoConfirmacion)
+        var confirmation = profiles.confirmEmail(codigoConfirmacion)
                 .orElseThrow(() -> {
                     log.error("❌ Código de confirmación inválido: {}", codigoConfirmacion);
                     return new IllegalArgumentException("Código de confirmación inválido");
                 });
 
-        if (player.isEmailConfirmado()) {
-            log.warn("⚠️ El email ya estaba confirmado para: {}", player.getEmail());
+        var player = confirmation.profile();
+        if (!confirmation.changed()) {
+            log.warn("⚠️ El email ya estaba confirmado para: {}", player.email());
             throw new IllegalArgumentException("El email ya está confirmado");
         }
 
-        player.confirmarEmail();
-        PlayerPadel updatedPlayer = playerRepository.save(player);
-        log.info("✅ Email confirmado para jugador con ID: {}", updatedPlayer.getId());
+        log.info("✅ Email confirmado para jugador con ID: {}", player.id());
 
         // После подтверждения email, обновляем статус регистрации для парных турниров
-        updateDoubleRegistrationStatusAfterEmailConfirm(updatedPlayer);
+        updateDoubleRegistrationStatusAfterEmailConfirm(player.id());
 
         // Enviar email de bienvenida (opcional)
         try {
             emailService.sendWelcomeEmail(
-                    updatedPlayer.getEmail(),
-                    updatedPlayer.getNombre(),
-                    updatedPlayer.getLocale()
+                    player.email(),
+                    player.nombre(),
+                    player.locale()
             );
         } catch (Exception e) {
             log.error("❌ Error al enviar email de bienvenida: {}", e.getMessage());
         }
 
-        return legacyMapper.toResponse(updatedPlayer);
+        return playerMapper.toResponse(player);
     }
 
     /**
      * Обновляет статус регистрации после подтверждения email для парных турниров
      */
-    @Transactional
-    protected void updateDoubleRegistrationStatusAfterEmailConfirm(PlayerPadel player) {
+    private void updateDoubleRegistrationStatusAfterEmailConfirm(long playerId) {
         // Находим все регистрации в статусе PENDING_PARTNER для этого игрока
         List<TournamentRegistration> pendingRegistrations = registrationRepository
-                .findActiveDoubleRegistrationsByPlayerId(player.getId())
+                .findActiveDoubleRegistrationsByPlayerId(playerId)
                 .stream()
                 .filter(reg -> reg.getStatus() == RegistrationStatus.PENDING_PARTNER)
                 .toList();
@@ -127,7 +125,7 @@ public class PlayerService implements TeamPlayoffParticipants {
                     });
 
             log.info("Updated double registration status to {} for player {}",
-                    newStatus, player.getId());
+                    newStatus, playerId);
         }
     }
 
@@ -245,8 +243,8 @@ public class PlayerService implements TeamPlayoffParticipants {
 
     @Transactional(readOnly = true)
     public List<PlayerResponseDto> getRecentPlayers(int limit) {
-        return playerRepository.findTopByOrderByFechaRegistroDesc(limit).stream()
-                .map(legacyMapper::toResponse)
+        return profiles.findRecent(limit).stream()
+                .map(playerMapper::toResponse)
                 .collect(Collectors.toList());
     }
 

@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.mapper;
 
 import com.padle.core.application.telegram.TelegramAudienceData.Player;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
 import java.util.Set;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

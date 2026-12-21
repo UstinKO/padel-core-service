@@ -1,8 +1,19 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
+import com.padle.core.application.telegram.PlayerTelegramApi.Message;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Update;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.receipts.ReceiptData.Player;
@@ -27,6 +38,8 @@ class PlayerTelegramConfirmationTest {
     private final UUID requestId = UUID.randomUUID();
     private final long start = 1_900_000_000L;
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final PlayerTelegramDeliveryStore deliveryStore = mock(PlayerTelegramDeliveryStore.class);
+    private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
     private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
     private final ReceiptStorage players = mock(ReceiptStorage.class);
     private final ParticipationRequestStore requests = mock(ParticipationRequestStore.class);
@@ -34,7 +47,7 @@ class PlayerTelegramConfirmationTest {
     private final PlayerTelegramAccess access = new PlayerTelegramAccess(PlayerTelegramPilotTest.properties(42L, 10L));
     private PlayerTelegramMessages messages;
     private Player player;
-    private PlayerTelegramPoller poller;
+    private PlayerTelegramUpdateHandler poller;
 
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource();
@@ -45,21 +58,22 @@ class PlayerTelegramConfirmationTest {
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(), anyString(), anyList())).thenReturn(new Result("SENT", 456L));
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
+        when(connections.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, true)));
         when(players.player(42L)).thenReturn(Optional.of(player));
         when(requests.findTournamentId(requestId)).thenReturn(Optional.of(10L));
         when(participation.confirmTelegram(requestId, player.id(), start)).thenReturn(review(ParticipationStatus.CONFIRMED, false));
         var claimed = new HashSet<String>();
-        when(store.claim(anyString(), eq(10L), isNull(), eq(123L)))
+        when(deliveryStore.claim(anyString(), eq(10L), isNull(), eq(123L)))
                 .thenAnswer(call -> claimed.add(call.getArgument(0)));
         poller = poller();
     }
 
-    private PlayerTelegramPoller poller() {
-        var delivery = new PlayerTelegramDelivery(store, api, access);
+    private PlayerTelegramUpdateHandler poller() {
+        var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
         var receipts = mock(PlayerTelegramReceipts.class);
         var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts);
         ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
-        return new PlayerTelegramPoller(api, store, mock(PlayerTelegramLinks.class), players, messages,
+        return new PlayerTelegramUpdateHandler(api, store, mock(PlayerTelegramLinks.class), players, messages,
                 delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,
                 mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class));
     }
@@ -90,7 +104,7 @@ class PlayerTelegramConfirmationTest {
         poller().handle(callback("second", 123L, start));
         verify(api, times(1)).send(anyLong(), anyString(), anyList());
         verify(api, times(2)).editKeyboard(eq(123L), eq(8L), anyList());
-        verify(store, times(2)).claim("confirmed:" + requestId + ":" + start + ":42", 10L, null, 123L);
+        verify(deliveryStore, times(2)).claim("confirmed:" + requestId + ":" + start + ":42", 10L, null, 123L);
     }
 
     @Test void uncertainReceiptDoesNotRepeatOrPreventKeyboardUpdate() {
@@ -99,7 +113,8 @@ class PlayerTelegramConfirmationTest {
         poller().handle(callback("second", 123L, start));
         verify(api, times(1)).send(anyLong(), anyString(), anyList());
         verify(api, times(2)).editKeyboard(eq(123L), eq(8L), anyList());
-        verify(store).finish("confirmed:" + requestId + ":" + start + ":42", new Result("UNKNOWN", null));
+        verify(deliveryStore).finish("confirmed:" + requestId + ":" + start + ":42",
+                new PlayerTelegramDeliveryStore.Outcome("UNKNOWN", null));
     }
 
     @Test void staleCycleOrUnconfirmedReviewCannotProduceSuccessFeedback() {

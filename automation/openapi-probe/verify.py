@@ -25,7 +25,12 @@ def run(name, arguments, expected_failure=None):
         with log.open("w") as output:
             result = subprocess.run(command, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
         content = log.read_text()
-        throttled = result.returncode and CENTRAL_THROTTLED.search(content)
+        # Отказ необязательного индекса Central не останавливает Maven.
+        throttled = result.returncode and any(
+            CENTRAL_THROTTLED.search(line)
+            for line in content.splitlines()
+            if not line.startswith("[WARNING] Could not transfer metadata /.meta/prefixes.txt ")
+        )
         if not throttled:
             break
         if attempt == len(RETRY_DELAYS):

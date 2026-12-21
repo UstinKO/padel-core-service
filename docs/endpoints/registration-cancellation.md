@@ -22,6 +22,10 @@
 
 ## Запись и чтение
 
+Версия отмены, дедлайн и выбор пересчёта очереди проверяются в `PlayerCancellationPolicy`.
+`PairMembershipCommand` сохраняет оставшегося игрока и замену через `PairRegistrations`.
+Журнал, расчёт по принятым условиям и уведомления координируются в bootstrap в прежней транзакционной границе.
+
 Существующие доменные входы делегируют переход RegistrationCancellationService: player self/full, организатор, Americano, резервная ссылка, замена участника и системная деактивация. Каждая операция остаётся в своей исходной модели допуска. Общий helper требует активную транзакцию; состояние, журнал и очередь фиксируются/откатываются вместе. Письма передаются существующему EmailService после commit. Долговременной очереди доставки это не добавляет.
 
 Контекст формируется доверенным серверным входом. ActorKind: PLAYER/OWNER/SYSTEM/UNKNOWN; Scope: PARTICIPANT/PAIR. ReasonCode: PARTICIPANT_WITHDRAWAL/PAIR_WITHDRAWAL/ORGANIZER_REMOVAL/PLAYER_DEACTIVATED/PARTICIPANT_REPLACED/LEGACY_UNKNOWN. Подписи причин находятся в i18n ES/RU/EN. Передача actorId/actorKind/reasonCode пользовательским параметром ничего не меняет.

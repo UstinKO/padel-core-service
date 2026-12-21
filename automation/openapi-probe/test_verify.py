@@ -9,6 +9,8 @@ import verify
 
 RATE_LIMIT = ("[ERROR] Could not transfer artifact from/to central "
               "(https://repo.maven.apache.org/maven2): HTTP Status: 429\n")
+PREFIXES_WARNING = ("[WARNING] Could not transfer metadata /.meta/prefixes.txt from/to central "
+                    "(https://repo.maven.apache.org/maven2): HTTP Status: 429\n")
 EXPECTED_FAILURE = "[ERROR] interface expected here\n"
 
 
@@ -35,13 +37,22 @@ class OpenApiProbeRetryTest(unittest.TestCase):
         return self.start(patch.object(verify.subprocess, "run", side_effect=execute))
 
     def test_rate_limit_retries_same_goal_and_checks_expected_failure(self):
-        maven = self.maven((1, RATE_LIMIT), (1, EXPECTED_FAILURE))
+        maven = self.maven((1, PREFIXES_WARNING + RATE_LIMIT), (1, EXPECTED_FAILURE))
         verify.run("native-upstream", ["clean", "compile"], expected_failure="interface expected here")
         self.sleep.assert_called_once_with(15)
         self.assertEqual(maven.call_args_list[0].args[0], verify.MAVEN + ["clean", "compile"])
         self.assertEqual(maven.call_args_list[1].args[0], verify.MAVEN + ["-U", "clean", "compile"])
-        self.assertEqual((self.evidence / "native-upstream-attempt-1.log").read_text(), RATE_LIMIT)
+        self.assertEqual((self.evidence / "native-upstream-attempt-1.log").read_text(),
+                         PREFIXES_WARNING + RATE_LIMIT)
         self.assertEqual((self.evidence / "native-upstream.log").read_text(), EXPECTED_FAILURE)
+
+    def test_central_prefix_warning_does_not_override_expected_failure(self):
+        maven = self.maven((1, PREFIXES_WARNING + EXPECTED_FAILURE))
+        verify.run("native-upstream", ["compile"], expected_failure="interface expected here")
+        maven.assert_called_once()
+        self.sleep.assert_not_called()
+        self.assertEqual((self.evidence / "native-upstream.log").read_text(),
+                         PREFIXES_WARNING + EXPECTED_FAILURE)
 
     def test_repeated_rate_limit_remains_a_failure(self):
         maven = self.maven(*[(1, RATE_LIMIT)] * 3)

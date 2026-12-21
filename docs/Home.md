@@ -1,6 +1,6 @@
 # padel-core-service — Wiki
 
-Spring Boot монолит для управления падель-турнирами. Целевой рынок — Аргентина.
+Многомодульное приложение Spring Boot для проведения падель-турниров в Аргентине. [Архитектура модулей, зависимости и владельцы](modular-monolith/target-architecture.md)
 
 ---
 
@@ -17,31 +17,31 @@ Spring Boot монолит для управления падель-турнир
 |--------|----------|
 | [Жизненный цикл PR](../.agents/PR_MANAGEMENT.md) | Проверка существующей работы до публикации, продолжение PR и составные интеграции; [аудит 18.11.2026](pr-audit-2026-11-18.md) |
 | [Организация бэклога](../.agents/ISSUE_ORGANIZATION.md) | Выбор Milestone при создании задачи, новый раздел при необходимости; [закреплённый индекс #1055](https://github.com/UstinKO/padel-core-service/issues/1055) |
-| [Архитектура базы данных](database-architecture) | Все 21 таблица, столбцы, типы, enum-справочники, ERD, история миграций |
-| [Доменный обзор](domain-overview) | 10 доменов, каждый HTTP-эндпоинт с описанием, анализ для декомпозиции в микросервисы |
+| [Архитектура базы данных](database-architecture.md) | PostgreSQL, справочник таблиц, ERD и история миграций |
+| [Доменный обзор](domain-overview.md) | Доменный справочник, маршруты и история анализа зависимостей |
 | [Публичный календарь](endpoints/public-calendar.md) | Полный месяц, общий каталог, безопасные личные статусы и общие фильтры |
 | [Ранняя цена Cancha Abierta](early-booking.md) | Серверная цена и история циклов, черновик настроек в админке; публикация отдельно |
 | [Клубные аккаунты](endpoints/club-accounts.md) | Собственные мероприятия, несколько площадок и назначение доступа |
-| [Auth Flow](auth-flow) | Form Login, JWT, Google OAuth2, rate limiting, защита регистрации |
-| [Пилот рейтинга Elo](rating-pilot) | Ограничение доступа, проверенная история, автоматический пересчёт и тестовый откат |
-| [Архитектура приложения](architecture) | Слои, AOP observability, Prometheus/Loki/Grafana, Docker, CI/CD |
-| [Многомодульный монолит](modular-monolith/README.md) | Рабочие модули, текущая фаза хранения и целевой граф. [Где менять код и тесты](../.agents/PROJECT.md#размещение-исходников) |
-| [Инфраструктурная безопасность](infrastructure-security) | Nginx, CrowdSec, UFW, Docker port isolation, SSL, runbook инцидентов. **Приватный документ — не в репозитории** (детали защиты сервера) |
+| [Auth Flow](auth-flow.md) | Form Login, JWT, Google OAuth2, rate limiting, защита регистрации |
+| [Пилот рейтинга Elo](rating-pilot.md) | Ограничение доступа, проверенная история, автоматический пересчёт и тестовый откат |
+| [Запуск и эксплуатация](architecture.md) | Конфигурация, метрики, логи, Docker и выпуск |
+| [История перехода](modular-monolith/README.md) | Этапы, ADR, результаты приёмки. [Где менять код и тесты](../.agents/PROJECT.md#размещение-исходников) |
+| Инфраструктурная безопасность | Эксплуатационные подробности доступны во внутреннем справочнике. |
 | [Swarm на одной ВМ](swarm/README.md) | Инвентаризация 19.11.2026, схемы, ADR, ресурсы, риски и порядок #1207–#1218 |
 | [Проведение турнира при отказе двух провайдеров](microservices/README.md) | Автономное судейство, сохранность счёта, Elo и смета. [Смета на 500 пользователей одного веб-приложения](microservices/customer-capacity.md) · [Карта сервисов и схемы взаимодействия](microservices/architecture-map.md) · [Шлюз и скорость ответа](microservices/gateway-and-services.md) · [Границы сервисов по коду и нагрузке](microservices/service-boundaries.md) · [Пять сервисов, базы и протоколы связи](microservices/data-and-contracts.md) · [Аудит пилота](microservices/pilot-readiness.md) · [Испытания команды](microservices/pilot-checks.md) · [Согласование с заказчиком](microservices/customer-agreement.md) |
-| [Исторический план микросервисов](microservices-migration-plan) | Справочный материал связей и рисков; текущий план — многомодульный монолит, Swarm исследуется отдельно |
-| [Дизайн-токены as-is](design-tokens-as-is) | Аудит текущих цветов/типографики/отступов из 14 CSS-файлов перед переносом фронтенда на React |
-| [Архетипы экранов](screen-archetypes) | 56 Thymeleaf-шаблонов сгруппированы в 13 layout-архетипов для захвата в Figma |
-| [Переход на React](frontend-react/README) | **Актуально (2026-09-28):** ADR, поэтапный план, контракт текущего UI (экраны, API, сквозные механизмы, находки) |
-| [Сетка нового дизайна](frontend-react/design-grid) | Демо-страницы нового дизайна от заказчика (2026-10-26) ↔ текущие маршруты и шаблоны; экраны без макета |
-| [План переноса фронтенда](frontend-migration-plan) | *Заменён [frontend-react/](frontend-react/README) — исторический, июль 2026* |
+| [Исторический план микросервисов](microservices-migration-plan.md) | Материалы раннего исследования разделения приложения и инфраструктуры |
+| [Дизайн-токены as-is](design-tokens-as-is.md) | Аудит текущих цветов/типографики/отступов из 14 CSS-файлов перед переносом фронтенда на React |
+| [Архетипы экранов](screen-archetypes.md) | 56 Thymeleaf-шаблонов сгруппированы в 13 layout-архетипов для захвата в Figma |
+| [Переход на React](frontend-react/README.md) | ADR, этапы вывода UI v2, контракты экранов и API |
+| [Сетка нового дизайна](frontend-react/design-grid.md) | Демо-страницы нового дизайна от заказчика (2026-10-26) ↔ текущие маршруты и шаблоны; экраны без макета |
+| [План переноса фронтенда](frontend-migration-plan.md) | *Заменён [frontend-react/](frontend-react/README.md) — исторический, июль 2026* |
 | [Сообщения игрокам в Telegram](telegram-message-preview-interface.md) | Выбор получателей, предпросмотр, подтверждённая отправка и история; [серверный контракт](endpoints/player-telegram.md), [порядок общего ручного выпуска](telegram-manual-rollout.md), действующие подключение, участие и чеки |
-| [Telegram → AI-конвейер](telegram-ai-pipeline) | Как работает Telegram-вход в `/develop-feature` (relay → роутина), runbook восстановления после отключения роутины (истёкшая подписка). **Приватный документ — не в репозитории** (доступы к серверу, идентификаторы роутины) |
+| [Telegram → AI-конвейер](codex-migration.md) | Точки входа и порядок активации. Эксплуатационные подробности доступны во внутреннем справочнике. |
 | [Клиент 1Padel.App](../mobile-app/README.md) | Expo/React Native: исходники `mobile-app/`, веб-сборка на `/app/` (`static/app/`), какие API сервера использует |
-| [Аварийный режим турнира](emergency-mode-analysis) | **Анализ (2026-10-23), ждёт ответов заказчика:** офлайн-проведение Team Playoff при недоступном сервере, непрерывные бэкапы, этапы и открытые вопросы |
-| [Регламент проверок PR, слияния и выпуска](ci-check-policy.md) | Действующие правила для команды и агентов. [Разбор времени CI и деплоя от 02.12.2026](ci-checks-analysis-2026-12-02.md) |
-| [Автономный конвейер](pipeline-autonomy) | История устройства движка и автомержа, порядок бэк→фронт и UI в чате |
-| [Движок конвейера: баги и грабли](pipeline-engine-lessons) | Разобранные инциденты движка задач, роутины и автомержа (19–23.10.2026), проверенные и опровергнутые гипотезы, как диагностировать «задача висит», открытые задачи. **Читать перед правкой движка** |
+| [Аварийный режим турнира](emergency-mode-analysis.md) | **Анализ (2026-10-23), ждёт ответов заказчика:** офлайн-проведение Team Playoff при недоступном сервере, непрерывные бэкапы, этапы и открытые вопросы |
+| [Регламент проверок PR, слияния и выпуска](ci-check-policy.md) | Действующие правила для команды и агентов, [кеш Maven и диагностика 429](ci-check-policy.md#кеш-maven-в-ci), [переключение релизной ветки](weekly-releases.md#переключение-ветки-по-умолчанию). [Разбор времени CI и деплоя от 02.12.2026](ci-checks-analysis-2026-12-02.md) |
+| [Автономный конвейер](pipeline-autonomy.md) | История устройства движка и автомержа, порядок бэк→фронт и UI в чате |
+| [Движок конвейера: баги и грабли](pipeline-engine-lessons.md) | Разобранные инциденты движка задач, роутины и автомержа (19–23.10.2026), проверенные и опровергнутые гипотезы, как диагностировать «задача висит», открытые задачи. **Читать перед правкой движка** |
 
 ---
 
@@ -51,13 +51,13 @@ Spring Boot монолит для управления падель-турнир
 
 | Изменение в коде | Что обновить |
 |------------------|--------------|
-| Новый, изменённый или удалённый HTTP-эндпоинт | Таблица домена в [domain-overview](domain-overview); подробности — в `endpoints/<файл>.md`, если эндпоинт там описан; таблицы URL в `.agents/PROJECT.md` |
-| Перенос кода в другой модуль | [Карта исходников](../.agents/PROJECT.md#размещение-исходников) и документ текущего среза [фазы хранения](modular-monolith/phase-6/README.md) |
-| Liquibase-миграция, поле entity, значение enum | [database-architecture](database-architecture): колонка, enum, «История миграций», версия схемы в шапке; «Текущая версия» в [architecture](architecture) и в `.agents/PROJECT.md` |
-| `SecurityConfig`, `@PreAuthorize`, фильтры, JWT | [auth-flow](auth-flow), строка «Аутентификация» в `endpoints/*.md` |
-| Email-шаблон | Таблица шаблонов в [domain-overview](domain-overview) § Notifications и в `.agents/PROJECT.md` |
-| Деплой, CI, Docker, мониторинг | [architecture](architecture); конвейер — [pipeline-autonomy](pipeline-autonomy) |
-| i18n | [i18n/README](i18n/README) |
+| Новый, изменённый или удалённый HTTP-эндпоинт | Таблица домена в [domain-overview](domain-overview.md); подробности — в `endpoints/<файл>.md`, если эндпоинт там описан; таблицы URL в `.agents/PROJECT.md` |
+| Перенос кода в другой модуль | [Карта исходников](../.agents/PROJECT.md#размещение-исходников) и [архитектура модулей](modular-monolith/target-architecture.md) |
+| Liquibase-миграция, поле entity, значение enum | [database-architecture](database-architecture.md): колонка, enum, «История миграций», версия схемы в шапке; «Текущая версия» в [architecture](architecture.md) и в `.agents/PROJECT.md` |
+| `SecurityConfig`, `@PreAuthorize`, фильтры, JWT | [auth-flow](auth-flow.md), строка «Аутентификация» в `endpoints/*.md` |
+| Email-шаблон | Таблица шаблонов в [domain-overview](domain-overview.md) § Notifications и в `.agents/PROJECT.md` |
+| Выпуск, CI, Docker, мониторинг | [Запуск и эксплуатация](architecture.md), [регламент CI](ci-check-policy.md) |
+| i18n | [i18n/README](i18n/README.md) |
 | Клиент 1Padel.App (`mobile-app/**`) | `mobile-app/README.md` (контракт с сервером); пересобрать и закоммитить `static/app/` (`pnpm build:site`) |
 | Исправлен баг из пометки `[BUG]` / `[MINOR]` / `[SECURITY — актуально]` | Заменить пометку на `[закрыто, сверено с кодом <дата>]` с одной фразой, как исправлено |
 
@@ -136,10 +136,8 @@ SITE_KEY, SECRET_KEY
 
 | Параметр | Значение |
 |---------|---------|
-| Домен | `epadel.org` |
-| Сервер | Ubuntu 22.04 (адрес не публикуется) |
-| Grafana | `https://epadel.org/grafana/` |
-| Deploy | [Пятничные ветки, PR заказчика и ручная выкладка](weekly-releases.md) → GitHub Actions → Docker |
+| Публичный адрес | Определяется настройкой `APP_BASE_URL` выпуска. |
+| Выкладка | Ручной выпуск проверенного образа через GitHub Actions. [Порядок выпуска](weekly-releases.md) |
 
 Измерение рекламы: [Meta — события, согласие, атрибуция и CAPI](endpoints/meta-marketing.md).
 

@@ -203,7 +203,7 @@
 
 ## Доставка и опрос Telegram
 
-Порты `PlayerTelegramDeliveryStore`, `TelegramEvents`, `TelegramParticipationData`, `TelegramAudienceData`, `LegacyTelegramPlayers` и `LegacyTelegramReminders` принадлежат `padel-application`. Их JDBC/JPA-адаптеры в `padel-persistence` владеют запросами доставки, аренды и смещения опроса, выборкой мероприятий, регистраций и игроков для подтверждений, предпросмотра и прежних напоминаний. Проверки доступа, группировка аудитории, форматирование и транспорт остаются в bootstrap.
+Порты `PlayerTelegramDeliveryStore`, `TelegramEvents`, `TelegramParticipationData`, `TelegramAudienceData`, `LegacyTelegramPlayers` и `LegacyTelegramReminders` принадлежат `padel-application`. Их JDBC/JPA-адаптеры в `padel-persistence` владеют запросами доставки, аренды и смещения опроса, выборкой мероприятий, регистраций и игроков для подтверждений, предпросмотра и прежних напоминаний. В [#1933](https://github.com/UstinKO/padel-core-service/issues/1933) в `padel-integrations` выделены клиенты игрового бота, файлов, прежнего бота и алертов, ограничитель доставки, захват обновлений и планировщики. Порты и данные команд находятся в `padel-application`. Проверки доступа, обработка меню и ответа участника, форматирование и структурированные уведомления об инцидентах остаются в bootstrap.
 
 Захват и завершение доставки, захват, продвижение и освобождение аренды выполняются в отдельных транзакциях. Ключ доставки сохраняет защиту от повторной отправки; истёкшая аренда не продвигает смещение, а смещение не уменьшается. Подготовка запросов подтверждения блокирует мероприятие в общей транзакции. Схема не меняется.
 
@@ -213,7 +213,7 @@
 
 `padel-application` определяет `TelegramCampaignStore` и проекции заголовка, адресатов, поколения связи и попытки. В `padel-persistence` адаптер `JdbcTelegramCampaignStore` владеет черновиками, снимками адресатов, очередью, ключами повтора и сверкой с журналом доставки. Он захватывает одного ожидающего адресата через `SKIP LOCKED` в отдельной транзакции.
 
-`JpaTelegramAudienceData` в `padel-persistence` читает профиль, признаки турнира и наличие действующей регистрации участника или партнёра. `CampaignAudienceGuard` применяет проверки прав, пилота и поколения связи в bootstrap. Подготовка текста, языковой снимок, управление транспортом и HTTP-контракты также принадлежат bootstrap. [Контракт кампаний](../../endpoints/player-telegram.md#кампании-сохранённый-предпросмотр-отправка-и-история)
+`JpaTelegramAudienceData` в `padel-persistence` читает профиль, признаки турнира и наличие действующей регистрации участника или партнёра. `CampaignAudienceGuard` применяет проверки прав, пилота и поколения связи в bootstrap. Подготовка текста, языковой снимок и HTTP-контракты также принадлежат bootstrap. Фоновый worker в `padel-integrations` получает задания через `TelegramCampaignStore` и вызывает транзакционный обработчик отправки. [Контракт кампаний](../../endpoints/player-telegram.md#кампании-сохранённый-предпросмотр-отправка-и-история)
 
 ## Фикстуры preview
 
@@ -257,7 +257,7 @@ Bootstrap владеет загрузкой файлов, объединение
 
 Порт `results.AdminXlsxExportSource` в `padel-application` возвращает упорядоченные столбцы и типизированные значения строк. `results.JdbcAdminXlsxExportSource` в `padel-persistence` выполняет запросы девятнадцати наборов данных и преобразует значения JDBC перед передачей строк.
 
-`DataExportController` в bootstrap проверяет роль SUPER_ADMIN и в одной транзакции только для чтения последовательно запрашивает данные. Контроллер формирует книгу, служебный лист и HTTP-вложение, сохраняя заголовки, типы ячеек и оформление листов. [HTTP-контракт](../../endpoints/view-controllers.md#dataexportcontroller--adminexport)
+`DataExportController` в `padel-web` проверяет роль SUPER_ADMIN и выдаёт HTTP-вложение. Через порт `AdminXlsxExport` он вызывает `AdminXlsxExportService` в bootstrap. Сервис в одной транзакции только для чтения запрашивает данные листов, формирует книгу и записывает её в выходной поток. [HTTP-контракт](../../endpoints/view-controllers.md#dataexportcontroller--adminexport)
 
 ## Профили при входе и объединении
 

@@ -1,5 +1,7 @@
 # View-контроллеры — карта Thymeleaf SSR
 
+> Исходный аудит Thymeleaf и предложения по SPA. Проверяйте текущего владельца маршрута по [архитектуре модулей](../modular-monolith/target-architecture.md) и [карте совместимых и служебных входов](../modular-monolith/bootstrap-ownership.md).
+
 Этот файл документирует все серверные контроллеры, которые рендерят HTML через Thymeleaf.  
 **Назначение файла:** при выделении фронтенда в отдельный SPA (React/Vue/Next.js) этот список показывает, что именно нужно убрать из монолита, какие данные каждая страница получает от сервера, и что должно стать REST API.
 
@@ -299,7 +301,7 @@ JWT-эндпоинты остаются для мобильного клиент
 
 **GET /perfil** обслуживает `PlayerProfileViewController` в `padel-web`. Bootstrap читает `PlayerProfiles.Profile` по ID текущего игрока и добавляет действующие данные Elo. Шаблон получает профиль как `player`.
 
-**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он обновляет поля профиля по действующим правилам.
+**POST /perfil/actualizar** обслуживает `PerfilController` в bootstrap. Он связывает поля типизированной формы с `LegacyPlayerProfileEditor`, передаёт flash-сообщения и обновляет существующий principal после успешной записи. Сценарий использует действующие операции `PlayerService` для записи профиля и пароля.
 - `nombre`, `apellido` — если изменились
 - `telefono` — валидация `+54`, `null` если пустой
 - `telegramUsername` — автодобавление `@`
@@ -336,13 +338,11 @@ SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /
 
 ---
 
-### `PartnerRegistrationController` → `GET /double-registration/complete`
-**Файл:** `controller/PartnerRegistrationController.java`  
-**Шаблон:** нет (redirect на `/`)
+### Страницы `PartnerRegistrationController`
 
-Игрок 2 переходит по ссылке из email → токен обрабатывается → `redirect:/` с flash.
+Контроллер находится в `padel-web`. На `GET /double-registration/complete` существующий сценарий завершает историческое приглашение по токену. Контроллер перенаправляет на `/` и передаёт flash-сообщение об итоге.
 
-В SPA: `GET /double-registration/complete?token=...` делает API-вызов `POST /api/tournaments/double/confirm?token=...`, получает JSON, фронт показывает результат.
+`GET /double-registration/accept-pair` отображает шаблон `accept-pair.html` из `padel-web`. Он передаёт токен скрипту, который вызывает JSON API принятия или отклонения предложения после действия игрока.
 
 ---
 
@@ -452,9 +452,9 @@ SPA использует `GET /api/players/me`, `PUT /api/players/me` и `POST /
 [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами)
 
 ### `DataExportController` → `/admin/export`
-**Файл:** `controller/test/DataExportController.java`
+**Файл:** `padel-web/src/main/java/com/padle/core/web/admin/DataExportController.java`
 
-Суперадминистратор скачивает вложение `padel_db_export_yyyy-MM-dd_HH-mm.xlsx` с типом `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Контроллер собирает книгу и выдаёт вложение. Данные листов читает адаптер хранения. [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#административная-выгрузка-xlsx)
+Суперадминистратор скачивает вложение `padel_db_export_yyyy-MM-dd_HH-mm.xlsx` с типом `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Контроллер передаёт формирование книги через порт `AdminXlsxExport`. Сервис bootstrap формирует книгу Apache POI, данные листов читает адаптер хранения. [Владельцы сценария](../modular-monolith/phase-6/remaining-storage.md#административная-выгрузка-xlsx)
 
 ---
 
@@ -502,7 +502,7 @@ fragments/king-of-court-modals.html
 | `PlayerDashboardController` | `controller/player` | Только REST-методы оставить |
 | `PerfilController` | `controller/player` | REST: `PATCH /api/players/me/profile` (создать) |
 | `PasswordResetController` | `controller/player` | Только REST-методы оставить |
-| `PartnerRegistrationController` | `controller` | Удалить: заменить `GET` ссылкой на SPA-страницу |
+| `PartnerRegistrationController` | `padel-web/registration` | Обслуживает исторические ссылки парной регистрации |
 | `WaitlistController` | `controller` | REST: `GET /api/waitlist/confirm` (создать) |
 | `AdminController` | `controller/admin` | REST: view-методы удалить, `@ResponseBody` перенести |
 | `AdminKingOfCourtController` | `controller/admin` | Перенести POST в `KingOfCourtApiController` |

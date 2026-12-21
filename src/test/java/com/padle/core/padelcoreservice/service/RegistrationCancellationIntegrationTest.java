@@ -17,7 +17,7 @@ import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.marketing.MarketingReportService;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.RequestSummary;
+import com.padle.core.application.registration.PlayerParticipation.RequestSummary;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
@@ -44,12 +44,14 @@ import com.padle.core.persistence.clubs.ClubRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -74,6 +76,7 @@ import java.util.Locale;
 import java.util.Optional;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -250,13 +253,25 @@ class RegistrationCancellationIntegrationTest {
         var event=tournament(2);var row=registration(event,RegistrationStatus.CONFIRMED);
         var owner=Owner.builder().id(9001L).role(OwnerRole.SUPER_ADMIN).build();
         String path="/test/tournaments/"+event.getId()+"/remove-player/"+row.getPlayer().getId();
+        mvc.perform(post(path).with(user(owner)).accept("application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).with(user("admin").roles("SUPER_ADMIN")).with(csrf())
+                        .header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("You do not have access to this registration."));
         mvc.perform(post(path).with(user(owner)).with(csrf()).param("comment","<script>private</script>"))
                 .andExpect(status().isBadRequest());
         assertThat(row.getIsActive()).isTrue();
         mvc.perform(post(path).with(user(owner)).with(csrf()).param("comment","Причина для участника"))
                 .andExpect(status().isOk());
-        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(),List.of(event.getId())).get(0).organizerComment())
-                .isEqualTo("Причина для участника");
+        var cancellation = cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId()));
+        assertThat(cancellation).singleElement().satisfies(entry -> {
+            assertThat(entry.organizerComment()).isEqualTo("Причина для участника");
+            assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.OWNER);
+            assertThat(jdbc.queryForObject("SELECT actor_id FROM registration_cancellations WHERE id = ?",
+                    Long.class, entry.eventId())).isEqualTo(owner.getId());
+        });
         assertThat(cancellationHistory.forPlayer(player().getId(),List.of(event.getId()))).isEmpty();
         mvc.perform(get("/api/public/events/"+event.getId())).andExpect(content().string(not(containsString("Причина для участника"))));
     }
@@ -319,15 +334,46 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
-    void reserveLinkDoesNotInventAuthenticatedPlayerAndCannotCancelReactivatedRow() {
-        var event=tournament(2);event.setModalidad(Modalidad.DOBLES);
-        var row=registration(event,RegistrationStatus.WAITLIST);row.setPartnerActionToken("test-"+UUID.randomUUID());
-        registrations.saveAndFlush(row);String token=row.getPartnerActionToken();
-        doubles.cancelReserveByToken(token);doubles.cancelReserveByToken(token);
-        var entry=cancellationHistory.forPlayer(row.getPlayer().getId(),List.of(event.getId())).get(0);
-        assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.UNKNOWN);
-        row.invalidateActionTokens();row.setIsActive(true);row.setStatus(RegistrationStatus.WAITLIST);registrations.saveAndFlush(row);
-        assertThatThrownBy(()->doubles.cancelReserveByToken(token)).isInstanceOf(TournamentRegistrationException.class);
+    void reserveLinkDoesNotInventAuthenticatedPlayerAndCannotCancelReactivatedRow() throws Exception {
+        var event = tournament(2);
+        event.setModalidad(Modalidad.DOBLES);
+        var row = registration(event, RegistrationStatus.WAITLIST);
+        row.setPartnerActionToken("test-" + UUID.randomUUID());
+        registrations.saveAndFlush(row);
+        String token = row.getPartnerActionToken();
+        String cancelPath = "/reserva/accion/cancelar";
+
+        mvc.perform(get("/waitlist/confirm").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("waitlist-confirmation"))
+                .andExpect(model().attribute("type", "warning"));
+        mvc.perform(get("/reserva/accion/confirmar").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("type", "success"));
+        mvc.perform(get(cancelPath).param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("reserve-cancel-confirm"))
+                .andExpect(content().string(containsString(event.getNombre())));
+        mvc.perform(post(cancelPath).param("token", token).accept("application/json"))
+                .andExpect(status().isForbidden());
+        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId()))).isEmpty();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(cancelPath).param("token", token).with(csrf()))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/reserva/accion/resultado"))
+                    .andExpect(flash().attribute("type", "success"));
+        }
+        assertThat(cancellationHistory.forPlayer(row.getPlayer().getId(), List.of(event.getId())))
+                .singleElement().satisfies(entry -> assertThat(entry.initiator()).isEqualTo(CancellationHistory.ActorKind.UNKNOWN));
+
+        row.invalidateActionTokens();
+        row.setIsActive(true);
+        row.setStatus(RegistrationStatus.WAITLIST);
+        registrations.saveAndFlush(row);
+        mvc.perform(post(cancelPath).param("token", token).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("type", "error"));
     }
 
     @Test
@@ -656,12 +702,12 @@ class RegistrationCancellationIntegrationTest {
                 .isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
         assertThat(doubles.getLookingForPartnerPlayers(tournament.getId())).hasSize(1);
         assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
-        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), waiting.getId()))
+        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), waiting.getId(), rosterAdmin()))
                 .isInstanceOf(com.padle.core.padelcoreservice.exception.InvalidStateException.class);
     }
 
     @Test
-    void legacyPartnerInvitationCreatesOneGuestPairInReserve() {
+    void legacyPartnerInvitationCreatesOneGuestPairInReserve() throws Exception {
         var tournament = tournament(1);
         tournament.setModalidad(Modalidad.DOBLES);
         pair(registration(tournament, RegistrationStatus.CONFIRMED),
@@ -677,14 +723,17 @@ class RegistrationCancellationIntegrationTest {
         invited.setPartnerInvited(token, LocalDateTime.now().plusHours(1));
         registrations.flush();
 
-        var result = doubles.confirmPartnerRegistration(token);
+        mvc.perform(get("/double-registration/complete").param("token", token))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andExpect(flash().attribute("successMessage",
+                        "¡Registro completado! Por favor confirma tu email para activar tu cuenta."));
         registrations.flush();
         entities.clear();
 
         var current = registrations.findById(invited.getId()).orElseThrow();
         var partner = registrations.findByTournamentIdAndPlayerId(tournament.getId(), current.getPartner().getId()).orElseThrow();
-        assertThat(result.getId()).isEqualTo(current.getId());
-        assertThat(result.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(current.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(current.getPartnerRegistrationToken()).isNull();
         assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(partner.getPairBookingId()).isEqualTo(current.getPairBookingId());
@@ -693,6 +742,52 @@ class RegistrationCancellationIntegrationTest {
         assertThat(partner.getPlayer().isGuestAccount()).isTrue();
         assertThat(partner.getPlayer().isEmailConfirmado()).isFalse();
         assertThat(registrations.findByPartnerRegistrationToken(token)).isEmpty();
+        mvc.perform(get("/double-registration/complete").param("token", token))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andExpect(flash().attribute("errorMessage", "Error al completar el registro: Token inválido o expirado"));
+    }
+
+    @Test
+    void completingPairRollsBackBothMembersAndProposalJournalTogether() {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        pair(registration(tournament, RegistrationStatus.CONFIRMED),
+                registration(tournament, RegistrationStatus.CONFIRMED));
+        var main = registration(tournament, RegistrationStatus.SOLO_ADD_LATER);
+        var partner = registration(tournament, RegistrationStatus.SOLO_SEARCH);
+        String token = "PP_" + UUID.randomUUID();
+        partner.setPartnerRegistrationToken(token);
+        partner.setPartnerTokenExpiry(LocalDateTime.now().plusHours(1));
+        partner.setPairProposerRegId(main.getId());
+        var input = PartnerRegistrationDto.builder().existingUserId(partner.getPlayer().getId()).build();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(doubles.addPartnerToSoloRegistration(tournament.getId(), main.getPlayer().getId(), input)
+                .getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        entities.flush();
+        var savedMain = registrations.findById(main.getId()).orElseThrow();
+        var savedPartner = registrations.findById(partner.getId()).orElseThrow();
+        assertThat(savedMain.getPairBookingId()).isNotNull().isEqualTo(savedPartner.getPairBookingId());
+        assertThat(savedMain.getWaitlistPosition()).isNotNull().isEqualTo(savedPartner.getWaitlistPosition());
+        assertThat(jdbc.queryForObject("SELECT response FROM pair_proposal_responses_db WHERE token = ?",
+                String.class, token)).isEqualTo("PAIR_FORMED");
+        verifyNoInteractions(email);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(registrations.findById(main.getId()).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.SOLO_ADD_LATER);
+        var restoredPartner = registrations.findById(partner.getId()).orElseThrow();
+        assertThat(restoredPartner.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
+        assertThat(restoredPartner.getPartnerRegistrationToken()).isEqualTo(token);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pair_proposal_responses_db WHERE token = ?",
+                Long.class, token)).isZero();
+        verifyNoInteractions(email);
     }
 
     @Test
@@ -744,6 +839,14 @@ class RegistrationCancellationIntegrationTest {
         target.setPairProposerRegId(proposer.getId());
         registrations.flush();
 
+        mvc.perform(get("/double-registration/accept-pair").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(view().name("accept-pair"))
+                .andExpect(model().attribute("token", token))
+                .andExpect(content().string(containsString("pairProposalToken")));
+        assertThat(proposer.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
+        assertThat(target.getStatus()).isEqualTo(RegistrationStatus.SOLO_SEARCH);
+
         var expected = capacity == 1 ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
         mvc.perform(post("/api/tournaments/double/accept-pair").param("token", token).with(csrf()))
                 .andExpect(status().isOk())
@@ -776,7 +879,7 @@ class RegistrationCancellationIntegrationTest {
         pair(first, registration(tournament, RegistrationStatus.WAITLIST));
         pair(second, registration(tournament, RegistrationStatus.WAITLIST));
 
-        service.moveToWaitlist(tournament.getId(), originalPartner.getPlayer().getId());
+        service.moveToWaitlist(tournament.getId(), originalPartner.getPlayer().getId(), rosterAdmin());
 
         assertThat(original.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
         assertThat(originalPartner.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
@@ -784,9 +887,62 @@ class RegistrationCancellationIntegrationTest {
         assertThat(first.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(second.getWaitlistPosition()).isEqualTo(1);
         assertThat(original.getWaitlistPosition()).isEqualTo(2).isEqualTo(originalPartner.getWaitlistPosition());
-        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), original.getPlayer().getId()))
+        assertThatThrownBy(() -> service.moveToMain(tournament.getId(), original.getPlayer().getId(), rosterAdmin()))
                 .isInstanceOf(com.padle.core.padelcoreservice.exception.InvalidStateException.class);
         assertThat(tournament.getCupoMax()).isEqualTo(1);
+    }
+
+    @Test
+    void manualPairAdmissionUsesOnePlaceAndRejectsRepeat() throws Exception {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var first = registration(tournament, RegistrationStatus.WAITLIST);
+        var second = registration(tournament, RegistrationStatus.WAITLIST);
+        pair(first, second);
+
+        var path = "/admin/tournaments/" + tournament.getId() + "/move-to-main/" + first.getPlayer().getId();
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false));
+
+        assertThat(first.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(second.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
+        assertThat(tournament.getCupoMax()).isEqualTo(1);
+    }
+
+    @Test
+    void pairAdmissionFailureRollsBackBothMembersAndSuppressesAnnouncements() throws Exception {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var first = registration(tournament, RegistrationStatus.WAITLIST);
+        var second = registration(tournament, RegistrationStatus.WAITLIST);
+        pair(first, second);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        jdbc.execute("ALTER TABLE tournament_registrations_db ADD CONSTRAINT test_pair_admission_failure "
+                + "CHECK (id <> " + second.getId() + " OR status <> 'CONFIRMED')");
+        var path = "/admin/tournaments/" + tournament.getId() + "/move-to-main/" + first.getPlayer().getId();
+        mvc.perform(post(path).with(user(rosterAdmin())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false));
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+        assertThat(registrations.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(registrations.findById(second.getId()).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(registrations.countConfirmedPairs(tournament.getId())).isZero();
+        verifyNoInteractions(email);
+    }
+
+    private static Owner rosterAdmin() {
+        return Owner.builder().email("roster-admin@example.test").role(OwnerRole.SUPER_ADMIN).build();
     }
 
     @Test
@@ -806,11 +962,11 @@ class RegistrationCancellationIntegrationTest {
         try {
             var a = executor.submit(() -> {
                 start.await();
-                return doubles.adminPairSoloPlayers(eventId, first, firstPartner);
+                return doubles.adminPairSoloPlayers(eventId, first, firstPartner, rosterAdmin());
             });
             var b = executor.submit(() -> {
                 start.await();
-                return doubles.adminPairSoloPlayers(eventId, second, secondPartner);
+                return doubles.adminPairSoloPlayers(eventId, second, secondPartner, rosterAdmin());
             });
             start.countDown();
             assertThat(List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)))
@@ -859,6 +1015,41 @@ class RegistrationCancellationIntegrationTest {
         assertThat(registrations.findByTournamentIdAndPlayerId(tournament.getId(), replacement.getId())
                 .orElseThrow().getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(registrations.countConfirmedPairs(tournament.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void rollbackRestoresPreviousPartnerAndRemovesReplacementHistory() {
+        var tournament = tournament(1);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var outgoing = registration(tournament, RegistrationStatus.CONFIRMED);
+        var remaining = registration(tournament, RegistrationStatus.CONFIRMED);
+        pair(outgoing, remaining);
+        var newcomer = player();
+        var request = PartnerRegistrationDto.builder().existingUserId(newcomer.getId()).build();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        var event = service.getTournamentDtoById(tournament.getId()).orElseThrow();
+        var replacement = doubles.replacePlayerInPair(event, outgoing.getPlayer().getId(), request, null);
+        entities.flush();
+        assertThat(replacement.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.findById(remaining.getId()).orElseThrow().getPartner().getId())
+                .isEqualTo(newcomer.getId());
+        assertThat(cancellationHistory.forPlayer(outgoing.getPlayer().getId(), List.of(tournament.getId()))).hasSize(1);
+        verifyNoInteractions(email);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        TestTransaction.start();
+
+        assertThat(registrations.findById(outgoing.getId()).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.findById(remaining.getId()).orElseThrow().getPartner().getId())
+                .isEqualTo(outgoing.getPlayer().getId());
+        assertThat(registrations.findByTournamentIdAndPlayerId(tournament.getId(), newcomer.getId())).isEmpty();
+        assertThat(cancellationHistory.forPlayer(outgoing.getPlayer().getId(), List.of(tournament.getId()))).isEmpty();
+        verifyNoInteractions(email);
     }
 
     @ParameterizedTest
@@ -1421,6 +1612,47 @@ class RegistrationCancellationIntegrationTest {
         verifyNoInteractions(email);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = GuestPartnerNotice.Kind.class, names = {"CONFIRMED", "CANCELLED", "WAITLIST"})
+    void guestPartnerNoticeUsesBookersLocaleAndRequiresCommit(GuestPartnerNotice.Kind kind) {
+        var tournament = tournament(2);
+        tournament.setModalidad(Modalidad.DOBLES);
+        var initialStatus = kind == GuestPartnerNotice.Kind.CONFIRMED
+                ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
+        var booker = registration(tournament, initialStatus);
+        var guest = registration(tournament, initialStatus);
+        booker.getPlayer().setPreferredLocale("ru");
+        guest.getPlayer().setEmail(UUID.randomUUID() + "@1padel.guest");
+        pair(booker, guest);
+        if (kind != GuestPartnerNotice.Kind.WAITLIST) {
+            guest.setPairBookedBy(booker.getPlayer().getId());
+        }
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        var tournamentId = tournament.getId();
+        var bookerId = booker.getPlayer().getId();
+        Runnable changeStatus = switch (kind) {
+            case CONFIRMED -> () -> service.moveToMain(tournamentId, bookerId, rosterAdmin());
+            case CANCELLED -> () -> service.cancelPairRegistration(tournamentId, bookerId, "No puedo asistir");
+            case WAITLIST -> () -> service.moveToWaitlist(tournamentId, bookerId, rosterAdmin());
+            default -> throw new IllegalArgumentException(kind.name());
+        };
+        TestTransaction.start();
+        changeStatus.run();
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        verify(email, never()).sendGuestPartnerNotice(any(), any(), any(), any(), any());
+
+        TestTransaction.start();
+        changeStatus.run();
+        verify(email, never()).sendGuestPartnerNotice(any(), any(), any(), any(), any());
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        verify(email).sendGuestPartnerNotice(booker.getPlayer().getEmail(), guest.getPlayer().getNombreCompleto(),
+                tournament.getNombre(), kind, Locale.forLanguageTag("ru"));
+    }
+
     @Test
     void individualRegistrationRouteUsesTheSameConfirmedAndReserveContract() throws Exception {
         var event = tournament(1);
@@ -1669,6 +1901,81 @@ class RegistrationCancellationIntegrationTest {
     }
 
     @Test
+    void participationApiPreservesOwnershipAndRespondsOnlyForTheCurrentCycle() throws Exception {
+        var event = tournament(1);
+        var row = registration(event, RegistrationStatus.CONFIRMED);
+        var player = row.getPlayer();
+        var other = player();
+        var now = OffsetDateTime.now();
+        var previous = requestStore.open(row.getId(), null, Trigger.RESERVE, now).orElseThrow();
+        row.setCancellationVersion(1L);
+        entities.flush();
+        var current = requestStore.open(row.getId(), null, Trigger.REPLACEMENT, now).orElseThrow();
+        String base = "/api/players/me/participation/";
+        String confirmation = "{\"decision\":\"CONFIRM\"}";
+        RequestPostProcessor client = request -> {
+            request.setRemoteAddr("198.18.132.20");
+            return request;
+        };
+
+        mvc.perform(post(base + current).with(client).with(playerUser(other)).with(csrf())
+                        .contentType("application/json").content(confirmation))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("PARTICIPATION_REQUEST_NOT_FOUND"));
+        mvc.perform(post(base + previous).with(client).with(playerUser(player)).with(csrf())
+                        .contentType("application/json").content(confirmation))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outdated").value(true))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        assertThat(requestStore.findById(current).orElseThrow().status()).isEqualTo(ParticipationStatus.PENDING);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(base + current).with(client).with(playerUser(player)).with(csrf())
+                            .contentType("application/json").content(confirmation))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.requestId").value(current.toString()))
+                    .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        }
+        assertThat(requestStore.findById(previous).orElseThrow().status()).isEqualTo(ParticipationStatus.PENDING);
+        verifyNoInteractions(email);
+    }
+
+    @Test
+    void replacementSearchApiAcceptsOnlyTheRemainingPlayerAndAValidatedBody() throws Exception {
+        var event = tournament(1);
+        event.setModalidad(Modalidad.DOBLES);
+        var leaving = registration(event, RegistrationStatus.CONFIRMED);
+        var remaining = registration(event, RegistrationStatus.CONFIRMED);
+        pair(leaving, remaining);
+        service.cancelRegistration(event.getId(), leaving.getPlayer().getId(), null);
+        var player = remaining.getPlayer();
+        String path = "/api/players/me/tournaments/" + event.getId() + "/replacement-search";
+        RequestPostProcessor client = request -> {
+            request.setRemoteAddr("198.18.132.21");
+            return request;
+        };
+
+        mvc.perform(put(path).with(client).with(playerUser(leaving.getPlayer())).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PARTICIPATION_REQUEST_NOT_FOUND"));
+        mvc.perform(put(path).with(client).with(playerUser(player)).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        for (boolean enabled : List.of(true, false)) {
+            mvc.perform(put(path).with(client).with(playerUser(player)).with(csrf())
+                            .contentType("application/json").content("{\"enabled\":" + enabled + "}"))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
+            assertThat(registrations.findById(remaining.getId()).orElseThrow().isReplacementSearch()).isEqualTo(enabled);
+        }
+        assertThat(remaining.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+    }
+
+    @Test
     void onlyBookerCanConfirmForGuestAndGetDoesNotRecordAnAnswer() throws Exception {
         Tournament event = tournament(1);
         event.setTipo(TournamentType.AMERICANO);
@@ -1685,8 +1992,19 @@ class RegistrationCancellationIntegrationTest {
         var guestRequest = requestFor(guest);
         var other = player();
         String link = "/participacion/" + guestRequest.getId();
+        mvc.perform(get(link))
+                .andExpect(redirectedUrl("/login?destination=%2Fparticipacion%2F" + guestRequest.getId()))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "same-origin"));
         mvc.perform(get(link).with(playerUser(booker.getPlayer())))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("participation-response"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "same-origin"));
+        mvc.perform(get(link).with(playerUser(other)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("waitlist-confirmation"))
+                .andExpect(model().attributeDoesNotExist("request"));
         mvc.perform(post(link).param("decision", "CONFIRM").with(playerUser(booker.getPlayer())))
                 .andExpect(redirectedUrl("/error/403"));
         assertThat(guestRequest.getStatus()).isEqualTo(ParticipationStatus.PENDING);
@@ -1799,6 +2117,54 @@ class RegistrationCancellationIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    void testTournamentRosterAndPlayersKeepAdminAccessAndResponseShapes() throws Exception {
+        var admin = user("admin").roles("SUPER_ADMIN");
+        var organizer = user("organizer").roles("ORGANIZER");
+        var event = tournament(2);
+        String roster = "/test/tournaments/" + event.getId() + "/players";
+        String createPlayer = "/test/tournaments/create-test-player";
+
+        mvc.perform(get(roster).with(organizer).header("Accept", "application/json"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(roster).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"isDoubles":false,"mainPlayers":[],"waitlistPlayers":[]}
+                        """))
+                .andExpect(jsonPath("$.pairs").doesNotHaveJsonPath());
+        mvc.perform(get("/test/tournaments/available-players").with(admin))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"success":true,"players":[],"count":0}
+                        """));
+
+        mvc.perform(post(createPlayer).with(organizer).with(csrf())
+                        .header("Accept", "application/json").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(createPlayer).with(admin).header("Accept", "application/json")
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(createPlayer).with(admin).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Имя и email обязательны"));
+
+        String email = UUID.randomUUID() + "@example.test";
+        var creation = mvc.perform(post(createPlayer).with(admin).with(csrf())
+                .contentType("application/json").content("""
+                        {"nombre":"Test","apellido":"Roster","email":"%s","telefono":""}
+                        """.formatted(email)));
+        var created = players.findByEmail(email).orElseThrow();
+        playerIds.add(created.getId());
+        creation.andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.id").value(created.getId()))
+                .andExpect(jsonPath("$.player.email").value(email));
+        assertThat(created.getNombreCompleto()).isEqualTo("Test Roster");
     }
 
     @Test
@@ -1922,11 +2288,13 @@ class RegistrationCancellationIntegrationTest {
                 + " CHECK (tournament_id <> " + event.getId() + " OR player_id = " + booker.getId() + ") NOT VALID");
         try {
             mvc.perform(post(route).with(user("admin").roles("SUPER_ADMIN")).with(csrf())
-                            .header("Idempotency-Key", replayKey).locale(Locale.ENGLISH)
+                            .header("Idempotency-Key", replayKey).header("Accept-Language", "en")
                             .contentType("application/json").content(payload))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("technical"))
-                    .andExpect(jsonPath("$.requestId").exists())
+                    .andExpect(jsonPath("$.message")
+                            .value("Could not save the registration. Try again or give the request ID to support."))
+                    .andExpect(jsonPath("$.requestId").value(matchesPattern("[0-9a-f]{8}"), String.class))
                     .andExpect(content().string(not(containsString(checkName))));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM player_padel_db WHERE nombre = ?", Integer.class, guestName)).isZero();
             assertThat(jdbc.queryForObject("SELECT is_active FROM tournament_registrations_db WHERE id = ?", Boolean.class, original.getId())).isFalse();

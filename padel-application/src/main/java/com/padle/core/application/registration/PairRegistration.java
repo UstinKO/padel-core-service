@@ -60,6 +60,15 @@ public class PairRegistration {
         return queuedAt == null ? registrationDate : queuedAt;
     }
 
+    public void setPartnerDetails(Profile profile) {
+        partner = profile;
+        partnerFirstName = profile == null ? null : profile.nombre();
+        partnerLastName = profile == null ? null : profile.apellido();
+        partnerPhone = profile == null ? null : profile.telefono();
+        partnerEmail = profile == null ? null : profile.email();
+        partnerTelegram = profile == null ? null : profile.telegramUsername();
+    }
+
     public boolean isConfirmed() {
         return status == RegistrationStatus.CONFIRMED;
     }

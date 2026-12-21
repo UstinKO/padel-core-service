@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerContacts.ContactUpdate;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -45,9 +46,9 @@ class PlayerContactServiceTest {
         var player = PlayerPadel.builder().id(42L).telefono("original").telegramUsername("@old_user").build();
         when(players.findById(42L)).thenReturn(Optional.of(PlayerFixtures.profile(player)));
         when(players.existsByTelegramUsername("@taken_user")).thenReturn(true);
-        assertThatThrownBy(() -> contacts.update(42L, "+79123456789", "RU", "bad!"))
+        assertThatThrownBy(() -> contacts.update(42L, new ContactUpdate("+79123456789", "RU", "bad!")))
                 .isInstanceOf(ContactValidationException.class);
-        assertThatThrownBy(() -> contacts.update(42L, "+79123456789", "RU", "taken_user"))
+        assertThatThrownBy(() -> contacts.update(42L, new ContactUpdate("+79123456789", "RU", "taken_user")))
                 .isInstanceOf(ContactValidationException.class);
         verifyNoInteractions(storage);
     }

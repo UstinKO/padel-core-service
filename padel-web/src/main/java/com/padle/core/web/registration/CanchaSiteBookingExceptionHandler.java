@@ -1,0 +1,47 @@
+package com.padle.core.web.registration;
+
+import com.padle.core.web.registration.CanchaSiteBookingActions.RegistrationChanged;
+import org.springframework.context.MessageSource;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Locale;
+
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@RestControllerAdvice(assignableTypes = CanchaSiteBookingController.class)
+public class CanchaSiteBookingExceptionHandler {
+    private final MessageSource messages;
+
+    public CanchaSiteBookingExceptionHandler(MessageSource messages) {
+        this.messages = messages;
+    }
+
+    @ExceptionHandler(CanchaSiteBookingException.class)
+    public ProblemDetail domain(CanchaSiteBookingException exception, Locale locale) {
+        return problem(exception.status(), "CANCHA_BOOKING_" + exception.code().name(),
+                messages.getMessage(exception.messageKey(), null, locale));
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    public ProblemDetail invalid(Locale locale) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "CANCHA_BOOKING_INVALID",
+                messages.getMessage("registration.pricing.unavailable", null, locale));
+    }
+
+    @ExceptionHandler(RegistrationChanged.class)
+    public ProblemDetail registration(RegistrationChanged exception) {
+        return problem(HttpStatus.CONFLICT, "CANCHA_BOOKING_CHANGED", exception.getMessage());
+    }
+
+    private ProblemDetail problem(HttpStatus status, String code, String detail) {
+        var result = ProblemDetail.forStatusAndDetail(status, detail);
+        result.setProperty("code", code);
+        return result;
+    }
+}

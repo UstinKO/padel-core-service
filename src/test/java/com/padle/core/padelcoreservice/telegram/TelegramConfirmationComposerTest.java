@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
@@ -11,7 +13,7 @@ import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.telegram.TelegramConfirmationModels.*;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.Connection;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import com.padle.core.persistence.identity.PlayerPadel;

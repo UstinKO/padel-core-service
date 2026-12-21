@@ -431,7 +431,7 @@ Client                          /api/auth/refresh
   │─── POST /recuperar-password/solicitar ───────────────────────►│
   │    { "email": "..." }            │                             │
   │                                  │                             │
-  │                    playerRepository.findByEmail()              │
+  │                    players.findByEmail()                       │
   │                    ┌── не найден → return true (защита от перебора)
   │                    │                                           │
   │                    tokens.revokeForPlayer(playerId)
@@ -448,7 +448,7 @@ Client                          /api/auth/refresh
   │─── GET /recuperar-password?token=UUID ──────────────────────►  │
   │                                  │
   │                    validateToken() → !used AND !expired
-  │                    ┌── невалиден → return "error" (страница ошибки)
+  │                    ┌── невалиден → 302 /login?error=reset_expired
   │                    │
   │◄─── 302 redirect /?token=UUID ──┤
   │     (JS на главной откроет модальное окно)
@@ -460,8 +460,7 @@ Client                          /api/auth/refresh
   │                                  │
   │                    пароли совпадают?
   │                    токен валиден и не использован?
-  │                    player.passwordHash = BCrypt(newPassword)
-  │                    playerRepository.save()
+  │                    players.updatePassword(playerId, BCrypt(newPassword))
   │                    tokens.markUsed(tokenId)
   │                                  │
   │◄─── 200 { success: true } ───────┤
@@ -552,7 +551,7 @@ POST /players/registro
 | Категория | Пути | Лимит | Алгоритм |
 |-----------|------|-------|----------|
 | `AUTH` | `/login`, `/api/auth/**`, `/oauth2/**`, `/login/oauth2/**` | 10 req / мин | classic |
-| `REGISTER` | `/players/registro`, `/api/players/registro`, `/recuperar-password/**`, `/double-registration/**` | 3 req / мин | classic |
+| `REGISTER` | Изменяющие запросы к `/players/registro`, `/api/players/registro`, `/recuperar-password/**`, `/api/password-reset/**`, `/double-registration/**` | 3 req / мин | classic |
 | `BLOCKED` | IP с ≥5 провалами за 15 мин | 1 req / 15 мин | classic |
 | `API` | `/api/**` (всё остальное) | 60 req / мин | greedy |
 | `GENERAL` | Всё остальное | 200 req / мин | greedy |

@@ -7,6 +7,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import java.util.Set;
 import java.util.List;
 import com.tngtech.archunit.lang.ArchRule;
+import com.padle.core.engines.results.FinishedPlayoff;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.BoundaryLegacy;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngineBackdoor;
@@ -29,14 +30,20 @@ class ApplicationArchitectureTest {
             "RoundRobinPointsStandingsEngine", "RoundRobinPointsStandingsEngine$Team",
             "RoundRobinPointsStandingsEngine$Ranked", "RoundRobinFinalOrderEngine",
             "RoundRobinFinalOrderEngine$Standing", "RoundRobinFinalOrderEngine$Match",
-            "RoundRobinFinalOrderEngine$Ranked");
+            "RoundRobinFinalOrderEngine$Ranked", "EarlyPlayoffSeeding");
+
+    static final Set<String> KING_ENGINE_TYPES = Set.of(
+            "KingOfCourtPairingEngine", "KingOfCourtPairingEngine$PartnershipKey",
+            "KingOfCourtPairingEngine$PartnershipStats", "KingOfCourtPairingEngine$PlayedCourt");
 
     static final DescribedPredicate<JavaClass> ENGINE = new DescribedPredicate<>("точные публичные типы engines") {
         @Override
         public boolean test(JavaClass type) {
             String name = type.getBaseComponentType().getName();
             String prefix = "com.padle.core.padelcoreservice.service.americano.";
-            return name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()));
+            String kingPrefix = "com.padle.core.padelcoreservice.service.";
+            return name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()))
+                    || name.startsWith(kingPrefix) && KING_ENGINE_TYPES.contains(name.substring(kingPrefix.length()));
         }
     };
     @Test
@@ -53,7 +60,10 @@ class ApplicationArchitectureTest {
     private ArchRule allowedDependencies() {
         return classes().should().onlyDependOnClassesThat(resideInAnyPackage(
                 "java..", "com.padle.core.application..", "org.springframework.transaction.annotation..")
-                .or(equivalentTo(Service.class)).or(ENGINE));
+                .or(equivalentTo(Service.class)).or(ENGINE)
+                .or(equivalentTo(FinishedPlayoff.class))
+                .or(equivalentTo(FinishedPlayoff.Match.class))
+                .or(equivalentTo(FinishedPlayoff.Places.class)));
     }
 
     @Test
