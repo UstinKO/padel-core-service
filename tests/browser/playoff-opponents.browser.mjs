@@ -15,6 +15,13 @@ let page;
 async function expand() {
     await page.locator('#playoffSection details.stage-details').evaluateAll(stages => stages.forEach(s => s.open = true));
 }
+async function assertQuarterHeading(p, lang) {
+    const stages = p.locator('#playoffSection details.stage-details').filter({has:p.locator('[data-stage="QUARTER_FINAL"]')});
+    assert.equal(await stages.count(),1);
+    const title = {ru:'Четвертьфинал',es:'Cuartos de Final',en:'Quarterfinal'}[lang];
+    assert.equal((await stages.locator(':scope > summary > .playoff-stage-label').textContent()).trim(),title);
+    assert.doesNotMatch(await p.locator('#playoffSection').textContent(),/\?\?team_playoff\.stage\./i);
+}
 async function showWaitingStage(p) {
     if (await p.locator('#bracketContent.graph-mobile').count()) {
         await p.locator('[data-graph-select-stage="QUARTER_FINAL"]').click();
@@ -78,6 +85,7 @@ try {
             assert.equal(await p.locator('.opponent-state').first().textContent(),titles[lang]);
         }
         await expand();
+        await assertQuarterHeading(page,lang);
         await page.locator(`#pg2-${f.draft}`).fill('5');
         let writes=0;
         const count=request=>{if(request.method()==='POST') writes++;};
@@ -250,7 +258,10 @@ try {
             for (const [p,path] of [[page,`/tournaments/team-playoff/admin/${event}`],[publicPage,`/tournaments/team-playoff/${event}`]]) {
                 await p.goto(new URL(path+'?lang='+lang,base).href);
                 await p.locator(`.playoff-opponent-info[data-state="${expected}"]`).first().waitFor({state:'attached'});
-                if (p===page) await expand();
+                if (p===page) {
+                    await expand();
+                    await assertQuarterHeading(p,lang);
+                }
                 assert.equal(await p.locator(`.playoff-opponent-info[data-state="${expected}"] .opponent-state`).first().textContent(),stateTitles[lang][expected]);
                 for (const width of [1440,390]) {
                     await p.setViewportSize({width,height:1000});
