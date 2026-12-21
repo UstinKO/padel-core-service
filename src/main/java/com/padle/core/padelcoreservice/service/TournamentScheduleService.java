@@ -34,6 +34,7 @@ public class TournamentScheduleService implements TournamentSchedule {
     public Optional<PublicTournamentDto> details(Long id) {
         return tournaments.getActiveTournamentById(id)
                 .map(tournament -> PublicTournamentDto.withParticipants(tournamentMapper.toPublicDto(tournament, baseUrl),
-                        participantsMapper.map(tournament, tournaments.getActiveRegistrationsByTournament(id))));
+                        participantsMapper.map(tournament, tournaments.getActiveRegistrationsByTournament(id)),
+                        !Boolean.FALSE.equals(tournament.getMostrarParticipantes())));
     }
 }

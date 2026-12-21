@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.110
+> **Версия схемы:** v1.112
 
 ## Цена и история Cancha Abierta
 
@@ -327,6 +327,7 @@ JPA-владелец профиля и контактных запросов н�
 | `pair_reminder_sent_at` | `TIMESTAMP` | NULL | — | Когда ушло email-напоминание за 5 ч до старта парного турнира; не NULL — повторно не шлётся (LFPT-437) |
 | `start_reminder_sent_at` | `TIMESTAMP` | NULL | — | То же для индивидуальных форматов (AMERICANO, KING_OF_COURT) и Cancha Abierta (LFPT-443) |
 | `mostrar_nivel` | `BOOLEAN` | NOT NULL | `false` | Показывать уровень игроков в публичном списке участников (LFPT-483) |
+| `mostrar_participantes` | `BOOLEAN` | NOT NULL | `true` | Показывать основной состав и резерв в публичной карточке мероприятия; независимо от видимости турнира |
 | `visibilidad` | `VARCHAR(30)` | NOT NULL | `PUBLICO` | Видимость (enum `TournamentVisibility`): `SOLO_POR_ENLACE` — нет в списках, доступен по ссылке `/torneo/{id}` |
 
 ---
@@ -1191,3 +1192,7 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 ## Кандидаты наград без профиля (v1.104)
 
 community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).
+
+Миграция v1.111 добавляет standard_portions и standard_unit_price в заявку асадо и журнал.
+Прежнее people — общее количество порций, небольших people − standard_portions.
+Оплаты и снимки прежних записей сохраняются.

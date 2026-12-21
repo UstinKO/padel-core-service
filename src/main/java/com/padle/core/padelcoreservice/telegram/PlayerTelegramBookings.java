@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
@@ -34,6 +35,8 @@ public class PlayerTelegramBookings {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'xxx");
     private final PlayerTelegramBookingService service;
     private final PlayerTelegramTariffs tariffs;
+    private final PlayerTelegramPaymentInstructions paymentInstructions;
+    private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramBookingProperties properties;
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramDelivery delivery;
@@ -170,7 +173,8 @@ public class PlayerTelegramBookings {
         }
         var navigation = List.of(List.of(Button.link(messages.text("view", locale), eventUrl(event))),
                 List.of(button("booking.open", locale, "b:home"), button("menu.home", locale, "m:home")));
-        send(key, userId, body, Stream.concat(actions.stream(), navigation.stream()).toList());
+        delivery.sendOnce(key, null, null, userId, body, Stream.concat(actions.stream(), navigation.stream()).toList(),
+                tariffs.offerEntities(body, event, review.player().id(), choices, locale));
     }
 
     private List<List<Button>> registrationButtons(PlayerTelegramBookingService.Review review, Locale locale) {
@@ -251,11 +255,12 @@ public class PlayerTelegramBookings {
         String body = description(review.event(), locale, true) + "\n\n"
                 + tariffs.reviewSummary(review.event(), review.player().id(), priced.choice(), review.waitlist(), locale) + "\n\n"
                 + messages.text(review.waitlist() ? "booking.tariff.reserveHelp" : "booking.tariff.review", locale);
-        send(key, userId, body, List.of(
+        delivery.sendOnce(key, null, null, userId, body, List.of(
                 List.of(Button.action(messages.text(review.waitlist() ? "booking.joinReserve" : "booking.tariff.register",
                         locale, tariffs.amount(priced.choice().quote().price())), priced.actionData())),
                 List.of(button("booking.tariff.change", locale, "b:v:" + Long.toString(eventId, 36))),
-                List.of(Button.link(messages.text("view", locale), eventUrl(review.event())))));
+                List.of(Button.link(messages.text("view", locale), eventUrl(review.event())))),
+                tariffs.offerEntities(body, review.event(), review.player().id(), List.of(priced.choice()), locale));
     }
 
     private void registerTariff(String key, Callback callback, Locale locale, String[] parts, long playerId) {
@@ -285,7 +290,13 @@ public class PlayerTelegramBookings {
                 + description(result.event(), locale, true) + "\n\n"
                 + tariffs.saved(priced.registrationId(), priced.version(), playerId, locale).orElse("") + "\n\n"
                 + messages.text("booking.resultHelp", locale);
-        send(key, callback.from().id(), body, back(locale));
+        var instructions = paymentInstructions.afterBooking(priced, playerId, locale);
+        var upload = instructions.isPresent() ? receipts.buttons(new RegistrationRef(priced.registrationId(),
+                priced.version(), playerId, result.event().id()), playerId, locale) : List.<List<Button>>of();
+        body += instructions.map(text -> "\n\n" + text).orElse("");
+        if (!upload.isEmpty()) body += "\n\n" + messages.text("booking.payment.receiptHelp", locale);
+        var buttons = Stream.concat(upload.stream(), back(locale).stream()).toList();
+        send(key, callback.from().id(), body, buttons);
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(locale));
     }
 

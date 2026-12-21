@@ -56,7 +56,8 @@ final class TelegramBotJson {
     }
 
     record Send(@JsonProperty("chat_id") long chatId, String text,
-                @JsonProperty("reply_markup") Keyboard keyboard) {}
+                @JsonProperty("reply_markup") Keyboard keyboard,
+                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PlayerTelegramApi.Entity> entities) {}
     record Acknowledge(@JsonProperty("callback_query_id") String id, String text) {}
     record EditKeyboard(@JsonProperty("chat_id") long chatId, @JsonProperty("message_id") long messageId,
                         @JsonProperty("reply_markup") Keyboard keyboard) {}

@@ -27,7 +27,8 @@ public record TournamentCard(Long id, Long ownerId, Long createdBy, LocalDateTim
                          GenderFormat generoFormato, Nivel categoriaNivel, TournamentType tipo, Modalidad modalidad,
                          Integer cupoMax, BigDecimal precio, String moneda, TournamentStatus estado,
                          LocalDateTime deadlineCancelacion, String infoDetallada, Contact contact,
-                         String paymentInstructions, String faqUrl, Boolean mostrarNivel, TournamentVisibility visibilidad) {
+                         String paymentInstructions, String faqUrl, Boolean mostrarNivel, TournamentVisibility visibilidad,
+                         Boolean mostrarParticipantes) {
     }
 
     public record Contact(String contactoOrganizador, String organizerName, String organizerPhone,

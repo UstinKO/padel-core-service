@@ -45,7 +45,7 @@
 
 ### Контракт
 
-**Response 200 OK**: `PublicTournamentDto` с полем `participants`. Списки всегда присутствуют, даже если пусты. Ошибка чтения не превращается в пустые списки.
+**Response 200 OK**: `PublicTournamentDto` с полями `participants` и `participantsVisible`. При выключенном `mostrarParticipantes` признак равен false, основной состав и резерв пусты и не содержат имён/ID. При true действуют прежние правила списка. Списки всегда присутствуют, даже если пусты. Ошибка чтения не превращается в пустые списки.
 
 **Response 404 Not Found**:
 ```json

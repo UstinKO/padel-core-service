@@ -25,6 +25,19 @@ async function checkOption(page,lang) {
     assert.equal(await options.innerText(),labels[lang]);
     assert.equal(await options.evaluate(option=>!option.disabled && !option.hidden),true);
 }
+async function checkTeamAvailability(page) {
+    const status=page.locator('[data-team-playoff-availability]');
+    if(await page.evaluate(()=>window.tournament.registrationOpen)) {
+        await status.waitFor({state:'visible'});
+        const expected=await page.evaluate(()=>t(TournamentAvailability.labelKey(
+            TournamentAvailability.getStatus(window.tournament))));
+        assert.equal(await status.innerText(),expected);
+    } else assert.equal(await status.count(),0);
+    assert.equal(await page.locator('.spots-number').count(),0);
+    assert.equal(await page.locator('.info-item:has(.fa-user-check)').count(),0);
+    const rosterTitle=page.locator('.tournament-roster .info-card-title');
+    if(await rosterTitle.count()) assert.equal(/\(\d+\/\d+\)/.test(await rosterTitle.innerText()),false);
+}
 async function save(page) {
     const invalid=await page.locator('#tournamentForm').evaluate(form=>[...form.elements]
         .filter(el=>el.willValidate && !el.validity.valid).map(el=>({id:el.id,message:el.validationMessage})));
@@ -85,8 +98,23 @@ try {
             await go(page,`/admin/tournaments/${id}/edit`,lang);
             assert.equal(await page.locator('#categoriaNivel').inputValue(),'TODOS');
             await checkOption(page,lang);
+            assert.equal(await page.locator('#mostrarParticipantes').isChecked(),true);
+            if(index===0) {
+                await page.locator('#mostrarParticipantes').uncheck();
+                await save(page);
+                await go(page,`/admin/tournaments/${id}/edit`,lang);
+                assert.equal(await page.locator('#mostrarParticipantes').isChecked(),false);
+                const response=await page.request.get(new URL(`/api/public/tournaments/${id}`,base).href);
+                assert.equal(response.status(),200);
+                const hidden=await response.json();
+                assert.equal(hidden.participantsVisible,false);
+                assert.deepEqual(hidden.participants,{confirmed:[],waitlist:[]});
+                await go(page,`/torneo/${id}`,lang);
+                assert.equal(await page.locator('.tournament-roster').count(),0);
+            }
             await go(page,`/admin/tournaments/${id}/copy`,lang);
             assert.equal(await page.locator('#categoriaNivel').inputValue(),'TODOS');
+            assert.equal(await page.locator('#mostrarParticipantes').isChecked(),index!==0);
             if(eventIndex===0) {
                 const copied=await save(page);
                 assert.notEqual(copied,id);
@@ -96,6 +124,13 @@ try {
             const geometry=await page.locator('#categoriaNivel').evaluate(el=>{
                 const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1;
             });assert.equal(geometry,true);
+            if(index===0) {
+                await go(page,`/admin/tournaments/${id}/edit`,lang);
+                await page.locator('#mostrarParticipantes').check();
+                await save(page);
+                const restored=await page.request.get(new URL(`/api/public/tournaments/${id}`,base).href);
+                assert.equal((await restored.json()).participantsVisible,true);
+            }
             await go(page,`/admin/tournaments/${id}`,lang);
             assert.equal(await page.locator('.badge-level').innerText(),labels[lang]);
             assert.equal((await page.locator('h1').innerText()).includes('TODOS'),false);
@@ -105,6 +140,7 @@ try {
         if(index===0) {
             for(const type of types) for(const gender of genders) {
                 await go(page,'/admin/tournaments/new','en');
+                assert.equal(await page.locator('#mostrarParticipantes').isChecked(),true);
                 await page.locator('#clubId').selectOption(String(fixture.clubId));
                 await page.locator('#fechaInicio').fill('2098-02-01');await page.locator('#horaInicio').fill('14:00');
                 await page.locator('#generoFormato').selectOption(gender);
@@ -124,6 +160,8 @@ try {
                     assert.equal((await page.title()).includes('TODOS'),false);
                     const share = new URL(await page.locator('#shareTelegram').getAttribute('href'));
                     assert.equal(share.searchParams.get('text').includes(labels[lang]),true);
+                    if(type==='AMERICANO_TEAMS') await checkTeamAvailability(page);
+                    else assert.equal(await page.locator('.spots-number').count(),1);
                 }
                 report.push({type,gender,id,checks:'create, persist, public RU ES EN'});
             }
@@ -139,6 +177,8 @@ try {
             await go(page,`/admin/tournaments/${account.events[0]}/edit`,lang);
             await checkOption(page,lang);
             await page.locator('#categoriaNivel').screenshot({path:resolve(output,`level-${account.role}-${lang}-${width}.png`)});
+            await go(page,`/torneo/${account.events[2]}`,lang);
+            await checkTeamAvailability(page);
         }
         if(account.role!=='SUPER_ADMIN') {
             const response=await page.request.get(new URL(`/admin/tournaments/${fixture.accounts[0].events[0]}/edit`,base).href,

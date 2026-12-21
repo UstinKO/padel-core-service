@@ -30,12 +30,37 @@ class PlayerTelegramApiTest {
     @Test void successfulResponseCarriesActualMessageId() {
         server.expect(requestTo("https://api.telegram.org/botfixture-token/sendMessage"))
                 .andExpect(jsonPath("$.chat_id").value(123))
+                .andExpect(jsonPath("$.entities").doesNotExist())
+                .andExpect(jsonPath("$.parse_mode").doesNotExist())
                 .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":456}}", MediaType.APPLICATION_JSON));
         var result = api.send(123, "Fixture", List.of());
         assertThat(result.state()).isEqualTo("SENT");
         assertThat(result.messageId()).isEqualTo(456L);
         server.verify();
     }
+    @Test void boldEntitiesPreserveEmojiOffsetsAndLiteralSpecialCharacters() {
+        String prefix = "🎾 <b>Club & _name_</b>\n\n";
+        String title = "🔥 РАННЕЕ БРОНИРОВАНИЕ";
+        String until = "⏳ До 1 января, 13:00 включительно";
+        String text = prefix + title + "\n\n" + until;
+        var buttons = List.of(List.of(PlayerTelegramApi.Button.action("3 часа", "b:p:1:3")));
+        var entities = List.of(new PlayerTelegramApi.Entity("bold", prefix.length(), title.length()),
+                new PlayerTelegramApi.Entity("bold", prefix.length() + title.length() + 2, until.length()));
+        server.expect(requestTo("https://api.telegram.org/botfixture-token/sendMessage"))
+                .andExpect(jsonPath("$.text").value(text))
+                .andExpect(jsonPath("$.parse_mode").doesNotExist())
+                .andExpect(jsonPath("$.entities.length()").value(2L))
+                .andExpect(jsonPath("$.entities[0].type").value("bold"))
+                .andExpect(jsonPath("$.entities[0].offset").value(prefix.length()))
+                .andExpect(jsonPath("$.entities[0].length").value(title.length()))
+                .andExpect(jsonPath("$.entities[1].offset").value(prefix.length() + title.length() + 2))
+                .andExpect(jsonPath("$.entities[1].length").value(until.length()))
+                .andExpect(jsonPath("$.reply_markup.inline_keyboard[0][0].callback_data").value("b:p:1:3"))
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":456}}", MediaType.APPLICATION_JSON));
+        assertThat(api.send(123, text, buttons, entities).state()).isEqualTo("SENT");
+        server.verify();
+    }
+
     @Test void rejectedAndUncertainRequestsAreNeverReportedAsSent() {
         server.expect(anything()).andRespond(withStatus(HttpStatus.FORBIDDEN));
         assertThat(api.send(123, "Fixture", List.of()).state()).isEqualTo("BLOCKED");

@@ -52,7 +52,7 @@ import static org.mockito.Mockito.*;
 // Сценарии имеют отдельные счётчики API: история рассылки не расходует лимит проверки языков.
 @DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "app.community.awards.open=true", "app.community.awards.closes-at=2099-01-01T00:00:00Z", "app.community.awards.self-voting=FORBIDDEN", "server.address=127.0.0.1", "app.scheduling.enabled=false", "telegram.enabled=false",
+        "app.community.asado.registration-open=true", "app.community.awards.open=true", "app.community.awards.closes-at=2099-01-01T00:00:00Z", "app.community.awards.self-voting=FORBIDDEN", "server.address=127.0.0.1", "app.scheduling.enabled=false", "telegram.enabled=false",
         "app.security.persistent-web-sessions=true", "app.security.whitelisted-ips=127.0.0.1",
         "spring.datasource.url=jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:${BROWSER_QA_DB_PORT:5432}/${BROWSER_QA_DB_NAME:padel_browser_qa}",
         "spring.datasource.username=epadel_user", "spring.datasource.password=test",

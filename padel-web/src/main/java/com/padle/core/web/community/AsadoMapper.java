@@ -10,5 +10,7 @@ public interface AsadoMapper {
     @Mapping(target = "total", expression = "java(signup.total())")
     @Mapping(target = "outstanding", expression = "java(signup.outstanding())")
     @Mapping(target = "overpaid", expression = "java(signup.overpaid())")
+    @Mapping(target = "smallPortions", expression = "java(signup.smallPortions())")
+    @Mapping(target = "meatGrams", expression = "java(signup.meatGrams())")
     AsadoDtos.Signup signup(AsadoModels.Signup signup);
 }

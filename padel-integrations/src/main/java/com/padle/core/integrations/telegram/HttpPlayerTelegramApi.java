@@ -44,8 +44,13 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
 
     @Override
     public Result send(long chatId, String text, List<List<Button>> buttons) {
+        return send(chatId, text, buttons, List.of());
+    }
+
+    @Override
+    public Result send(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
         try {
-            var body = new Send(chatId, text, Keyboard.from(buttons));
+            var body = new Send(chatId, text, Keyboard.from(buttons), entities);
             var response = http.exchange(url("sendMessage"), HttpMethod.POST, new HttpEntity<>(body),
                     new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody();
             return sendResult(response);
