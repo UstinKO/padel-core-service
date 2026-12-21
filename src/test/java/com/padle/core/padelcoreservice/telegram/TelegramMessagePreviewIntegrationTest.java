@@ -25,7 +25,7 @@ import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.ContactPreference;
 import java.math.BigDecimal;
 import java.time.*;

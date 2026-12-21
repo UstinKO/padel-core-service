@@ -18,6 +18,7 @@ TEMPLATES = {
     'templates/legal/privacidad.html',
     'templates/legal/cookies.html',
     'templates/tournaments/team-playoff/tv.html',
+    'templates/admin/telegram-messages.html',
     'templates/waitlist-confirmation.html',
     'templates/reserve-cancel-confirm.html',
     'templates/accept-pair.html',
@@ -57,6 +58,8 @@ ROUTES = {PACKAGE + path + '.class' for path in (
     'admin/ResultExportController',
     'admin/DataExportController',
     'admin/AdminMetricsController',
+    'telegram/TelegramCampaignController', 'telegram/TelegramMessagePreviewController',
+    'telegram/TelegramMessagesPageController',
     'conduct/kingofcourt/KingOfCourtCommandController',
     'conduct/kingofcourt/KingOfCourtApiController',
 )}
@@ -106,6 +109,15 @@ MODELS = {PACKAGE + path + '.class' for path in (
     'admin/FinishedResultsActions$Editor', 'admin/FinishedResultsActions$CorrectionRequest',
     'admin/FinishedResultsController$Saved', 'admin/FinishedResultsController$Problem',
     'admin/ConductHistoryActions$Page', 'admin/ConductHistoryActions$Preview',
+    'telegram/CampaignModels', 'telegram/CampaignModels$Texts', 'telegram/CampaignModels$Prepare',
+    'telegram/CampaignModels$Confirm', 'telegram/CampaignModels$Action', 'telegram/CampaignModels$Prepared',
+    'telegram/CampaignModels$Recipient', 'telegram/CampaignModels$View',
+    'telegram/CampaignModels$Translated', 'telegram/CampaignModels$LanguageCount',
+    'telegram/TelegramMessageAdministration', 'telegram/TelegramMessagesPageController$TemplateAvailable',
+    'telegram/TelegramAudienceModels', 'telegram/TelegramAudienceModels$Group',
+    'telegram/TelegramAudienceModels$Availability', 'telegram/TelegramAudienceModels$Candidate',
+    'telegram/TelegramAudienceModels$Audience', 'telegram/TelegramAudienceModels$Selection',
+    'telegram/TelegramAudienceModels$Preview',
     'conduct/kingofcourt/KingOfCourtCommandController$Initialize',
     'conduct/kingofcourt/KingOfCourtMatchResultRequest',
     'conduct/kingofcourt/KingOfCourtInitializationDTO',
@@ -160,6 +172,8 @@ LEGACY_CLASSES = {LEGACY + path + '.class' for path in (
     'dto/PlayerStatsDTO', 'dto/MatchHistoryDTO',
     'controller/AdminMetricsController',
     'controller/test/DataExportController',
+    'controller/admin/TelegramMessagesPageController', 'controller/api/TelegramCampaignController',
+    'controller/api/TelegramMessagePreviewController', 'telegram/CampaignModels', 'telegram/TelegramAudienceModels',
 )}
 
 def check(jar):
