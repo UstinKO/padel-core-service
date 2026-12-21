@@ -323,9 +323,11 @@ public class PlayerTelegramMenu {
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }
+        var upload = receipts.confirmationButtons(entry.event().id(), player.getId(), player.getLocale());
+        var buttons = Stream.concat(upload.stream(), back(player.getLocale()).stream()).toList();
         send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
                 callback.from().id(), messages.text("confirmationMessage", player.getLocale(),
-                        messages.eventName(entry.event().name(), player.getLocale())), back(player.getLocale()));
+                        messages.eventName(entry.event().name(), player.getLocale())), buttons);
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.getLocale()));
     }
 
