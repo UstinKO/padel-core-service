@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.dto;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.AsadoModels.PaymentMethod;
 import com.padle.core.application.community.AsadoModels.Settings;

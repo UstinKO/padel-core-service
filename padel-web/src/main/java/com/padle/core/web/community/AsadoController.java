@@ -1,10 +1,7 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.AsadoModels.Input;
 import com.padle.core.application.community.AsadoService;
-import com.padle.core.padelcoreservice.dto.AsadoDtos;
-import com.padle.core.padelcoreservice.mapper.AsadoMapper;
-import com.padle.core.padelcoreservice.service.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AsadoController {
     private final AsadoService asado;
-    private final AccountService accounts;
+    private final CommunityAccess access;
     private final AsadoMapper mapper;
 
     @ModelAttribute
@@ -26,18 +23,18 @@ public class AsadoController {
 
     @GetMapping
     public AsadoDtos.Overview overview(Authentication authentication) {
-        var result = asado.overview(accounts.player(authentication).id());
+        var result = asado.overview(access.playerId(authentication));
         return new AsadoDtos.Overview(result.settings(), result.signup().map(mapper::signup));
     }
 
     @PutMapping
     public AsadoDtos.Signup save(Authentication authentication, @Valid @RequestBody AsadoDtos.Save input) {
-        return mapper.signup(asado.save(accounts.player(authentication).id(),
+        return mapper.signup(asado.save(access.playerId(authentication),
                 new Input(input.telegram(), input.people(), input.paymentMethod(), input.version())));
     }
 
     @PostMapping("/cancel")
     public AsadoDtos.Signup cancel(Authentication authentication, @Valid @RequestBody AsadoDtos.Cancel input) {
-        return mapper.signup(asado.cancel(accounts.player(authentication).id(), input.version()));
+        return mapper.signup(asado.cancel(access.playerId(authentication), input.version()));
     }
 }

@@ -217,6 +217,24 @@ class AwardIntegrationTest {
                 .content("{\"text\":\"Private idea\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/players/me/awards").with(playerUser(voter))).andExpect(content().string(not(containsString("Private idea"))));
     }
+    @Test
+    void eligibilityWritesRequireEventManagementAndRecordTheOrganizer() throws Exception {
+        event();
+        var target = player();
+        var path = "/api/admin/community/awards/eligibility/" + target.getId();
+        var admission = "{\"voter\":true,\"candidate\":true}";
+        mvc.perform(put(path).with(user(owner(ORGANIZER + 1, OwnerRole.ORGANIZER))).with(csrf())
+                        .accept("application/json").contentType("application/json").content(admission))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(user(owner(ORGANIZER, OwnerRole.ORGANIZER))).with(csrf())
+                        .accept("application/json").contentType("application/json").content(admission))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        assertThat(jdbc.queryForObject("""
+                SELECT actor_id FROM community_award_eligibility
+                WHERE award_year=2026 AND player_id=?
+                """, Long.class, target.getId())).isEqualTo(ORGANIZER);
+    }
+
     @Test void arbitraryCandidateIsSearchableAndSharedAfterSaveInEveryCategory() throws Exception {
         var voter=player();var otherVoter=player();var target=player();var replacement=player();
         target.setNombre("Max");target.setApellido("AwardsSearch"+UUID.randomUUID());players.saveAndFlush(target);

@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.community;
 
 import com.padle.core.application.community.AwardException;
 import java.util.Locale;
