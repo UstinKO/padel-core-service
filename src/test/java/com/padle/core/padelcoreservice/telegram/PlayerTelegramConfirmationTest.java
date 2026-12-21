@@ -38,6 +38,7 @@ class PlayerTelegramConfirmationTest {
     private final UUID requestId = UUID.randomUUID();
     private final long start = 1_900_000_000L;
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final PlayerTelegramReceipts receipts = mock(PlayerTelegramReceipts.class);
     private final PlayerTelegramDeliveryStore deliveryStore = mock(PlayerTelegramDeliveryStore.class);
     private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
     private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
@@ -70,7 +71,6 @@ class PlayerTelegramConfirmationTest {
 
     private PlayerTelegramUpdateHandler poller() {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
-        var receipts = mock(PlayerTelegramReceipts.class);
         var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts);
         ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
         return new PlayerTelegramUpdateHandler(api, store, mock(PlayerTelegramLinks.class), players, messages,
@@ -97,6 +97,13 @@ class PlayerTelegramConfirmationTest {
                 Button.link("Открыть мероприятие", "https://padel.example/torneo/10"),
                 Button.link("Не смогу", "https://padel.example/players/dashboard"))));
         verify(api).acknowledge("first", messages.text("confirmed", Locale.forLanguageTag("ru")));
+    }
+
+    @Test void confirmedMessageOffersReceiptWhenUploadIsAvailable() {
+        var upload = List.of(List.of(Button.action("Отправить чек", "r:abc:0")));
+        when(receipts.confirmationButtons(10L, 42L, player.locale())).thenReturn(upload);
+        poller.handle(callback("receipt", 123L, start));
+        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", upload);
     }
 
     @Test void anotherCallbackAndRestartRepairKeyboardWithoutDuplicatingTheReceipt() {
