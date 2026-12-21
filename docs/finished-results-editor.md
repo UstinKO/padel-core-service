@@ -8,4 +8,4 @@ Team Playoff восстанавливает существующую сетку 
 
 Прикладное чтение и команды редактора принадлежат `padel-application`. `JpaFinishedResultsReads` в `padel-persistence` читает строки существующего проведения через прежние выборки. Запись использует команды соответствующих форматов и `TeamPlayoffWrites` для исправления полной сетки. Bootstrap связывает проверку организатора, контрольную точку и версию с транзакцией исправления и доставкой после фиксации.
 
-[Контракт #1663](../specs/done/LFPT-1663-finished-results.md) · [Интерфейс #1664](../specs/done/LFPT-1664-finished-results-ui.md) · [Владельцы #1931](../specs/features/LFPT-1931-conduct-history-results.md)
+[Контракт #1663](../specs/done/LFPT-1663-finished-results.md) · [Интерфейс #1664](../specs/done/LFPT-1664-finished-results-ui.md) · [Владельцы #1931](../specs/done/LFPT-1931-conduct-history-results.md)

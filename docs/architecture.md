@@ -369,7 +369,7 @@ HTML-письма используют Thymeleaf-шаблоны в `padel-integr
 - Письмо не отправляется
 - `EmailMetricsService.recordEmailRejected()` инкрементирует счётчик
 
-Резерв продвигается при выполнении действующих условий освобождения места. Парный состав и очередь изменяются под блокировкой турнира. `EmailService` формирует уведомления, а порт `EmailDelivery` связывает сценарии с SMTP-адаптером и шаблонами `padel-integrations`. [Граница email](../specs/features/LFPT-1932-email-integrations.md)
+Резерв продвигается при выполнении действующих условий освобождения места. Парный состав и очередь изменяются под блокировкой турнира. `EmailService` формирует уведомления, а порт `EmailDelivery` связывает сценарии с SMTP-адаптером и шаблонами `padel-integrations`. [Граница email](../specs/done/LFPT-1932-email-integrations.md)
 
 ---
 

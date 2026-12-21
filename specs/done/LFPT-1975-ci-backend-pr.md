@@ -1,7 +1,7 @@
 # LFPT-1975: Feature проверки бэкенда — выделить сборку, PostgreSQL и старт с Liquibase
 
 ## Статус
-approved
+done
 
 ## Источник
 [#1975](https://github.com/UstinKO/padel-core-service/issues/1975). Техническая постановка напрямую из задачи в бэклоге.

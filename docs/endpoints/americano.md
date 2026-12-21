@@ -1,6 +1,6 @@
 # API: Americano — `/api/tournaments/americano`
 
-Прикладные команды `AmericanoRoundCommands`, `RoundRobinMatchCommands` и `TeamPlayoffMatchCommands` ведут запись раундов, результатов, очереди и мест через существующие порты. Действующие HTTP-адаптеры и фасады bootstrap связывают проверку прав, версии истории, транзакции и подписки STOMP. [Граница и критерии #1929](../../specs/features/LFPT-1929-americano-conduct-commands.md)
+Прикладные команды `AmericanoRoundCommands`, `RoundRobinMatchCommands` и `TeamPlayoffMatchCommands` ведут запись раундов, результатов, очереди и мест через существующие порты. Действующие HTTP-адаптеры и фасады bootstrap связывают проверку прав, версии истории, транзакции и подписки STOMP. [Граница и критерии #1929](../../specs/done/LFPT-1929-americano-conduct-commands.md)
 
 **Контроллер:** `AmericanoApiController`  
 **Назначение:** Управление турнирами формата Americano и Team Americano: регистрация, инициализация, раунды, матчи, рейтинг, завершение.

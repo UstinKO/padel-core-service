@@ -2,7 +2,7 @@
 
 ## Назначение и границы
 
-Короткие маркетинговые ссылки, QR-переходы Reby и административные QR-отчёты обслуживает `padel-web`. Bootstrap связывает учёт и отчёты через `RebyQrActions`, а счётчики хранятся через `QrCounters` в `padel-persistence`. [HTTP-перенос](../../specs/features/LFPT-2034-marketing-redirects-web.md)
+Короткие маркетинговые ссылки, QR-переходы Reby и административные QR-отчёты обслуживает `padel-web`. Bootstrap связывает учёт и отчёты через `RebyQrActions`, а счётчики хранятся через `QrCounters` в `padel-persistence`. [HTTP-перенос](../../specs/done/LFPT-2034-marketing-redirects-web.md)
 
 Интеграция выключена по умолчанию. Бизнес-портфолио E.Padel.Torneos, рекламный аккаунт `1147420211310878`, dataset/Pixel `930260823500064` («1-Padel | Eventos web»). Наличие этих настроек не доказывает, что Meta получила событие.
 
