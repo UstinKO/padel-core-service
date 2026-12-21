@@ -1,7 +1,7 @@
 # LFPT-1974: Feature маршрутизация проверок — выбирать задания по составу PR
 
 ## Статус
-approved
+done
 
 ## Источник
 [#1974](https://github.com/UstinKO/padel-core-service/issues/1974). Техническая постановка напрямую из задачи в бэклоге.

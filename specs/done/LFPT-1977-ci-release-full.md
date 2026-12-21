@@ -1,7 +1,7 @@
 # LFPT-1977: Feature CI выпуска — выделить полный прогон релизного кандидата
 
 ## Статус
-approved
+done
 
 ## Источник
 [#1977](https://github.com/UstinKO/padel-core-service/issues/1977). Техническая постановка напрямую из задачи в бэклоге.
