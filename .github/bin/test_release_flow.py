@@ -24,6 +24,23 @@ class CalendarTest(unittest.TestCase):
             tip.assert_called_once_with("realese-2026.12.7")
             api.assert_called_once_with("git/refs", "-f", "ref=refs/heads/realese-2026.12.14", "-f", "sha=previous")
 
+    def test_january_release_replaces_intermediate_cutoffs(self):
+        previous = "realese-2026.12.21"
+        january = "realese-2027.01.18"
+        following = "realese-2027.01.25"
+        names = [previous, january, following]
+        for day in (date(2026, 12, 21), date(2026, 12, 25), date(2027, 1, 1), date(2027, 1, 8)):
+            with self.subTest(day=day):
+                self.assertEqual(flow.active(names, day), january)
+                self.assertEqual(flow.weekly_pair(day), (previous, january))
+                self.assertEqual(flow.weekly_pair(day, previous), (previous, january))
+                if day.weekday() == 4:
+                    with patch.object(flow, "active_branch", return_value=january), patch.object(flow, "api") as api:
+                        self.assertEqual(flow.cut(day), january)
+                        api.assert_not_called()
+        self.assertEqual(flow.active(names, date(2027, 1, 15)), following)
+        self.assertEqual(flow.weekly_pair(date(2027, 1, 15)), (january, following))
+
     def test_manual_release_version_and_hotfix_number(self):
         day = date(2026, 12, 7)
         self.assertEqual(flow.source_version("realese-2026.12.7"), (day, 0))
