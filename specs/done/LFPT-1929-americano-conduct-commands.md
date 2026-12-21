@@ -1,7 +1,7 @@
 # LFPT-1929. Команды проведения Americano и Team Playoff
 
 ## Статус
-
+done
 approved
 
 ## Источник

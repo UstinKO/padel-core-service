@@ -1,7 +1,7 @@
 # LFPT-1928 — команды проведения King of Court
 
 ## Статус
-approved
+done
 
 ## Источник
 
