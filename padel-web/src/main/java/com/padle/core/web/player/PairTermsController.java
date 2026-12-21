@@ -1,11 +1,5 @@
-package com.padle.core.padelcoreservice.controller.api;
+package com.padle.core.web.player;
 
-import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
-import com.padle.core.padelcoreservice.service.PairTermsService;
-import com.padle.core.padelcoreservice.service.TournamentService;
-import com.padle.core.padelcoreservice.util.SecurityUtils;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -24,46 +18,45 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/tournaments/double/{tournamentId}")
 @RequiredArgsConstructor
 public class PairTermsController {
-    private final PairTermsService pairTerms;
-    private final TournamentService tournaments;
-    private final DoubleTournamentRegistrationService doubleRegistrations;
+    private final PairTermsActions pairTerms;
+    private final ParticipationPlayerAccess players;
 
     public record Confirmation(@NotBlank @Size(max = 36) String token) {}
 
     @GetMapping("/pair-terms")
-    public ResponseEntity<PairTermsService.Offer> offer(@PathVariable Long tournamentId,
+    public ResponseEntity<PairTermsActions.Offer> offer(@PathVariable Long tournamentId,
                                                        @AuthenticationPrincipal Object principal) {
-        return pairTerms.offer(tournamentId, playerId(principal))
+        return pairTerms.offer(tournamentId, players.requirePlayerId(principal))
                 .map(offer -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(offer))
                 .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
     }
 
     @GetMapping("/my-pair-terms")
-    public ResponseEntity<PairTermsService.BookingTerms> bookingTerms(@PathVariable Long tournamentId,
+    public ResponseEntity<PairTermsActions.BookingTerms> bookingTerms(@PathVariable Long tournamentId,
                                                                       @AuthenticationPrincipal Object principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(pairTerms.bookingTerms(tournamentId, playerId(principal)));
+                .body(pairTerms.bookingTerms(tournamentId, players.requirePlayerId(principal)));
     }
 
     @PostMapping("/my-pair-terms")
-    public PairTermsService.BookingTerms accept(@PathVariable Long tournamentId,
+    public PairTermsActions.BookingTerms accept(@PathVariable Long tournamentId,
                                                 @AuthenticationPrincipal Object principal,
                                                 @Valid @RequestBody Confirmation request) {
-        return pairTerms.accept(tournamentId, playerId(principal), request.token());
+        return pairTerms.accept(tournamentId, players.requirePlayerId(principal), request.token());
     }
 
     @GetMapping("/pair-cancellation")
-    public ResponseEntity<PairTermsService.Cancellation> cancellation(@PathVariable Long tournamentId,
+    public ResponseEntity<PairTermsActions.Cancellation> cancellation(@PathVariable Long tournamentId,
                                                                       @AuthenticationPrincipal Object principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(pairTerms.cancellation(tournamentId, playerId(principal)));
+                .body(pairTerms.cancellation(tournamentId, players.requirePlayerId(principal)));
     }
 
     @PostMapping("/pair-cancellation")
-    public PairTermsService.Cancellation cancel(@PathVariable Long tournamentId,
+    public PairTermsActions.Cancellation cancel(@PathVariable Long tournamentId,
                                                @AuthenticationPrincipal Object principal,
                                                @Valid @RequestBody Confirmation request) {
-        return tournaments.confirmPairCancellation(tournamentId, playerId(principal), request.token());
+        return pairTerms.cancel(tournamentId, players.requirePlayerId(principal), request.token());
     }
 
     public record Replacement(
@@ -76,15 +69,8 @@ public class PairTermsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void replaceSelf(@PathVariable Long tournamentId, @AuthenticationPrincipal Object principal,
                             @Valid @RequestBody Replacement replacement) {
-        Long playerId = playerId(principal);
-        PartnerRegistrationDto candidate = replacementDto(replacement);
-        var tournament = tournaments.getTournamentDtoById(tournamentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        try {
-            doubleRegistrations.replacePlayerInPair(tournament, playerId, candidate, null);
-        } catch (TournamentRegistrationException ex) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "PAIR_REPLACEMENT_UNAVAILABLE");
-        }
+        long playerId = players.requirePlayerId(principal);
+        pairTerms.replaceSelf(tournamentId, playerId, candidate(replacement));
     }
 
     public record PartnerReplacement(@NotNull @Positive Long currentPartnerId,
@@ -94,28 +80,15 @@ public class PairTermsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void replacePartner(@PathVariable Long tournamentId, @AuthenticationPrincipal Object principal,
                                @Valid @RequestBody PartnerReplacement request) {
-        Long playerId = playerId(principal);
-        PartnerRegistrationDto candidate = replacementDto(request.replacement());
-        var tournament = tournaments.getTournamentDtoById(tournamentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        try {
-            doubleRegistrations.replaceCurrentPartner(tournament, playerId, request.currentPartnerId(), candidate);
-        } catch (TournamentRegistrationException ex) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "PAIR_REPLACEMENT_UNAVAILABLE");
-        }
+        long playerId = players.requirePlayerId(principal);
+        pairTerms.replacePartner(tournamentId, playerId, request.currentPartnerId(), candidate(request.replacement()));
     }
 
-    private PartnerRegistrationDto replacementDto(Replacement replacement) {
+    private PairTermsActions.Candidate candidate(Replacement replacement) {
         if (replacement.existingUserId() == null && replacement.telefono() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PAIR_REPLACEMENT_CONTACT_REQUIRED");
         }
-        return PartnerRegistrationDto.builder()
-                .nombre(replacement.nombre().strip()).apellido(replacement.apellido().strip())
-                .telefono(replacement.telefono()).existingUserId(replacement.existingUserId()).build();
-    }
-
-    private Long playerId(Object principal) {
-        return SecurityUtils.playerPrincipal(principal)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getId();
+        return new PairTermsActions.Candidate(replacement.nombre().strip(), replacement.apellido().strip(),
+                replacement.telefono(), replacement.existingUserId());
     }
 }
