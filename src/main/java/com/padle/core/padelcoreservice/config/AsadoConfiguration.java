@@ -14,7 +14,8 @@ public class AsadoConfiguration {
     public AsadoService asadoService(AsadoStore store,
             @Value("${app.community.asado.tournament-id:226}") long tournamentId,
             @Value("${app.community.asado.unit-price:20000.00}") BigDecimal unitPrice,
-            @Value("${app.community.asado.registration-open:false}") boolean registrationOpen) {
-        return new AsadoService(store, new Settings(tournamentId, unitPrice, registrationOpen));
+            @Value("${app.community.asado.registration-open:false}") boolean registrationOpen,
+            @Value("${app.community.asado.standard-unit-price:33000.00}") BigDecimal standardUnitPrice) {
+        return new AsadoService(store, new Settings(tournamentId, unitPrice, registrationOpen, standardUnitPrice));
     }
 }

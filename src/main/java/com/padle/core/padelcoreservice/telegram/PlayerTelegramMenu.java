@@ -17,6 +17,7 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import com.padle.core.padelcoreservice.service.PairTermsService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
@@ -60,6 +61,7 @@ public class PlayerTelegramMenu {
     private final PlayerTelegramOrganizerContact organizerContact;
     private final PlayerTelegramBookings bookings;
     private final PlayerTelegramTariffs tariffs;
+    private final PlayerTelegramEventPayments eventPayments;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -147,6 +149,7 @@ public class PlayerTelegramMenu {
                 .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
         switch (parts[1]) {
             case "v" -> card(key, player, callback.from().id(), entry, session);
+            case "p" -> payment(key, player, callback.from().id(), entry, session);
             case "c" -> confirm(key, callback, player, entry);
             case "d" -> declinePrompt(key, callback.from().id(), player, entry, session);
             case "n" -> decline(key, callback, player, entry);
@@ -226,6 +229,18 @@ public class PlayerTelegramMenu {
                 && entry.event().status() != TournamentStatus.CANCELADO;
     }
 
+    private void payment(String key, TelegramPlayer player, long userId, Entry entry, String session) {
+        var locale = player.locale();
+        var view = eventPayments.view(entry, player.id(), locale).orElseThrow(PlayerTelegramMenu::unavailable);
+        var reference = new RegistrationRef(entry.registrationId(), entry.version(), player.id(), entry.event().id());
+        var upload = view.upload() ? receipts.buttons(reference, player.id(), locale) : List.<List<Button>>of();
+        var navigation = List.of(List.of(Button.action(messages.text("menu.payment.back", locale), data("v", entry, session))),
+                List.of(Button.action(messages.text("menu.events", locale), "m:events:0")));
+        var buttons = Stream.of(upload.stream(), contactButtons(locale), navigation.stream()).flatMap(stream -> stream).toList();
+        String text = view.text() + (upload.isEmpty() ? "" : "\n\n" + messages.text("booking.payment.receiptHelp", locale));
+        send(key, userId, text, buttons);
+    }
+
     private boolean hasPartner(TelegramPlayer player, Entry entry) {
         return entry.mode() == Mode.PAIR && pairTerms.hasActivePartner(entry.event().id(), player.id());
     }
@@ -253,7 +268,9 @@ public class PlayerTelegramMenu {
                 ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
                 : Stream.<List<Button>>empty();
         var upload = receipts.confirmationButtons(entry.event().id(), player.id(), locale);
-        return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, upload.stream(),
+        var payment = eventPayments.view(entry, player.id(), locale).stream()
+                .map(view -> List.of(Button.action(messages.text("menu.payment.button", locale), data("p", entry, session))));
+        return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, payment, upload.stream(),
                         contactButtons(locale),
                         Stream.of(List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + entry.event().id())),
                                 List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))))

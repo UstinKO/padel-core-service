@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - changeSet:
+      id: asado-two-portion-sizes
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE community_asado_signup
+                ADD COLUMN standard_portions INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN standard_unit_price NUMERIC(14,2) NOT NULL DEFAULT 33000.00,
+                ADD CONSTRAINT asado_portions_valid CHECK (standard_portions >= 0 AND standard_portions <= people),
+                ADD CONSTRAINT asado_standard_price_valid CHECK (standard_unit_price > 0);
+              ALTER TABLE community_asado_change
+                ADD COLUMN standard_portions INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN standard_unit_price NUMERIC(14,2) NOT NULL DEFAULT 33000.00;
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE community_asado_change DROP COLUMN standard_portions, DROP COLUMN standard_unit_price;
+              ALTER TABLE community_asado_signup DROP CONSTRAINT asado_portions_valid,
+                DROP CONSTRAINT asado_standard_price_valid, DROP COLUMN standard_portions, DROP COLUMN standard_unit_price;

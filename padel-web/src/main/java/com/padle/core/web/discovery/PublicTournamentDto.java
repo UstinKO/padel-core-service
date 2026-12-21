@@ -39,14 +39,15 @@ public record PublicTournamentDto(
         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime cancellationDeadline,
         String description,
         String websiteUrl,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Participants participants
+        @JsonInclude(JsonInclude.Include.NON_NULL) Participants participants,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean participantsVisible
 ) {
-    public static PublicTournamentDto withParticipants(PublicTournamentDto base, Participants roster) {
+    public static PublicTournamentDto withParticipants(PublicTournamentDto base, Participants roster, boolean visible) {
         return new PublicTournamentDto(base.id, base.name, base.club, base.type, base.modality,
                 base.gender, base.level, base.startsAt, base.timeZone, base.duration, base.price,
                 base.currency, base.status, base.registrationOpen, base.capacity, base.capacityUnit,
                 base.occupied, base.available, base.waitlistCount, base.cancellationDeadline,
-                base.description, base.websiteUrl, roster);
+                base.description, base.websiteUrl, roster, visible);
     }
 
     public record Participant(String id, List<String> names, boolean seekingPartner) {}

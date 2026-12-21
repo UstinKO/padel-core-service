@@ -78,7 +78,7 @@ class PlayerTelegramMenuTest {
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
                 messages, delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact,
-                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class));
+                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class));
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
@@ -272,7 +272,7 @@ class PlayerTelegramMenuTest {
         when(service.actor(123L)).thenReturn(Optional.of(profile));
         when(service.page(123L, PlayerTelegramBookingService.Category.CANCHA, 0))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(), 0, 1));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, true, 42L),
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
                 messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
         booking.callback(new Callback("empty", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:CANCHA:0"));
@@ -293,7 +293,7 @@ class PlayerTelegramMenuTest {
         when(event.horaInicio()).thenReturn(LocalTime.NOON);
         when(service.page(123L, PlayerTelegramBookingService.Category.INDIVIDUAL, 1))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(event), 1, 3));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, true, 42L),
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
                 messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
         booking.callback(new Callback("page", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:INDIVIDUAL:1"));
@@ -312,7 +312,7 @@ class PlayerTelegramMenuTest {
         when(service.actor(123L)).thenReturn(Optional.of(profile));
         when(service.register(123L, 10L, 1L, "signed"))
                 .thenThrow(new DataAccessResourceFailureException("fixture"));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), new PlayerTelegramBookingProperties(true, false, null),
+        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, false, null),
                 messages, delivery, api, tracking);
         assertThatThrownBy(() -> booking.callback(new Callback("failure", new User(123L),
                 new Message(8L, new User(999L), new Chat(123L, "private"), "fixture"), "b:r:a:1:signed")))

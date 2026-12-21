@@ -21,6 +21,7 @@ public interface PlayerTournamentViewMapper {
     @Mapping(target = "organizerContact", ignore = true)
     @Mapping(target = "disponibles", ignore = true)
     @Mapping(target = "canchaBookingCopySourceId", ignore = true)
+    @Mapping(target = "mostrarParticipantes", ignore = true)
     TournamentDto toDto(TournamentSnapshot snapshot, Details details);
 
     @AfterMapping

@@ -26,6 +26,8 @@ import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramEarlyPriceProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramPaymentProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramEventPaymentProperties;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
@@ -102,6 +104,8 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired CanchaBookingStore prices;
     @MockitoBean PlayerTelegramTariffProperties tariffProperties;
     @MockitoBean PlayerTelegramEarlyPriceProperties earlyPrice;
+    @MockitoBean PlayerTelegramPaymentProperties paymentProperties;
+    @MockitoBean PlayerTelegramEventPaymentProperties eventPaymentProperties;
     @Autowired PlayerTelegramBookingStatistics bookingStatistics;
     @MockitoSpyBean PlayerTelegramBookingJourney bookingJourney;
     @Autowired EntityManager entityManager;
@@ -133,6 +137,10 @@ class PlayerTelegramMenuIntegrationTest {
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(), anyString(), anyList())).thenAnswer(call -> {
             sent.add(new SentTelegramMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            return new Result("SENT", IDS.incrementAndGet());
+        });
+        when(api.send(anyLong(), anyString(), anyList(), anyList())).thenAnswer(call -> {
+            sent.add(new SentTelegramMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
             return new Result("SENT", IDS.incrementAndGet());
         });
         when(receiptProperties.enabled()).thenReturn(true);
@@ -929,10 +937,13 @@ class PlayerTelegramMenuIntegrationTest {
         connect(player);
         click("b:v:" + Long.toString(event.getId(), 36));
         assertThat(last().text()).doesNotContain("РАННЕЕ БРОНИРОВАНИЕ");
+        assertThat(last().entities()).isEmpty();
         when(earlyPrice.allows(player.getId())).thenReturn(true);
         click("b:v:" + Long.toString(event.getId(), 36));
+        assertEarlyPriceEntities(last());
         assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "До ", "включительно", "После ", "30000 ARS", "40000 ARS");
         click("b:p:" + Long.toString(event.getId(), 36) + ":5");
+        assertEarlyPriceEntities(last());
         assertThat(last().text()).contains("РАННЕЕ БРОНИРОВАНИЕ", "включительно", "После ");
         assertThat(last().text()).contains("36000 ARS", "40000 ARS").doesNotContain("Стоимость зафиксирована");
         click(buttonStarting("b:q:").callbackData());
@@ -942,8 +953,17 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(cycle.price().earlyBooking()).isTrue();
         assertThat(cycle.channel()).isEqualTo(CanchaBookingPricing.Channel.TELEGRAM);
         assertThat(payments.findByRegistrationId(saved.getId())).isEmpty();
+        assertThat(last().entities()).isEmpty();
         assertThat(last().text()).contains("Стоимость зафиксирована", "36000 ARS")
                 .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена");
+    }
+
+    private void assertEarlyPriceEntities(SentTelegramMessage message) {
+        assertThat(message.entities()).hasSize(2).allSatisfy(entity -> assertThat(entity.type()).isEqualTo("bold"));
+        var lines = message.entities().stream().map(entity ->
+                message.text().substring(entity.offset(), entity.offset() + entity.length())).toList();
+        assertThat(lines.get(0)).startsWith("🔥 ").contains("РАННЕЕ БРОНИРОВАНИЕ");
+        assertThat(lines.get(1)).startsWith("⏳ До ").contains("включительно");
     }
 
     @Test void tariffDeadlineAndOldQuoteAreRecheckedWithoutClientPrice() {
@@ -963,6 +983,7 @@ class PlayerTelegramMenuIntegrationTest {
         click(old.actionData());
         assertThat(last().text()).contains("Новая запись пока не создана")
                 .doesNotContain("РАННЕЕ БРОНИРОВАНИЕ", "После ", "Применена ранняя цена", "27000 ARS");
+        assertThat(last().entities()).isEmpty();
         assertThat(buttons()).anyMatch(button -> button.text().contains("30000 ARS"));
         PlayerTelegramBookingService.PricedReview expired = ReflectionTestUtils.invokeMethod(target, "pricedReview", userId,
                 event.getId().longValue(), "3", Instant.now().minusSeconds(901).getEpochSecond());
@@ -1032,6 +1053,113 @@ class PlayerTelegramMenuIntegrationTest {
         when(tariffProperties.familyHintFor(event.getId())).thenReturn(true);
         click(view);
         assertThat(last().text()).contains(hint);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3,false,30000,18", "5,false,40000,24", "3,true,28500,17", "5,true,38000,22.5"})
+    void newFixedTariffBookingShowsPersonalPaymentDetailsAndTheExistingReceiptAction(String selector, boolean early,
+            String amount, String usdt) {
+        var event = row("ru").getTournament();
+        var player = bookingPlayer("ru");
+        var offer = early ? new CanchaBookingPricing.Offer(true, new BigDecimal("5"), null,
+                Instant.now().plusSeconds(3600), Set.of(CanchaBookingPricing.Channel.TELEGRAM),
+                Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS)) : CanchaBookingPricing.Offer.disabled();
+        enableTariffs(event, player, offer, false);
+        when(paymentProperties.allows(event.getOwnerId(), player.getId())).thenReturn(true);
+        when(paymentProperties.bankAlias()).thenReturn("fixture.alias");
+        when(paymentProperties.bybitUid()).thenReturn("000111");
+        when(paymentProperties.usdt(any())).thenReturn(java.util.Optional.of(new BigDecimal(usdt)));
+        when(receiptProperties.pilotPlayerId()).thenReturn(player.getId());
+        when(receiptProperties.pilotTournamentId()).thenReturn(event.getId());
+        connect(player);
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        assertThat(last().text()).doesNotContain("fixture.alias", "Bybit ID");
+        String register = buttonStarting("b:q:").callbackData();
+        click(register);
+        assertThat(last().text()).contains("основной состав", "fixture.alias", "Bybit ID: 000111", usdt.replace('.', ',') + " USDT");
+        assertThat(last().text().replaceAll("[\\s\\p{Z}]+", "")).contains(amount + "ARS");
+        var registration = registrations.findByTournamentIdAndPlayerId(event.getId(), player.getId()).orElseThrow();
+        var cycle = prices.cycle(registration.getId(), registration.getCancellationVersion()).orElseThrow();
+        assertThat(cycle.price().finalAmount()).isEqualByComparingTo(amount);
+        assertThat(cycle.price().currency()).isEqualTo("ARS");
+        assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
+        String upload = buttonStarting("r:").callbackData();
+        assertThat(upload).isEqualTo("r:" + Long.toString(registration.getId(), 36) + ":" + Long.toString(registration.getCancellationVersion(), 36));
+        when(eventPaymentProperties.allows(player.getId())).thenReturn(true);
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        String payment = buttonStarting("m:p:").callbackData();
+        click(payment);
+        assertThat(last().text()).contains("Оплата и реквизиты", "fixture.alias", usdt.replace('.', ',') + " USDT");
+        assertThat(buttonStarting("r:").callbackData()).isEqualTo(upload);
+        click(buttonStarting("m:v:").callbackData());
+        assertThat(buttonStarting("m:p:").callbackData()).isEqualTo(payment);
+        when(eventPaymentProperties.allows(player.getId())).thenReturn(false);
+        click(payment);
+        assertThat(last().text()).doesNotContain("fixture.alias", "USDT");
+        when(eventPaymentProperties.allows(player.getId())).thenReturn(true);
+        click(register);
+        assertThat(last().text()).contains("уже записан").doesNotContain("fixture.alias", "Bybit ID");
+        click(upload);
+        assertThat(last().text()).contains("Отправь фото или PDF чека");
+        tournamentService.cancelRegistration(event.getId(), player.getId(), "fixture receipt version");
+        click(payment);
+        assertThat(last().text()).doesNotContain("fixture.alias", "USDT");
+        click("b:p:" + Long.toString(event.getId(), 36) + ":" + selector);
+        click(buttonStarting("b:q:").callbackData());
+        assertThat(buttonStarting("r:").callbackData()).isNotEqualTo(upload);
+        click(payment);
+        assertThat(last().text()).doesNotContain("fixture.alias", "USDT");
+        click(upload);
+        assertThat(last().text()).doesNotContain("Отправь фото или PDF чека");
+        assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
+        assertThat(telegramProperties.automaticEnabled()).isFalse();
+        assertThat(telegramProperties.dailySummaryEnabled()).isFalse();
+    }
+
+    @Test void paymentFromAnExistingWebRegistrationCannotBeForwardedOrUsedAfterTheStartChanges() {
+        var registration = row("ru");
+        var player = registration.getPlayer();
+        var event = registration.getTournament();
+        var at = Instant.now();
+        var starts = event.getFechaInicio().atTime(event.getHoraInicio()).atZone(ZoneId.of("America/Argentina/Buenos_Aires")).toInstant();
+        var price = new CanchaBookingPricing.Price(CanchaBookingPricing.FIVE_HOURS, 300, new BigDecimal("40000"), "ARS",
+                BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("40000"), 1, false, null);
+        prices.create(new CanchaBookingStore.Cycle(registration.getId(), registration.getCancellationVersion(), event.getId(),
+                player.getId(), at, starts, CanchaBookingPricing.Channel.WEB, RegistrationStatus.CONFIRMED, price, at, null),
+                CanchaBookingPricing.Action.REGISTERED, at);
+        when(eventPaymentProperties.allows(player.getId())).thenReturn(true);
+        when(paymentProperties.allows(event.getOwnerId(), player.getId())).thenReturn(true);
+        when(paymentProperties.bankAlias()).thenReturn("fixture.alias");
+        when(paymentProperties.bybitUid()).thenReturn("000111");
+        when(paymentProperties.usdt(any())).thenReturn(java.util.Optional.of(new BigDecimal("24")));
+        when(receiptProperties.pilotPlayerId()).thenReturn(player.getId());
+        when(receiptProperties.pilotTournamentId()).thenReturn(event.getId());
+        connect(player);
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        String payment = buttonStarting("m:p:").callbackData();
+        var saved = prices.cycle(registration.getId(), registration.getCancellationVersion());
+        click(payment);
+        assertThat(last().text()).contains("Оплата и реквизиты", "fixture.alias", "24 USDT");
+        assertThat(buttonStarting("r:").callbackData()).isEqualTo("r:" + Long.toString(registration.getId(), 36) + ":"
+                + Long.toString(registration.getCancellationVersion(), 36));
+        click(payment);
+        assertThat(last().text()).contains("fixture.alias", "24 USDT");
+        assertThat(prices.cycle(registration.getId(), registration.getCancellationVersion())).isEqualTo(saved);
+        assertThat(payments.findByRegistrationId(registration.getId())).isEmpty();
+        assertThat(requests.findCurrent(registration.getId())).isEmpty();
+        event.setHoraInicio(event.getHoraInicio().plusHours(1));
+        tournaments.saveAndFlush(event);
+        click(payment);
+        assertThat(last().text()).doesNotContain("fixture.alias", "USDT");
+        var other = player("ru");
+        when(eventPaymentProperties.allows(other.getId())).thenReturn(true);
+        when(paymentProperties.allows(event.getOwnerId(), other.getId())).thenReturn(true);
+        userId = IDS.incrementAndGet();
+        connect(other);
+        click(payment);
+        assertThat(last().text()).doesNotContain("fixture.alias", "USDT");
     }
 
     private void enableTariffs(Tournament event, PlayerPadel player, CanchaBookingPricing.Offer offer, boolean draft) {

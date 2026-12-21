@@ -82,6 +82,7 @@ public class AdminTournamentCopyController {
         newTournament.setOrganizerContact(sourceTournament.getOrganizerContact());
         newTournament.setFaqUrl(sourceTournament.getFaqUrl());
         newTournament.setVisibilidad(sourceTournament.getVisibilidad());
+        newTournament.setMostrarParticipantes(sourceTournament.getMostrarParticipantes());
 
         // Устанавливаем статус по умолчанию для нового турнира
         newTournament.setEstado(TournamentStatus.REGISTRO_ABIERTO);

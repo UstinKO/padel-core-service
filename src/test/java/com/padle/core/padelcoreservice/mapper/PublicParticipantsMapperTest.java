@@ -7,6 +7,8 @@ import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.TournamentType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
@@ -14,6 +16,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PublicParticipantsMapperTest {
     private final PublicParticipantsMapper mapper = new PublicParticipantsMapper();
+
+    @ParameterizedTest
+    @EnumSource(TournamentType.class)
+    void hiddenRosterOmitsNamesAndRegistrationIdsForEveryFormat(TournamentType type) {
+        var tournament = event(Modalidad.DOBLES, type);
+        tournament.setMostrarParticipantes(false);
+        var roster = mapper.map(tournament, List.of(
+                registration(1, RegistrationStatus.CONFIRMED, true, "Hidden", "Partner"),
+                registration(2, RegistrationStatus.WAITLIST, true, "Reserve", "Other")));
+        assertThat(roster.confirmed()).isEmpty();
+        assertThat(roster.waitlist()).isEmpty();
+        tournament.setMostrarParticipantes(true);
+        assertThat(mapper.map(tournament, List.of(
+                registration(1, RegistrationStatus.CONFIRMED, true, "Visible", "Partner"))).confirmed()).hasSize(1);
+    }
 
     @Test
     void individualShowsOnlyConfirmedNames() {

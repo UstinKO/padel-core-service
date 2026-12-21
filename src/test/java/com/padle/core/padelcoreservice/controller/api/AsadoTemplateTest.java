@@ -55,7 +55,7 @@ class AsadoTemplateTest {
                 assertThat(html).contains("id=\"asado-register\"").doesNotContain("id=\"asado-form\"");
             } else {
                 assertThat(html).containsPattern("<input[^>]*id=\"asado-telegram\"[^>]*required")
-                        .contains("name=\"people\"", "&lt;script&gt;unsafe&lt;/script&gt;")
+                        .contains("name=\"smallPortions\"", "name=\"standardPortions\"", "&lt;script&gt;unsafe&lt;/script&gt;")
                         .doesNotContain("id=\"asado-register\"");
             }
             var output = Path.of("target/asado-ui-qa"); Files.createDirectories(output);

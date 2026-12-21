@@ -59,6 +59,33 @@ class PlayerTelegramTariffsTest {
                 .contains(header, until, after, "36000 ARS", "40000 ARS").doesNotContain("27000 ARS");
     }
 
+    @ParameterizedTest
+    @CsvSource({"ru,РАННЕЕ БРОНИРОВАНИЕ,До", "es,RESERVA ANTICIPADA,Hasta", "en,EARLY BOOKING,Until"})
+    void onlyTheOfferTitleAndDeadlineAreBoldInUtf16(String language, String title, String until) {
+        var locale = Locale.forLanguageTag(language);
+        var choice = choice(CanchaBookingPricing.THREE_HOURS, DEADLINE, offer("10"));
+        String summary = tariffs.offerSummary(event, 42, List.of(choice), locale);
+        String prefix = "🎾 👩🏽‍🤝‍👨🏻 <b>Club</b> & *name*\n" + summary + "\n";
+        String text = prefix + summary;
+        var entities = tariffs.offerEntities(text, event, 42, List.of(choice), locale);
+        assertThat(entities).hasSize(2).allSatisfy(entity -> {
+            assertThat(entity.type()).isEqualTo("bold");
+            assertThat(entity.offset()).isGreaterThanOrEqualTo(prefix.length());
+            assertThat(entity.length()).isPositive();
+        });
+        var boldLines = entities.stream().map(entity -> text.substring(entity.offset(), entity.offset() + entity.length())).toList();
+        assertThat(boldLines.get(0)).startsWith("🔥 ").contains(title).doesNotContain("\n");
+        assertThat(boldLines.get(1)).startsWith("⏳ ").contains(until, "13:00").doesNotContain("\n");
+        assertThat(text).contains(boldLines.get(0) + "\n\n" + boldLines.get(1), "<b>Club</b> & *name*");
+        assertThat(tariffs.offerEntities(text, event, 7, List.of(choice), locale)).isEmpty();
+        assertThat(tariffs.offerEntities("No offer", event, 42, List.of(choice), locale)).isEmpty();
+        var expired = choice(CanchaBookingPricing.THREE_HOURS, DEADLINE.plusNanos(1), offer("10"));
+        assertThat(tariffs.offerEntities(text, event, 42, List.of(expired), locale)).isEmpty();
+        String review = prefix + tariffs.reviewSummary(event, 42, choice, false, locale);
+        assertThat(tariffs.offerEntities(review, event, 42, List.of(choice), locale))
+                .hasSize(2).allSatisfy(entity -> assertThat(entity.offset()).isGreaterThanOrEqualTo(prefix.length()));
+    }
+
     @Test void offerDisappearsStrictlyAfterInclusiveDeadline() {
         var boundary = choice(CanchaBookingPricing.THREE_HOURS, DEADLINE, offer("10"));
         var expired = choice(CanchaBookingPricing.THREE_HOURS, DEADLINE.plusNanos(1), offer("10"));

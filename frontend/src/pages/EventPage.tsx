@@ -131,14 +131,18 @@ export function EventPage() {
                   </p>
                 )}
               </section>
-              <Participants
-                title={t('details.confirmed')}
-                items={event.participants?.confirmed ?? []}
-              />
-              <Participants
-                title={t('catalog.waitlist')}
-                items={event.participants?.waitlist ?? []}
-              />
+              {event.participantsVisible !== false && (
+                <>
+                  <Participants
+                    title={t('details.confirmed')}
+                    items={event.participants?.confirmed ?? []}
+                  />
+                  <Participants
+                    title={t('catalog.waitlist')}
+                    items={event.participants?.waitlist ?? []}
+                  />
+                </>
+              )}
             </div>
             <aside className="page-stack entity-aside">
               <section className="card">
