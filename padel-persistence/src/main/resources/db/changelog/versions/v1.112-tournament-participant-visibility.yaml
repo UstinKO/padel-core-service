@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.112-tournament-participant-visibility
+      author: padel-core
+      changes:
+        - addColumn:
+            tableName: tournaments_db
+            columns:
+              - column:
+                  name: mostrar_participantes
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+      rollback:
+        - dropColumn:
+            tableName: tournaments_db
+            columnName: mostrar_participantes

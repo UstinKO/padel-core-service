@@ -1,4 +1,8 @@
 spring:
+  config:
+    import:
+      - classpath:padel-email.yml
+      - classpath:padel-meta.yml
   application:
     name: padel-core-service
 
@@ -72,25 +76,6 @@ spring:
       content-type: text/html
     check-template-location: false
 
-  # ------ MAIL ------
-  mail:
-    host: ${MAIL_HOST:smtp-relay.brevo.com}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
-    protocol: smtp
-    default-encoding: UTF-8
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:true}
-          starttls:
-            enable: ${MAIL_STARTTLS:true}
-            required: ${MAIL_STARTTLS_REQUIRED:true}
-          connectiontimeout: ${MAIL_TIMEOUT:5000}
-          timeout: ${MAIL_TIMEOUT:5000}
-          writetimeout: ${MAIL_TIMEOUT:5000}
-
   # ------ SECURITY OAUTH2 ------
   security:
     oauth2:
@@ -159,19 +144,8 @@ app:
   analytics:
     ga4-id: ${GA4_MEASUREMENT_ID:}
     clarity-id: ${CLARITY_PROJECT_ID:}
-    meta:
-      enabled: ${META_ENABLED:false}
-      pixel-id: ${META_PIXEL_ID:}
-      access-token: ${META_CAPI_ACCESS_TOKEN:}
-      api-version: ${META_API_VERSION:v26.0}
-      test-mode: ${META_TEST_MODE:true}
-      test-event-code: ${META_TEST_EVENT_CODE:}
   demo:
     auto-confirm-email: ${AUTO_CONFIRM_EMAIL:false}
-  email:
-    from: ${EMAIL_FROM:info@epadel.org}
-    sender-name: ${EMAIL_SENDER_NAME:E-Padel}
-    support-address: ${EMAIL_SUPPORT_ADDRESS:soporte@1-padel.com}
   security:
     registration:
       max-attempts-per-hour: 10  # По умолчанию выше для dev

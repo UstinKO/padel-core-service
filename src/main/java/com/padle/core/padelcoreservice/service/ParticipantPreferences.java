@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.dto.PlayingSideDtos;
+import com.padle.core.web.player.PlayingSideDtos;
 import com.padle.core.padelcoreservice.mapper.PlayingSideMapper;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.identity.PlayerSidePreferences;

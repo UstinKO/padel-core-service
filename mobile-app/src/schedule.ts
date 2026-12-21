@@ -26,6 +26,7 @@ export interface PublicTournament {
   description: string | null;
   websiteUrl: string;
   participants?: unknown;
+  participantsVisible?: boolean;
 }
 
 export class ScheduleError extends Error {
@@ -63,6 +64,7 @@ export function parseTournament(value: unknown): PublicTournament {
     || !text(value.status) || !counts.every(nonnegative)
     || value.capacityUnit !== (value.modality === 'DOBLES' ? 'PAIRS' : 'PLAYERS')
     || typeof value.registrationOpen !== 'boolean'
+    || (value.participantsVisible !== undefined && typeof value.participantsVisible !== 'boolean')
     || !(value.cancellationDeadline === null || offsetDate(value.cancellationDeadline))
     || !nullableText(value.description) || !text(value.websiteUrl)) {
     throw new ScheduleError('unavailable');

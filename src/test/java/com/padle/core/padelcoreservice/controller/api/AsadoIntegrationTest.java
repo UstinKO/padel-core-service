@@ -110,6 +110,10 @@ class AsadoIntegrationTest {
                 .with(user(owner(ORGANIZER))).with(csrf()).contentType("application/json")
                 .content("{\"amount\":40000,\"version\":1}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.amountPaid").value(40000));
+        assertThat(jdbc.queryForObject("""
+                SELECT actor_id FROM community_asado_change
+                WHERE tournament_id=? AND player_id=? AND version=2 AND organizer
+                """, Long.class, EVENT, player.getId())).isEqualTo(ORGANIZER);
         mvc.perform(put("/api/players/me/asado").with(playerUser(player)).with(csrf()).contentType("application/json")
                 .content(input("@valid_name", 1, 1))).andExpect(status().isConflict());
         mvc.perform(post("/api/players/me/asado/cancel").with(playerUser(player)).with(csrf()).contentType("application/json")
@@ -156,6 +160,49 @@ class AsadoIntegrationTest {
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/error/403"));
         mvc.perform(get("/admin/community/asado").with(user(owner(ORGANIZER))).param("lang", "ru"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("asado-register")));
+    }
+
+    @Test
+    void mixedPortionsSurviveReloadPaymentsAndAudit() throws Exception {
+        var player = player(); event();
+        mvc.perform(put("/api/players/me/asado").with(playerUser(player)).with(csrf())
+                .contentType("application/json").content("""
+                        {"telegram":"@valid_name","smallPortions":2,"standardPortions":1,
+                         "paymentMethod":"TRANSFER","version":0}
+                        """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(73000))
+                .andExpect(jsonPath("$.smallPortions").value(2)).andExpect(jsonPath("$.standardPortions").value(1))
+                .andExpect(jsonPath("$.meatGrams").value(1000));
+        var reopened = new AsadoService(new JdbcAsadoStore(jdbc), asado.settings());
+        assertThat(reopened.overview(player.getId()).signup().orElseThrow().total()).isEqualByComparingTo("73000");
+        mvc.perform(get("/api/players/me/asado").with(playerUser(player)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.settings.standardUnitPrice").value(33000));
+        asado.payment(player.getId(), new BigDecimal("50000"), 1, ORGANIZER);
+        mvc.perform(get("/api/admin/community/asado").with(user(owner(ORGANIZER))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totals.smallPortions").value(2))
+                .andExpect(jsonPath("$.totals.standardPortions").value(1))
+                .andExpect(jsonPath("$.totals.meatGrams").value(1000))
+                .andExpect(jsonPath("$.totals.outstanding").value(23000));
+        assertThat(jdbc.queryForList("SELECT standard_portions FROM community_asado_change WHERE player_id=? ORDER BY version",
+                Integer.class, player.getId())).containsExactly(1, 1);
+        asado.cancel(player.getId(), 2);
+        assertThat(asado.register().totals().standardPortions()).isZero();
+        assertThat(asado.register().totals().received()).isEqualByComparingTo("50000");
+    }
+
+    @Test
+    void migratedLegacyRowsRemainSmallPortionsWithUnchangedMoneyAndHistory() {
+        var player = player(); event();
+        jdbc.update("""
+                INSERT INTO community_asado_signup
+                (tournament_id, player_id, telegram, people, payment_method, unit_price, amount_paid, active, version, updated_at)
+                VALUES (?, ?, '@valid_name', 2, 'TRANSFER', 20000, 30000, true, 1, CURRENT_TIMESTAMP)
+                """, EVENT, player.getId());
+        var legacy = asado.overview(player.getId()).signup().orElseThrow();
+        assertThat(legacy.smallPortions()).isEqualTo(2);
+        assertThat(legacy.standardPortions()).isZero();
+        assertThat(legacy.total()).isEqualByComparingTo("40000");
+        assertThat(legacy.amountPaid()).isEqualByComparingTo("30000");
     }
 
     private PlayerPadel player() {

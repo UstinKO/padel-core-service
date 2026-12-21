@@ -129,6 +129,8 @@ class FinishedResultsIntegrationTest {
                 AmericanoConfigDto.builder().courts(1).totalRounds(2).pointsPerMatch(21).build(),owner);
         var match=individual.getMatches(tournament.getId()).get(0);
         individual.submitMatchResult(new AmericanoMatchResultDto(match.getId(),12,9),owner);
+        var completedAt = matches.findById(match.getId()).orElseThrow().getCompletedAt();
+        assertThat(completedAt).isNotNull();
         tournament.setEstado(TournamentStatus.FINALIZADO);
         var editor=service.editor(tournament.getId(),owner);
         var changes=editor.matches().stream().map(row -> new Change(row.id(),row.firstTeamId(),row.secondTeamId(),
@@ -137,6 +139,7 @@ class FinishedResultsIntegrationTest {
         service.save(tournament.getId(),new Correction(editor.version(),true,changes),owner);
         assertThat(service.editor(tournament.getId(),owner).matches()).anySatisfy(row -> assertThat(row.firstScore()).isNull());
         assertThat(individual.getMatch(match.getId()).getTeam1Score()).isEqualTo(14);
+        assertThat(matches.findById(match.getId()).orElseThrow().getCompletedAt()).isEqualTo(completedAt);
         assertThat(tournament.getEstado()).isEqualTo(TournamentStatus.FINALIZADO);
     }
 
@@ -155,11 +158,14 @@ class FinishedResultsIntegrationTest {
         var config=new TeamAmericanoConfigDto(); config.setCourts(1); config.setPointsPerMatch(21);
         circle.initialize(tournament.getId(),config);
         var match=individual.getMatches(tournament.getId()).get(0); circle.submitMatchResult(match.getId(),13,8);
+        var completedAt = matches.findById(match.getId()).orElseThrow().getCompletedAt();
+        assertThat(completedAt).isNotNull();
         tournament.setEstado(TournamentStatus.FINALIZADO);
         var editor=service.editor(tournament.getId(),owner); var row=editor.matches().get(0);
         service.save(tournament.getId(),new Correction(editor.version(),true,
                 List.of(new Change(row.id(),row.firstTeamId(),row.secondTeamId(),5,16))),owner);
         assertThat(service.editor(tournament.getId(),owner).matches().get(0).firstScore()).isEqualTo(5);
+        assertThat(matches.findById(match.getId()).orElseThrow().getCompletedAt()).isEqualTo(completedAt);
         assertThat(tournament.getEstado()).isEqualTo(TournamentStatus.FINALIZADO);
     }
 

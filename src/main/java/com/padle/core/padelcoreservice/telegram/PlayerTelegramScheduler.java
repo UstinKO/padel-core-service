@@ -4,7 +4,6 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.application.telegram.TelegramEvents;
 import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,7 +22,6 @@ public class PlayerTelegramScheduler {
     private final PlayerTelegramSummary summary;
     private final PlayerTelegramAccess access;
 
-    @Scheduled(fixedDelay = 60_000)
     public void tick() {
         if (!links.available() || !properties.automaticEnabled()) {
             return;
@@ -43,7 +41,6 @@ public class PlayerTelegramScheduler {
                 });
     }
 
-    @Scheduled(cron = "${telegram.players.summary-cron:0 0 10 * * *}", zone = "America/Argentina/Buenos_Aires")
     public void daily() {
         summary.daily();
     }

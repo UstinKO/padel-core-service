@@ -2,7 +2,8 @@ package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.web.live.PublicLiveController;
 import com.padle.core.web.live.PublicLiveException;
-import com.padle.core.padelcoreservice.controller.view.americano.TelevisionViewController;
+import com.padle.core.web.live.TelevisionController;
+import com.padle.core.web.live.TelevisionViewController;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.persistence.registration.ParticipationRequest;
 import com.padle.core.persistence.registration.ParticipationRequestRepository;
@@ -24,7 +25,7 @@ import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.ContactPreference;
 import java.math.BigDecimal;
 import java.time.*;
@@ -213,7 +214,7 @@ class TelegramMessagePreviewIntegrationTest {
         var player = player("Правка", Nivel.C8); link(player);
         var row = row(event, player, RegistrationStatus.CONFIRMED);
         when(api.available()).thenReturn(true);
-        when(api.send(anyLong(), anyString(), anyList())).thenReturn(new TelegramModels.Result("SENT", 123L));
+        when(api.send(anyLong(), anyString(), anyList())).thenReturn(new PlayerTelegramApi.Result("SENT", 123L));
         try {
             var preview = confirmations.preview(event.getId(), owner);
             String path = "/api/admin/tournaments/" + event.getId() + "/telegram/confirmations/send";

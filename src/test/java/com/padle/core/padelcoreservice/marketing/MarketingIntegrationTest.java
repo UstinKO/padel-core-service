@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.application.marketing.MetaBrowserSettings;
+import com.padle.core.application.registration.MarketingEvents;
+import com.padle.core.integrations.marketing.MetaDeliveryJob;
 import com.padle.core.persistence.tournament.JdbcMarketingEvents;
 import com.padle.core.persistence.tournament.MarketingJournal;
 import com.padle.core.application.tournament.GenderFormat;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -74,6 +78,8 @@ class MarketingIntegrationTest {
             new java.util.concurrent.atomic.AtomicLong(10000000);
     @Autowired MarketingContextService context;
     @Autowired MarketingOutbox outbox;
+    @Autowired MarketingEvents queue;
+    @Autowired MetaDeliveryJob deliveryJob;
     @Autowired AttributionRegistrationJournal attribution;
     @Autowired MarketingReportService report;
     @Autowired PaymentService paymentService;
@@ -126,7 +132,8 @@ class MarketingIntegrationTest {
         var pending = outbox.browserEvents(browser);
         assertThat(pending).hasSize(2);
         outbox.acknowledge(pending.get(0).eventId(), browser);
-        assertThat(new MarketingOutbox(new JdbcMarketingEvents(jdbc), new MetaProperties(true, "930260823500064", "", "v26.0", true, ""), context)
+        assertThat(new MarketingOutbox(new JdbcMarketingEvents(jdbc),
+                new MetaBrowserSettings(true, "930260823500064", true), context)
                 .browserEvents(browser)).hasSize(1);
     }
 
@@ -173,25 +180,24 @@ class MarketingIntegrationTest {
         Payment payment = payments.saveAndFlush(Payment.builder().registration(registration(RegistrationStatus.CONFIRMED))
                 .amount(new BigDecimal("400")).currency("ARS").status(PaymentStatus.PAID)
                 .paymentMethod(PaymentMethod.CASH).build());
-        var first = outbox.claim().orElseThrow();
+        var first = queue.claim(true).orElseThrow();
         assertThat(first.actionSource()).isEqualTo("physical_store");
-        outbox.finish(first, false, 503);
+        queue.finish(first, false, 503);
 
         payment.setPaymentMethod(PaymentMethod.BANK_TRANSFER);
         payments.saveAndFlush(payment);
         assertThat(purchases(payment.getId())).hasSize(1);
         jdbc.update("UPDATE marketing_events_db SET next_attempt_at = CURRENT_TIMESTAMP WHERE event_id = ?", first.eventId());
-        var restarted = new MarketingOutbox(new JdbcMarketingEvents(jdbc),
-                new MetaProperties(true, "930260823500064", "", "v26.0", true, ""), context);
-        var retry = restarted.claim().orElseThrow();
+        var restarted = new JdbcMarketingEvents(jdbc);
+        var retry = restarted.claim(true).orElseThrow();
         assertThat(retry.eventId()).isEqualTo(first.eventId());
         assertThat(retry.occurredAt()).isEqualTo(first.occurredAt());
         assertThat(retry.actionSource()).isEqualTo("physical_store");
-        outbox.finish(retry, true, 200);
+        queue.finish(retry, true, 200);
 
         payment.setAmount(new BigDecimal("1000"));
         payments.saveAndFlush(payment);
-        var topUp = restarted.claim().orElseThrow();
+        var topUp = restarted.claim(true).orElseThrow();
         assertThat(topUp.actionSource()).isEqualTo("other");
         assertThat(topUp.amount()).isEqualByComparingTo("600");
         assertThat(topUp.paidParticipants()).isEqualTo(1);
@@ -201,7 +207,7 @@ class MarketingIntegrationTest {
     @Test
     void unknownPaymentMethodDoesNotInventAWebsiteOrPhysicalSource() {
         payment(registration(RegistrationStatus.CONFIRMED), "400", "ARS", null);
-        assertThat(outbox.claim().orElseThrow().actionSource()).isEqualTo("other");
+        assertThat(queue.claim(true).orElseThrow().actionSource()).isEqualTo("other");
     }
 
     @Test
@@ -209,7 +215,7 @@ class MarketingIntegrationTest {
         Payment payment = payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
         payment.setAmount(new BigDecimal("400"));
         payments.saveAndFlush(payment);
-        assertThat(outbox.claim()).isEmpty();
+        assertThat(queue.claim(true)).isEmpty();
         payment.setAmount(new BigDecimal("1000"));
         payment.setStatus(PaymentStatus.REFUNDED);
         payments.saveAndFlush(payment);
@@ -265,40 +271,99 @@ class MarketingIntegrationTest {
     }
 
     @Test
+    void configuredJobLeavesPendingPurchasesWhenDeliveryCredentialsAreMissing() {
+        Payment payment = payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
+
+        deliveryJob.deliver();
+
+        assertThat(jdbc.queryForObject("SELECT attempts FROM marketing_events_db WHERE payment_id = ?",
+                Integer.class, payment.getId())).isZero();
+        assertThat(queue.claim(true)).isPresent();
+    }
+
+    @Test
     void deliveryRetryAndRestartPreserveEventIdAndOriginalTime() {
         Payment payment = payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
-        var first = outbox.claim().orElseThrow();
-        assertThat(outbox.claim()).isEmpty();
-        outbox.finish(first, false, 503);
+        var first = queue.claim(true).orElseThrow();
+        assertThat(queue.claim(true)).isEmpty();
+        queue.finish(first, false, 503);
         jdbc.update("UPDATE marketing_events_db SET next_attempt_at = CURRENT_TIMESTAMP WHERE event_id = ?", first.eventId());
-        var restarted = new MarketingOutbox(new JdbcMarketingEvents(jdbc), new MetaProperties(true, "930260823500064", "", "v26.0", true, ""), context);
-        var second = restarted.claim().orElseThrow();
+        var restarted = new JdbcMarketingEvents(jdbc);
+        var second = restarted.claim(true).orElseThrow();
         assertThat(second.eventId()).isEqualTo(first.eventId());
         assertThat(second.occurredAt()).isEqualTo(first.occurredAt());
-        outbox.finish(second, true, 200);
-        assertThat(outbox.claim()).isEmpty();
+        queue.finish(second, true, 200);
+        assertThat(queue.claim(true)).isEmpty();
         assertThat(payments.findById(payment.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.PAID);
     }
 
     @Test
     void lostAcknowledgementLeaseCanBeRecoveredButExpiresInsideMetaDeduplicationWindow() {
         payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
-        var first = outbox.claim().orElseThrow();
+        var first = queue.claim(true).orElseThrow();
         jdbc.update("UPDATE marketing_events_db SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE event_id = ?", first.eventId());
-        assertThat(outbox.claim().orElseThrow().eventId()).isEqualTo(first.eventId());
+        assertThat(queue.claim(true).orElseThrow().eventId()).isEqualTo(first.eventId());
         jdbc.update("UPDATE marketing_events_db SET occurred_at = CURRENT_TIMESTAMP - INTERVAL '48 hours' WHERE event_id = ?", first.eventId());
-        assertThat(outbox.claim()).isEmpty();
+        assertThat(queue.claim(true)).isEmpty();
     }
 
     @Test
     void revokedOrMissingConsentSuppressesBrowserAndServerTracking() {
         Payment payment = payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
         context.revoke(browser, new MockHttpServletResponse());
-        assertThat(outbox.claim()).isEmpty();
+        assertThat(queue.claim(true)).isEmpty();
         assertThat(outbox.browserEvents(browser)).isEmpty();
         assertThat(report.export(payment.getRegistration().getTournament().getId())).doesNotContain("campaign1", "real_click_id");
         browser.setCookies(new Cookie("cookieConsent", "rejected"));
         assertThat(events(registration(RegistrationStatus.CONFIRMED).getId())).isEmpty();
+    }
+
+    @Test
+    void consentRoutesKeepCookieAttributesAndRequireCsrf() throws Exception {
+        mvc.perform(post("/api/cookies/accept")).andExpect(status().isForbidden());
+
+        assertConsentCookie(mvc.perform(post("/api/cookies/accept").with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string(""))
+                .andReturn().getResponse(), "cookieConsent", "accepted", false);
+
+        var customized = mvc.perform(post("/api/cookies/customize").secure(true).with(csrf())
+                        .param("analytics", "true").param("marketing", "true"))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(customized, "cookieConsent", "customized", true);
+        assertConsentCookie(customized, "analyticsConsent", "true", true);
+        assertConsentCookie(customized, "marketingConsent", "true", true);
+        assertThat(customized.getHeaders(HttpHeaders.SET_COOKIE))
+                .noneMatch(header -> header.startsWith("meta_visitor="));
+
+        var defaults = mvc.perform(post("/api/cookies/customize").secure(true).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(defaults, "analyticsConsent", "false", true);
+        assertConsentCookie(defaults, "marketingConsent", "false", true);
+        assertThat(defaults.getHeaders(HttpHeaders.SET_COOKIE))
+                .anySatisfy(header -> assertThat(header).startsWith("meta_visitor=;")
+                        .contains("Max-Age=0", "Secure", "HttpOnly", "SameSite=Lax"));
+
+        var rejected = mvc.perform(post("/api/cookies/reject").secure(true).with(csrf())
+                        .cookie(new Cookie("cookieConsent", "accepted"), new Cookie("meta_visitor", visitor.toString())))
+                .andExpect(status().isOk()).andExpect(content().string("")).andReturn().getResponse();
+        assertConsentCookie(rejected, "cookieConsent", "rejected", true);
+        for (String revokedCookie : List.of("padel_attribution", "meta_visitor", "_fbp", "_fbc")) {
+            assertThat(rejected.getHeaders(HttpHeaders.SET_COOKIE))
+                    .anySatisfy(header -> assertThat(header).startsWith(revokedCookie + "=;")
+                            .contains("Max-Age=0", "Path=/", "Secure", "SameSite=Lax"));
+        }
+        assertThat(context.visitorId(browser)).isEmpty();
+    }
+
+    private void assertConsentCookie(MockHttpServletResponse response, String name, String value, boolean secure) {
+        assertThat(response.getCookie(name)).isNotNull().satisfies(cookie -> {
+            assertThat(cookie.getValue()).isEqualTo(value);
+            assertThat(cookie.getPath()).isEqualTo("/");
+            assertThat(cookie.getMaxAge()).isEqualTo(365 * 24 * 60 * 60);
+            assertThat(cookie.getSecure()).isEqualTo(secure);
+            assertThat(cookie.isHttpOnly()).isFalse();
+            assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
+        });
     }
 
     @Test
@@ -322,7 +387,7 @@ class MarketingIntegrationTest {
         Payment payment = payment(registration, "300", "ARS", null);
         jdbc.update("DELETE FROM marketing_events_db WHERE payment_id = ?", payment.getId());
         var disabled = new MarketingJournal(jdbc, new RequestRegistrationJournalContext(
-                new MetaProperties(false, "", "", "", true, ""), context, attribution));
+                new MetaBrowserSettings(false, "", true), context, attribution));
         payment.setAmount(new BigDecimal("500"));
         disabled.payment(payment);
         entities.detach(payment);
@@ -417,7 +482,7 @@ class MarketingIntegrationTest {
         payment.setAmount(new BigDecimal("10"));
         payments.saveAndFlush(payment);
         assertThat(purchases(payment.getId())).hasSize(1);
-        assertThat(outbox.claim()).isEmpty();
+        assertThat(queue.claim(true)).isEmpty();
         payment.setAmount(new BigDecimal("15"));
         payments.saveAndFlush(payment);
         assertThat(purchases(payment.getId())).containsExactly(new BigDecimal("5.00"), new BigDecimal("1000.00"));
@@ -426,10 +491,10 @@ class MarketingIntegrationTest {
     @Test
     void testModeEventsAreNeverReplayedIntoProductionMode() {
         payment(registration(RegistrationStatus.CONFIRMED), "1000", "ARS", null);
-        var production = new MarketingOutbox(new JdbcMarketingEvents(jdbc), new MetaProperties(true, "930260823500064", "", "v26.0", false, ""), context);
-        assertThat(production.claim()).isEmpty();
+        var production = new MarketingOutbox(queue, new MetaBrowserSettings(true, "930260823500064", false), context);
+        assertThat(queue.claim(false)).isEmpty();
         assertThat(production.browserEvents(browser)).isEmpty();
-        assertThat(outbox.claim()).isPresent();
+        assertThat(queue.claim(true)).isPresent();
     }
 
     @Test
@@ -449,7 +514,7 @@ class MarketingIntegrationTest {
         var registration = registration(RegistrationStatus.CONFIRMED);
         payment(registration, "1000", "ARS", null);
         jdbc.update("UPDATE marketing_visitors_db SET updated_at = CURRENT_TIMESTAMP - INTERVAL '91 days' WHERE id = ?", visitor);
-        assertThat(outbox.claim()).isEmpty();
+        assertThat(queue.claim(true)).isEmpty();
         assertThat(outbox.browserEvents(browser)).isEmpty();
         context.expire();
         assertThat(report.export(registration.getTournament().getId())).doesNotContain("campaign1");

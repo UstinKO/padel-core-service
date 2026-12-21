@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.application.tournament.TournamentAccessContext;
 import com.padle.core.application.tournament.TournamentAccessLookup;
+import com.padle.core.application.tournament.TournamentAdministration;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
 import java.util.Objects;
@@ -24,8 +25,7 @@ public class TournamentAccessService {
     private final BracketMatchLookup bracketMatches;
 
     public boolean canManage(Owner owner, Long tournamentOwnerId, Long tournamentClubId) {
-        return owner.canViewAllTournaments()
-                || tournamentOwnerId != null && tournamentOwnerId.equals(owner.getId());
+        return TournamentAdministration.canManage(owner.getId(), owner.canViewAllTournaments(), tournamentOwnerId);
     }
 
     public void assertCanManage(Owner owner, TournamentAccessContext tournament) {

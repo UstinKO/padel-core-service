@@ -47,6 +47,7 @@
         <module>padel-application</module>
         <module>padel-persistence</module>
         <module>padel-web</module>
+        <module>padel-integrations</module>
         <module>padel-bootstrap</module>
     </modules>
 
@@ -142,6 +143,11 @@
             <dependency>
                 <groupId>com.padle.core</groupId>
                 <artifactId>padel-web</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.padle.core</groupId>
+                <artifactId>padel-integrations</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- Apache POI -->

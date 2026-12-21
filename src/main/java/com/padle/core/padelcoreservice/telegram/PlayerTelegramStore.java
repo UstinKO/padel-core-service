@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Repository
@@ -56,18 +56,8 @@ public class PlayerTelegramStore {
     public Optional<Result> deliveryResult(String key) {
         return deliveryStore.deliveryResult(key).map(r -> new Result(r.state(), r.messageId()));
     }
-    public boolean claim(String key, Long tournamentId, Long registrationId, long chatId) {
-        return deliveryStore.claim(key, tournamentId, registrationId, chatId);
-    }
-    public void finish(String key, Result result) {
-        deliveryStore.finish(key, new PlayerTelegramDeliveryStore.Outcome(result.state(), result.messageId()));
-    }
     public List<Delivery> deliveries(long tournamentId) {
         return deliveryStore.deliveries(tournamentId).stream()
                 .map(d -> new Delivery(d.id(), d.key(), d.registrationId(), d.state())).toList();
     }
-    public boolean acquirePoll(UUID lease) { return deliveryStore.acquirePoll(lease); }
-    public long offset() { return deliveryStore.offset(); }
-    public boolean advance(UUID lease, long offset) { return deliveryStore.advance(lease, offset); }
-    public void release(UUID lease) { deliveryStore.release(lease); }
 }

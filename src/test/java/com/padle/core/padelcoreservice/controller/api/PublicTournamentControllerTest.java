@@ -112,6 +112,25 @@ class PublicTournamentControllerTest {
     }
 
     @Test
+    void hiddenRosterHasExplicitVisibilityAndNoPublicNames() throws Exception {
+        var event = fixture();
+        event.setMostrarParticipantes(false);
+        when(tournamentService.getActiveTournamentById(42L)).thenReturn(Optional.of(event));
+        var registration = new TournamentRegistrationDto();
+        registration.setId(123L);
+        registration.setStatus(RegistrationStatus.CONFIRMED);
+        registration.setPlayerNombre("HiddenName");
+        when(tournamentService.getActiveRegistrationsByTournament(42L)).thenReturn(List.of(registration));
+        mockMvc.perform(get("/api/public/tournaments/42"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.participantsVisible").value(false))
+                .andExpect(jsonPath("$.participants.confirmed.length()").value(0L))
+                .andExpect(jsonPath("$.participants.waitlist.length()").value(0L))
+                .andExpect(jsonPath("$.available").value(3));
+    }
+
+    @Test
     void listaVacia_noEsError() throws Exception {
         when(tournamentService.getActiveTournamentsForHome()).thenReturn(List.of());
 

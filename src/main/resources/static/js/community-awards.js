@@ -6,13 +6,32 @@
   const candidateKey = candidate => candidate.guestCandidateKey ? 'guest:' + candidate.guestCandidateKey : String(candidate.id ?? candidate.candidateId);
   const status = document.querySelector('#voting-status');
   const login = document.querySelector('#voting-login');
-  function signedIn(value) {
-    login.hidden = value;
+  const account = document.querySelector('#award-account');
+  const accountName = document.querySelector('#award-account-name');
+  const accountLink = document.querySelector('#award-account-link');
+  const accountLabel = document.querySelector('#award-account-label');
+  const loginUrl = accountLink.getAttribute('href');
+  let session = {authenticated:false};
+  let votingAvailable = false;
+  function showAccount(value) {
+    session = value;
+    account.setAttribute('aria-busy','false');
+    accountName.textContent = value.authenticated ? value.fullName || text('signedIn') : '';
+    accountName.hidden = !value.authenticated;
+    accountLabel.textContent = text(value.authenticated ? 'cabinet' : 'signIn');
+    accountLink.href = value.authenticated ? (value.userType === 'PLAYER' ? '/players/dashboard' : '/admin') : loginUrl;
+    accountLink.hidden = false;
+  }
+  function signedIn(value, showLogin = !session.authenticated) {
+    votingAvailable = value;
+    login.hidden = !showLogin;
     document.querySelectorAll('[data-ballot]').forEach(box => {
-      box.querySelector('[data-login]').hidden = value;
+      box.querySelector('[data-login]').hidden = !showLogin;
       box.querySelector('[data-search-box]').hidden = !value;
       if (!value) {
         box.querySelectorAll('input,button').forEach(control => { control.disabled = true; });
+        box.querySelectorAll('input[type=radio]').forEach(control => { control.checked = false; });
+        box.querySelector('[data-saved]').textContent = '';
       }
     });
     if (!value) {
@@ -26,7 +45,14 @@
   }
   async function request(path = '', options = {}) {
     const response = await fetch(base + path, {credentials:'same-origin',headers:{'Accept':'application/json','Content-Type':'application/json','X-XSRF-TOKEN':csrf()},...options});
-    if (response.status === 401 || response.status === 403) { signedIn(false); throw new Error(text('login')); }
+    if (response.status === 401) {
+      showAccount({authenticated:false}); signedIn(false);
+      status.textContent = text('login'); throw new Error(text('login'));
+    }
+    if (response.status === 403) {
+      signedIn(false,false);
+      status.textContent = text('forbidden'); throw new Error(text('forbidden'));
+    }
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
       throw new Error(problem.detail || text('error'));
@@ -57,7 +83,22 @@
     choices(box,ballot.suggestions,ballot,text('noSuggestions'));
   }
   async function init() {
+    let accountResolved = false;
+    signedIn(false,false);
+    account.setAttribute('aria-busy','true');
+    accountName.hidden = false;
+    accountName.textContent = text('checking');
+    accountLink.hidden = true;
     try {
+      const response = await fetch('/api/auth/session', {credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+      if (response.status === 401) {
+        showAccount({authenticated:false}); signedIn(false); status.textContent = text('login'); return;
+      }
+      if (!response.ok) { throw new Error(text('sessionError')); }
+      const current = await response.json();
+      showAccount(current); accountResolved = true;
+      if (!current.authenticated) { signedIn(false); status.textContent = text('login'); return; }
+      if (current.userType !== 'PLAYER') { status.textContent = text('playerRequired'); return; }
       const data = await request(); signedIn(true);
       status.textContent = data.open ? '' : text('closed');
       document.querySelector('#award-idea button').disabled = false;
@@ -71,7 +112,14 @@
         choices(box, ballot.suggestions, ballot, text('noSuggestions'));
         box.querySelector('[data-save]').disabled = !ballot.available || !ballot.selected;
       });
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) {
+      if (!accountResolved) {
+        account.setAttribute('aria-busy','false');
+        accountName.textContent = text('sessionError');
+        accountLink.hidden = false;
+      }
+      status.textContent = accountResolved ? error.message : text('sessionError');
+    }
   }
   document.querySelectorAll('[data-ballot]').forEach(box => {
     let timer, serial = 0;
@@ -108,7 +156,8 @@
     event.preventDefault(); const button = event.currentTarget.querySelector('button'); button.disabled = true;
     try { await request('/proposals',{method:'POST',body:JSON.stringify({text:document.querySelector('#award-idea-text').value})}); document.querySelector('[data-idea-status]').textContent = text('sent'); document.querySelector('#award-idea-text').value = ''; }
     catch(error) { document.querySelector('[data-idea-status]').textContent = error.message; }
-    finally { button.disabled = !login.hidden; }
+    finally { button.disabled = !votingAvailable; }
   });
+  window.addEventListener('pageshow', event => { if (event.persisted) { init(); } });
   init();
 })();

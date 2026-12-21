@@ -17,6 +17,9 @@ on:
       hashes:
         type: string
         required: true
+      maven_cache_key:
+        type: string
+        required: true
     outputs:
       revision:
         description: Ревизия, на которой выполнена группа
@@ -58,6 +61,7 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
+      CI_MAVEN_REPOSITORY: .maven-ci/repository
       SPRING_PROFILES_ACTIVE: test
       PLAYWRIGHT_MODULE_PATH: /tmp/padel-browser-qa/node_modules/playwright/index.mjs
       BROWSER_QA_DB_HOST: postgres
@@ -78,7 +82,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+100000002.0.LTS'
-          cache: maven
+      # Сборка сохраняет кеш под тем же относительным путём рабочего каталога.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.CI_MAVEN_REPOSITORY }}
+          key: ${{ inputs.maven_cache_key }}
       - uses: ./.github/actions/ci-build-input
         with:
           revision: ${{ inputs.ref }}
@@ -93,8 +101,7 @@ jobs:
           CLASSES: ${{ inputs.classes }}
         run: |
           set -euo pipefail
-          # В контейнере домашний каталог JVM может отличаться от каталога кеша setup-java.
-          target/ci-maven/bin/mvn "-Dmaven.repo.local=$HOME/.m2/repository" -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" -Dsurefire.failIfNoSpecifiedTests=false surefire:test@default-test
+          target/ci-maven/bin/mvn "-Dmaven.repo.local=$GITHUB_WORKSPACE/$CI_MAVEN_REPOSITORY" -Dbrowser.qa=true -Dparticipation.browser=true "-Dtest=$CLASSES" -Dsurefire.failIfNoSpecifiedTests=false surefire:test@default-test
           python3 - <<'PYCODE'
           import os
           from pathlib import Path

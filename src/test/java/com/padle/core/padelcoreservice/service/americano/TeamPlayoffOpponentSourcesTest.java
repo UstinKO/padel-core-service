@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service.americano;
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources;
+import com.padle.core.web.live.PlayoffOpponentSources;
 import com.padle.core.padelcoreservice.mapper.PlayoffOpponentMapper;
 import com.padle.core.persistence.conduct.americano.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +20,8 @@ import static org.mockito.Mockito.*;
 class TeamPlayoffOpponentSourcesTest {
     private final AmericanoMatchRepository matches = mock(AmericanoMatchRepository.class);
     private final AmericanoTeamRepository teams = mock(AmericanoTeamRepository.class);
-    private final TeamPlayoffOpponentSources service = new TeamPlayoffOpponentSources(matches, teams,
+    private final TeamPlayoffOpponentSources service = new TeamPlayoffOpponentSources(
+            new JpaTeamPlayoffReads(teams, mock(AmericanoRoundRepository.class), matches, Mappers.getMapper(TeamPlayoffReadMapper.class)),
             Mappers.getMapper(PlayoffOpponentMapper.class), new PlayoffMatchingEngine());
     private List<AmericanoTeam> ranked;
     private List<AmericanoMatch> fixtures;

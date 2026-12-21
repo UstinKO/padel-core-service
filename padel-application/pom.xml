@@ -81,6 +81,7 @@
                                         <exclude>com.padle.core:padel-bootstrap</exclude>
                                         <exclude>com.padle.core:padel-api-contract</exclude>
                                         <exclude>com.padle.core:padel-persistence</exclude>
+                                        <exclude>com.padle.core:padel-integrations</exclude>
                                         <exclude>org.springframework.data:*</exclude>
                                         <exclude>org.springframework.security:*</exclude>
                                         <exclude>org.springframework:spring-web*</exclude>

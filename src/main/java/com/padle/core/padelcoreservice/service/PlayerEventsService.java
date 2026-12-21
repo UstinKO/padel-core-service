@@ -3,7 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.CancellationHistory;
-import com.padle.core.padelcoreservice.dto.ParticipationDtos.Review;
+import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.application.registration.PlayerEventOverview;
 import com.padle.core.application.registration.PlayerEventOverview.*;
 import com.padle.core.padelcoreservice.exception.AccountException;

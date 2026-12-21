@@ -1,7 +1,7 @@
 # Архитектура базы данных — padel-core-service
 
 > **СУБД:** PostgreSQL 15  
-> **Версия схемы:** v1.110
+> **Версия схемы:** v1.112
 
 ## Цена и история Cancha Abierta
 
@@ -47,7 +47,9 @@ PROMOTED, MOVED_TO_RESERVE, PRICE_FIXED, CANCELLED. Индексы по собы
 Общий вход Telegram: v1.93 добавляет `player_telegram_onboarding`: UUID, уникальный user_id, равный ему chat_id, уникальный SHA-256 token_hash, expires_at, nullable player_id FK, locale и completed. Один запрос на Telegram, срок 10 минут; истёкшие удаляются при выдаче нового. Кандидат фиксируется POST сайта, связь — только callback исходного Telegram. Прежняя транзакционная блокировка связей сериализует завершение, персональные ссылки, /stop и WhatsApp.
 > **Миграции:** Liquibase (YAML), файлы в `padel-persistence/src/main/resources/db/changelog/versions/`
 >
-> **ddl-auto:** `none` — схема управляется только через Liquibase
+> **ddl-auto:** создание и изменение схемы выполняет Liquibase. Hibernate использует `none` или проверку `validate` по среде.
+
+Модуль `padel-persistence` владеет JPA-сущностями, JDBC-адаптерами и схемой. `padel-bootstrap` подключает одну PostgreSQL, один persistence context и главный changelog. Остальные модули работают со снимками и портами из `padel-application`. Обновление JAR сохраняет идентификаторы и classpath-пути changeset. [Архитектура модулей](modular-monolith/target-architecture.md), [возврат приложения](ui-v2-release.md#ручное-восстановление)
 
 ---
 
@@ -97,7 +99,7 @@ search_path. Новых таблиц/колонок нет; прежние JAR �
 
 ## 1. Обзор доменов
 
-База данных разбита на смысловые домены:
+Ниже основные группы общей схемы PostgreSQL. Порты и адаптеры отвечают за их прикладные границы.
 
 | Домен | Таблицы | Описание |
 |-------|---------|----------|
@@ -112,6 +114,8 @@ search_path. Новых таблиц/колонок нет; прежние JAR �
 ---
 
 ## 2. Схема связей (ERD)
+
+Схема показывает связи основных игровых таблиц. Служебные таблицы, маркетинговая атрибуция, снимки и очереди описаны отдельно ниже.
 
 ```
 player_padel_db ──────────────────────────────────────────────────────────┐
@@ -323,6 +327,7 @@ JPA-владелец профиля и контактных запросов н�
 | `pair_reminder_sent_at` | `TIMESTAMP` | NULL | — | Когда ушло email-напоминание за 5 ч до старта парного турнира; не NULL — повторно не шлётся (LFPT-437) |
 | `start_reminder_sent_at` | `TIMESTAMP` | NULL | — | То же для индивидуальных форматов (AMERICANO, KING_OF_COURT) и Cancha Abierta (LFPT-443) |
 | `mostrar_nivel` | `BOOLEAN` | NOT NULL | `false` | Показывать уровень игроков в публичном списке участников (LFPT-483) |
+| `mostrar_participantes` | `BOOLEAN` | NOT NULL | `true` | Показывать основной состав и резерв в публичной карточке мероприятия; независимо от видимости турнира |
 | `visibilidad` | `VARCHAR(30)` | NOT NULL | `PUBLICO` | Видимость (enum `TournamentVisibility`): `SOLO_POR_ENLACE` — нет в списках, доступен по ссылке `/torneo/{id}` |
 
 ---
@@ -1187,3 +1192,7 @@ team_playoff_start_time: match_id PK, tournament_id FK турнира ON DELETE 
 ## Кандидаты наград без профиля (v1.104)
 
 community_award_guest_candidate хранит утверждённых кандидатов отдельно от аккаунтов. В голосе заполняется ровно одно из candidate_id/guest_candidate_key. Голосующий всегда ссылается на player_padel_db. [Контракт](community-awards.md).
+
+Миграция v1.111 добавляет standard_portions и standard_unit_price в заявку асадо и журнал.
+Прежнее people — общее количество порций, небольших people − standard_portions.
+Оплаты и снимки прежних записей сохраняются.

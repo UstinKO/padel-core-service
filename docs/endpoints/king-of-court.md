@@ -1,6 +1,7 @@
 # API: King of Court — `/api/king-of-court`
 
-**Контроллер:** `KingOfCourtApiController`  
+Команды REST обслуживает `KingOfCourtCommandController` в `padel-web`. Чтение и совместимый `/rollback` обслуживает `KingOfCourtApiController` в том же модуле. Bootstrap связывает чтение с `KingOfCourtService` и получает `conductVersion` в одной транзакции `REPEATABLE_READ` со снимком турнира. Фасад фиксирует историю, делегирует спортивные операции в `KingOfCourtCommands` и передаёт типизированные события адаптеру публикации.
+
 Формат «Король корта» публикует события проведения в `/topic/tournament/{kingId}`. Публичное обновление публикуется в `/topic/public/live/{eventId}`. [Хранилище и транзакции](../modular-monolith/phase-6/king-of-court-storage.md)
 
 ---
@@ -107,8 +108,8 @@
 ### Алгоритм
 
 1. Принимает `MatchResultRequest` с данными матча.
-2. Вызывает `KingOfCourtService.saveMatchResult()`.
-3. Сервис обновляет очки обоих игроков и публикует WebSocket-событие.
+2. Передаёт проверенный запрос в транзакционный `KingOfCourtService.saveMatchResult()` и далее в `KingOfCourtCommands`.
+3. Прикладная команда обновляет очки игроков. После фиксации транзакции адаптер публикует события WebSocket.
 
 ### Контракт
 

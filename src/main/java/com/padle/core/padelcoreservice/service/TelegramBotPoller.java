@@ -2,21 +2,14 @@ package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.config.TelegramProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramPoller;
+import com.padle.core.application.telegram.PlayerTelegramPolling;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.LegacyTelegramPlayers;
+import com.padle.core.application.telegram.LegacyTelegramTransport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -25,20 +18,15 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class TelegramBotPoller {
 
-    private static final String UPDATES_URL = "https://api.telegram.org/bot%s/getUpdates?offset=%d";
-    private static final String SEND_URL    = "https://api.telegram.org/bot%s/sendMessage";
-
     private final TelegramProperties properties;
     private final PlayerTelegramProperties playerProperties;
-    private final PlayerTelegramPoller playerPoller;
+    private final PlayerTelegramPolling playerPoller;
     private final PlayerTelegramAccess playerAccess;
     private final LegacyTelegramPlayers players;
-    private final RestTemplate restTemplate;
+    private final LegacyTelegramTransport transport;
 
     private final AtomicLong lastUpdateId = new AtomicLong(0);
 
-    @Scheduled(fixedDelay = 5_000)
-    @SuppressWarnings("unchecked")
     public void pollUpdates() {
         if (playerProperties.enabled()) {
             playerPoller.poll();
@@ -48,32 +36,9 @@ public class TelegramBotPoller {
         }
 
         try {
-            String url = String.format(UPDATES_URL, properties.getBotToken(), lastUpdateId.get());
-            Map<?, ?> response = restTemplate.getForObject(url, Map.class);
-
-            if (response == null || !Boolean.TRUE.equals(response.get("ok"))) return;
-
-            List<Map<?, ?>> updates = (List<Map<?, ?>>) response.get("result");
-            if (updates == null || updates.isEmpty()) return;
-
-            for (Map<?, ?> update : updates) {
-                long updateId = ((Number) update.get("update_id")).longValue();
-                lastUpdateId.updateAndGet(cur -> Math.max(cur, updateId + 1));
-
-                Map<?, ?> message = (Map<?, ?>) update.get("message");
-                if (message == null) continue;
-
-                String text = (String) message.get("text");
-                if (text == null || !text.startsWith("/start")) continue;
-
-                Map<?, ?> from = (Map<?, ?>) message.get("from");
-                Map<?, ?> chat = (Map<?, ?>) message.get("chat");
-                if (from == null || chat == null) continue;
-
-                long chatId = ((Number) chat.get("id")).longValue();
-                String username = (String) from.get("username");
-
-                handleStart(chatId, username);
+            for (var update : transport.updates(properties.getBotToken(), lastUpdateId.get())) {
+                lastUpdateId.updateAndGet(current -> Math.max(current, update.id() + 1));
+                Optional.ofNullable(update.start()).ifPresent(start -> handleStart(start.chatId(), start.username()));
             }
         } catch (Exception e) {
             log.debug("Telegram poll error: {}", e.getMessage());
@@ -115,14 +80,7 @@ public class TelegramBotPoller {
 
     private void sendReply(long chatId, String text) {
         try {
-            String url = String.format(SEND_URL, properties.getBotToken());
-            Map<String, Object> body = new HashMap<>();
-            body.put("chat_id", chatId);
-            body.put("text", text);
-            body.put("parse_mode", "HTML");
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            restTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class);
+            transport.reply(properties.getBotToken(), chatId, text);
         } catch (Exception e) {
             log.error("Ошибка при отправке ответа боту в chat_id={}: {}", chatId, e.getMessage());
         }

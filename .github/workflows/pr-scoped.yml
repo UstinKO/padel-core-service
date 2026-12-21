@@ -1,0 +1,47 @@
+name: PR Scoped
+
+on:
+  pull_request:
+    branches-ignore: [master, realese-2026.12.14]
+    types: [opened, reopened, synchronize, edited]
+
+concurrency:
+  group: pr-scoped-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  scoped:
+    uses: ./.github/workflows/ci-scoped.yml
+    with:
+      ref: ${{ github.sha }}
+      base_ref: ${{ github.event.pull_request.base.sha }}
+      head_ref: ${{ github.event.pull_request.head.sha }}
+
+  release-package-qa:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.body, 'Release-Package-QA: verify')
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    needs: scoped
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: ci-scoped-v1 ${{ needs.scoped.outputs.revision }} ${{ needs.scoped.outputs.base }}
+        env:
+          RESULT: ${{ needs.scoped.result }}
+          REVISION: ${{ needs.scoped.outputs.revision }}
+          BASE: ${{ needs.scoped.outputs.base }}
+          EXPECTED_REVISION: ${{ github.sha }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$RESULT" == success && "$REVISION" == "$EXPECTED_REVISION" && "$BASE" == "$EXPECTED_BASE" ]]

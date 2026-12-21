@@ -4,6 +4,8 @@ import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.CancellationHistory.Candidate;
+import com.padle.core.application.registration.PairMembershipCommand;
+import com.padle.core.application.registration.PairRegistrationCommand;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairProposalResponses;
 import com.padle.core.application.registration.TournamentRegistrations;
@@ -13,7 +15,7 @@ import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import org.mapstruct.factory.Mappers;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
-import com.padle.core.padelcoreservice.dto.ReserveCancelPreviewDto;
+import com.padle.core.web.registration.ReserveActions.Preview;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
@@ -29,7 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import java.util.List;
 import org.mockito.Mock;
@@ -78,12 +79,16 @@ class DoubleTournamentRegistrationReserveTest {
 
     private static final PlayerProfileMapper PROFILES = Mappers.getMapper(PlayerProfileMapper.class);
 
-    @InjectMocks private DoubleTournamentRegistrationService service;
+    private DoubleTournamentRegistrationService service;
 
     private PlayerPadel player;
 
     @BeforeEach
     void setUp() {
+        var command = new PairRegistrationCommand(tournaments, registrations, pairs, proposalResponses);
+        service = new DoubleTournamentRegistrationService(cancellations, players, contacts, pairs, registrations,
+                command, new PairMembershipCommand(pairs), registrationMapper, notificationService, emailService, tournaments, pairTerms,
+                participationRequests, proposalResponses, null, messageSource, tournamentService, clubReads, null);
         player = PlayerPadel.builder()
                 .id(PLAYER_ID)
                 .email("player@example.com")
@@ -311,7 +316,7 @@ class DoubleTournamentRegistrationReserveTest {
                 .status(RegistrationStatus.WAITLIST).isActive(true).partnerActionToken("PAT_X").build();
         when(pairs.byReserveLink("PAT_X")).thenReturn(Optional.of(reg));
 
-        ReserveCancelPreviewDto preview = service.previewReserveCancellation("PAT_X");
+        Preview preview = service.previewReserveCancellation("PAT_X");
 
         assertThat(preview.tournamentName()).isEqualTo("Torneo de prueba");
     }

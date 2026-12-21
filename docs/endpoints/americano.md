@@ -1,5 +1,7 @@
 # API: Americano — `/api/tournaments/americano`
 
+Прикладные команды `AmericanoRoundCommands`, `RoundRobinMatchCommands` и `TeamPlayoffMatchCommands` ведут запись раундов, результатов, очереди и мест через существующие порты. Действующие HTTP-адаптеры и фасады bootstrap связывают проверку прав, версии истории, транзакции и подписки STOMP. [Граница и критерии #1929](../../specs/features/LFPT-1929-americano-conduct-commands.md)
+
 **Контроллер:** `AmericanoApiController`  
 **Назначение:** Управление турнирами формата Americano и Team Americano: регистрация, инициализация, раунды, матчи, рейтинг, завершение.
 
@@ -368,7 +370,7 @@ RU/ES/EN и ширинах 320/390/1440; это проверка компоне�
 
 ## История проведения
 
-Индивидуальный и парный Americano и Team Playoff используют общий журнал проведения по адресу `/admin/tournaments/{tournamentId}/conduct-history`. Снимки фиксируются в транзакции изменения и содержат расписание, очередь, корты, результаты, начисления и связи сетки. Снимок перед пересборкой позволяет вернуть старую сетку без повторного посева. Для изменения результата, от которого зависит сетка, координатор может выбрать в истории версию до формирования зависимого этапа.
+Индивидуальный и парный Americano и Team Playoff используют общий журнал проведения по адресу `/admin/tournaments/{tournamentId}/conduct-history`. Страницу и запрос восстановления обслуживает `TournamentConductHistoryController` в `padel-web`. Снимки фиксируются в транзакции изменения и содержат расписание, очередь, корты, результаты, начисления и связи сетки. Снимок перед пересборкой позволяет вернуть старую сетку без повторного посева. Для изменения результата, от которого зависит сетка, координатор может выбрать в истории версию до формирования зависимого этапа.
 
 Восстановление добавляет версию и предварительную контрольную точку. Регистрации и платежи не откатываются. При расхождении регистраций восстановление блокируется, при отличии игрового состава перед подтверждением появляется предупреждение.
 
@@ -382,7 +384,7 @@ RU/ES/EN и ширинах 320/390/1440; это проверка компоне�
 
 Публичный рейтинг отдаёт `matchPoints` и `additionalPoints` с суммой и разбивкой по этапам. Итог равен очкам за матчи и ручной сумме. При сортировке по победам победы остаются первым критерием.
 
-Координатор управляет записями по `/admin/tournaments/{tournamentId}/additional-points`. Для завершённого турнира используется `/admin/tournaments/{tournamentId}/finished-results/additional-points`. `GET` отдаёт форму и журнал. `POST` создаёт запись, `POST /admin/tournaments/{tournamentId}/additional-points/{id}` меняет её. `POST /admin/tournaments/{tournamentId}/additional-points/{id}/cancel` отменяет запись. Для записи требуются ключ `Idempotency-Key`, версия `expectedConductVersion` и проверка прав на турнир.
+Координатор управляет записями по `/admin/tournaments/{tournamentId}/additional-points`. Для завершённого турнира используется `/admin/tournaments/{tournamentId}/finished-results/additional-points`. `AdditionalPointsController` в `padel-web` отдаёт форму и журнал через `GET`. `POST` создаёт запись, `POST /admin/tournaments/{tournamentId}/additional-points/{id}` меняет её. `POST /admin/tournaments/{tournamentId}/additional-points/{id}/cancel` отменяет запись. Для записи требуются ключ `Idempotency-Key`, версия `expectedConductVersion` и проверка прав на турнир.
 
 
 ## LFPT-0903: публичный live snapshot UI v2
@@ -429,6 +431,8 @@ RU/ES/EN и ширинах 320/390/1440; это проверка компоне�
 
 GET `/api/public/events/{eventId}/playoff-opponents` и GET `/api/admin/tournaments/{eventId}/playoff-opponents` сохраняют прежний допуск. `matches` содержит публичные данные всех матчей плей-офф и счёт; `transitions` — связи до финала; `direct` — фактические или предварительные места прямого прохода. Исторический переход выводится только по однозначному ID победителя и слоту соседнего этапа. Чтение не сохраняет назначения. [Правила](../../specs/features/LFPT-1740-playoff-bracket-links.md).
 
+Источники берутся из двух упорядоченных выборок за одну читающую транзакцию. `TeamPlayoffReads.opponentFacts` передаёт номера команд, публичные имена, счёт и связи матчей. Снимок сохраняет различие между предварительным расчётом и подтверждённым победителем завершённого матча.
+
 Интерфейс связей использует `playoff-bracket.js` в публичной схеме и административном обзоре. Порядок — по переходам, кеш позиций не зависит от корта и счёта. До 768 px отображается плотный список выбранного этапа с переключателями; выбор хранится в sessionStorage, связанные матчи открывают нужный этап. Экспорт включает все этапы. Реальные формы остаются в пульте; переход к ним не отправляет результат. Сохранение масштаба/панорамирования, выбранного этапа и черновика проверяет расширенный PlayoffOpponentBrowserTest. [Отображение](../../specs/features/LFPT-1741-playoff-bracket-layout.md).
 
 
@@ -438,6 +442,7 @@ GET `/api/public/events/{eventId}/playoff-opponents` и GET `/api/admin/tourname
 
 ### Телевизионный просмотр Team Playoff
 
+- Маршруты TV и модель снимка принадлежат `padel-web`. Bootstrap реализует порт `Television` и собирает снимок в одной транзакции.
 - `GET /api/public/events/{eventId}/television` — согласованный публичный снимок `TelevisionSnapshot`: `live`, `category`, `gender`, `courts`, `bracket`, `pollSeconds=10`. `live.queue` содержит только встречи с двумя определёнными командами и `pairingConfirmed=true`; прежний live API не меняется. `Cache-Control: no-store`; read-only REPEATABLE_READ. Контактов/оплат/служебных комментариев нет.
 - `GET /tournaments/team-playoff/{eventId}/tv` — вход в TV выбранного события, без авторизации для публично читаемого мероприятия. До установки UI возвращает обычную страницу результатов.
 - Доступ — прежний `PublicLiveAccess`: SOLO_POR_ENLACE читается по прямому адресу; черновик/неактивное событие 404, неверный ID 422, неподдерживаемое проведение 409. POST не поддерживается. Существующие live API и подсчёт не меняются.

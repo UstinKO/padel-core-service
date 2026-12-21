@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.padle.core.application.identity.PlayerContacts.ContactUpdate;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
@@ -47,7 +48,8 @@ public class PlayerContactController {
             return contactError(401, "SIGN_IN_REQUIRED", "");
         }
         try {
-            var contact = contacts.update(player.orElseThrow().id(), request.telefono(), request.phoneCountry(), request.telegramUsername());
+            var input = new ContactUpdate(request.telefono(), request.phoneCountry(), request.telegramUsername());
+            var contact = contacts.update(player.orElseThrow().id(), input);
             return ResponseEntity.ok(new ContactResponse(true, "", "", message("SAVED"),
                     contact.telefono(), contact.telegramUsername()));
         } catch (ContactValidationException e) {

@@ -16,13 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ссылки на страницы сайта в email-письмах должны формироваться из {@code app.base-url}
- * (см. {@code EmailService.createEmailContext} и переменные вида {@code tournamentUrl}/{@code eventUrl}),
+ * (см. {@code SmtpEmailDelivery.render} и переменные вида {@code tournamentUrl}/{@code eventUrl}),
  * а не хардкодиться прямо в шаблоне — иначе при смене домена нужно вручную править каждое письмо.
  * Чистый unit-тест без Spring-контекста — читает .html-файлы с диска.
  */
 class EmailTemplateLinksTest {
 
-    private static final Path TEMPLATES_DIR = Path.of("src/main/resources/templates/email");
+    private static final Path TEMPLATES_DIR = Path.of("padel-integrations/src/main/resources/templates/email");
     private static final Pattern HREF_ATTRIBUTE = Pattern.compile("href\\s*=\\s*\"([^\"]*)\"");
     // единственные домены, которые можно прописывать в шаблоне напрямую — соцсети, не наш сайт
     private static final Set<String> ALLOWED_LITERAL_HOSTS = Set.of("instagram.com", "facebook.com", "twitter.com");

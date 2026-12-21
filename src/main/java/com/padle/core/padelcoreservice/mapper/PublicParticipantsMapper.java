@@ -16,6 +16,9 @@ import java.util.List;
 public class PublicParticipantsMapper {
     public PublicTournamentDto.Participants map(TournamentDto tournament,
                                                  List<TournamentRegistrationDto> registrations) {
+        if (Boolean.FALSE.equals(tournament.getMostrarParticipantes())) {
+            return new PublicTournamentDto.Participants(List.of(), List.of());
+        }
         boolean doubles = tournament.getModalidad() == Modalidad.DOBLES;
         boolean teamPlayoff = tournament.getTipo() == TournamentType.AMERICANO_TEAMS
                 || (tournament.getTipo() == TournamentType.AMERICANO && doubles);

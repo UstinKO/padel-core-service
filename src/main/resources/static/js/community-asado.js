@@ -52,17 +52,34 @@
         }
     }
 
+    function portionCounts() {
+        return {
+            small: Number(document.querySelector('#asado-small').value),
+            standard: Number(document.querySelector('#asado-standard').value)
+        };
+    }
+
     function updatePrice() {
-        const people = Number(document.querySelector('#asado-people').value);
-        document.querySelector('#asado-total').textContent = Number.isInteger(people) && people > 0 && settings
-            ? money(people * Number(current?.unitPrice ?? settings.unitPrice)) : '—';
+        const { small, standard } = portionCounts();
+        const valid = Number.isInteger(small) && Number.isInteger(standard) && small >= 0 && standard >= 0
+            && small + standard > 0 && small + standard <= 2147483647;
+        document.querySelector('#asado-small').setCustomValidity(valid ? '' : text('portions.required'));
+        const total = settings ? small * Number(current?.unitPrice ?? settings.unitPrice)
+            + standard * Number(current?.standardUnitPrice ?? settings.standardUnitPrice) : NaN;
+        document.querySelector('#asado-total').textContent = valid && Number.isFinite(total) ? money(total) : '—';
     }
 
     function ownOverview(data) {
+        if (!(Number(data.settings.standardUnitPrice) > 0) || !(Number(data.settings.unitPrice) > 0)) {
+            throw new Error(text('failed'));
+        }
         settings = data.settings;
         current = data.signup;
         document.querySelector('#asado-telegram').value = current?.telegram || app.dataset.profileTelegram || '';
-        document.querySelector('#asado-people').value = current?.people || 1;
+        document.querySelector('#asado-small').value = current?.smallPortions ?? current?.people ?? 1;
+        document.querySelector('#asado-standard').value = current?.standardPortions ?? 0;
+        document.querySelector('#asado-small-price').textContent = money(current?.unitPrice ?? settings.unitPrice);
+        document.querySelector('#asado-standard-price').textContent = money(current?.standardUnitPrice ?? settings.standardUnitPrice);
         document.querySelector('#asado-method').value = current?.paymentMethod || '';
         document.querySelector('#asado-save').textContent = text(current?.active ? 'update' : 'signup');
         document.querySelector('#asado-cancel').hidden = !current?.active;
@@ -71,7 +88,8 @@
         summary.replaceChildren(); summary.hidden = !current;
         if (current) {
             summary.append(node('strong', text(current.active ? 'active' : 'cancelled')));
-            summary.append(node('p', text('people.short') + ': ' + current.people + ' · ' + current.telegram));
+            summary.append(node('p', text('portions.small') + ': ' + (current.smallPortions ?? current.people)
+                + ' · ' + text('portions.standard') + ': ' + (current.standardPortions ?? 0) + ' · ' + current.telegram));
             for (const key of ['total', 'received', 'outstanding', 'overpaid']) {
                 summary.append(node('p', text(key) + ': ' + money(key === 'received' ? current.amountPaid : current[key])));
             }
@@ -82,21 +100,22 @@
     function register(data) {
         const totals = document.querySelector('#asado-totals');
         totals.replaceChildren();
-        for (const [key, value] of [['people.short', data.totals.people], ['total', money(data.totals.total)],
+        for (const [key, value] of [['portions.small', data.totals.smallPortions], ['portions.standard', data.totals.standardPortions],
+            ['weight', (data.totals.meatGrams / 1000).toLocaleString(locale)], ['total', money(data.totals.total)],
             ['received', money(data.totals.received)], ['outstanding', money(data.totals.outstanding)], ['overpaid', money(data.totals.overpaid)]]) {
             const metric = node('div', undefined, 'asado-metric');
             metric.append(node('span', text(key)), node('b', value)); totals.append(metric);
         }
         const body = document.querySelector('#asado-register'); body.replaceChildren();
         if (!data.signups.length) {
-            const row = node('tr'); const cell = node('td', text('admin.empty')); cell.colSpan = 9; row.append(cell); body.append(row);
+            const row = node('tr'); const cell = node('td', text('admin.empty')); cell.colSpan = 10; row.append(cell); body.append(row);
         }
         for (const signup of data.signups) {
             const row = node('tr', undefined, signup.active ? '' : 'asado-cancelled');
             const name = node('td', signup.name); name.append(node('small', text(signup.active ? 'admin.active' : 'cancelled'))); row.append(name);
             const contact = node('td'); const link = node('a', signup.telegram);
             link.href = signup.telegramUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; contact.append(link); row.append(contact);
-            for (const value of [signup.people, text(signup.paymentMethod === 'TRANSFER' ? 'method.transfer' : 'method.onsite'),
+            for (const value of [signup.smallPortions ?? signup.people, signup.standardPortions ?? 0, text(signup.paymentMethod === 'TRANSFER' ? 'method.transfer' : 'method.onsite'),
                 money(signup.total), money(signup.amountPaid), money(signup.outstanding), money(signup.overpaid)]) row.append(node('td', value));
             const cell = node('td'); const payment = node('form');
             const label = node('label', text('received') + ' · ' + signup.name, 'sr-only');
@@ -133,12 +152,15 @@
     }
 
     if (form) {
-        document.querySelector('#asado-people').addEventListener('input', updatePrice);
+        for (const id of ['#asado-small', '#asado-standard']) {
+            document.querySelector(id).addEventListener('input', updatePrice);
+        }
         form.addEventListener('submit', event => {
-            event.preventDefault(); if (busy || !form.reportValidity()) return;
+            event.preventDefault(); updatePrice(); if (busy || !form.reportValidity()) return;
             void mutate(() => api('/api/players/me/asado', 'PUT', {
                 telegram: document.querySelector('#asado-telegram').value.trim(),
-                people: Number(document.querySelector('#asado-people').value),
+                smallPortions: portionCounts().small,
+                standardPortions: portionCounts().standard,
                 paymentMethod: document.querySelector('#asado-method').value,
                 version: current?.version || 0
             }));

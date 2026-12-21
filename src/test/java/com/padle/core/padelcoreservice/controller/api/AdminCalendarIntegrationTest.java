@@ -169,7 +169,9 @@ class AdminCalendarIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.events.length()").value(0L))
             .andExpect(jsonPath("$.periodCount").value(0)).andExpect(jsonPath("$.clubs.length()").value(0L));
         mvc.perform(get("/api/admin/events/calendar").param("month", "2040-13").with(user(clubOwner)))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.code").value("INVALID_CALENDAR_MONTH"));
         mvc.perform(get("/api/admin/events/calendar")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/events/calendar").with(user("player").roles("PLAYER")))
             .andExpect(status().isForbidden());

@@ -5,8 +5,8 @@ import com.padle.core.application.identity.PlayerDirectory;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.padelcoreservice.dto.SoloRoster.PlayerInput;
-import com.padle.core.padelcoreservice.exception.SoloRosterException;
+import com.padle.core.application.registration.SoloRoster.PlayerInput;
+import com.padle.core.application.registration.SoloRosterException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

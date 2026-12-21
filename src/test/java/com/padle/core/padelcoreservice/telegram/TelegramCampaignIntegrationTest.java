@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.integrations.telegram.TelegramCampaignWorker;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
 import com.padle.core.application.receipts.ReceiptData;
 import com.padle.core.application.telegram.TelegramCampaignStore;
 import com.padle.core.application.telegram.TelegramCampaignStore.Dispatch;
@@ -24,15 +27,14 @@ import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.padelcoreservice.telegram.CampaignModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramAudienceModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Result;
+import com.padle.core.web.telegram.CampaignModels.*;
+import com.padle.core.web.telegram.TelegramAudienceModels.*;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import com.padle.core.padelcoreservice.receipts.ReceiptProperties;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.receipts.ReceiptIntake;
-import com.padle.core.padelcoreservice.receipts.ReceiptModels;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -73,6 +75,7 @@ class TelegramCampaignIntegrationTest {
     @Autowired TelegramCampaignStore store;
     @Autowired TelegramCampaignWorker worker;
     @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramDeliveryStore deliveries;
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
     @Autowired TournamentRepository events;
@@ -282,7 +285,8 @@ class TelegramCampaignIntegrationTest {
             var one=futures.get(0).get().orElseThrow(); var two=futures.get(1).get().orElseThrow();
             assertThat(List.of(one, two)).extracting(Dispatch::playerId).containsExactlyInAnyOrder(a.getId(), b.getId());
             assertThat(List.of(one, two)).extracting(Dispatch::attempt).containsExactly(1, 1);
-            connections.claim(one.key(),null,null,8_100_000_000L+one.playerId()); connections.finish(one.key(),new Result("SENT",44L));
+            deliveries.claim(one.key(), null, null, 8_100_000_000L + one.playerId());
+            deliveries.finish(one.key(), new PlayerTelegramDeliveryStore.Outcome("SENT", 44L));
             jdbc.update("UPDATE telegram_campaign_recipients SET updated_at=CURRENT_TIMESTAMP-INTERVAL '3 minutes' WHERE campaign_id=?",draft.campaignId());
             store.recover(); worker.tick();
             assertThat(campaigns.get(admin,draft.campaignId()).recipients()).extracting(Recipient::state).containsExactlyInAnyOrder("SENT","UNKNOWN");

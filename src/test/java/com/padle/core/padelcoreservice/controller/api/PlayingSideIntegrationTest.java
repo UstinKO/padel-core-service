@@ -49,6 +49,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.time.temporal.ChronoUnit;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.oauthPrincipal;
@@ -61,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties={"recaptcha.enabled=false", "app.security.whitelisted-ips=127.0.0.1", "app.auth.google-enabled=false"})
 @AutoConfigureMockMvc
+@Import(LegacyTournamentRegistrationMapper.class)
 @Transactional
 class PlayingSideIntegrationTest {
     @Autowired MockMvc mvc;
@@ -234,13 +236,14 @@ class PlayingSideIntegrationTest {
                 .contactoOrganizador("fixture@example.test").mostrarNivel(false).isActive(true).build());
     }
 
-    @Test void rosterRequiresOwnershipAndOmitsContactData() throws Exception {
+    @Test void organizerReadsRequireOwnershipAndOmitContactData() throws Exception {
         var event = event(); var p = player(false, PlayingSide.LEFT);
-        registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(p)
+        var registration = registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(p)
                 .status(RegistrationStatus.SOLO_SEARCH).isActive(true).build());
         var own = Owner.builder().id(987L).email("club@example.test").role(OwnerRole.CLUB_ADMIN).build();
         String url = "/api/admin/events/"+event.getId()+"/participant-preferences";
         mvc.perform(get(url).with(user(own))).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$[0].playingSide").value("LEFT"))
                 .andExpect(jsonPath("$[0].email").doesNotExist()).andExpect(jsonPath("$[0].telefono").doesNotExist());
         var other = Owner.builder().id(988L).email("other@example.test").role(OwnerRole.CLUB_ADMIN).build();
@@ -248,6 +251,16 @@ class PlayingSideIntegrationTest {
         mvc.perform(get(url).with(playerUser(p))).andExpect(status().isForbidden());
         var root = Owner.builder().id(999L).email("root@example.test").role(OwnerRole.SUPER_ADMIN).build();
         mvc.perform(get(url).with(user(root))).andExpect(status().isOk());
+
+        String participation = "/api/admin/tournaments/" + event.getId() + "/participation";
+        mvc.perform(get(participation).with(user(own))).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].registrationId").value(registration.getId()))
+                .andExpect(jsonPath("$[0].playerId").value(p.getId()))
+                .andExpect(jsonPath("$[0].participationStatus").value("NOT_REQUIRED"))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+        mvc.perform(get(participation).with(user(other))).andExpect(status().isForbidden());
+        mvc.perform(get(participation).with(playerUser(p))).andExpect(status().isForbidden());
     }
 
     @Test void publicPartnerSearchRespectsEventVisibility() {

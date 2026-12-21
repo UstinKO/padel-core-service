@@ -76,6 +76,7 @@ app:
     asado:
       tournament-id: 226
       unit-price: 20000.00
+      standard-unit-price: 33000.00
       registration-open: ${APP_COMMUNITY_ASADO_REGISTRATION_OPEN:true}
   participation:
     response-email:

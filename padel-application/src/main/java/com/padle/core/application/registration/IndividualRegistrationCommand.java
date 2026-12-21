@@ -41,5 +41,24 @@ public class IndividualRegistrationCommand {
         return registrations.promote(registrationId, registrations.confirmedCount(tournamentId) + 1);
     }
 
+    public boolean moveToWaitlist(TournamentCard event, View row) {
+        if (registrations.confirmedCount(event.id()) <= 4) {
+            return false;
+        }
+        registrations.place(row.id(), Placement.waiting(registrations.nextWaitlistPosition(event.id())));
+        registrations.reorderMain(event.id());
+        return true;
+    }
+
+    public void moveToMain(TournamentCard event, View row) {
+        int position = registrations.confirmedCount(event.id()) + 1;
+        if (position > event.fields().cupoMax()) {
+            registrations.setCapacity(event.id(), position);
+        }
+        registrations.place(row.id(), Placement.confirmed(position));
+        registrations.reorderMain(event.id());
+        registrations.reorderWaitlist(event.id());
+    }
+
     public record Enrollment(View registration, Placement placement) {}
 }

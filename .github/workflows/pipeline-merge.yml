@@ -2,7 +2,7 @@ name: Pipeline Merge
 
 on:
   workflow_run:
-    workflows: ["PR Check", "Pipeline PR Labels"]
+    workflows: ["PR Check", "PR Scoped", "Pipeline PR Labels"]
     types: [completed]
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -40,6 +40,8 @@ jobs:
       base_sha: ${{ steps.pick.outputs.base_sha }}
       base: ${{ steps.pick.outputs.base }}
       verify_ref: ${{ steps.pick.outputs.verify_ref }}
+      scoped: ${{ steps.pick.outputs.scoped }}
+      restacked: ${{ steps.pick.outputs.restacked }}
       dry: ${{ steps.pick.outputs.dry }}
     steps:
       # Полный клон из основной ветки: скрипт выбора всегда из основной ветки, история нужна для перестройки стека.
@@ -58,10 +60,10 @@ jobs:
           echo "dry=${DRY_RUN}" >> "$GITHUB_OUTPUT"
           .github/bin/pipeline-select.sh
 
-  # Тот же build, что в PR Check, но на актуальной ревизии релизной ветки.
+  # Для старых веток сохраняем полный путь, для новых — проверку выбранного профиля.
   verify:
     needs: select
-    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' }}
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' && needs.select.outputs.scoped == 'false' }}
     permissions:
       contents: read
       actions: read
@@ -72,8 +74,22 @@ jobs:
       ref: ${{ needs.select.outputs.verify_ref }}
       merge_pr: ${{ fromJSON(needs.select.outputs.pr) }}
 
+  verify-scoped:
+    needs: select
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' && needs.select.outputs.scoped == 'true' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-scoped.yml
+    with:
+      ref: ${{ needs.select.outputs.verify_ref }}
+      base_ref: ${{ needs.select.outputs.base_sha }}
+      head_ref: ${{ needs.select.outputs.head_sha }}
+      restacked: ${{ needs.select.outputs.restacked == 'true' }}
+      merge_pr: ${{ fromJSON(needs.select.outputs.pr) }}
+
   merge:
-    needs: [select, verify]
+    needs: [select, verify, verify-scoped]
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.pr != '' && needs.select.outputs.dry != 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -99,12 +115,15 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           VERIFIED: ${{ needs.select.outputs.verify_ref }}
           VERIFY: ${{ needs.verify.result }}
+          VERIFY_SCOPED: ${{ needs.verify-scoped.result }}
+          SCOPED: ${{ needs.select.outputs.scoped }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           next() { gh workflow run pipeline-merge.yml --ref "$DEFAULT_BRANCH"; }
 
-          if [ "$VERIFY" != "success" ]; then
+          if [[ "$SCOPED/$VERIFY/$VERIFY_SCOPED" != 'true/skipped/success'
+             && "$SCOPED/$VERIFY/$VERIFY_SCOPED" != 'false/success/skipped' ]]; then
             gh pr edit "$PR" --add-label pipeline:conflict
             gh pr comment "$PR" --body "🤖 pipeline-merge: build на актуальной базе (\`refs/pull/${PR}/merge\`) не прошёл — ${RUN_URL}. Автомерж для этого PR остановлен (метка \`pipeline:conflict\`)."
             next

@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.service.marketing;
 
 import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
 import com.padle.core.application.marketing.QrCounters;
+import com.padle.core.web.marketing.QrRequestPolicy;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 

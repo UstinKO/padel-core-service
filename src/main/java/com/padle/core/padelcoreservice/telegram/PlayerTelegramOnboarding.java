@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.telegram.PlayerTelegramRequests.Request;
 import com.padle.core.application.identity.PlayerProfiles;

@@ -16,6 +16,12 @@ public interface ClassicMatches {
 
     Optional<ClassicMatchData> findByPosition(Long tournamentId, int round, int matchNumber);
 
+    default Optional<ClassicMatchData> findNextMatch(ClassicMatchData match) {
+        int nextRound = match.ronda() + 1;
+        int nextMatchNumber = (int) Math.ceil(match.partidoNumero() / 2.0);
+        return findByPosition(match.tournamentId(), nextRound, nextMatchNumber);
+    }
+
     Optional<ClassicMatchData> findById(Long matchId);
 
     List<ClassicMatchData> findByStatus(MatchStatus status);

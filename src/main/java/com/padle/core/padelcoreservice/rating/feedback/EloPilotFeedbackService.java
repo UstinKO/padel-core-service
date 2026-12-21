@@ -4,11 +4,9 @@ import com.padle.core.application.elo.EloPilotFeedback;
 import com.padle.core.application.elo.EloPilotFeedback.MailStatus;
 import com.padle.core.application.elo.EloPilotFeedback.Source;
 import com.padle.core.application.elo.EloPilotFeedback.Topic;
+import com.padle.core.application.notification.EmailDelivery;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -17,19 +15,16 @@ import java.util.UUID;
 @Service
 public class EloPilotFeedbackService {
     private final EloPilotFeedback repository;
-    private final JavaMailSender mailSender;
+    private final EmailDelivery delivery;
     private final String recipient;
-    private final String sender;
     private final String inboxUrl;
 
-    public EloPilotFeedbackService(EloPilotFeedback repository, JavaMailSender mailSender,
+    public EloPilotFeedbackService(EloPilotFeedback repository, EmailDelivery delivery,
                                    @Value("${app.rating.pilot.feedback-recipient:${app.admin-email}}") String recipient,
-                                   @Value("${app.email.from}") String sender,
                                    @Value("${app.base-url}") String baseUrl) {
         this.repository = repository;
-        this.mailSender = mailSender;
+        this.delivery = delivery;
         this.recipient = recipient;
-        this.sender = sender;
         this.inboxUrl = baseUrl.replaceFirst("/+$", "") + "/admin/rating-feedback";
     }
 
@@ -40,17 +35,14 @@ public class EloPilotFeedbackService {
     }
 
     private void notifyAdmin(long id) {
-        var mail = new SimpleMailMessage();
-        mail.setFrom(sender);
-        mail.setTo(recipient);
-        mail.setSubject("1-Padel — новый отзыв о рейтинге №" + id);
-        mail.setText("Новый отзыв сохранён в админке 1-Padel.\n\n" + inboxUrl + "#" + id);
         MailStatus status = MailStatus.SENT;
         try {
-            mailSender.send(mail);
-        } catch (MailException | IllegalArgumentException exception) {
+            delivery.sendText(recipient, "1-Padel — новый отзыв о рейтинге №" + id,
+                    "Новый отзыв сохранён в админке 1-Padel.\n\n" + inboxUrl + "#" + id);
+        } catch (EmailDelivery.Failure exception) {
             status = MailStatus.FAILED;
-            log.warn("Не отправлено уведомление об отзыве Elo №{}: {}", id, exception.getClass().getSimpleName());
+            log.warn("Не отправлено уведомление об отзыве Elo №{}: {}", id,
+                    exception.getCause().getClass().getSimpleName());
         }
         repository.markMail(id, status);
     }

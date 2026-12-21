@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.dto.americano.PlayoffOpponentSources;
+import com.padle.core.web.live.PlayoffOpponentSources;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.PublicLiveAccess;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;

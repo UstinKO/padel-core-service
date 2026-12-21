@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.api;
 
-import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.web.community.AsadoPageAccess.Event;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -47,8 +47,7 @@ class AsadoTemplateTest {
             context.setVariable("asadoAdmin", admin);
             context.setVariable("playerName", "<script>unsafe</script>");
             context.setVariable("telegram", "@fixture_user");
-            context.setVariable("event", TournamentDto.builder().id(226L).clubNombre("15Cero Villa Crespo")
-                    .fechaInicio(LocalDate.of(2026, 12, 27)).build());
+            context.setVariable("event", new Event(226L, LocalDate.of(2026, 12, 27), "15Cero Villa Crespo"));
             var html = engine.process("community/asado", context);
             assertThat(html).contains(label, "community-asado.js", "csrf.js", "noindex,nofollow");
             assertThat(html).doesNotContain("??asado", "th:attr=", "<script>unsafe</script>", "googleapis.com", "cdnjs.cloudflare.com");
@@ -56,7 +55,7 @@ class AsadoTemplateTest {
                 assertThat(html).contains("id=\"asado-register\"").doesNotContain("id=\"asado-form\"");
             } else {
                 assertThat(html).containsPattern("<input[^>]*id=\"asado-telegram\"[^>]*required")
-                        .contains("name=\"people\"", "&lt;script&gt;unsafe&lt;/script&gt;")
+                        .contains("name=\"smallPortions\"", "name=\"standardPortions\"", "&lt;script&gt;unsafe&lt;/script&gt;")
                         .doesNotContain("id=\"asado-register\"");
             }
             var output = Path.of("target/asado-ui-qa"); Files.createDirectories(output);

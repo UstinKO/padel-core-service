@@ -14,7 +14,7 @@ const links = (nodes: Node[]): string[] =>
 describe('approved legal copy', () => {
   for (const page of ['terminos', 'privacidad', 'cookies'] as const) {
     const source = readFileSync(
-      resolve(process.cwd(), `../src/main/resources/templates/legal/${page}.html`),
+      resolve(process.cwd(), `../padel-web/src/main/resources/templates/legal/${page}.html`),
       'utf8',
     );
     const document = new DOMParser().parseFromString(source, 'text/html');

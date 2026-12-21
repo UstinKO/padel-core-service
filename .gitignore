@@ -20,6 +20,7 @@ logs/
 
 # Build
 target/
+/.maven-ci/
 build/
 frontend/node_modules/
 frontend/playwright-report/

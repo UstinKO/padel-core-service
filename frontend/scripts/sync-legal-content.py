@@ -49,7 +49,7 @@ def main():
     content = {}
     for page in ("terminos", "privacidad", "cookies"):
         parser = LegalCases()
-        source = root / "src/main/resources/templates/legal" / f"{page}.html"
+        source = root / "padel-web/src/main/resources/templates/legal" / f"{page}.html"
         parser.feed(source.read_text(encoding="utf-8"))
         if set(parser.content) != {"es", "ru", "en"}:
             raise ValueError(f"Не найдены все языки юридической страницы {page}")

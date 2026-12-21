@@ -39,7 +39,8 @@ public class PublicEventService implements PublicEvent {
             throw new PublicDiscoveryException("EVENT_NOT_FOUND");
         }
         var event = PublicTournamentDto.withParticipants(tournamentMapper.toPublicDto(source, baseUrl),
-                participantsMapper.map(source, tournaments.getActiveRegistrationsByTournament(id)));
+                participantsMapper.map(source, tournaments.getActiveRegistrationsByTournament(id)),
+                !Boolean.FALSE.equals(source.getMostrarParticipantes()));
         var state = states.state(source);
         var actions = new ArrayList<Action>();
         if (event.registrationOpen() && state.phase() == Phase.NOT_STARTED) {

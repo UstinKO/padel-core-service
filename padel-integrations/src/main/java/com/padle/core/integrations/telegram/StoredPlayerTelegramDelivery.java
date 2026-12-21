@@ -1,0 +1,67 @@
+package com.padle.core.integrations.telegram;
+
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Entity;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.locks.LockSupport;
+
+public class StoredPlayerTelegramDelivery implements PlayerTelegramDelivery {
+    private final PlayerTelegramDeliveryStore store;
+    private final PlayerTelegramConnections connections;
+    private final PlayerTelegramApi api;
+    private final Access access;
+    private final Map<Long, Long> lastSent = new HashMap<>();
+    private long nextSend;
+
+    public StoredPlayerTelegramDelivery(PlayerTelegramDeliveryStore store, PlayerTelegramConnections connections,
+                                        PlayerTelegramApi api, Access access) {
+        this.store = store;
+        this.connections = connections;
+        this.api = api;
+        this.access = access;
+    }
+
+    @Override
+    public void sendOnce(String key, Long tournamentId, Long registrationId,
+                         long chatId, String text, List<List<Button>> buttons) {
+        sendOnce(key, tournamentId, registrationId, chatId, text, buttons, List.of());
+    }
+
+    @Override
+    public void sendOnce(String key, Long tournamentId, Long registrationId,
+                         long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
+        if (!api.available() || (access.pilot() && connections.byUser(chatId)
+                .filter(c -> access.allowsPlayer(c.playerId())).isEmpty())
+                || (tournamentId != null && !access.allowsEvent(tournamentId))
+                || !store.claim(key, tournamentId, registrationId, chatId)) {
+            return;
+        }
+        var result = pacedSend(chatId, text, buttons, entities);
+        store.finish(key, new PlayerTelegramDeliveryStore.Outcome(result.state(), result.messageId()));
+        if (result.state().equals("BLOCKED")) {
+            connections.byUser(chatId).ifPresent(connection -> connections.disconnect(connection.playerId()));
+        }
+    }
+
+    private synchronized Result pacedSend(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
+        long now = System.nanoTime();
+        long due = Math.max(nextSend, lastSent.getOrDefault(chatId, now - 1_000_000_000L) + 1_000_000_000L);
+        while (due > System.nanoTime() && !Thread.currentThread().isInterrupted()) {
+            LockSupport.parkNanos(due - System.nanoTime());
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            return new Result("UNKNOWN", null);
+        }
+        nextSend = System.nanoTime() + 100_000_000L;
+        lastSent.put(chatId, System.nanoTime());
+        lastSent.entrySet().removeIf(entry -> entry.getValue() < System.nanoTime() - 60_000_000_000L);
+        return entities.isEmpty() ? api.send(chatId, text, buttons) : api.send(chatId, text, buttons, entities);
+    }
+}

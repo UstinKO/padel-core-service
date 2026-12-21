@@ -1,6 +1,10 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import org.junit.jupiter.api.Test;
 import java.util.List;
@@ -13,9 +17,10 @@ class PlayerTelegramDeliveryTest {
                 true, "OnePadelTestBot", false, 24, 3, null, null, false, "fixture-token", false, null, null));
     }
     @Test void uncertainDeliveryIsRecordedAndDoesNotAutomaticallyRetry() {
-        var store = mock(PlayerTelegramStore.class);
+        var store = mock(PlayerTelegramDeliveryStore.class);
+        var connections = mock(PlayerTelegramConnections.class);
         var api = mock(PlayerTelegramApi.class);
-        var service = new PlayerTelegramDelivery(store, api, access());
+        var service = new StoredPlayerTelegramDelivery(store, connections, api, access());
         when(api.available()).thenReturn(true);
         when(store.claim("cycle", 1L, 2L, 123L)).thenReturn(true, false);
         var outcome = new Result("UNKNOWN", null);
@@ -23,16 +28,17 @@ class PlayerTelegramDeliveryTest {
         service.sendOnce("cycle", 1L, 2L, 123L, "Fixture", List.of());
         service.sendOnce("cycle", 1L, 2L, 123L, "Fixture", List.of());
         verify(api, times(1)).send(123L, "Fixture", List.of());
-        verify(store).finish("cycle", outcome);
+        verify(store).finish("cycle", new PlayerTelegramDeliveryStore.Outcome("UNKNOWN", null));
     }
     @Test void blockedBotStopsFutureMessagesForTheConnection() {
-        var store = mock(PlayerTelegramStore.class);
+        var store = mock(PlayerTelegramDeliveryStore.class);
+        var connections = mock(PlayerTelegramConnections.class);
         var api = mock(PlayerTelegramApi.class);
         when(api.available()).thenReturn(true);
         when(store.claim("cycle", 1L, 2L, 123L)).thenReturn(true);
         when(api.send(anyLong(), anyString(), anyList())).thenReturn(new Result("BLOCKED", null));
-        when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42, 123, 123, true)));
-        new PlayerTelegramDelivery(store, api, access()).sendOnce("cycle", 1L, 2L, 123L, "Fixture", List.of());
-        verify(store).disconnect(42);
+        when(connections.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42, 123, 123, true)));
+        new StoredPlayerTelegramDelivery(store, connections, api, access()).sendOnce("cycle", 1L, 2L, 123L, "Fixture", List.of());
+        verify(connections).disconnect(42);
     }
 }

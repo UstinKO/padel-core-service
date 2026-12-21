@@ -231,7 +231,7 @@ WhatsApp атомарно сохраняет предпочтение, удал�
 
 ## Подготовка сообщения без отправки
 
-`TelegramMessagePreviewController` / `TelegramMessagePreviewService`:
+`TelegramMessagePreviewController` и HTTP-модели принадлежат `padel-web`. Адаптер bootstrap разрешает организатора из сессии и вызывает `TelegramMessagePreviewService`.
 
 | Метод | Маршрут | Права | Результат |
 |---|---|---|---|
@@ -244,11 +244,11 @@ Selection: tournamentId (необязательно), groups (`ALL`, `MAIN`, `RE
 
 Audience содержит tournamentId/name/globalAccess/candidates; candidate — playerId/name/category/groups/availability. Preview — text/recipients/unavailable/selectedCount/sendingAvailable=false. Причины: AVAILABLE/NOT_CONNECTED/WHATSAPP/GUEST/INACTIVE/OUTSIDE_PILOT/DISABLED. Контакты, Telegram ID и токены не выдаются. Гости не переадресуются делегату. Это расчёт возможных получателей, не отчёт о доставке.
 
-Страницы `TelegramMessagesPageController` активируются только при наличии шаблона `admin/telegram-messages.html` из зависимого интерфейса. Без него новые страницы не регистрируются; существующий сайт работает как прежде. Предпросмотр не создаёт ссылок, запросов участия, доставок или платежей, не обращается к Telegram. Общая очередь, шаблоны и история рассылок в этот этап не входят.
+Страницы `TelegramMessagesPageController` активируются только при наличии шаблона `admin/telegram-messages.html` в `padel-web`. Без шаблона страницы не регистрируются. Предпросмотр не создаёт ссылок, запросов участия, доставок или платежей, не обращается к Telegram. Общая очередь, шаблоны и история рассылок в этот этап не входят.
 
 ## Кампании: сохранённый предпросмотр, отправка и история
 
-Сервер `TelegramCampaignService` / `TelegramCampaignController`, обработка очереди `TelegramCampaignWorker` / `TelegramCampaignDispatch`. Хранение кампаний и выборки аудитории используют порты `TelegramCampaignStore` и `TelegramAudienceData`. [Владельцы хранения](../modular-monolith/phase-6/remaining-storage.md#кампании-telegram). Флаг `telegram.players.campaigns.enabled` (TELEGRAM_PLAYERS_CAMPAIGNS_ENABLED) по умолчанию false, отдельно от прежних подтверждений и чеков. Настройки production этим этапом не меняются.
+`TelegramCampaignController` в `padel-web` принимает запросы и передаёт их через адаптер bootstrap в `TelegramCampaignService`. Очередь обрабатывают `TelegramCampaignWorker` и `TelegramCampaignDispatch`. Хранение кампаний и выборки аудитории используют порты `TelegramCampaignStore` и `TelegramAudienceData`. [Владельцы хранения](../modular-monolith/phase-6/remaining-storage.md#кампании-telegram). Флаг `telegram.players.campaigns.enabled` (TELEGRAM_PLAYERS_CAMPAIGNS_ENABLED) по умолчанию false, отдельно от прежних подтверждений и чеков. Настройки production этим этапом не меняются.
 
 | Метод | Маршрут | Результат |
 |---|---|---|
