@@ -206,6 +206,7 @@ class PlayerTelegramMenuIntegrationTest {
                 .contains(ParticipationStatus.CONFIRMED);
         assertThat(last().text()).contains("Участие в");
         assertThat(buttonStarting("r:").text()).isEqualTo("Отправить чек");
+        assertThat(buttonStarting("cash:").text()).isEqualTo("Оплачу наличными");
         int beforeRepeat = sent.size();
         click(confirm);
         assertThat(sent).hasSize(beforeRepeat);
