@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.application.identity.PlayerNameException;
+
 import com.padle.core.padelcoreservice.dto.LookingForPartnerDto;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
@@ -93,6 +95,8 @@ public class DoubleTournamentRegistrationController {
             return pairError(400, Reason.REGISTRATION_CONFLICT);
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Pair registration failed: tournamentId={}, requestId={}, type={}", tournamentId,
                     MDC.get(RequestIdFilter.MDC_KEY), e.getClass().getSimpleName());
@@ -116,6 +120,8 @@ public class DoubleTournamentRegistrationController {
             return ResponseEntity.badRequest().body(Map.of("success", false,
                     "message", "Este número de teléfono o Telegram ya está registrado"));
 
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error confirming partner registration: {}", e.getMessage(), e);
             return ResponseEntity.status(500).body(Map.of("success", false, "message", "Error al confirmar"));
@@ -162,6 +168,8 @@ public class DoubleTournamentRegistrationController {
             response.put("message", e.getMessage());
             return ResponseEntity.badRequest().body(response);
 
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             response.put("success", false);
             response.put("message", "Error al procesar el registro: " + e.getMessage());
@@ -211,6 +219,8 @@ public class DoubleTournamentRegistrationController {
             return pairError(400, Reason.REGISTRATION_CONFLICT);
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Pair registration failed: tournamentId={}, requestId={}, type={}", tournamentId,
                     MDC.get(RequestIdFilter.MDC_KEY), e.getClass().getSimpleName());
@@ -258,6 +268,8 @@ public class DoubleTournamentRegistrationController {
                     "message", "Propuesta enviada. El jugador recibirá un email para aceptar."));
         } catch (TournamentRegistrationException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error proposing pair: tournamentId={}, proposer={}, target={}: {}",
                     tournamentId, currentUserId, targetRegistrationId, e.getMessage(), e);
@@ -273,6 +285,8 @@ public class DoubleTournamentRegistrationController {
                     "success", true, "message", "¡Pareja confirmada!", "status", registration.getStatus()));
         } catch (TournamentRegistrationException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("success", false, "message", "Error al confirmar"));
         }

@@ -421,7 +421,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             button.disabled = false;
                             button.innerHTML = `<i class="fas fa-plus-circle"></i> ${t('dashboard.card.btn.register')}`;
                         } else {
-                            showResultModal('error', data.message || t('details.error.process'));
+                            showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                             button.disabled = false;
                             button.innerHTML = `<i class="fas fa-plus-circle"></i> ${t('dashboard.card.btn.register')}`;
                         }
@@ -692,7 +692,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     LevelCheck.show(tournamentId);
                     resetBtn();
                 } else {
-                    showResultModal('error', data.message || t('details.error.process'));
+                    showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                     resetBtn();
                 }
                 return;
@@ -1162,7 +1162,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     window.location.reload();
                 }, 1000);
             } else {
-                showResultModal('error', data.message || t('details.error.process'));
+                showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                 if (button) {
                     button.disabled = false;
                     button.innerHTML = `<i class="fas fa-times-circle"></i> ${t('common.cancel')}`;
@@ -1420,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             window.location.reload();
                         }, 1000);
                     } else {
-                        showResultModal('error', data.message || t('details.error.process'));
+                        showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                         button.disabled = false;
                         button.innerHTML = `<i class="fas fa-times-circle"></i> ${t('common.cancel')}`;
                     }
