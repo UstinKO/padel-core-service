@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerNamePolicy;
+import com.padle.core.application.identity.PlayerNameException;
 import com.padle.core.application.identity.PlayerProfiles.ProfileUpdate;
 import com.padle.core.application.tournament.Nivel;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +19,7 @@ public class LegacyPlayerProfileEditor {
 
     private final PlayerProfiles profiles;
     private final PlayerService playerService;
+    private final PlayerNamePolicy playerNames;
 
     public Result update(long playerId, Form form) {
         var player = profiles.findById(playerId).orElseThrow();
@@ -36,6 +39,14 @@ public class LegacyPlayerProfileEditor {
         if (form.apellido() != null && !form.apellido().isEmpty() && !form.apellido().equals(player.apellido())) {
             updatedLastName = form.apellido();
             actualizado = true;
+        }
+
+        try {
+            var checked = playerNames.change(player.nombre(), player.apellido(), updatedName, updatedLastName);
+            updatedName = checked.firstName();
+            updatedLastName = checked.lastName();
+        } catch (PlayerNameException error) {
+            return new Rejected(error.getMessage());
         }
 
         // Гостевой адрес @1padel.guest можно один раз заменить адресом игрока.

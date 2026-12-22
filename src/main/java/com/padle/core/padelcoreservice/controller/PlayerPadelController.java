@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.application.identity.PlayerNameException;
+
 import com.padle.core.padelcoreservice.security.AccountDestination;
 import com.padle.core.padelcoreservice.config.RecaptchaProperties;
 import com.padle.core.padelcoreservice.exception.ContactValidationException;
@@ -166,6 +168,9 @@ public class PlayerPadelController {
             return "redirect:" + TournamentLogin.requestedTournament(httpRequest)
                     .map(TournamentLogin::registrationUrl).orElse("/?welcome=true");
 
+        } catch (PlayerNameException e) {
+            result.rejectValue(e.field(), e.code(), e.getMessage());
+            return registrationError(model, request, e.getMessage());
         } catch (ClaimPhoneInUseException e) {
             e.whatsappUrl().ifPresent(url -> model.addAttribute("guestClaimWhatsappUrl", url));
             return registrationError(model, request, e.getMessage());

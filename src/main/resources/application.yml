@@ -135,6 +135,9 @@ logging:
 
 # ------ APP CUSTOM PROPERTIES ------
 app:
+  players:
+    latin-names:
+      enabled: ${PLAYER_LATIN_NAMES_ENABLED:false}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   admin-email: ${ADMIN_EMAIL:eugene.g.work@gmail.com}
   spa:

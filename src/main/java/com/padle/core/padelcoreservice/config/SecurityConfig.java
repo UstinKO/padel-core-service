@@ -23,6 +23,7 @@ import com.padle.core.padelcoreservice.security.JwtAuthenticationFilter;
 import com.padle.core.padelcoreservice.security.RateLimitFilter;
 import com.padle.core.padelcoreservice.security.TournamentLogin;
 import com.padle.core.padelcoreservice.security.oauth2.CustomOAuth2UserService;
+import com.padle.core.padelcoreservice.security.oauth2.PendingPlayerNameFilter;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2AppLoginOriginFilter;
 import com.padle.core.padelcoreservice.security.oauth2.TournamentOAuth2AuthorizationRequestRepository;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2AuthenticationSuccessHandler;
@@ -252,7 +253,7 @@ public class SecurityConfig {
                                 "/api/internal/telegram-pipeline/status",
                                 // Публичное расписание для мобильного приложения —
                                 // анонимное чтение, те же правила видимости, что у /torneo/{id}.
-                                "/api/public/config", "/api/public/events/*", "/api/public/calendar", "/api/public/calendar/catalog",
+                                "/api/public/config", "/api/public/player-name-policy", "/api/public/events/*", "/api/public/calendar", "/api/public/calendar/catalog",
                                 "/api/public/events/*/live", "/api/public/events/*/playoff-opponents",
                                 "/api/public/events/*/television",
                                 "/api/public/king-of-court/*/live", "/api/public/home", "/api/public/catalog", "/api/public/clubs", "/api/public/clubs/*",
@@ -299,6 +300,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(new AdminSessionFilter(adminSessionPolicies, accountResponses), CsrfFilter.class)
                 .addFilterAfter(new LegacyPlayerSessionFilter(playerSessions), SecurityContextHolderFilter.class)
+                .addFilterBefore(new PendingPlayerNameFilter(), org.springframework.security.web.access.intercept.AuthorizationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 // Должен успеть записать в сессию признак "вход из 1Padel.App"
