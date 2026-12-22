@@ -12,6 +12,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConfiguredPlayerNamePolicyTest {
+    @Test
+    void nameErrorIsNotTranslatedIntoDatabaseFailure() {
+        var error = new PlayerNameException("nombre", "Use Latin letters");
+        assertThat(org.springframework.orm.jpa.EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(error))
+                .isNull();
+    }
+
     private ConfiguredPlayerNamePolicy policy(boolean enabled) {
         var messages = new StaticMessageSource();
         messages.addMessage("player.name.latin.nombre", Locale.ROOT, "First name must be Latin");
