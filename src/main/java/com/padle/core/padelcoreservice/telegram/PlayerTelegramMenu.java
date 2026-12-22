@@ -326,8 +326,7 @@ public class PlayerTelegramMenu {
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }
-        var upload = receipts.confirmationButtons(entry.event().id(), player.id(), player.locale());
-        var buttons = Stream.concat(upload.stream(), back(player.locale()).stream()).toList();
+        var buttons = receipts.confirmationActions(entry.event().id(), player.id(), player.locale());
         send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
                 callback.from().id(), messages.text("confirmationMessage", player.locale(),
                         messages.eventName(entry.event().name(), player.locale())), buttons);
