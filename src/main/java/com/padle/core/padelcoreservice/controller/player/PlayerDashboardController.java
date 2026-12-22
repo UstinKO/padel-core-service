@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.player;
 
+import com.padle.core.application.identity.PlayerNameException;
+
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
@@ -67,6 +69,8 @@ public class PlayerDashboardController {
             response.put("success", false);
             response.put("message", e.getMessage());
             return ResponseEntity.badRequest().body(response);
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Ошибка отмены участия: type={}",e.getClass().getSimpleName());
             Map<String, Object> response = new HashMap<>();
@@ -167,6 +171,8 @@ public class PlayerDashboardController {
 
         } catch (TournamentRegistrationException | ResourceNotFoundException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
+        } catch (PlayerNameException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Ошибка отмены парной заявки: type={}",e.getClass().getSimpleName());
             Map<String, Object> response = new HashMap<>();
