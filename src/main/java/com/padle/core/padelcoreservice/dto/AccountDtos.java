@@ -20,8 +20,8 @@ public final class AccountDtos {
                                  @NotBlank @Size(min=6,max=100) String newPassword,
                                  @NotBlank @Size(max=100) String confirmPassword) {}
     public record LevelUpdate(@NotNull Nivel nivelJugador) {}
-    public record ProfileUpdate(@NotBlank @Size(min=3,max=100) @NoBotPattern @Pattern(regexp="^[\\p{L} .'-]{3,}$") String nombre,
-                                @NotBlank @Size(min=3,max=100) @NoBotPattern @Pattern(regexp="^[\\p{L} .'-]{3,}$") String apellido,
+    public record ProfileUpdate(@NotBlank @Size(min=3,max=100) @NoBotPattern @Pattern(regexp="^[\\p{L}\\p{M} .'’-]{3,}$") String nombre,
+                                @NotBlank @Size(min=3,max=100) @NoBotPattern @Pattern(regexp="^[\\p{L}\\p{M} .'’-]{3,}$") String apellido,
                                 @NotBlank @Email @Size(max=150) String email,
                                 @Size(max=20) @Pattern(regexp="^$|^[+]?[0-9\\s-]{8,20}$") String telefono,
                                 @Size(max=33) @Pattern(regexp="^$|^@?[A-Za-z][A-Za-z0-9_]{4,31}$") String telegramUsername,

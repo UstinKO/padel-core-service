@@ -2,6 +2,8 @@ package com.padle.core.padelcoreservice.security.oauth2;
 
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerNamePolicy;
+import com.padle.core.application.identity.PlayerNameRules;
 import com.padle.core.application.identity.PlayerProfiles.Login;
 import com.padle.core.application.identity.PlayerProfiles.NewPlayer;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
@@ -26,6 +28,7 @@ public class OAuth2UserManagementService {
     private final PlayerProfiles players;
     private final PlayerContacts contacts;
     private final PasswordEncoder passwordEncoder;
+    private final PlayerNamePolicy names;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private String generateSecureRandomPassword() {
@@ -39,6 +42,16 @@ public class OAuth2UserManagementService {
         contacts.acquireContactLock("player-email:" + email.toLowerCase(Locale.ROOT));
         return players.findByEmail(email).map(player -> linkExisting(player, provider))
                 .orElseGet(() -> createPlayer(email, firstName, lastName, provider));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean requiresNameCompletion(String email, String firstName, String lastName) {
+        return names.enabled() && players.findByEmail(email).isEmpty()
+                && (!completeName(firstName) || !completeName(lastName));
+    }
+
+    private boolean completeName(String value) {
+        return value != null && !value.isBlank() && value.length() <= 100 && PlayerNameRules.latin(value);
     }
 
     private Login linkExisting(Profile player, String provider) {

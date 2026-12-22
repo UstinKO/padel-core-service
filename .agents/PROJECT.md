@@ -912,3 +912,9 @@ CanchaBookingStore.Cycle, владельца через TournamentCardStore, а�
 записи; PlayerTelegramEventPaymentProperties независимо ограничивает новый раздел.
 Callback `m:p` проходит прежние проверки сессии, игрока, версии и времени меню.
 [Контракт и тесты](../specs/features/LFPT-2018-telegram-my-event-payment.md).
+Латиница профиля: PlayerNameRules/PlayerNamePolicy — application/identity;
+ConfiguredPlayerNamePolicy — bootstrap; JpaPlayerProfiles — persistence;
+PlayerService — гости/административная правка. PendingPlayerName не является PLAYER,
+OAuthPlayerNameController завершает вход прежним обработчиком. Флаг
+PLAYER_LATIN_NAMES_ENABLED выключен до UI #2094; перенос #2095 не запускается.
+Контракт: docs/endpoints/player-names.md.

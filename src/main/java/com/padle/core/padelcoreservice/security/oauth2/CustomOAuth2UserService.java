@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 
 import java.util.Map;
+import java.time.Instant;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -28,6 +29,10 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         String name = extractName(attributes, registrationId);
         String firstName = extractFirstName(attributes, registrationId, name);
         String lastName = extractLastName(attributes, registrationId);
+
+        if (userManagementService.requiresNameCompletion(email, firstName, lastName)) {
+            return new PendingPlayerName(email, registrationId, firstName, lastName, Instant.now());
+        }
 
         var login = userManagementService.createOrUpdateUser(email, firstName, lastName, registrationId);
 

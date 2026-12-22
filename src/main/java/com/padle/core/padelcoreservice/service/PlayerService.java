@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.service;
 import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerNamePolicy;
 import com.padle.core.application.identity.PlayingSide;
 
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
@@ -45,6 +46,7 @@ public class PlayerService implements TeamPlayoffParticipants {
 
     private final PlayerRepository playerRepository;
     private final PlayerProfiles profiles;
+    private final PlayerNamePolicy playerNames;
     private final PlayerDirectoryService directory;
     private final PlayerPhoneGuard phoneGuard;
     private final PlayerMapper playerMapper;
@@ -180,7 +182,12 @@ public class PlayerService implements TeamPlayoffParticipants {
         if (firstName.isBlank() || firstName.length() > 100 || lastName.length() > 100) {
             throw new IllegalArgumentException("Недопустимое имя или фамилия игрока");
         }
-        return playerRepository.actualizarNombre(id, firstName, lastName) == 1;
+        var saved = profiles.findById(id);
+        if (saved.isEmpty()) {
+            return false;
+        }
+        var checked = playerNames.change(saved.orElseThrow().nombre(), saved.orElseThrow().apellido(), firstName, lastName);
+        return playerRepository.actualizarNombre(id, checked.firstName(), checked.lastName()) == 1;
     }
 
     @Transactional
@@ -299,10 +306,11 @@ public class PlayerService implements TeamPlayoffParticipants {
     @Transactional
     public PlayerPadel crearJugadorInvitado(String nombre, String apellido, String telefono,
                                             String telegram, PlayingSide playingSide) {
+        var checked = playerNames.create(nombre, apellido);
         String email = "guest." + UUID.randomUUID() + "@1padel.guest";
         PlayerPadel player = PlayerPadel.builder()
-                .nombre(nombre)
-                .apellido(apellido)
+                .nombre(checked.firstName())
+                .apellido(checked.lastName())
                 .telefono(telefono)
                 .telegramUsername(telegram)
                 .playingSide(playingSide)
@@ -351,6 +359,9 @@ public class PlayerService implements TeamPlayoffParticipants {
     @Transactional
     public PlayerPadel save(PlayerPadel player) {
         if (player.getId() == null) {
+            var checked = playerNames.create(player.getNombre(), player.getApellido());
+            player.setNombre(checked.firstName());
+            player.setApellido(checked.lastName());
             player.setFechaRegistro(LocalDateTime.now());
         }
         requireAvailableChangedPhone(player);
