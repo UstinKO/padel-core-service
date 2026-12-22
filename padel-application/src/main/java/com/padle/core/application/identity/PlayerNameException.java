@@ -1,6 +1,7 @@
 package com.padle.core.application.identity;
 
-public final class PlayerNameException extends IllegalArgumentException {
+/** Бизнес-ошибка: JPA не должна переводить её в InvalidDataAccessApiUsageException. */
+public final class PlayerNameException extends RuntimeException {
     private final String field;
 
     public PlayerNameException(String field, String message) {
