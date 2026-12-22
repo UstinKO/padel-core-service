@@ -59,12 +59,12 @@
                     <div class="form-group">
                         <label for="guest-first-name" th:text="#{admin.playoff.participant.first_name}">Nombre</label>
                         <input class="form-control" id="guest-first-name" name="firstName"
-                               th:value="${guestFirstName}" maxlength="100" required>
+                               th:value="${guestFirstName}" maxlength="100" required data-player-name="nombre">
                     </div>
                     <div class="form-group">
                         <label for="guest-last-name" th:text="#{admin.playoff.participant.last_name}">Apellido</label>
                         <input class="form-control" id="guest-last-name" name="lastName"
-                               th:value="${guestLastName}" maxlength="100">
+                               th:value="${guestLastName}" maxlength="100" data-player-name="apellido">
                     </div>
                     <button class="btn btn-primary" type="submit" th:text="#{admin.players.guest.submit}">Crear perfil</button>
                     <button th:replace="~{fragments/action-help :: help('ap-guest')}"></button>
@@ -550,5 +550,6 @@ function flashNivelFeedback(select, success) {
     setTimeout(() => { select.style.backgroundColor = ''; }, 1000);
 }
 </script>
+<script th:src="@{/js/player-name-policy.js}" defer></script>
 </body>
 </html>

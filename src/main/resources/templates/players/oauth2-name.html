@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title th:text="#{player.name.setup.title}"></title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/auth-entry.css}">
+</head>
+<body class="auth-page">
+<main class="auth-container">
+    <div class="auth-card">
+        <div class="auth-card-header"><h1 class="auth-card-title" th:text="#{player.name.setup.title}"></h1></div>
+        <p th:text="#{player.name.setup.hint}"></p>
+        <form class="auth-form" th:action="@{/players/oauth2/name}" method="post" th:object="${nameForm}">
+            <div class="form-group">
+                <label for="nombre" th:text="#{player.name.setup.first}"></label>
+                <input class="form-control" id="nombre" th:field="*{nombre}" required maxlength="100"
+                       autocomplete="given-name" data-player-name="nombre" aria-describedby="nombre-error">
+                <small id="nombre-error" class="registration-field-error" th:errors="*{nombre}" aria-live="polite"></small>
+            </div>
+            <div class="form-group">
+                <label for="apellido" th:text="#{player.name.setup.last}"></label>
+                <input class="form-control" id="apellido" th:field="*{apellido}" required maxlength="100"
+                       autocomplete="family-name" data-player-name="apellido" aria-describedby="apellido-error">
+                <small id="apellido-error" class="registration-field-error" th:errors="*{apellido}" aria-live="polite"></small>
+            </div>
+            <button class="btn btn-primary" type="submit" th:text="#{player.name.setup.save}"></button>
+        </form>
+        <a th:href="@{/oauth2/authorization/google}" th:text="#{player.name.setup.restart}"></a>
+    </div>
+</main>
+<script th:src="@{/js/player-name-policy.js}" defer></script>
+</body>
+</html>

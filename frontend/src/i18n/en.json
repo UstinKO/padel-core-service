@@ -383,9 +383,11 @@
       "CSRF_INVALID": "The security session expired. Reload the page.",
       "ACCESS_DENIED": "You do not have access to this operation.",
       "RATE_LIMITED": "Too many requests. Wait before trying again.",
-      "ACCOUNT_UNAVAILABLE": "The service is unavailable. Try again later."
+      "ACCOUNT_UNAVAILABLE": "The service is unavailable. Try again later.",
+      "NAME_LATIN": "Use Latin letters for first and last names. Accents, spaces, hyphens and apostrophes are allowed."
     },
-    "cabinet": "My account"
+    "cabinet": "My account",
+    "nameHint": "Use Latin letters for first and last names. Accents, spaces, hyphens and apostrophes are allowed."
   },
   "legal": {
     "terminos": "Terms and Conditions",

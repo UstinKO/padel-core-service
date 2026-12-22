@@ -232,9 +232,9 @@
                                     </div>
                                     <div class="player-new-fields" style="display:none">
                                         <input type="text" name="player1Nombre" class="form-control"
-                                               th:placeholder="#{admin.playoff.form.new_player_nombre}">
+                                               th:placeholder="#{admin.playoff.form.new_player_nombre}" data-player-name="nombre">
                                         <input type="text" name="player1Apellido" class="form-control"
-                                               th:placeholder="#{admin.playoff.form.new_player_apellido}">
+                                               th:placeholder="#{admin.playoff.form.new_player_apellido}" data-player-name="apellido">
                                         <input type="text" name="player1Telefono" class="form-control"
                                                th:placeholder="#{admin.playoff.form.new_player_telefono}">
                                     </div>
@@ -258,9 +258,9 @@
                                     </div>
                                     <div class="player-new-fields" style="display:none">
                                         <input type="text" name="player2Nombre" class="form-control"
-                                               th:placeholder="#{admin.playoff.form.new_player_nombre}">
+                                               th:placeholder="#{admin.playoff.form.new_player_nombre}" data-player-name="nombre">
                                         <input type="text" name="player2Apellido" class="form-control"
-                                               th:placeholder="#{admin.playoff.form.new_player_apellido}">
+                                               th:placeholder="#{admin.playoff.form.new_player_apellido}" data-player-name="apellido">
                                         <input type="text" name="player2Telefono" class="form-control"
                                                th:placeholder="#{admin.playoff.form.new_player_telefono}">
                                     </div>
@@ -602,5 +602,6 @@
 <th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
 <script th:src="@{/js/cancha-booking-common.js}"></script>
 <script th:src="@{/js/cancha-personal-prices.js}"></script>
+<script th:src="@{/js/player-name-policy.js}" defer></script>
 </body>
 </html>

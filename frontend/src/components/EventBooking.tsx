@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { latinName, usePlayerNames } from '../api/playerNames';
 import { useSession } from '../api/account';
 import {
   BookingError,
@@ -44,6 +45,7 @@ export function EventBooking({
   open: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const latinNames = usePlayerNames();
   const session = useSession();
   const client = useQueryClient();
   const player = session.data?.userType === 'PLAYER';
@@ -339,6 +341,7 @@ export function EventBooking({
                 </fieldset>
                 {guest ? (
                   <>
+                    {latinNames && <p>{t('account.nameHint')}</p>}
                     {Object.keys(blankPartner).map((name) => (
                       <Field
                         key={name}
@@ -346,6 +349,20 @@ export function EventBooking({
                         id={`booking-${name}`}
                         type={name === 'telefono' ? 'tel' : 'text'}
                         value={fields[name as keyof typeof fields]}
+                        error={
+                          latinNames &&
+                          (name === 'nombre' || name === 'apellido') &&
+                          !latinName(fields[name])
+                            ? t('account.errors.NAME_LATIN')
+                            : undefined
+                        }
+                        pattern={
+                          latinNames &&
+                          (name === 'nombre' || name === 'apellido') &&
+                          !latinName(fields[name])
+                            ? '(?!)'
+                            : undefined
+                        }
                         required={name !== 'telegramUsername'}
                         maxLength={name === 'telefono' ? 20 : 100}
                         onChange={(event) => {

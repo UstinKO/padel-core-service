@@ -798,6 +798,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             let isValid = true;
             if (!existingUserId) {
+                if (window.PlayerNames && !window.PlayerNames.validate(document.getElementById('partnerFirstName'), document.getElementById('partnerLastName'))) isValid = false;
                 if (!firstName) { document.getElementById('partnerFirstName').classList.add('is-invalid'); isValid = false; }
                 if (!lastName)  { document.getElementById('partnerLastName').classList.add('is-invalid');  isValid = false; }
                 const phoneRegex = /^\+?[0-9\s\-\(\)]{8,20}$/;

@@ -16,6 +16,7 @@ import {
 import type { AccountResult, Profile, PublicConfig } from '../api/account';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
+import { latinName, nameChanged, usePlayerNames } from '../api/playerNames';
 import { Captcha } from '../components/Captcha';
 
 const levels = ['C9', 'C8', 'C7', 'C6', 'C5', 'C4', 'C3', 'D9', 'D8', 'D7', 'D6'];
@@ -65,6 +66,7 @@ export function AccountPage({ mode }: { mode: Mode }) {
 }
 
 function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Profile }) {
+  const latinNames = usePlayerNames();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -138,6 +140,13 @@ function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Pr
       : null;
   }
   function field(name: string) {
+    const nameError =
+      latinNames &&
+      (name === 'nombre' || name === 'apellido') &&
+      nameChanged(initialProfile?.[name], values[name] ?? '') &&
+      !latinName(values[name] ?? '')
+        ? t('account.errors.NAME_LATIN')
+        : undefined;
     return {
       name,
       disabled: pending || passwordPending,
@@ -148,7 +157,7 @@ function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Pr
         fieldErrors
           .filter((value) => value.field === name)
           .map(errorMessage)
-          .join(' ') || undefined,
+          .join(' ') || nameError,
     };
   }
   function continueTo(value: string | null) {
@@ -170,6 +179,14 @@ function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Pr
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending || passwordPending) return;
+    if (
+      latinNames &&
+      (mode === 'register' || mode === 'profile') &&
+      (['nombre', 'apellido'] as const).some(
+        (name) => nameChanged(initialProfile?.[name], values[name]) && !latinName(values[name]),
+      )
+    )
+      return;
     setPending(true);
     setError(undefined);
     setPasswordError(undefined);
@@ -248,6 +265,14 @@ function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Pr
   async function changePassword(event: FormEvent) {
     event.preventDefault();
     if (pending || passwordPending) return;
+    if (
+      latinNames &&
+      (mode === 'register' || mode === 'profile') &&
+      (['nombre', 'apellido'] as const).some(
+        (name) => nameChanged(initialProfile?.[name], values[name]) && !latinName(values[name]),
+      )
+    )
+      return;
     setPasswordPending(true);
     setPasswordError(undefined);
     setError(undefined);
@@ -348,6 +373,7 @@ function AccountForm({ mode, initialProfile }: { mode: Mode; initialProfile?: Pr
         <form onSubmit={(event) => void submit(event)} aria-busy={pending}>
           {(mode === 'register' || mode === 'profile') && (
             <>
+              {latinNames && <p>{t('account.nameHint')}</p>}
               <Field
                 id="account-nombre"
                 label={t('account.nombre')}

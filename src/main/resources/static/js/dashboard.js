@@ -705,6 +705,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const existingUserId = document.getElementById('selectedPartnerId')?.value;
 
             if (!existingUserId) {
+                if (window.PlayerNames && !window.PlayerNames.validate(document.getElementById('partnerFirstName'), document.getElementById('partnerLastName'))) { resetBtn(); return; }
                 if (!firstName || !lastName) {
                     showResultModal('error', t('dashboard.error.partner_name'));
                     resetBtn();
@@ -1119,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     email: document.getElementById('replaceEmail').value.trim() || null
                 };
 
-                if (!replaceData.firstName || !replaceData.lastName || !replaceData.phone) {
+                if ((window.PlayerNames && !window.PlayerNames.validate(document.getElementById('replaceFirstName'), document.getElementById('replaceLastName'))) || !replaceData.firstName || !replaceData.lastName || !replaceData.phone) {
                     showResultModal('error', t('dashboard.error.complete_player'));
                     if (button) {
                         button.disabled = false;

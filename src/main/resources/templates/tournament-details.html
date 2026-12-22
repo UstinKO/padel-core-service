@@ -850,13 +850,13 @@
         <div style="margin-bottom:12px;">
             <label style="font-size:.85rem; font-weight:600; color:#374151; display:block; margin-bottom:4px;" th:text="#{modal.add_partner.field.nombre}">Nombre *</label>
             <input id="apNombre" type="text" th:placeholder="#{modal.add_partner.field.nombre.placeholder}"
-                   style="width:100%; padding:.5rem .75rem; border:1px solid #e2e8f0; border-radius:8px; font-size:.9rem; box-sizing:border-box;">
+                   style="width:100%; padding:.5rem .75rem; border:1px solid #e2e8f0; border-radius:8px; font-size:.9rem; box-sizing:border-box;" data-player-name="nombre">
         </div>
         <!-- Apellido -->
         <div style="margin-bottom:12px;">
             <label style="font-size:.85rem; font-weight:600; color:#374151; display:block; margin-bottom:4px;" th:text="#{modal.add_partner.field.apellido}">Apellido *</label>
             <input id="apApellido" type="text" th:placeholder="#{modal.add_partner.field.apellido.placeholder}"
-                   style="width:100%; padding:.5rem .75rem; border:1px solid #e2e8f0; border-radius:8px; font-size:.9rem; box-sizing:border-box;">
+                   style="width:100%; padding:.5rem .75rem; border:1px solid #e2e8f0; border-radius:8px; font-size:.9rem; box-sizing:border-box;" data-player-name="apellido">
         </div>
         <!-- Teléfono -->
         <div style="margin-bottom:12px;">
@@ -899,6 +899,7 @@
     }
 
     async function submitAddPartner() {
+        if (window.PlayerNames && !window.PlayerNames.validate(document.getElementById('apNombre'), document.getElementById('apApellido'))) return;
         const nombre    = document.getElementById('apNombre').value.trim();
         const apellido  = document.getElementById('apApellido').value.trim();
         const telefono  = document.getElementById('apTelefono').value.trim();
@@ -1083,13 +1084,13 @@
                             <div class="form-group">
                                 <label for="partnerFirstName"><i class="fas fa-user"></i> <span th:text="#{modal.partner.field.nombre}">Nombre del compañero</span></label>
                                 <input type="text" class="form-control" id="partnerFirstName"
-                                       th:placeholder="#{modal.partner.field.nombre.placeholder}" maxlength="50">
+                                       th:placeholder="#{modal.partner.field.nombre.placeholder}" maxlength="50" data-player-name="nombre">
                                 <div class="invalid-feedback" th:text="#{modal.partner.field.nombre.error}">Por favor ingresa el nombre</div>
                             </div>
                             <div class="form-group">
                                 <label for="partnerLastName"><i class="fas fa-user"></i> <span th:text="#{modal.partner.field.apellido}">Apellido del compañero</span></label>
                                 <input type="text" class="form-control" id="partnerLastName"
-                                       th:placeholder="#{modal.partner.field.apellido.placeholder}" maxlength="50">
+                                       th:placeholder="#{modal.partner.field.apellido.placeholder}" maxlength="50" data-player-name="apellido">
                                 <div class="invalid-feedback" th:text="#{modal.partner.field.apellido.error}">Por favor ingresa el apellido</div>
                             </div>
                             <div class="form-group">
@@ -1308,5 +1309,6 @@
 <th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: registration}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
+<script th:src="@{/js/player-name-policy.js}" defer></script>
 </body>
 </html>

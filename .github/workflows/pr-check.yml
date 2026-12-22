@@ -506,7 +506,7 @@ jobs:
       matrix:
         include:
           - group: registration
-            classes: AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest,PlayerTelegramBrowserTest,ParticipationBrowserTest,TelegramConnectionsBrowserTest
+            classes: AnalyticsTrafficTemplateTest,TournamentPublicationLinkTemplateTest,PlayerTelegramBrowserTest,ParticipationBrowserTest,TelegramConnectionsBrowserTest,PlayerNamesBrowserTest
           - group: playoff
             classes: TeamPlayoffAcceptanceBrowserTest,PlayerTelegramJoinBrowserTest,AllLevelsBrowserTest,PlayerTelegramOnboardingBrowserTest,PlayoffOpponentBrowserTest,TelevisionBrowserTest
           - group: help

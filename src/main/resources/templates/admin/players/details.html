@@ -81,12 +81,12 @@
                             <div class="form-group">
                                 <label for="player-first-name" th:text="#{admin.players.details.name.first}">Nombre</label>
                                 <input id="player-first-name" name="firstName" class="form-control" type="text"
-                                       th:value="${player.nombre}" required maxlength="100">
+                                       th:value="${player.nombre}" required maxlength="100" data-player-name="nombre" th:data-player-name-original="${player.nombre}">
                             </div>
                             <div class="form-group">
                                 <label for="player-last-name" th:text="#{admin.players.details.name.last}">Apellido</label>
                                 <input id="player-last-name" name="lastName" class="form-control" type="text"
-                                       th:value="${player.apellido}" maxlength="100">
+                                       th:value="${player.apellido}" maxlength="100" data-player-name="apellido" th:data-player-name-original="${player.apellido}">
                             </div>
                             <button type="submit" class="btn btn-sm btn-primary"
                                     th:text="#{admin.players.details.name.save}">Guardar nombre</button>
@@ -422,5 +422,6 @@
     /*]]>*/
 </script>
 
+<script th:src="@{/js/player-name-policy.js}" defer></script>
 </body>
 </html>
