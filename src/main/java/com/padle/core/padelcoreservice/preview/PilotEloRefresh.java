@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -26,6 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** Чтение результатов без тестовых фикстур, записей рейтинга и таблиц исправлений preview. */
 @Service
@@ -39,6 +42,8 @@ public class PilotEloRefresh {
     private final boolean formatWeighted;
     private final boolean excludeMixedPairs;
     private final EloMatchHistory storage;
+    private final byte[] historicalInput;
+    private final byte[] initialSnapshot;
 
     public PilotEloRefresh(ObjectMapper mapper, EloPilotProperties properties, Path historyPath, EloMatchHistory storage,
                            KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff)
@@ -59,12 +64,10 @@ public class PilotEloRefresh {
                            @Value("${app.rating.pilot.format-weighted:false}") boolean formatWeighted,
                            @Value("${app.rating.pilot.exclude-mixed-pairs:true}") boolean excludeMixedPairs)
             throws IOException {
-        try (var input = Files.newInputStream(historyPath)) {
-            source = mapper.readValue(input, EloRefreshSource.class);
-        }
-        try (var input = Files.newInputStream(properties.snapshot())) {
-            initial = mapper.readValue(input, EloPilotSnapshot.class);
-        }
+        historicalInput = Files.readAllBytes(historyPath);
+        initialSnapshot = Files.readAllBytes(properties.snapshot());
+        source = mapper.readValue(historicalInput, EloRefreshSource.class);
+        initial = mapper.readValue(initialSnapshot, EloPilotSnapshot.class);
         var originalReplay = new PreviewEloReplay(initial.startStep(), initial.formatWeighted());
         var baseline = originalReplay.replay(initial.snapshot().asOf(), source.history().names(), source.history().events());
         boolean matches = baseline.equals(initial.snapshot()) || PreviewEloReplay
@@ -84,6 +87,20 @@ public class PilotEloRefresh {
 
     public boolean isFormatWeighted() {
         return formatWeighted;
+    }
+
+    /** Только использованные при запуске исходники; не содержит путь к файлам или конфигурацию. */
+    public byte[] exportHistoricalInputs() throws IOException {
+        var buffer = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(buffer)) {
+            zip.putNextEntry(new ZipEntry("rating-source.json"));
+            zip.write(historicalInput);
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("pilot-snapshot.json"));
+            zip.write(initialSnapshot);
+            zip.closeEntry();
+        }
+        return buffer.toByteArray();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
