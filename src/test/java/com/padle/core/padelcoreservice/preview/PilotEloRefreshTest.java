@@ -16,10 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.math.BigDecimal;
+import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -100,8 +102,19 @@ class PilotEloRefreshTest {
         var king = mock(KingOfCourtService.class);
         var americano = mock(AmericanoService.class);
         var playoff = mock(TeamPlayoffService.class);
-        assertThatCode(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
-                .doesNotThrowAnyException();
+        var loadedHistory = Files.readAllBytes(historyPath);
+        var loadedRefresh = new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff);
+        Files.writeString(historyPath, "changed after startup");
+        Files.writeString(snapshotPath, "changed after startup");
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(loadedRefresh.exportHistoricalInputs()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo("rating-source.json");
+            assertThat(zip.readAllBytes()).isEqualTo(loadedHistory);
+            assertThat(zip.getNextEntry().getName()).isEqualTo("pilot-snapshot.json");
+            assertThat(zip.readAllBytes()).isEqualTo(original);
+            assertThat(zip.getNextEntry()).isNull();
+        }
+        Files.write(historyPath, loadedHistory);
+        Files.write(snapshotPath, original);
         assertThat(Files.readAllBytes(snapshotPath)).isEqualTo(original);
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(frozen, 40, Map.of(), true)));
         assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
