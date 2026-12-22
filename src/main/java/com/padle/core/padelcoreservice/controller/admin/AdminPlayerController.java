@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.application.identity.PlayerNameException;
+
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayingSide;
 
@@ -82,8 +84,8 @@ public class AdminPlayerController {
         try {
             var guest = playerService.createHistoricalGuest(firstName, lastName);
             return "redirect:/admin/players/" + guest.getId();
-        } catch (InvalidStateException e) {
-            redirectAttributes.addFlashAttribute("guestError", msg(e.getMessage()));
+        } catch (InvalidStateException | PlayerNameException e) {
+            redirectAttributes.addFlashAttribute("guestError", e instanceof PlayerNameException ? e.getMessage() : msg(e.getMessage()));
             redirectAttributes.addFlashAttribute("guestFirstName", firstName);
             redirectAttributes.addFlashAttribute("guestLastName", lastName);
             return "redirect:/admin/players";
@@ -167,8 +169,11 @@ public class AdminPlayerController {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
             redirectAttributes.addFlashAttribute("playerNameUpdated", true);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | PlayerNameException e) {
             redirectAttributes.addFlashAttribute("playerNameInvalid", true);
+            redirectAttributes.addFlashAttribute("attemptedFirstName", firstName);
+            redirectAttributes.addFlashAttribute("attemptedLastName", lastName);
+            if (e instanceof PlayerNameException) redirectAttributes.addFlashAttribute("playerNameError", e.getMessage());
         }
         return "redirect:/admin/players/" + id;
     }
