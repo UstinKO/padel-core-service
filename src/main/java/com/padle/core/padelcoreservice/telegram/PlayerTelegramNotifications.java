@@ -103,7 +103,7 @@ public class PlayerTelegramNotifications {
         String text = messages.text(reminder ? "reminder" : "request", player.locale(), row.player().name(),
                 messages.eventName(tournament.name(), player.locale()), when,
                 club.map(ClubDetails::name).orElse(""), club.map(ClubDetails::address).orElse(""));
-        if (!receiptButtons(row, player).isEmpty()) {
+        if (reminder && !receiptButtons(row, player).isEmpty()) {
             text += "\n\n" + messages.text("receipt.instruction", player.locale());
         }
         return text;
@@ -121,7 +121,7 @@ public class PlayerTelegramNotifications {
             return;
         }
         String text = approvedText.orElseGet(() -> messageText(row, player, reminder));
-        var buttons = buttons(row, player, pending, receiptButtons(row, player));
+        var buttons = buttons(row, player, pending, reminder ? receiptButtons(row, player) : List.of());
         delivery.sendOnce(deliveryKey(row, player, reminder), row.event().id(), row.id(), connection.chatId(), text, buttons);
     }
 

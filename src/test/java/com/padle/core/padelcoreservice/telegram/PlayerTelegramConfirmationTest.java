@@ -101,9 +101,11 @@ class PlayerTelegramConfirmationTest {
 
     @Test void confirmedMessageOffersReceiptWhenUploadIsAvailable() {
         var upload = List.of(List.of(Button.action("Отправить чек", "r:abc:0")));
-        when(receipts.confirmationButtons(10L, 42L, player.locale())).thenReturn(upload);
+        when(receipts.confirmationActions(10L, 42L, player.locale())).thenReturn(upload);
         poller.handle(callback("receipt", 123L, start));
         verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", upload);
+        verify(api).editKeyboard(eq(123L), eq(8L), argThat(rows -> rows.stream().flatMap(List::stream)
+                .noneMatch(button -> button.callbackData() != null && button.callbackData().startsWith("r:"))));
     }
 
     @Test void anotherCallbackAndRestartRepairKeyboardWithoutDuplicatingTheReceipt() {
