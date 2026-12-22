@@ -47,10 +47,19 @@ public class PlayerTelegramReceipts {
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramMenuProperties menu;
     private final PlayerTelegramAccess access;
+    private final PlayerTelegramOrganizerContact organizerContact;
 
     public List<List<Button>> confirmationButtons(long tournamentId, long recipientId, Locale locale) {
         return storage.registrationForPlayer(tournamentId, recipientId)
                 .map(row -> buttons(row, recipientId, locale)).orElseGet(List::of);
+    }
+
+    public List<List<Button>> confirmationActions(long tournamentId, long playerId, Locale locale) {
+        var upload = confirmationButtons(tournamentId, playerId, locale);
+        var cash = upload.stream().map(row -> List.of(Button.action(messages.text("receipt.cash", locale),
+                row.get(0).callbackData().replaceFirst("^r:", "cash:"))));
+        return Stream.of(upload.stream(), cash, navigation(new Player(playerId, locale, true, false)).stream())
+                .flatMap(stream -> stream).toList();
     }
 
     public List<List<Button>> buttons(RegistrationRef row, long recipientId, Locale locale) {
@@ -63,7 +72,7 @@ public class PlayerTelegramReceipts {
 
     public boolean callback(Callback callback) {
         var data = Optional.ofNullable(callback.data()).orElse("");
-        if (!data.startsWith("r:") && !data.startsWith("q:") && !data.startsWith("p:")) {
+        if (!data.startsWith("r:") && !data.startsWith("q:") && !data.startsWith("p:") && !data.startsWith("cash:")) {
             return false;
         }
         var player = player(callback.from().id());
@@ -85,7 +94,12 @@ public class PlayerTelegramReceipts {
     }
 
     private void handle(Callback callback, Player player, String[] parts) {
-        if (parts[0].equals("r") && parts.length == 3) {
+        if (parts[0].equals("cash") && parts.length == 3) {
+            var row = registrations.requireUpload(parse(parts[1]), player.id(), parse(parts[2]));
+            reply("receipt-cash:" + callback.id(), player, "receipt.cashReply",
+                    messages.eventName(row.eventName(), player.locale()));
+            api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), navigation(player));
+        } else if (parts[0].equals("r") && parts.length == 3) {
             var row = registrations.requireUpload(parse(parts[1]), player.id(), parse(parts[2]));
             reply("receipt-prompt:" + callback.id(), player, "receipt.prompt", messages.eventName(row.eventName(), player.locale()));
         } else if (parts[0].equals("p") && parts.length == 4) {
@@ -203,7 +217,8 @@ public class PlayerTelegramReceipts {
     }
 
     private Optional<Player> player(long user) {
-        return connections.byUser(user).flatMap(c -> storage.player(c.playerId()))
+        return connections.byUser(user).filter(c -> c.enabled() && c.chatId() == user)
+                .flatMap(c -> storage.player(c.playerId()))
                 .filter(Player::active).filter(p -> !p.guest());
     }
 
@@ -218,9 +233,12 @@ public class PlayerTelegramReceipts {
 
     private List<List<Button>> navigation(Player player) {
         if (!menu.allows(player.id()) || !access.allowsPlayer(player.id())) return List.of();
-        return List.of(List.of(
+        var back = List.of(List.of(
                 Button.action(messages.text("menu.events", player.locale()), "m:events:0"),
                 Button.action(messages.text("menu.home", player.locale()), "m:home")));
+        var contact = organizerContact.url().stream().map(url -> List.of(
+                Button.link(messages.text("menu.contact", player.locale()), url)));
+        return Stream.concat(back.stream(), contact).toList();
     }
 
     private static String number(long value) { return Long.toString(value, 36); }
