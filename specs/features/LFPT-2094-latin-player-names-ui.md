@@ -27,8 +27,9 @@ in-progress; правила перехода согласованы владел
   обязательным для его команд. Этот устаревший инструментарий не является публичной формой.
 
 ## Архитектура и границы
-В Thymeleaf флаг передаётся в data-атрибуте script через Environment без отдельного
-API-запроса; React/Expo читают /api/public/player-name-policy. По умолчанию выключен. При старом
+В Thymeleaf PlayerNameViewAdvice (web/player) передаёт простой флаг модели
+latinPlayerNamesEnabled в data-атрибут script без отдельного API-запроса и без
+обращений к bean/Environment в защищённом контексте script; React/Expo читают /api/public/player-name-policy. По умолчанию выключен. При старом
 сервере/недоступной конфигурации клиент сохраняет совместимость, сервер остаётся
 источником проверки. Логика повторяет PlayerNameRules (NFC, Latin, attached Mn).
 Не менять правила длины/обязательности каждого старого контракта, права, CSRF,

@@ -602,6 +602,6 @@
 <th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
 <script th:src="@{/js/cancha-booking-common.js}"></script>
 <script th:src="@{/js/cancha-personal-prices.js}"></script>
-<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${@environment.getProperty('app.players.latin-names.enabled', 'false')}" defer></script>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>

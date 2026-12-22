@@ -422,6 +422,6 @@
     /*]]>*/
 </script>
 
-<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${@environment.getProperty('app.players.latin-names.enabled', 'false')}" defer></script>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>

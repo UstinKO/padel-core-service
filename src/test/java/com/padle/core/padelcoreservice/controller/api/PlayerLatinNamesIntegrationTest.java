@@ -74,6 +74,7 @@ class PlayerLatinNamesIntegrationTest {
                         .param("email", email).param("telefono", "+5491198765432").param("nivelJugador", "C7")
                         .param("password", "Fixture-password1!").param("confirmPassword", "Fixture-password1!"))
                 .andExpect(status().isOk()).andExpect(view().name("registro"))
+                .andExpect(model().attribute("latinPlayerNamesEnabled", true))
                 .andExpect(model().attributeHasFieldErrorCode("registroRequest", "nombre", "NAME_LATIN"));
         assertThat(players.existsByEmail(email)).isFalse();
     }
