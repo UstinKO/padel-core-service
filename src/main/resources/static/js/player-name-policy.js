@@ -24,7 +24,7 @@
         }
         return letter;
     }
-    let enabled = false;
+    const enabled = (document.currentScript?.dataset.latinNamesEnabled || '').toLowerCase() === 'true';
     const bound = new WeakMap();
     function update(input, show = false) {
         const detail = bound.get(input);
@@ -78,10 +78,4 @@
             inputs.find(input => !input.validity.valid)?.reportValidity();
         }
     }, true);
-    fetch('/api/public/player-name-policy', { cache: 'no-store' })
-        .then(response => response.ok ? response.json() : null)
-        .then(policy => {
-            enabled = policy?.latinNamesEnabled === true;
-            document.querySelectorAll('input[data-player-name]').forEach(input => update(input));
-        }).catch(() => { /* Сервер остаётся источником проверки при недоступной конфигурации. */ });
 })();

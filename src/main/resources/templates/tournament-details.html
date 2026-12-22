@@ -1309,6 +1309,6 @@
 <th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: registration}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
-<script th:src="@{/js/player-name-policy.js}" defer></script>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${@environment.getProperty('app.players.latin-names.enabled', 'false')}" defer></script>
 </body>
 </html>

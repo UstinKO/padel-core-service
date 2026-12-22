@@ -1,17 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-it('preserves floating labels, input and unchanged old names when policy loads', async () => {
+it('uses the rendered policy without requests and preserves form state', async () => {
   document.documentElement.lang = 'ru';
   document.body.innerHTML = `<form><div class="form-group"><div class="auth-entry-inset"><input id="nombre" value="Иван" data-player-name="nombre"><label for="nombre">Имя</label></div></div>
     <input id="old-name" value="Иван" data-player-name="nombre" data-player-name-original="Иван">
     <input id="server-error" value="Test" data-player-name="nombre" aria-invalid="true"></form>`;
-  vi.stubGlobal('fetch', async () => ({
-    ok: true,
-    json: async () => ({ latinNamesEnabled: true }),
-  }));
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const script = document.createElement('script');
+  script.dataset.latinNamesEnabled = 'true';
+  vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
   const source = readFileSync('../src/main/resources/static/js/player-name-policy.js', 'utf8');
   window.eval(source);
   const input = document.getElementById('nombre') as HTMLInputElement;
@@ -21,6 +25,7 @@ it('preserves floating labels, input and unchanged old names when policy loads',
     (event.target as HTMLInputElement).setAttribute('aria-invalid', 'false');
   });
   await vi.waitFor(() => expect(input.validity.customError).toBe(true));
+  expect(fetchMock).not.toHaveBeenCalled();
   expect(input.nextElementSibling?.tagName).toBe('LABEL');
   expect(input.parentElement?.querySelector('small')).toBeNull();
   expect(input.value).toBe('Иван');
