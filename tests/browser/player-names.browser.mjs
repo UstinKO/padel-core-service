@@ -17,6 +17,7 @@ try {
     await page.locator('#nombre').fill('Ivаn');
     await page.waitForFunction(() => document.getElementById('nombre').validity.customError);
     assert.equal(await page.locator('#nombre').inputValue(), 'Ivаn');
+    assert.equal(await page.locator('#nombre').evaluate(input => input.nextElementSibling.tagName), 'LABEL');
     await page.locator('#nombre').fill('Jose\u0301');
     await page.locator('#apellido').fill('Peña');
     assert.equal(await page.locator('#nombre').evaluate(input => input.validity.customError), false);

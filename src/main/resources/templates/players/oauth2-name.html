@@ -8,8 +8,9 @@
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/auth-entry.css}">
 </head>
-<body class="auth-page">
-<main class="auth-container">
+<body class="auth-page-simple auth-entry" data-clarity-mask="true">
+<main class="auth-main-simple">
+  <div class="auth-container">
     <div class="auth-card">
         <div class="auth-card-header"><h1 class="auth-card-title" th:text="#{player.name.setup.title}"></h1></div>
         <p th:text="#{player.name.setup.hint}"></p>
@@ -30,6 +31,7 @@
         </form>
         <a th:href="@{/oauth2/authorization/google}" th:text="#{player.name.setup.restart}"></a>
     </div>
+  </div>
 </main>
 <script th:src="@{/js/player-name-policy.js}" defer></script>
 </body>

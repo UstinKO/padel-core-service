@@ -52,7 +52,9 @@
         hint.id = id + '-hint';
         error.id = id + '-error';
         input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), hint.id, error.id].filter(Boolean).join(' '));
-        input.after(hint, error);
+        const anchor = input.closest('.auth-entry-inset')
+            || (input.parentElement.tagName === 'LABEL' ? input.parentElement : input);
+        anchor.after(hint, error);
         bound.set(input, { hint, error });
         input.addEventListener('input', () => update(input, true));
         input.addEventListener('blur', () => update(input, true));
