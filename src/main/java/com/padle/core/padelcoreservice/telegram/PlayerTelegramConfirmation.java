@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -31,14 +30,12 @@ public class PlayerTelegramConfirmation {
         try {
             delivery.sendOnce(key, review.tournamentId(), null, original.chat().id(),
                     messages.text("confirmationMessage", locale, messages.eventName(review.tournamentName(), locale)),
-                    receipts.confirmationButtons(review.tournamentId(), playerId, locale));
+                    receipts.confirmationActions(review.tournamentId(), playerId, locale));
         } finally {
             var links = List.of(List.of(
                     Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()),
                     Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard")));
-            var upload = receipts.confirmationButtons(review.tournamentId(), playerId, locale);
-            api.editKeyboard(original.chat().id(), original.messageId(),
-                    Stream.concat(links.stream(), upload.stream()).toList());
+            api.editKeyboard(original.chat().id(), original.messageId(), links);
         }
     }
 }

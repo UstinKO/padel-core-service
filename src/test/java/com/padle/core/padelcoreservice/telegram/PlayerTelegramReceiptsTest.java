@@ -41,6 +41,7 @@ class PlayerTelegramReceiptsTest {
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final PlayerTelegramMenuProperties menu = mock(PlayerTelegramMenuProperties.class);
     private final PlayerTelegramAccess access = mock(PlayerTelegramAccess.class);
+    private final PlayerTelegramOrganizerContact contact = mock(PlayerTelegramOrganizerContact.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerPadel player = PlayerPadel.builder().id(42L).nombre("Учебный").apellido("Игрок")
             .email("fixture@example.test").activo(true).preferredLocale("ru").build();
@@ -49,7 +50,7 @@ class PlayerTelegramReceiptsTest {
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
-                new PlayerTelegramMessages(source), menu, access);
+                new PlayerTelegramMessages(source), menu, access, contact);
         when(registrations.enabled()).thenReturn(true);
         when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
@@ -74,6 +75,39 @@ class PlayerTelegramReceiptsTest {
         return new Callback("fixture-callback",new User(123),new Message(5,new User(99),new Chat(123,"private"),"choose"),
                 "q:"+uploadId.toString().replace("-","")+":"+Long.toString(registration,36)+":0");
     }
+    @Test void confirmationOffersCashWithReceiptAndNavigationOnlyWhenAllowed() {
+        var ref = new RegistrationRef(100, 0, 42, 110);
+        when(storage.registrationForPlayer(110, 42)).thenReturn(Optional.of(ref));
+        when(menu.allows(42L)).thenReturn(true);
+        when(access.allowsPlayer(42L)).thenReturn(true);
+        when(contact.url()).thenReturn(Optional.of("https://t.me/fixture_contact"));
+        var actions = handler.confirmationActions(110, 42, player.getLocale());
+        assertThat(actions.stream().flatMap(List::stream).map(Button::text)).contains(
+                "Отправить чек", "Оплачу наличными", "Мои мероприятия", "Связаться с организатором");
+        when(registrations.canUpload(ref, 42)).thenReturn(false);
+        assertThat(handler.confirmationActions(110, 42, player.getLocale()).stream()
+                .flatMap(List::stream).map(Button::callbackData)).doesNotContain("r:2s:0", "cash:2s:0");
+    }
+
+    @Test void cashChoiceOnlyRepliesWithoutChangingPaymentsOrCreatingAReceipt() {
+        var row = choiceRow(row(100, "Событие А"));
+        when(registrations.requireUpload(100, 42, 0)).thenReturn(row);
+        var callback = new Callback("cash", new User(123),
+                new Message(5, new User(99), new Chat(123, "private"), "confirmed"), "cash:2s:0");
+        handler.callback(callback);
+        verify(delivery).sendOnce(eq("receipt-cash:cash"), isNull(), isNull(), eq(123L),
+                contains("наличными на месте"), anyList());
+        verifyNoInteractions(intake, files, receipts);
+    }
+
+    @Test void staleCashChoiceDoesNotAcknowledgePaymentIntent() {
+        when(registrations.requireUpload(100, 42, 0)).thenThrow(ReceiptRegistrations.unavailable());
+        handler.callback(new Callback("stale-cash", new User(123),
+                new Message(5, new User(99), new Chat(123, "private"), "confirmed"), "cash:2s:0"));
+        verify(delivery).sendOnce(startsWith("receipt-error:"), isNull(), isNull(), eq(123L), anyString(), anyList());
+        verifyNoInteractions(intake, files, receipts);
+    }
+
     @Test void evenAnUnsolicitedFileWithOneEventRequiresAnExplicitChoiceBeforeDownload() {
         var row = row(100,"Событие А");
         when(registrations.choices(42)).thenReturn(List.of(choiceRow(row)));
