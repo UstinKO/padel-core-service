@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.application.identity.PlayerNameInventory;
+import com.padle.core.application.identity.PlayerNameInventoryReport;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
@@ -10,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
@@ -25,6 +27,7 @@ class PlayerNameInventoryIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired PlayerRepository players;
     @Autowired PlayerNameInventory inventory;
+    @Autowired ObjectMapper json;
 
     @Test
     void reportRequiresSuperAdminAndDoesNotChangeNamesOrProfileCount() throws Exception {
@@ -37,12 +40,18 @@ class PlayerNameInventoryIntegrationTest {
             mvc.perform(get("/api/admin/players/name-inventory").with(user("fixture").roles(role)))
                     .andExpect(status().isForbidden());
         }
-        mvc.perform(get("/api/admin/players/name-inventory").with(user("fixture").roles("SUPER_ADMIN")))
+        var response = mvc.perform(get("/api/admin/players/name-inventory").with(user("fixture").roles("SUPER_ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "private, no-store"))
                 .andExpect(header().string("Content-Disposition", "attachment; filename=player-name-inventory.json"))
                 .andExpect(jsonPath("$.approvalStatus").value("REVIEW_REQUIRED"))
-                .andExpect(jsonPath("$.profiles[?(@.id == " + old.getId() + ")].firstNameProposal").value("Ivan"));
+                .andReturn();
+        var report = json.readValue(response.getResponse().getContentAsByteArray(), PlayerNameInventoryReport.Report.class);
+        assertThat(report.profiles()).anySatisfy(row -> {
+            assertThat(row.id()).isEqualTo(old.getId());
+            assertThat(row.firstNameBefore()).isEqualTo("Иван");
+            assertThat(row.firstNameProposal()).isEqualTo("Ivan");
+        });
         var snapshot = inventory.read();
         assertThat(snapshot.profiles()).anySatisfy(profile -> {
             assertThat(profile.id()).isEqualTo(old.getId());
