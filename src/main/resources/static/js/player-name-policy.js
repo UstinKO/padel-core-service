@@ -36,8 +36,8 @@
         detail.hint.hidden = !enabled;
         if (show || !invalid) {
             detail.error.textContent = invalid ? message : '';
-            input.setAttribute('aria-invalid', String(invalid));
         }
+        if (show || invalid) input.setAttribute('aria-invalid', String(invalid || !input.validity.valid));
         return !invalid;
     }
     function bind(input) {

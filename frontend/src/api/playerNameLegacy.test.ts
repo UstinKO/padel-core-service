@@ -6,7 +6,8 @@ afterEach(() => vi.unstubAllGlobals());
 it('preserves floating labels, input and unchanged old names when policy loads', async () => {
   document.documentElement.lang = 'ru';
   document.body.innerHTML = `<form><div class="form-group"><div class="auth-entry-inset"><input id="nombre" value="Иван" data-player-name="nombre"><label for="nombre">Имя</label></div></div>
-    <input id="old-name" value="Иван" data-player-name="nombre" data-player-name-original="Иван"></form>`;
+    <input id="old-name" value="Иван" data-player-name="nombre" data-player-name-original="Иван">
+    <input id="server-error" value="Test" data-player-name="nombre" aria-invalid="true"></form>`;
   vi.stubGlobal('fetch', async () => ({
     ok: true,
     json: async () => ({ latinNamesEnabled: true }),
@@ -20,6 +21,7 @@ it('preserves floating labels, input and unchanged old names when policy loads',
   expect(input.parentElement?.querySelector('small')).toBeNull();
   expect(input.value).toBe('Иван');
   expect(old.validity.customError).toBe(false);
+  expect(document.getElementById('server-error')?.getAttribute('aria-invalid')).toBe('true');
   old.value = 'Пётр';
   old.dispatchEvent(new Event('input'));
   expect(old.validity.customError).toBe(true);
