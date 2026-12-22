@@ -30,7 +30,7 @@ class PlayerNameInventoryIntegrationTest {
     void reportRequiresSuperAdminAndDoesNotChangeNamesOrProfileCount() throws Exception {
         var old = players.saveAndFlush(PlayerPadel.builder().nombre("Иван").apellido("Иванов")
                 .email(UUID.randomUUID() + "@1padel.guest").passwordHash("!isolated-fixture")
-                .nivelJugador(Nivel.C7).activo(true).emailConfirmado(true).build());
+                .nivelJugador(Nivel.C7).activo(true).emailConfirmado(true).preferredLocale("ru").build());
         var count = players.count();
         mvc.perform(get("/api/admin/players/name-inventory")).andExpect(status().isUnauthorized());
         for (var role : new String[]{"PLAYER", "ADMIN", "ORGANIZER", "OWNER", "CLUB_ADMIN"}) {
