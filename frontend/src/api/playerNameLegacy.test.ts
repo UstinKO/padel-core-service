@@ -16,6 +16,10 @@ it('preserves floating labels, input and unchanged old names when policy loads',
   window.eval(source);
   const input = document.getElementById('nombre') as HTMLInputElement;
   const old = document.getElementById('old-name') as HTMLInputElement;
+  document.querySelector('form')?.addEventListener('input', (event) => {
+    // Существующая форма очищает прежнюю ошибку в своём обработчике.
+    (event.target as HTMLInputElement).setAttribute('aria-invalid', 'false');
+  });
   await vi.waitFor(() => expect(input.validity.customError).toBe(true));
   expect(input.nextElementSibling?.tagName).toBe('LABEL');
   expect(input.parentElement?.querySelector('small')).toBeNull();
@@ -23,10 +27,11 @@ it('preserves floating labels, input and unchanged old names when policy loads',
   expect(old.validity.customError).toBe(false);
   expect(document.getElementById('server-error')?.getAttribute('aria-invalid')).toBe('true');
   old.value = 'Пётр';
-  old.dispatchEvent(new Event('input'));
+  old.dispatchEvent(new Event('input', { bubbles: true }));
   expect(old.validity.customError).toBe(true);
+  expect(old.getAttribute('aria-invalid')).toBe('true');
   input.value = 'Jose\u0301';
-  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   expect(input.validity.customError).toBe(false);
   expect(input.value).toBe('Jose\u0301');
 });

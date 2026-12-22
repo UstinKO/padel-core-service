@@ -56,7 +56,6 @@
             || (input.parentElement.tagName === 'LABEL' ? input.parentElement : input);
         anchor.after(hint, error);
         bound.set(input, { hint, error });
-        input.addEventListener('input', () => update(input, true));
         input.addEventListener('blur', () => update(input, true));
         update(input);
     }
@@ -68,6 +67,9 @@
     window.PlayerNames = { latin, validate };
     scan();
     new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('input', event => {
+        if (bound.has(event.target)) update(event.target, true);
+    });
     document.addEventListener('submit', event => {
         const inputs = [...event.target.querySelectorAll('input[data-player-name]:not(:disabled)')];
         if (!validate(...inputs)) {
