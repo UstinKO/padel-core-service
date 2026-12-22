@@ -12,7 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -31,10 +31,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 
 @Controller
-@RequiredArgsConstructor
 public class OAuthPlayerNameController {
     private final OAuth2UserManagementService users;
     private final OAuth2AuthenticationSuccessHandler success;
+
+    public OAuthPlayerNameController(OAuth2UserManagementService users,
+                                    @Qualifier("oAuth2AuthenticationSuccessHandler") OAuth2AuthenticationSuccessHandler success) {
+        this.users = users;
+        this.success = success;
+    }
 
     @GetMapping("/players/oauth2/name")
     public String form(Authentication authentication, Model model, HttpServletResponse response) {
