@@ -918,3 +918,10 @@ PlayerService — гости/административная правка. Pend
 OAuthPlayerNameController завершает вход прежним обработчиком. Флаг
 PLAYER_LATIN_NAMES_ENABLED выключен до UI #2094; перенос #2095 не запускается.
 Контракт: docs/endpoints/player-names.md.
+
+### Приватная инвентаризация имён (LFPT-2105)
+PlayerNameInventory/PlayerNameInventoryReport находятся в application/identity,
+JdbcPlayerNameInventory — persistence/identity, PlayerNameInventoryController — web/identity.
+GET /api/admin/players/name-inventory доступен только SUPER_ADMIN, читает два источника
+в read-only REPEATABLE_READ. Никакого применения партии или production-переименования.
+Контракт: docs/endpoints/player-name-inventory.md; источники: docs/player-name-projections.md.
