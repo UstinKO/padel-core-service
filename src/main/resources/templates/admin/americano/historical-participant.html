@@ -62,12 +62,12 @@
                     <div class="form-group">
                         <label for="participant-first" th:text="#{admin.playoff.participant.first_name}"></label>
                         <input class="form-control" id="participant-first" name="firstName"
-                               th:value="${firstName}" maxlength="100" required>
+                               th:value="${firstName}" maxlength="100" required data-player-name="nombre">
                     </div>
                     <div class="form-group">
                         <label for="participant-last" th:text="#{admin.playoff.participant.last_name}"></label>
                         <input class="form-control" id="participant-last" name="lastName"
-                               th:value="${lastName}" maxlength="100">
+                               th:value="${lastName}" maxlength="100" data-player-name="apellido">
                     </div>
                     <button class="btn btn-primary" type="submit" th:text="#{admin.playoff.participant.create}"></button>
                 </form>
@@ -76,5 +76,6 @@
     </div>
 </main>
 <footer th:replace="~{fragments/admin-footer :: footer}"></footer>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>

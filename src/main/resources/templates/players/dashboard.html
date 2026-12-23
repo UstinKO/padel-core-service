@@ -396,12 +396,12 @@
                             </div>
                             <div class="form-group">
                                 <label for="partnerFirstName"><i class="fas fa-user"></i> <span th:text="#{modal.partner.field.nombre}">Nombre del compañero</span></label>
-                                <input type="text" class="form-control" id="partnerFirstName" th:placeholder="#{modal.partner.field.nombre.placeholder}" maxlength="50">
+                                <input type="text" class="form-control" id="partnerFirstName" th:placeholder="#{modal.partner.field.nombre.placeholder}" maxlength="50" data-player-name="nombre">
                                 <div class="invalid-feedback" th:text="#{modal.partner.field.nombre.error}">Por favor ingresa el nombre</div>
                             </div>
                             <div class="form-group">
                                 <label for="partnerLastName"><i class="fas fa-user"></i> <span th:text="#{modal.partner.field.apellido}">Apellido del compañero</span></label>
-                                <input type="text" class="form-control" id="partnerLastName" th:placeholder="#{modal.partner.field.apellido.placeholder}" maxlength="50">
+                                <input type="text" class="form-control" id="partnerLastName" th:placeholder="#{modal.partner.field.apellido.placeholder}" maxlength="50" data-player-name="apellido">
                                 <div class="invalid-feedback" th:text="#{modal.partner.field.apellido.error}">Por favor ingresa el apellido</div>
                             </div>
                             <div class="form-group">
@@ -563,9 +563,9 @@
                 <div class="form-group" id="replacePlayerFields" style="display: none;">
                     <label th:text="#{modal.double_cancel.replace.fields}">Datos del nuevo jugador</label>
                     <input type="text" class="form-control mb-2" id="replaceFirstName"
-                           th:placeholder="#{modal.double_cancel.replace.nombre.placeholder}">
+                           th:placeholder="#{modal.double_cancel.replace.nombre.placeholder}" data-player-name="nombre">
                     <input type="text" class="form-control mb-2" id="replaceLastName"
-                           th:placeholder="#{modal.double_cancel.replace.apellido.placeholder}">
+                           th:placeholder="#{modal.double_cancel.replace.apellido.placeholder}" data-player-name="apellido">
                     <input type="tel" class="form-control mb-2" id="replacePhone"
                            th:placeholder="#{modal.double_cancel.replace.telefono.placeholder}">
                     <input type="email" class="form-control" id="replaceEmail"
@@ -628,5 +628,6 @@
 <th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
 <script th:src="@{/js/cancha-booking-common.js}"></script>
 <script th:src="@{/js/cancha-personal-prices.js}"></script>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>
