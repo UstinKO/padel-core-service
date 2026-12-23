@@ -36,6 +36,8 @@ Thymeleaf рендерит серверные страницы, React UI v2 ис
 - Micrometer + Prometheus + Grafana + Loki
 - Bucket4j, MapStruct, Lombok
 
+BOM Spring Boot 4.1.4 задаёт совместимые версии Spring Framework, Spring Security, Tomcat 11.0.30, Hibernate, PostgreSQL JDBC 42.7.15 и Thymeleaf 3.1.7. Корневой POM отдельно задаёт Jackson 3.3.1, Logback 1.6.10 и Commons Codec 1.23.0. Maven Enforcer проверяет минимальные версии Tomcat, PostgreSQL JDBC и Thymeleaf с учётом транзитивных зависимостей. [LFPT-2116](https://github.com/UstinKO/padel-core-service/issues/2116)
+
 ### Сосуществование Thymeleaf, React и Expo
 
 - React shell размещается в `classpath:/static/web/`. `/web/index.html` получает `no-cache`, `/web/assets/**` получает долгий immutable cache.
