@@ -42,3 +42,6 @@ API-ошибка: 422 application/problem+json, code=VALIDATION_ERROR; fieldErro
 
 Проверки: PlayerNameRulesTest, ConfiguredPlayerNamePolicyTest и
 PlayerLatinNamesIntegrationTest. Браузерная приёмка форм — в зависимой UI-задаче.
+
+UI: подсказки и переход Google реализуются в LFPT-2094; клиент читает флаг политики,
+сохраняет неизменённые старые имена и не выполняет автоматическую транслитерацию.
