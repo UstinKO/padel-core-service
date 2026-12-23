@@ -114,6 +114,7 @@ public class JwtService {
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
+                .zip().clear().and()
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
