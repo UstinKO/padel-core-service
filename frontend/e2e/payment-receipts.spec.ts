@@ -3,15 +3,20 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const resources = resolve(import.meta.dirname, '../../src/main/resources');
+const webResources = resolve(import.meta.dirname, '../../padel-web/src/main/resources');
 const fragment = readFileSync(
-  resolve(resources, 'templates/fragments/payment-receipts.html'),
+  resolve(webResources, 'templates/fragments/payment-receipts.html'),
   'utf8',
 ).match(/<section th:fragment="receipts"[\s\S]*?<\/section>/)![0];
-const script = readFileSync(resolve(resources, 'static/js/payment-receipts.js'), 'utf8');
+const script = readFileSync(resolve(webResources, 'static/js/payment-receipts.js'), 'utf8');
 const csrf = readFileSync(resolve(resources, 'static/js/csrf.js'), 'utf8');
-const css = readFileSync(resolve(resources, 'static/css/payment-receipts.css'), 'utf8');
-const siteCss = ['style.css', 'admin.css', 'payment-management.css']
-  .map((file) => readFileSync(resolve(resources, 'static/css/' + file), 'utf8'))
+const css = readFileSync(resolve(webResources, 'static/css/payment-receipts.css'), 'utf8');
+const siteCss = [
+  resolve(resources, 'static/css/style.css'),
+  resolve(webResources, 'static/css/admin.css'),
+  resolve(webResources, 'static/css/payment-management.css'),
+]
+  .map((file) => readFileSync(file, 'utf8'))
   .join('\n');
 const id = '11111111-1111-4111-8111-111111111111';
 const original = {
