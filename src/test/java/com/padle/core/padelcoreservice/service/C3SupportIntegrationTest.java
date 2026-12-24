@@ -9,7 +9,7 @@ import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.exception.PairRegistrationException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentMapper;
 import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.persistence.tournament.TournamentRegistration;

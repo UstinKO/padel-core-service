@@ -4,9 +4,7 @@ import com.padle.core.application.roundrobin.RoundRobinScoring;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
-
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinStandingDto;
-import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinFinalOrderMapper;
 import com.padle.core.padelcoreservice.mapper.americano.RoundRobinPointsStandingsMapper;
@@ -27,14 +25,6 @@ public final class RoundRobinRules {
 
     public static boolean additional(Match match) {
         return RoundRobinScoring.additional(match);
-    }
-
-    public static void validateConfig(TeamAmericanoConfigDto config) {
-        if (config.getCourts() == null || config.getCourts() < 1 || config.getCourts() > 10
-                || config.getScoringMode() == null) fail("config");
-        if (config.getScoringMode() == RoundRobinScoringMode.POINTS
-                && (config.getPointsPerMatch() == null || config.getPointsPerMatch() < 1
-                || config.getPointsPerMatch() > 1000)) fail("config");
     }
 
     public static void validateScore(Match match, int first, int second) {

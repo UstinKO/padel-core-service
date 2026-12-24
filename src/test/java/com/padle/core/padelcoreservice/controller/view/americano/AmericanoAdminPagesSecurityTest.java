@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller.view.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
 import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
@@ -18,10 +19,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import java.util.List;
 import java.util.stream.Stream;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.times;
@@ -142,10 +141,10 @@ class AmericanoAdminPagesSecurityTest {
     @Test
     void organizerWithConductAccessGetsSeparateWaitingContract() throws Exception {
         var owner = Owner.builder().id(7L).email("owner@test").password("x").role(OwnerRole.ORGANIZER).build();
-        var wait = new TeamPlayoffService.TeamWait(1, 1, 720L, 1020, 2220, java.time.LocalDateTime.now(),
+        var wait = new PlayoffConduct.TeamWait(1, 1, 720L, 1020, 2220, java.time.LocalDateTime.now(),
                 "recommended", 720L, true, "waiting", List.of());
         when(teamPlayoffService.qualificationSchedulingState(TOURNAMENT_ID)).thenReturn(
-                new TeamPlayoffService.SchedulingState(java.time.LocalDateTime.now(), List.of(wait), true, List.of()));
+                new PlayoffConduct.SchedulingState(java.time.LocalDateTime.now(), List.of(wait), true, List.of()));
         mockMvc.perform(get("/tournaments/team-playoff/api/42/court-board").accept("application/json").with(user(owner)))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.scheduling.teams[0].firstSeconds").value(720));

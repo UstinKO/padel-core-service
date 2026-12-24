@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.roundrobin.RoundRobinScheduling;
 import com.padle.core.application.roundrobin.RoundRobinMatchCommands;
 import com.padle.core.application.roundrobin.RoundRobinFinishCommand;
 import com.padle.core.application.roundrobin.RoundRobinNotFound;
@@ -39,7 +40,6 @@ import org.mockito.Answers;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -87,7 +87,7 @@ class RoundRobinWriteOrderTest {
                 Mappers.getMapper(RoundRobinFinishMapper.class), entities);
         var finishCommand = new RoundRobinFinishCommand(finish, positions, query);
         service = new TeamAmericanoService(null, query, positions, finishCommand, mapper,
-                null, registrations, storage, new RoundRobinMatchCommands(storage, positions));
+                null, new RoundRobinScheduling(null, registrations, storage, query), storage, new RoundRobinMatchCommands(storage, positions));
     }
 
     @Test

@@ -8,4 +8,8 @@ public interface AdminTournamentAccess {
     boolean canManage(Owner owner, Long tournamentOwnerId, Long tournamentClubId);
 
     void assertCanManageKing(Owner owner, Long kingId);
+
+    Long assertCanManageAmericanoMatch(Owner owner, Long matchId);
+
+    void assertCanManageAmericanoTeam(Owner owner, Long teamId);
 }

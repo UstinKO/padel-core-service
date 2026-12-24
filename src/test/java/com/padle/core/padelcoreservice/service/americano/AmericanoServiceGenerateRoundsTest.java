@@ -1,24 +1,20 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-
-import com.padle.core.padelcoreservice.dto.americano.AmericanoConfigDto;
-import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.application.conduct.americano.AmericanoConduct;
 import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
-import com.padle.core.padelcoreservice.model.enums.AmericanoFormatType;
+import com.padle.core.application.conduct.americano.AmericanoFormatType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import com.padle.core.application.conduct.americano.AmericanoScheduling;
+import com.padle.core.application.conduct.ConductCommandFailure;
 import static org.mockito.Mockito.mock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
@@ -34,7 +30,6 @@ class AmericanoServiceGenerateRoundsTest {
 
     @Mock private TournamentCardStore tournaments;
     @Mock private AmericanoConduct conduct;
-    @InjectMocks private AmericanoService americanoService;
 
     @Test
     void fullModeRequested_onConfigurationWithUnavoidableBye_throwsBeforeGenerating() {
@@ -47,14 +42,11 @@ class AmericanoServiceGenerateRoundsTest {
         when(conduct.activePlayers(TOURNAMENT_ID))
                 .thenReturn(players);
 
-        AmericanoConfigDto config = AmericanoConfigDto.builder()
-                .courts(1)
-                .totalRounds(6)
-                .generationMode(AmericanoFormatType.FULL)
-                .build();
+        var config = new AmericanoScheduling.Parameters(32, 1, 6, AmericanoFormatType.FULL);
 
-        assertThatThrownBy(() -> americanoService.generateRounds(TOURNAMENT_ID, config, AmericanoFormatType.FULL))
-                .isInstanceOf(InvalidStateException.class)
+        assertThatThrownBy(() -> new AmericanoScheduling(tournaments, null, conduct, null).generateRounds(TOURNAMENT_ID,
+                config, AmericanoFormatType.FULL))
+                .isInstanceOf(ConductCommandFailure.class)
                 .hasMessageContaining("imposible");
     }
 }

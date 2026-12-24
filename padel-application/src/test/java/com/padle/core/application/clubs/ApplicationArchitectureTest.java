@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.List;
 import com.tngtech.archunit.lang.ArchRule;
 import com.padle.core.engines.results.FinishedPlayoff;
+import com.padle.core.engines.roundrobin.RoundRobinSchedule;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
 import com.padle.core.padelcoreservice.service.americano.BoundaryLegacy;
 import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngineBackdoor;
@@ -30,7 +31,9 @@ class ApplicationArchitectureTest {
             "RoundRobinPointsStandingsEngine", "RoundRobinPointsStandingsEngine$Team",
             "RoundRobinPointsStandingsEngine$Ranked", "RoundRobinFinalOrderEngine",
             "RoundRobinFinalOrderEngine$Standing", "RoundRobinFinalOrderEngine$Match",
-            "RoundRobinFinalOrderEngine$Ranked", "EarlyPlayoffSeeding");
+            "RoundRobinFinalOrderEngine$Ranked", "EarlyPlayoffSeeding",
+            "AmericanoScheduleEngine", "AmericanoScheduleEngine$MatchSlot",
+            "AmericanoScheduleValidator", "AmericanoScheduleValidator$ScheduleReport");
 
     static final Set<String> KING_ENGINE_TYPES = Set.of(
             "KingOfCourtPairingEngine", "KingOfCourtPairingEngine$PartnershipKey",
@@ -61,6 +64,7 @@ class ApplicationArchitectureTest {
         return classes().should().onlyDependOnClassesThat(resideInAnyPackage(
                 "java..", "com.padle.core.application..", "org.springframework.transaction.annotation..")
                 .or(equivalentTo(Service.class)).or(ENGINE)
+                .or(equivalentTo(RoundRobinSchedule.class)).or(equivalentTo(RoundRobinSchedule.Pair.class))
                 .or(equivalentTo(FinishedPlayoff.class))
                 .or(equivalentTo(FinishedPlayoff.Match.class))
                 .or(equivalentTo(FinishedPlayoff.Places.class)));

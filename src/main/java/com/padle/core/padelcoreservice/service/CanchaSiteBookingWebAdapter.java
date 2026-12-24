@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;

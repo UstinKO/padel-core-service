@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffConduct.QualificationPreview;
+
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
@@ -32,7 +34,6 @@ public final class TeamQualificationScheduling {
 
     record Snapshot(List<Team> teams, List<QualificationSchedule.Team> inputs,
                     List<QualificationSchedule.Meeting> meetings, Map<Long, TeamWaiting.Waiting> waiting) {}
-    public record Preview(boolean safe, boolean repeat, List<Long> affectedTeams, String reason) {}
 
     Snapshot snapshot(long tournamentId, Long excludedMatch) {
         var roster = reads.activeTeams(tournamentId);
@@ -76,13 +77,13 @@ public final class TeamQualificationScheduling {
         return snapshot(tournamentId, null).inputs().stream().anyMatch(team -> team.id() < 0);
     }
 
-    Preview preview(long tournamentId, long first, long second, Long excludedMatch) {
+    QualificationPreview preview(long tournamentId, long first, long second, Long excludedMatch) {
         var state = snapshot(tournamentId, excludedMatch);
         var result = QualificationSchedule.check(state.inputs(), state.meetings(),
                 new QualificationSchedule.Meeting(first, second));
         var numbers = state.inputs().stream().filter(t -> result.stranded().contains(t.id()))
                 .map(t -> (long) t.number()).sorted().toList();
-        return new Preview(result.safe(), result.repeat(), numbers,
+        return new QualificationPreview(result.safe(), result.repeat(), numbers,
                 result.safe() ? "safe" : result.repeat() ? "repeat" : "remainder");
     }
 

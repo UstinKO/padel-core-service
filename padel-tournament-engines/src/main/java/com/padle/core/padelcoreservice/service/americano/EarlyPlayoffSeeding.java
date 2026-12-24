@@ -2,7 +2,6 @@ package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.padelcoreservice.service.americano.PlayoffMatchingEngine.Candidate;
 import com.padle.core.padelcoreservice.service.americano.PlayoffMatchingEngine.Pairing;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,7 +17,7 @@ import java.util.stream.IntStream;
 public final class EarlyPlayoffSeeding {
     static final int WINNING_GAMES = 6;
     private static final int SCENARIO_LIMIT = 4096;
-    static final String OPEN_ROUND_NOTE = "EARLY_ROUND_OF_16";
+    public static final String OPEN_ROUND_NOTE = "EARLY_ROUND_OF_16";
     static final String CLOSED_ROUND_NOTE = "CONFIRMED_ROUND_OF_16";
 
     record Standing(Long id, int wins, int gamesWon, int gamesLost) {

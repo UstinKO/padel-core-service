@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductChange;
+
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.history.ConductVersions.PointsAuditEntry;
 import com.padle.core.application.conduct.history.ConductVersions;

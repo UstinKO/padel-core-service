@@ -19,7 +19,6 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -36,6 +35,8 @@ import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
+import com.padle.core.application.conduct.playoff.PlayoffCourtCommands;
+import com.padle.core.web.conduct.playoff.PlayoffCourts;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -52,14 +53,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -96,6 +95,7 @@ class TournamentConductHistoryIntegrationTest {
     @Autowired private KingOfCourtService kingOfCourt;
     @Autowired private AmericanoService americano;
     @Autowired private TeamPlayoffService playoff;
+    @Autowired private PlayoffCourts courts;
     @Autowired private TeamAmericanoService teamAmericano;
     @Autowired private ClubRepository clubs;
     @Autowired private TournamentRepository tournaments;
@@ -484,6 +484,37 @@ class TournamentConductHistoryIntegrationTest {
         playoff.assignCourtToQueuedMatch(match.getId(), 1);
         playoff.submitQualResult(match.getId(), 6, 3);
         assertThat(playoff.getQueue(event)).isEmpty();
+    }
+
+    @Test
+    void courtChangePublishesOneUpdateOnlyWhenTheTransactionCommits() {
+        long event = event(TournamentType.AMERICANO_TEAMS, Modalidad.DOBLES, 4);
+        var first = addTeam(event);
+        var second = addTeam(event);
+        var match = playoff.queueQualificationMatch(event, first.getId(), second.getId(), true,
+                "Две пары для проверки доставки смены корта");
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        clearInvocations(broker);
+
+        var change = new PlayoffCourtCommands.Change(courts.options(match.getId()).version(), 1, null, true);
+        TestTransaction.start();
+        courts.change(match.getId(), change);
+        verifyNoInteractions(broker);
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        verifyNoInteractions(broker);
+        assertThat(courts.options(match.getId()).match().getCourtNumber()).isNull();
+
+        TestTransaction.start();
+        courts.change(match.getId(), change);
+        verifyNoInteractions(broker);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        verify(broker).convertAndSend(eq("/topic/team-playoff/" + event),
+                argThat((WebSocketMessage message) -> message.getType().equals("MATCH_UPDATED")
+                        && message.getTournamentId().equals(event)));
+        verify(broker).convertAndSend("/topic/public/live/" + event, new Invalidation(event, "CHANGED"));
     }
 
     @Test

@@ -82,7 +82,7 @@ class IndividualRankingBrowserTest {
     record Account(String email, String role) {}
     record Events(long kingEvent, long kingId, long americanoEvent) {}
     record PublicScenario(int count, Events events, boolean finished, long playerId, String playerEmail) {}
-    record Fixture(String baseUrl, String password, List<Account> accounts, Events clubEvents, Events organizerEvents, List<PublicScenario> publicScenarios) {}
+    record Fixture(String baseUrl, String password, List<Account> accounts, Events clubEvents, Events organizerEvents, long openAmericano, List<PublicScenario> publicScenarios) {}
 
     @Test void standingsWorkAcrossFormatsWidthsLanguagesAndExistingRights() throws Exception {
         Fixture fixture = new TransactionTemplate(transactions).execute(status -> seed());
@@ -132,8 +132,11 @@ class IndividualRankingBrowserTest {
             if (count == 8) finish(run, accounts.get(2));
             return new PublicScenario(count, run, count == 8, publicRoster.get(0).getId(), publicRoster.get(0).getEmail());
         }).toList();
+        var open = event(club, accounts.get(2), TournamentType.AMERICANO, roster);
+        open.setEstado(TournamentStatus.REGISTRO_ABIERTO);
+        tournaments.saveAndFlush(open);
         return new Fixture("http://127.0.0.1:" + port, password,
-                accounts.stream().map(owner -> new Account(owner.getEmail(), owner.getRole().name())).toList(), clubEvents, organizerEvents, publicScenarios);
+                accounts.stream().map(owner -> new Account(owner.getEmail(), owner.getRole().name())).toList(), clubEvents, organizerEvents, open.getId(), publicScenarios);
     }
 
     private Events events(Club club, Owner owner, List<PlayerPadel> roster) {

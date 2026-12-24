@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffCourtCommands;
+import com.padle.core.web.conduct.playoff.PlayoffCourts;
+import com.padle.core.application.conduct.playoff.PlayoffPairs;
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import com.padle.core.persistence.clubs.Club;
@@ -30,7 +34,6 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -41,7 +44,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -168,7 +170,7 @@ class TeamPlayoffEarlyStageTest {
                 null, true, "Подтверждённое ручное исключение тестового сценария");
         var second = playoffService.confirmEarlyPlayoff(tournament, teams.get(3).getId(), teams.get(6).getId(),
                 null, true, "Подтверждённое ручное исключение тестового сценария");
-        var request = new PlayoffPairExchange.Request(1, second.getId(), 2, false, true, "Ручное исключение для проверки обмена ранних пар");
+        var request = new PlayoffPairs.Request(1, second.getId(), 2, false, true, "Ручное исключение для проверки обмена ранних пар");
         assertThat(exchange.options(first.getId(), 1, false).candidates())
                 .anyMatch(option -> option.matchId().equals(second.getId()) && option.slot() == 2
                         && option.block() == null);
@@ -188,51 +190,51 @@ class TeamPlayoffEarlyStageTest {
         assertThatThrownBy(() -> exchange.exchange(first.getId(), request)).hasMessage("admin.playoff.swap.started");
 
         var before = courts.options(first.getId());
-        assertThat(before.courts()).extracting(TeamPlayoffCourts.Court::number).containsExactly(1, 2, 3, 4, 5);
+        assertThat(before.courts()).extracting(PlayoffCourts.Court::number).containsExactly(1, 2, 3, 4, 5);
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(before.version(), 5, null, false)))
+                new PlayoffCourtCommands.Change(before.version(), 5, null, false)))
                 .hasMessage("admin.playoff.courts.confirm");
-        courts.change(first.getId(), new TeamPlayoffCourts.Change(before.version(), 5, null, true));
+        courts.change(first.getId(), new PlayoffCourtCommands.Change(before.version(), 5, null, true));
         assertThat(first.getCourtNumber()).isEqualTo(5);
         assertThat(first.getTeam1Id()).isEqualTo(teams.get(6).getId());
         assertThat(first.getTeam2Id()).isEqualTo(teams.get(4).getId());
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(before.version(), 4, null, true)))
+                new PlayoffCourtCommands.Change(before.version(), 4, null, true)))
                 .hasMessage("admin.playoff.courts.stale");
 
         var occupied = courts.options(first.getId());
         var qualification = occupied.courts().get(0).occupants().get(0);
-        courts.change(first.getId(), new TeamPlayoffCourts.Change(occupied.version(), 1,
+        courts.change(first.getId(), new PlayoffCourtCommands.Change(occupied.version(), 1,
                 qualification.getId(), true));
         assertThat(first.getCourtNumber()).isEqualTo(1);
         assertThat(matchRepository.findById(qualification.getId()).orElseThrow().getCourtNumber()).isEqualTo(5);
 
         var current = courts.options(first.getId());
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(current.version(), 2, null, true)))
+                new PlayoffCourtCommands.Change(current.version(), 2, null, true)))
                 .hasMessage("admin.playoff.courts.occupied");
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(current.version(), 6, null, true)))
+                new PlayoffCourtCommands.Change(current.version(), 6, null, true)))
                 .hasMessage("admin.playoff.courts.invalid");
         assertThatThrownBy(() -> courts.change(first.getId(),
-                new TeamPlayoffCourts.Change(current.version(), null, null, false)))
+                new PlayoffCourtCommands.Change(current.version(), null, null, false)))
                 .hasMessage("admin.playoff.courts.confirm");
-        courts.change(first.getId(), new TeamPlayoffCourts.Change(current.version(), null, null, true));
+        courts.change(first.getId(), new PlayoffCourtCommands.Change(current.version(), null, null, true));
         assertThat(first.getStartedAt()).isNull();
         assertThat(first.isQueued()).isTrue();
 
         var queuedVersion = courts.options(second.getId()).version();
-        courts.change(second.getId(), new TeamPlayoffCourts.Change(queuedVersion, 4, null, false));
+        courts.change(second.getId(), new PlayoffCourtCommands.Change(queuedVersion, 4, null, false));
         assertThat(second.isInProgress()).isTrue();
         assertThat(courts.options(second.getId()).canQueue()).isTrue();
-        courts.change(second.getId(), new TeamPlayoffCourts.Change(courts.options(second.getId()).version(),
+        courts.change(second.getId(), new PlayoffCourtCommands.Change(courts.options(second.getId()).version(),
                 null, null, true));
         assertThat(second.isQueued()).isTrue();
         assertThat(second.getCourtNumber()).isNull();
 
         playoffService.assignCourtToQueuedMatch(first.getId(), 1);
         playoffService.submitPlayoffResult(first.getId(), 6, 4);
-        courts.change(first.getId(), new TeamPlayoffCourts.Change(courts.options(first.getId()).version(),
+        courts.change(first.getId(), new PlayoffCourtCommands.Change(courts.options(first.getId()).version(),
                 2, null, true));
         assertThat(first.isCompleted()).isTrue();
         assertThat(first.getTeam1Games()).isEqualTo(6);
@@ -289,7 +291,7 @@ class TeamPlayoffEarlyStageTest {
                             .filter(right -> left.id() < right.id())
                             .filter(right -> "override".equals(playoffService
                                     .earlyPlayoff(tournament, left.id(), right.id()).manualStatus()))
-                            .map(right -> new TeamPlayoffService.EarlyMatch(left, right)))
+                            .map(right -> new PlayoffConduct.EarlyMatch(left, right)))
                     .findFirst().orElseThrow();
         }
         var queued = playoffService.confirmEarlyPlayoff(tournament, secondSuggestion.first().id(),
