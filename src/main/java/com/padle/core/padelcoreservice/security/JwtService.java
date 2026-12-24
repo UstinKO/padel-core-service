@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.security;
 
+import com.padle.core.web.player.SessionTokens;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -16,7 +18,7 @@ import java.util.function.Function;
 
 @Slf4j
 @Service
-public class JwtService {
+public class JwtService implements SessionTokens {
 
     @Value("${jwt.secret}")
     private String secretKey;

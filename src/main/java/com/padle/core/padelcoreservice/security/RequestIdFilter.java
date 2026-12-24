@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.security;
 
+import com.padle.core.web.player.RequestCorrelation;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,7 @@ import java.util.UUID;
 @Order(SessionRepositoryFilter.DEFAULT_ORDER - 1)
 public class RequestIdFilter extends OncePerRequestFilter {
 
-    public static final String MDC_KEY = "requestId";
+    public static final String MDC_KEY = RequestCorrelation.MDC_KEY;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,

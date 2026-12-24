@@ -5,10 +5,11 @@ import test, { before, after } from 'node:test';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const scripts = new URL('../src/main/resources/static/js/', import.meta.url);
+const webScripts = new URL('../padel-web/src/main/resources/static/js/', import.meta.url);
 let browser;
 let server;
 let origin;
-const tournamentTemplate = await readFile(new URL('../src/main/resources/templates/tournament-details.html', import.meta.url), 'utf8');
+const tournamentTemplate = await readFile(new URL('../padel-web/src/main/resources/templates/tournament-details.html', import.meta.url), 'utf8');
 const levelDialog = tournamentTemplate.match(/<dialog[^>]+id="registrationLevelDialog"[\s\S]*?<\/dialog>/)[0]
     .replace('</select>', '<option value="C7">C7</option></select>');
 
@@ -17,7 +18,7 @@ before(async () => {
         const url = new URL(request.url, 'http://localhost');
         if (url.pathname.startsWith('/js/')) {
             response.setHeader('Content-Type', 'text/javascript');
-            response.end(await readFile(new URL(url.pathname.slice(4), scripts)));
+            response.end(await readFile(new URL(url.pathname.slice(4), url.pathname === '/js/tournament-details.js' ? webScripts : scripts)));
         } else if (url.pathname === '/api/cookies/reject') {
             response.setHeader('Set-Cookie', 'cookieConsent=rejected; Path=/');
             response.end('{}');

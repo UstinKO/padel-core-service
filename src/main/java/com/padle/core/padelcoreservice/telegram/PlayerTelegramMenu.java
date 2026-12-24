@@ -15,7 +15,7 @@ import com.padle.core.application.registration.PlayerEventOverview.Entry;
 import com.padle.core.application.registration.PlayerEventOverview.Mode;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.padelcoreservice.service.PlayerEventsService;

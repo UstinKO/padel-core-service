@@ -7,6 +7,9 @@ import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.tournament.TournamentCardStore;
 import com.padle.core.persistence.identity.PlayerProfileMapperImpl;
 import com.padle.core.persistence.tournament.JpaTournamentRegistrations;
+import com.padle.core.application.registration.PairRegistration;
+import com.padle.core.application.registration.PairRegistrationCommand;
+import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.persistence.tournament.RegistrationSnapshotMapperImpl;
 import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
@@ -53,6 +56,7 @@ class TournamentServiceStatusChangeNotificationTest {
     @Mock private InternalClubReadPort clubReads;
     @Mock private EmailService emailService;
     @Mock private PairTermsService pairTerms;
+    @Mock private PairRegistrations pairs;
 
     private TournamentService service;
 
@@ -70,10 +74,10 @@ class TournamentServiceStatusChangeNotificationTest {
         var individual = new IndividualRegistrationService(cards, registrations, new IndividualRegistrationCommand(registrations),
                 null, clubReads, null,
                 cancellations, emailService, null, mock(CanchaRegistrationPrices.class));
-        service = new TournamentService(cancellations, tournamentRepository, registrationRepository, null, null, registrationSnapshots,
+        service = new TournamentService(cancellations, pairs, null, null,
                 clubReads, emailService, mock(TournamentAccessService.class), null, null, null,
                 pairTerms,
-                mock(ParticipationRequests.class), null, cards, registrations, individual, null, null);
+                mock(ParticipationRequests.class), null, cards, registrations, individual, null, new PairRegistrationCommand(cards, registrations, pairs, null));
     }
 
     private void commonStubs() {
@@ -195,7 +199,17 @@ class TournamentServiceStatusChangeNotificationTest {
                 .mainPlayerId(mainPlayer.getId())
                 .status(RegistrationStatus.CONFIRMED).position(1).isActive(true).isDoubleRegistration(true).build();
 
-        when(registrationRepository.findByTournamentIdAndPlayerId(1L, mainPlayer.getId())).thenReturn(Optional.of(mainReg));
+        var profiles = new PlayerProfileMapperImpl();
+        var event = TournamentStorageMapper.INSTANCE.snapshot(tournament);
+        var mainPair = PairRegistration.builder().id(mainReg.getId()).tournament(event)
+                .player(profiles.toProfile(mainPlayer)).partner(profiles.toProfile(partner))
+                .isActive(true).isDoubleRegistration(true).status(RegistrationStatus.CONFIRMED).build();
+        var partnerPair = PairRegistration.builder().id(partnerReg.getId()).tournament(event)
+                .player(profiles.toProfile(partner)).partner(profiles.toProfile(mainPlayer))
+                .isActive(true).isDoubleRegistration(true).status(RegistrationStatus.CONFIRMED).build();
+        when(pairs.forPlayer(1L, mainPlayer.getId())).thenReturn(Optional.of(mainPair));
+        when(pairs.find(mainReg.getId())).thenReturn(Optional.of(mainPair));
+        when(pairs.find(partnerReg.getId())).thenReturn(Optional.of(partnerPair));
         when(pairTerms.memberIds(mainReg.getId())).thenReturn(List.of(mainReg.getId(), partnerReg.getId()));
         when(registrationRepository.getReferenceById(mainReg.getId())).thenReturn(mainReg);
         when(registrationRepository.getReferenceById(partnerReg.getId())).thenReturn(partnerReg);

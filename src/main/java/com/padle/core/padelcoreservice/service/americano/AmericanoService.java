@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.player.PublicAmericanoState;
+
 import com.padle.core.application.admin.AdminAmericanoState;
 
 import com.padle.core.application.conduct.americano.AmericanoConduct;
@@ -21,7 +23,7 @@ import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.dto.americano.*;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.americano.AmericanoMapper;
 import com.padle.core.padelcoreservice.model.*;
 import com.padle.core.padelcoreservice.model.enums.*;
@@ -64,7 +66,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class AmericanoService implements AdminAmericanoState {
+public class AmericanoService implements AdminAmericanoState, PublicAmericanoState {
 
     private final RegistrationCancellationService cancellations;
     private final TournamentCardStore tournaments;

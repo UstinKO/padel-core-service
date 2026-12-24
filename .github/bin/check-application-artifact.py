@@ -12,6 +12,10 @@ REQUIRED = {PREFIX + 'clubs/' + name + '.class'
             for name in ['PublicClub', 'PublicClubQuery', 'ClubReadPort', 'ClubDetails', 'InternalClubReadPort',
                          'ClubProfile', 'ClubProfile$Fields', 'ClubAdminReadPort', 'ClubAdminWritePort',
                          'ClubTournamentUsage']}
+REQUIRED.update(PREFIX + 'identity/' + name + '.class' for name in (
+    'LegacyPlayerProfileEditor', 'PlayerAccountRules', 'PlayerContactService', 'PlayerProfileChanges',
+    'PlayerAdministration', 'AvailablePlayerPhone'))
+REQUIRED.add(PREFIX + 'registration/TournamentLevelPolicy.class')
 REQUIRED.update(PREFIX + 'registration/IndividualRegistrationCommand' + suffix + '.class'
                 for suffix in ('', '$Enrollment'))
 REQUIRED.update(PREFIX + 'registration/PairRegistrationCommand' + suffix + '.class'

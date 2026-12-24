@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.CaptchaVerification;
+
 import com.padle.core.padelcoreservice.config.RecaptchaProperties;
 import lombok.RequiredArgsConstructor;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -12,7 +14,7 @@ import org.springframework.web.client.RestTemplate;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class RecaptchaService {
+public class RecaptchaService implements CaptchaVerification {
     private static final String VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify";
     private final RecaptchaProperties props;
     private final RestTemplate restTemplate;

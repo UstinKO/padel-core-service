@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.TournamentLevelPolicy;
+
+import com.padle.core.web.player.PlayerPairRegistration;
+
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayerProfiles;
@@ -25,9 +29,9 @@ import com.padle.core.web.registration.ReserveActions.Preview;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
-import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
-import com.padle.core.padelcoreservice.exception.PairRegistrationException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.PlayerLevelRequiredException;
+import com.padle.core.application.registration.PairRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -63,7 +67,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class DoubleTournamentRegistrationService {
+public class DoubleTournamentRegistrationService implements PlayerPairRegistration {
 
     private final RegistrationCancellationService cancellations;
     private final PlayerProfiles players;
@@ -138,7 +142,7 @@ public class DoubleTournamentRegistrationService {
         TournamentType tipo = tournamentDto.getTipo();
         Nivel categoriaNivel = Nivel.parseOrNull(tournamentDto.getCategoriaNivel());
         try {
-            TournamentLevelPolicy.assertEligible(tipo, categoriaNivel, mainPlayer.nivelJugador(),
+            TournamentLevelMessages.assertEligible(tipo, categoriaNivel, mainPlayer.nivelJugador(),
                     messageSource, LocaleContextHolder.getLocale());
         } catch (PlayerLevelRequiredException e) {
             throw e;
@@ -727,7 +731,7 @@ public class DoubleTournamentRegistrationService {
                 .orElseThrow(() -> new TournamentRegistrationException("Jugador no encontrado"));
 
         // Правило "±1 ступень" для самостоятельной регистрации
-        TournamentLevelPolicy.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
+        TournamentLevelMessages.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
                 player.nivelJugador(), messageSource, LocaleContextHolder.getLocale());
 
         checkPlayerNotRegisteredInThisTournament(tournamentId, playerId);
@@ -991,7 +995,7 @@ public class DoubleTournamentRegistrationService {
         if (!pairTerms.isCancellable(tournament)) {
             throw new TournamentRegistrationException("No se puede reemplazar al jugador después del inicio");
         }
-        TournamentLevelPolicy.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
+        TournamentLevelMessages.assertEligible(tournament.fields().tipo(), tournament.fields().categoriaNivel(),
                 newcomer.getPlayer().nivelJugador(), messageSource, LocaleContextHolder.getLocale());
         Long mainPlayerId = remaining.getPlayer().id();
         UUID bookingId = remaining.getPairBookingId() == null ? UUID.randomUUID() : remaining.getPairBookingId();

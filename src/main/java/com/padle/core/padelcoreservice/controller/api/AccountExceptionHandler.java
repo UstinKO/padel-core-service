@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.application.identity.PlayerAccountRules;
+
 import com.padle.core.web.admin.AdminTelegramController;
 import com.padle.core.web.admin.TelegramInvitationsController;
 
@@ -11,7 +13,7 @@ import com.padle.core.web.community.AsadoAdminController;
 import com.padle.core.web.community.AsadoController;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.controller.TelegramConnectController;
-import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
+import com.padle.core.application.identity.ClaimPhoneInUseException;
 import com.padle.core.padelcoreservice.security.AccountResponses;
 import com.padle.core.web.player.OrganizerParticipationController;
 import com.padle.core.web.player.PlayingSideController;
@@ -59,6 +61,13 @@ public class AccountExceptionHandler {
         exception.whatsappUrl().ifPresent(url -> problem.setProperty("whatsappUrl", url));
         return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .cacheControl(CacheControl.noStore()).body(problem);
+    }
+
+    @ExceptionHandler(PlayerAccountRules.Rejected.class)
+    public ResponseEntity<ProblemDetail> accountRule(PlayerAccountRules.Rejected rejected, Locale locale,
+                                                     HttpServletRequest request) {
+        var status = rejected.fields().isEmpty() ? HttpStatus.UNAUTHORIZED : HttpStatus.UNPROCESSABLE_ENTITY;
+        return account(new AccountException(status, rejected.getMessage(), rejected.fields().toArray(String[]::new)), locale, request);
     }
 
     @ExceptionHandler(AccountException.class)

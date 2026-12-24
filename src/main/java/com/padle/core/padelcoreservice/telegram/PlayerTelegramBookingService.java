@@ -21,7 +21,7 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.service.TournamentLevelPolicy;
+import com.padle.core.application.registration.TournamentLevelPolicy;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import lombok.RequiredArgsConstructor;

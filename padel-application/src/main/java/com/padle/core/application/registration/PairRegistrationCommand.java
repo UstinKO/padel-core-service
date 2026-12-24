@@ -8,11 +8,17 @@ import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentCardStore;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /** Сохраняет состав пары внутри транзакции после блокировки турнира. */
@@ -28,6 +34,75 @@ public class PairRegistrationCommand {
         this.registrations = registrations;
         this.pairs = pairs;
         this.proposalResponses = proposalResponses;
+    }
+
+    public RegistrationStatus previewPairStatus(TournamentCard tournament, List<PairRegistration> pair) {
+        if (pair.stream().anyMatch(PairRegistration::isConfirmed)) return RegistrationStatus.CONFIRMED;
+        int available = tournament.fields().cupoMax() - Math.toIntExact(tournaments.occupiedPairCount(tournament.id()));
+        var earliest = pair.stream().map(PairRegistration::queueTime).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
+        long smallestId = pair.stream().map(PairRegistration::getId).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElse(Long.MAX_VALUE);
+        long ahead = readyReservePairs(tournament.id()).stream().filter(waiting -> waiting.stream()
+                .noneMatch(row -> pair.stream().anyMatch(member -> Objects.equals(member.getId(), row.getId()))))
+                .filter(waiting -> {
+                    var time = waiting.stream().map(PairRegistration::queueTime).min(Comparator.naturalOrder()).orElseThrow();
+                    long firstId = waiting.stream().mapToLong(PairRegistration::getId).min().orElseThrow();
+                    return time.isBefore(earliest) || (time.equals(earliest) && firstId < smallestId);
+                }).count();
+        return ahead < available ? RegistrationStatus.CONFIRMED : RegistrationStatus.WAITLIST;
+    }
+
+    public void processWaitlist(TournamentCard tournament, Set<Long> deferred, Consumer<PairRegistration> admitted) {
+        Long tournamentId = tournament.id();
+        int occupied = Math.toIntExact(tournaments.occupiedPairCount(tournamentId));
+        int waitingPosition = 1;
+        for (var pair : readyReservePairs(tournamentId)) {
+            if (occupied < tournament.fields().cupoMax() && pair.stream().noneMatch(row -> deferred.contains(row.getId()))) {
+                pairs.admitPair(pair.stream().map(PairRegistration::getId).toList(), ++occupied);
+                pair.forEach(admitted);
+            } else {
+                for (var row : pair) pairs.setWaitlistPosition(row.getId(), waitingPosition);
+                waitingPosition++;
+            }
+        }
+    }
+
+    private List<List<PairRegistration>> readyReservePairs(Long tournamentId) {
+        var rows = pairs.reservePairs(tournamentId);
+        var byPlayer = new HashMap<Long, PairRegistration>();
+        rows.stream().filter(row -> Boolean.TRUE.equals(row.getIsActive()) && Boolean.TRUE.equals(row.getIsDoubleRegistration()))
+                .forEach(row -> byPlayer.put(row.getPlayer().id(), row));
+        return byPlayer.values().stream()
+                .filter(row -> row.getPlayer().id() < row.getPartner().id())
+                .filter(row -> Optional.ofNullable(byPlayer.get(row.getPartner().id()))
+                        .map(other -> other.getPartner().id().equals(row.getPlayer().id())).orElse(false))
+                .map(row -> List.of(row, byPlayer.get(row.getPartner().id())))
+                .sorted(Comparator.<List<PairRegistration>, LocalDateTime>comparing(
+                        pair -> pair.stream().map(PairRegistration::queueTime).min(Comparator.naturalOrder()).orElseThrow())
+                        .thenComparing(pair -> Math.min(pair.get(0).getId(), pair.get(1).getId())))
+                .toList();
+    }
+
+    public void reorderPairPositions(Long tournamentId) {
+        var confirmed = pairs.confirmedInPositionOrder(tournamentId).stream()
+                .filter(row -> Boolean.TRUE.equals(row.getIsDoubleRegistration()) && Boolean.TRUE.equals(row.getIsActive()))
+                .toList();
+        Map<Long, List<PairRegistration>> byPair = new LinkedHashMap<>();
+        for (PairRegistration reg : confirmed) {
+            Long key = reg.getMainPlayerId() != null ? reg.getMainPlayerId()
+                    : reg.getPartner() == null ? reg.getPlayer().id()
+                    : Math.min(reg.getPlayer().id(), reg.getPartner().id());
+            byPair.computeIfAbsent(key, k -> new ArrayList<>()).add(reg);
+        }
+
+        int pairPosition = 1;
+        for (List<PairRegistration> pairRegs : byPair.values()) {
+            for (PairRegistration reg : pairRegs) {
+                pairs.setPosition(reg.getId(), pairPosition);
+            }
+            pairPosition++;
+        }
     }
 
     public Enrollment enroll(TournamentCard event, Profile mainPlayer, Profile partner, Optional<Terms> terms) {

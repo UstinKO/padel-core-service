@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller.test;
 
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.web.testtournament.TestRegistrationCancellation;

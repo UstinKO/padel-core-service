@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.OwnerProfiles;
+
 import com.padle.core.application.admin.AdminOwners;
 
 import com.padle.core.application.identity.OwnerAccount;
@@ -20,7 +22,7 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class OwnerService implements AdminOwners {
+public class OwnerService implements AdminOwners, OwnerProfiles {
 
     private final OwnerAccounts owners;
     private final OwnerMapper ownerMapper;

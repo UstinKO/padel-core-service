@@ -11,7 +11,7 @@ import com.padle.core.application.registration.TournamentRegistrations.View;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentCard;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;

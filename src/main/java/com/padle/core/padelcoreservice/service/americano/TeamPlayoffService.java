@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.player.PublicTeamPlayoffState;
+
 import com.padle.core.application.admin.AdminPlayoffState;
 
 import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
@@ -70,7 +72,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class TeamPlayoffService implements AdminPlayoffState {
+public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffState {
 
     private final TeamPlayoffReadService readService;
     private final TeamPlayoffWrites storage;

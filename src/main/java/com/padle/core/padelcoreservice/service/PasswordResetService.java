@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.PlayerPasswordRecovery;
+
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
@@ -19,7 +21,7 @@ import java.nio.charset.StandardCharsets;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PasswordResetService {
+public class PasswordResetService implements PlayerPasswordRecovery {
     private final PlayerProfiles players;
     private final PasswordResetTokens tokens;
     private final PasswordEncoder passwordEncoder;

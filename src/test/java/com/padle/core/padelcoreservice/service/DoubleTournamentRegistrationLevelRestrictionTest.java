@@ -14,8 +14,8 @@ import com.padle.core.persistence.tournament.TournamentStorageMapper;
 import org.mapstruct.factory.Mappers;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
-import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.PlayerLevelRequiredException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.TournamentRegistrationMapper;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
@@ -153,7 +153,7 @@ class DoubleTournamentRegistrationLevelRestrictionTest {
 
         assertThatThrownBy(() -> service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID,
                 PartnerRegistrationDto.builder().existingUserId(PARTNER_ID).build()))
-                .isInstanceOf(com.padle.core.padelcoreservice.exception.PairRegistrationException.class)
+                .isInstanceOf(com.padle.core.application.registration.PairRegistrationException.class)
                 .hasMessage("PARTNER_LEVEL_REQUIRED");
         org.mockito.Mockito.verifyNoInteractions(tournamentService, notificationService);
     }
@@ -162,7 +162,7 @@ class DoubleTournamentRegistrationLevelRestrictionTest {
     void missingSelectedPartnerDoesNotCreateAnotherPlayer() {
         assertThatThrownBy(() -> service.registerForDoubleTournament(tournamentDto, MAIN_PLAYER_ID,
                 PartnerRegistrationDto.builder().existingUserId(PARTNER_ID).build()))
-                .isInstanceOf(com.padle.core.padelcoreservice.exception.PairRegistrationException.class)
+                .isInstanceOf(com.padle.core.application.registration.PairRegistrationException.class)
                 .hasMessage("PARTNER_NOT_FOUND");
         org.mockito.Mockito.verify(players, org.mockito.Mockito.never()).createUnconfirmed(any());
         org.mockito.Mockito.verifyNoInteractions(tournamentService, notificationService);
