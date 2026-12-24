@@ -30,6 +30,7 @@ class CandidateWorkflowTest(unittest.TestCase):
     def test_preserves_current_and_historical_full_ci(self):
         self.assertIn('uses: ./.github/workflows/pr-check.yml', job('current'))
         for name, revision in {
+            'integrations': '22ccdd78fc5aa48d7886220255243690f31fa584',
             'web': '2c8a50231e0b928e00cc9da41e6b407e3de9017e',
             'split': 'edfd44095400f801fb08b448aceb675fb0b434d3',
             'previous': '19595037c82359cea0fc41999234736709c1293b',
@@ -37,8 +38,8 @@ class CandidateWorkflowTest(unittest.TestCase):
             self.assertIn(f'@{revision}', job(name))
 
     def test_barrier_requires_selected_ci_and_version_success_only(self):
-        stages = ['CURRENT', 'WEB', 'SPLIT', 'PREVIOUS']
-        layouts = ['current', 'web', 'split', 'legacy']
+        stages = ['CURRENT', 'INTEGRATIONS', 'WEB', 'SPLIT', 'PREVIOUS']
+        layouts = ['current', 'integrations', 'web', 'split', 'legacy']
         cases = {
             layout: tuple('success' if index == selected else 'skipped' for index in range(len(stages)))
             for selected, layout in enumerate(layouts)
@@ -58,21 +59,21 @@ class CandidateWorkflowTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
         result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script('result')],
                                 env={**os.environ, 'VERSION': 'success', 'LAYOUT': 'unknown',
-                                     'CURRENT': 'skipped', 'WEB': 'skipped', 'SPLIT': 'skipped', 'PREVIOUS': 'success'},
+                                     'CURRENT': 'skipped', 'INTEGRATIONS': 'skipped', 'WEB': 'skipped', 'SPLIT': 'skipped', 'PREVIOUS': 'success'},
                                 capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
     def test_package_and_requested_revision_are_forwarded(self):
-        for name in ['current', 'web', 'split', 'previous']:
+        for name in ['current', 'integrations', 'web', 'split', 'previous']:
             for key in ['ref', 'release_package']:
                 self.assertIn(f'{key}: ${{{{ inputs.{key} }}}}', job(name))
-        for name in ['current', 'web', 'split']:
+        for name in ['current', 'integrations', 'web', 'split']:
             for key in ['merge_pr', 'release_pr']:
                 self.assertIn(f'{key}: ${{{{ inputs.{key} }}}}', job(name))
-        for name in ['current', 'web', 'split', 'previous']:
+        for name in ['current', 'integrations', 'web', 'split', 'previous']:
             for key in ['package_id', 'bundle_sha256', 'runner_sha256']:
                 self.assertIn(f'jobs.{name}.outputs.{key}', WORKFLOW)
-        self.assertIn('needs: [version, current, web, split, previous]', job('result'))
+        self.assertIn('needs: [version, current, integrations, web, split, previous]', job('result'))
         self.assertIn('if: always()', job('result'))
 
 

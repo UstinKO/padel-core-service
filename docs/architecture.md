@@ -50,7 +50,7 @@ BOM Spring Boot 4.1.4 задаёт совместимые версии Spring Fr
 
 ## 2. Слои приложения
 
-`padel-bootstrap` компилирует корневые `src/main/java`, `src/main/resources` и `src/test/java`. Там находятся единая конфигурация Spring, главный класс `PadelCoreServiceApplication`, безопасность, сессии, совместимые HTTP/MVC-маршруты и сквозные интеграционные тесты. Остальные исходники и тесты находятся в модулях-владельцах. [Карта размещения исходников](../.agents/PROJECT.md#размещение-исходников), [владельцы bootstrap](modular-monolith/bootstrap-ownership.md)
+Исходники, ресурсы и тесты каждого модуля находятся в его собственном `src/`. В `padel-bootstrap/src/main/java` размещены точка запуска, связывание Spring, безопасность и сессии, в `padel-bootstrap/src/test/java` — сквозные проверки приложения. MVC, шаблоны и общие браузерные ресурсы принадлежат `padel-web`. [Карта размещения исходников](../.agents/PROJECT.md#размещение-исходников), [владельцы bootstrap](modular-monolith/bootstrap-ownership.md)
 
 ### Слой Controller
 
@@ -501,7 +501,7 @@ JPA callback записывает JDBC-журнал и outbox в `padel-persiste
 
 ### Ресурсы и логирование тестов
 
-Maven Surefire задаёт общий бюджет тестового JVM: Hikari maximum-pool-size=4, minimum-idle=0, Spring context cache=8. Это предотвращает исчерпание соединений PostgreSQL при нескольких кешированных контекстах. `src/test/resources/logback-test.xml` выводит маскированные сообщения в консоль без Loki/Telegram и файловых аппендеров. Настройки не включаются в production jar и не меняют пулы или логирование приложения.
+Maven Surefire задаёт общий бюджет тестового JVM: Hikari maximum-pool-size=4, minimum-idle=0, Spring context cache=8. Это предотвращает исчерпание соединений PostgreSQL при нескольких кешированных контекстах. `padel-bootstrap/src/test/resources/logback-test.xml` выводит маскированные сообщения в консоль без Loki/Telegram и файловых аппендеров. Настройки не включаются в production jar и не меняют пулы или логирование приложения.
 
 `LokiLoggingConfigurationTest` отдельно проверяет основную конфигурацию
 `logback-spring.xml` через Spring Boot LoggingSystem в дочерних JVM,

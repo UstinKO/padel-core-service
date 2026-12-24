@@ -34,10 +34,10 @@
 ```bash
 pnpm install --frozen-lockfile
 pnpm test && pnpm typecheck
-pnpm build:site   # пересобирает ../src/main/resources/static/app (раздаётся на https://1-padel.com/app/)
+pnpm build:site   # пересобирает ../padel-bootstrap/src/main/resources/static/app (раздаётся на https://1-padel.com/app/)
 ```
 
-Готовая сборка в `src/main/resources/static/app/` коммитится вместе с исходниками: сервер собирается Maven без Node. После правки исходников — пересобрать и закоммитить её.
+Готовая сборка в `padel-bootstrap/src/main/resources/static/app/` коммитится вместе с исходниками: сервер собирается Maven без Node. После правки исходников — пересобрать и закоммитить её.
 
 
 ## Индивидуальная запись из приложения (LFPT-0660)

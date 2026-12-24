@@ -31,7 +31,9 @@ jobs:
         run: '[[ "$(git rev-parse HEAD)" == "$REVISION" ]]'
       - uses: ./.github/actions/ci-node
       - name: Проверить исходники и собрать фронтенд
-        run: pnpm --dir frontend check
+        run: |
+          pnpm --dir frontend check
+          node --test padel-web/src/test/js/contact-fields.test.cjs
 
   mobile:
     if: inputs.mobile
@@ -56,5 +58,6 @@ jobs:
           pnpm --dir mobile-app test
           pnpm --dir mobile-app typecheck
           pnpm --dir mobile-app build:site
-          git add -A -- src/main/resources/static/app
-          git diff --cached --exit-code --stat -- src/main/resources/static/app
+          python3 .github/bin/check_module_sources.py
+          git add -A -- padel-bootstrap/src/main/resources/static/app
+          git diff --cached --exit-code --stat -- padel-bootstrap/src/main/resources/static/app

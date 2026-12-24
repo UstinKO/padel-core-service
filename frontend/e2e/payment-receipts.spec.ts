@@ -2,17 +2,16 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const resources = resolve(import.meta.dirname, '../../src/main/resources');
 const webResources = resolve(import.meta.dirname, '../../padel-web/src/main/resources');
 const fragment = readFileSync(
   resolve(webResources, 'templates/fragments/payment-receipts.html'),
   'utf8',
 ).match(/<section th:fragment="receipts"[\s\S]*?<\/section>/)![0];
 const script = readFileSync(resolve(webResources, 'static/js/payment-receipts.js'), 'utf8');
-const csrf = readFileSync(resolve(resources, 'static/js/csrf.js'), 'utf8');
+const csrf = readFileSync(resolve(webResources, 'static/js/csrf.js'), 'utf8');
 const css = readFileSync(resolve(webResources, 'static/css/payment-receipts.css'), 'utf8');
 const siteCss = [
-  resolve(resources, 'static/css/style.css'),
+  resolve(webResources, 'static/css/style.css'),
   resolve(webResources, 'static/css/admin.css'),
   resolve(webResources, 'static/css/payment-management.css'),
 ]
@@ -36,7 +35,7 @@ const original = {
 };
 
 function labels(lang: string) {
-  const file = readFileSync(resolve(resources, `i18n/messages_${lang}.properties`), 'utf8');
+  const file = readFileSync(resolve(webResources, `i18n/messages_${lang}.properties`), 'utf8');
   return Object.fromEntries(
     Array.from(file.matchAll(/^([^#\r\n=]+)=(.*)$/gm), (match) => [match[1], match[2]]),
   );

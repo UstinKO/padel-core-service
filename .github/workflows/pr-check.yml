@@ -140,7 +140,9 @@ jobs:
       - id: maven-cache
         uses: ./.github/actions/maven-reactor-cache
       - name: Собрать приложение, фронтенд и классы тестов
-        run: mvn -B -Pci-defer-surefire clean install
+        run: |
+          python3 .github/bin/check_module_sources.py
+          mvn -B -Pci-defer-surefire clean install
       - name: Проверить состав JAR и повторяемость генерации
         run: |
           python3 .github/bin/check-engine-artifact.py
@@ -259,7 +261,7 @@ jobs:
           pnpm --dir frontend check:source
           pnpm --dir frontend size
       - name: Проверить публичный и административный календарь
-        run: node --test tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
+        run: node --test padel-web/src/test/js/contact-fields.test.cjs tests/public-event-calendar.test.mjs tests/admin-event-calendar.test.mjs tests/admin-session.test.mjs
       - name: Install Chromium
         run: pnpm --dir frontend exec playwright install chromium
       - name: Проверить ожидание и ручные исключения Team Playoff

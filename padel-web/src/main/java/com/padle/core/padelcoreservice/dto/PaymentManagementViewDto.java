@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 @Data
-public class PaymentManagementViewDto {
+public class PaymentManagementViewDto implements com.padle.core.application.registration.PaymentAttendance.Participant {
 
     // Данные регистрации
     private Long registrationId;

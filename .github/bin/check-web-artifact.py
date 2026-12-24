@@ -470,13 +470,104 @@ ROUTES.update(PACKAGE + path + '.class' for path in (
     'testtournament/TelegramTestController', 'preview/PlayoffPilotController', 'preview/PreviewController',
     'preview/PreviewEloHistoryController', 'rating/EloPilotFeedbackController', 'rating/RankingController',
     'rating/PreviewEloRanking', 'rating/PilotEloRanking'))
+MODELS.update(LEGACY + path + '.class' for path in (
+    'service/CanchaBookingSettingsService',
+    'mapper/CanchaBookingMapper', 'mapper/CanchaBookingMapperImpl', 'service/americano/ConductCommandErrors',
+    'service/americano/PlayoffBracketProjection', 'service/americano/PlayoffPairExchange',
+    'security/AccountResponses', 'service/TournamentSocialDraftService', 'service/TournamentSocialPackageService'))
+ROUTES.update(LEGACY + 'controller/' + path + '.class' for path in (
+    'GlobalExceptionHandler', 'api/AccountExceptionHandler', 'api/CanchaSettingsExceptionHandler',
+    'api/KingOfCourtReadExceptionHandler', 'api/PublicDiscoveryExceptionHandler',
+    'api/PublicLiveExceptionHandler', 'api/SpaApiExceptionHandler'))
+MODELS.add(PACKAGE + 'registration/CanchaSiteBookingWebAdapter.class')
 MODELS.add(PACKAGE + 'telegram/PersonalTelegramWebAdapter.class')
+MODELS.update(LEGACY + 'results/ResultStandingsMapper' + suffix + '.class' for suffix in ('', 'Impl'))
 LEGACY_CLASSES.add(LEGACY + 'telegram/TelegramCampaignTranslator.class')
 ROUTES.add(LEGACY + 'marketing/MarketingController.class')
 
 
+BOOT_METADATA = {'META-INF/spring-devtools.properties', 'META-INF/spring.factories'}
+BOOTSTRAP_RESOURCES = {'application.yml', 'application-prod.yml', 'application-preview.yml',
+                       'application-cloud.yml', 'application-dev.yml.example', 'logback-spring.xml',
+                       'logback-preview.xml'} | BOOT_METADATA
+RESOURCES.update('i18n/' + basename + language + '.properties'
+                 for basename in ('messages', 'guest-claim', 'social-draft') for language in ('', '_es', '_ru', '_en'))
+
+
+def generated_frontend(name):
+    return name.startswith('static/web/') or name == 'static/js/television-tv.js'
+
+
+def resource_owner(name):
+    if name in BOOTSTRAP_RESOURCES or name.startswith('static/app/') or generated_frontend(name):
+        return 'padel-bootstrap'
+    if name.startswith('templates/email/'):
+        return 'padel-integrations'
+    if name.startswith(('static/', 'templates/', 'i18n/')):
+        return 'padel-web'
+    return None
+
+
+def check_ui_resources(boot, root):
+    sources = {}
+    for module in ('padel-bootstrap', 'padel-web', 'padel-integrations'):
+        directory = root / module / 'src/main/resources'
+        for file in directory.rglob('*'):
+            if not file.is_file():
+                continue
+            path = file.relative_to(directory).as_posix()
+            owner = resource_owner(path)
+            if owner:
+                if module != owner:
+                    raise ValueError(f'{path} находится в {module}, ожидается {owner}')
+                sources[path] = file
+    if not sources:
+        raise ValueError('Не найдены исходные веб-ресурсы')
+
+    found = set()
+
+    def inspect(archive, module):
+        for entry in archive.infolist():
+            if entry.is_dir():
+                continue
+            path = entry.filename
+            if module == 'padel-bootstrap':
+                # Spring Boot оставляет регистрационные файлы META-INF в корне исполняемого JAR.
+                if path.startswith('BOOT-INF/classes/'):
+                    path = path.removeprefix('BOOT-INF/classes/')
+                    if path in BOOT_METADATA:
+                        raise ValueError('Некорректное размещение метаданных запуска: ' + path)
+                elif path not in BOOT_METADATA:
+                    if resource_owner(path):
+                        raise ValueError('Ресурс вне classpath приложения: ' + path)
+                    continue
+            owner = resource_owner(path)
+            if not owner:
+                continue
+            if owner != module or path in found:
+                raise ValueError(f'Некорректный владелец или повтор ресурса {path} в {module}')
+            found.add(path)
+            if path in sources:
+                if archive.read(entry) != sources[path].read_bytes():
+                    raise ValueError('Ресурс отличается от исходника: ' + path)
+            elif not generated_frontend(path):
+                raise ValueError('В JAR остался ресурс без исходника: ' + path)
+
+    inspect(boot, 'padel-bootstrap')
+    for name in boot.namelist():
+        if name.startswith('BOOT-INF/lib/padel-') and name.endswith('.jar'):
+            module = name.removeprefix('BOOT-INF/lib/').split('-', 2)
+            owner = '-'.join(module[:2])
+            with zipfile.ZipFile(io.BytesIO(boot.read(name))) as library:
+                inspect(library, owner)
+    missing = sources.keys() - found
+    if missing:
+        raise ValueError('В JAR отсутствуют исходные ресурсы: ' + ', '.join(sorted(missing)))
+
+
 def check(jar):
     with zipfile.ZipFile(jar) as boot:
+        check_ui_resources(boot, Path(__file__).resolve().parents[2])
         libraries = boot.namelist()
         web = [name for name in libraries if name.startswith('BOOT-INF/lib/padel-web-') and name.endswith('.jar')]
         if len(web) != 1:
@@ -486,6 +577,9 @@ def check(jar):
         legacy_types = {path.removesuffix('.class') for path in moved if path.endswith('.class')}
         bootstrap_entries = [path.removeprefix(bootstrap) for path in libraries if path.startswith(bootstrap)]
         broker_config = LEGACY + 'config/WebSocketConfig.class'
+        if any(libraries.count(entry if entry in BOOT_METADATA else bootstrap + entry) != 1
+               for entry in BOOTSTRAP_RESOURCES):
+            raise ValueError('Требуется по одной копии ресурсов запуска в bootstrap')
         if bootstrap_entries.count(broker_config) != 1:
             raise ValueError('Конфигурация общего STOMP-брокера должна находиться в bootstrap')
         if any(path in moved or path.split('$', 1)[0] in legacy_types for path in bootstrap_entries):

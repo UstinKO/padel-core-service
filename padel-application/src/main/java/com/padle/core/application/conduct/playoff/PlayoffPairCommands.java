@@ -1,7 +1,7 @@
 package com.padle.core.application.conduct.playoff;
 
 import com.padle.core.application.conduct.playoff.PlayoffPairs.*;
-import com.padle.core.padelcoreservice.service.americano.EarlyPlayoffSeeding;
+import com.padle.core.engines.playoff.EarlyPlayoffSeeding;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.history.ConductSubject;

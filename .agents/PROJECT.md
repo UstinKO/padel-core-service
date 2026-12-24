@@ -1,29 +1,35 @@
-Тарифы сайта: CanchaSiteBookingService/Controller готовят серверный просмотр и
-подтверждают прежним registerPlayerWithPrice. CanchaSiteBookingProperties задаёт
-выключенный по умолчанию допуск. CanchaBookingSettingsService.publish публикует
-сохранённый черновик без скидки при готовности сайта и Telegram. Личные текущие
-цены читаются через CanchaBookingStore.activeCyclesForPlayer; публично они не
-выдаются. [Контракт](../docs/endpoints/cancha-booking.md#запись-на-сайте).
+Сайт показывает тарифы Cancha Abierta через `CanchaSiteBookingController` и
+`CanchaSiteBookingWebAdapter` в padel-web. Прикладной сценарий `CanchaSiteBookings`
+проверяет опубликованный тариф, срок предложения, игрока и наличие мест. При
+подтверждении `IndividualEnrollment` сохраняет регистрацию и цену в одной транзакции.
+`CanchaSiteBookingProperties` в bootstrap задаёт выключенный по умолчанию допуск.
+Личные цены возвращаются только самому участнику либо организатору его события.
+[Контракт](../docs/endpoints/cancha-booking.md#запись-на-сайте).
 
-Персональная публикация тарифов: CanchaBookingStore.configuration(event,player,channel)
-и publishPilot; JdbcCanchaBookingStore / v1.110 хранят точную версию отдельно от
-общего published. CanchaBookingLifecycle проверяет доверенный профиль и исходный
-канал, PlayerTelegramTariffs читает ту же область. WEB/другие игроки не меняются.
+Персональная публикация использует `CanchaBookingStore.configuration(event, player, channel)`
+и `publishPilot`. В padel-persistence `JdbcCanchaBookingStore` и миграция v1.110
+хранят версию пилота отдельно от общей публикации. В padel-application
+`CanchaBookingLifecycle` проверяет профиль и канал, а `PlayerTelegramTariffs`
+показывает условия для соответствующего профиля Telegram.
 [Правила](../docs/early-booking.md#персональная-публикация-пилота).
 
-Тарифы в боте: PlayerTelegramTariffs читает опубликованные цены через CanchaBookingStore;
-PlayerTelegramBookingService.registerTariff проверяет подписанный выбор и вызывает общую регистрацию.
-PlayerTelegramTariffProperties задаёт закрытый по умолчанию допуск и явный список семейной подсказки.
-Все три класса — bootstrap; расчёт и журнал остаются в application/persistence.
-[Контракт](../docs/endpoints/player-telegram.md#тарифы-cancha-abierta), [правила](../docs/early-booking.md#выбор-тарифа-в-telegram).
+В padel-application `TelegramBooking.registerTariff` проверяет подписанный выбор и
+передаёт его в сценарий регистрации. В bootstrap `PlayerTelegramBookingService`
+связывает сценарий с регистрацией и метриками, `PlayerTelegramTariffProperties`
+задаёт допуск и список событий с семейной подсказкой. [Контракт](../docs/endpoints/player-telegram.md#тарифы-cancha-abierta), [правила](../docs/early-booking.md#выбор-тарифа-в-telegram).
 
-Early Booking Cancha Abierta: CanchaBookingPricing/CanchaBookingLifecycle/CanchaBookingStore в application,
-CanchaBookingSettingsService и защищённый API черновика в bootstrap, published/configuration/settings и v1.109 в persistence. AdminTournamentCreationService копирует черновик вместе с новым событием. [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
-Редактор черновика в fragments/cancha-booking-settings.html, cancha-booking-settings.js/CSS; ссылка из карточки и источник копии в форме. Серверный контракт #1906, UI #1907. [Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md).
-JdbcCanchaBookingStore и v1.108 в persistence, CanchaRegistrationPrices в bootstrap.
-Собственная запись и продвижение сохраняют цену и журнал в прежней транзакции;
-отмена ссылается на каноническое событие отмены. Интерфейсы выбора и активация
-в первый этап не входят. [Контракт](../docs/early-booking.md).
+Настройками Cancha Abierta управляет `CanchaBookingEditor` в padel-application.
+Он читает, рассчитывает, сохраняет и публикует версию при готовности сайта и Telegram.
+`CanchaBookingSettingsController` и `CanchaBookingSettingsService` в padel-web принимают
+защищённые HTTP-запросы и переводят DTO формы в прикладные команды. При копировании
+`AdminTournamentCreationService` создаёт событие и копирует черновик в одной транзакции.
+Владельцем опубликованных и черновых конфигураций служит `JdbcCanchaBookingStore` в
+padel-persistence (миграции v1.108–v1.110). [Настройки](../specs/features/LFPT-1906-cancha-booking-settings.md).
+
+Редактор, JavaScript и CSS находятся в `padel-web/src/main/resources`.
+`CanchaRegistrationCharges` и `CanchaBookingLifecycle` в padel-application фиксируют цену
+при записи и продвижении из резерва. Отмена связывает цикл цены с событием отмены.
+[Интерфейс](../specs/features/LFPT-1907-cancha-booking-settings-ui.md), [контракт цены](../docs/early-booking.md).
 
 Блок связи турнира: видимые счётчики/действия в player-telegram :: admin, правка и финальная проверка запросов в player-telegram-confirmations.js. Редактор мероприятия начинает с MAIN. [Интерфейс](../docs/player-telegram-interface.md).
 
@@ -36,7 +42,7 @@ JdbcCanchaBookingStore и v1.108 в persistence, CanchaRegistrationPrices в boo
 
 Telegram в кабинете: fragments/player-telegram :: invitation и player-telegram.js учитывают серверный invitationDismissed, WhatsApp и связь; возврат предложения в профиле. telegram-connections.html / JS / CSS показывают общий агрегат только SUPER_ADMIN. [Интерфейс и проверки](../docs/player-telegram-interface.md).
 
-Статистика Telegram: PlayerTelegramStore.connectionStatistics → GET /api/admin/telegram/connections (SUPER_ADMIN). Отдельный invitationDismissed сохраняется PUT своего профиля; без отправок и смены канала. [Контракт](../docs/endpoints/player-telegram.md).
+Статистика Telegram: PlayerTelegramConnections.connectionStatistics → GET /api/admin/telegram/connections (SUPER_ADMIN). Отдельный invitationDismissed сохраняется PUT своего профиля; без отправок и смены канала. [Контракт](../docs/endpoints/player-telegram.md).
 
 Короткий Telegram UI: `telegram-join.html` / `telegram-join.js` используют общий стиль `telegram-connect.css`. Одна HTML-форма сразу открывает бота по 303. `telegram-invitation.js` получает новый site-invitation API, копирует HTTPS `/telegram/join`, не меняет кампанию. `PlayerTelegramJoinBrowserTest` включён в browser CI.
 
@@ -142,16 +148,16 @@ JDBC-журнал и миграция v1.106 в persistence. Существую�
 | Email | Порт `EmailDelivery` принадлежит `padel-application`. SMTP, рендер, шаблоны `templates/email/**` и основные параметры почты находятся в `padel-integrations`. Bootstrap подключает модуль, сохраняет правила формирования писем, лимиты, метрики, асинхронность и транзакционные вызовы. |
 | Meta CAPI | HTTP-клиент, планировщик и настройки в `padel-integrations`. `padel-application` определяет `MarketingEvents`, `padel-persistence` ведёт очередь, а bootstrap подключает конфигурацию интеграции и браузерные маршруты. |
 | Telegram | Контракты транспорта и `PlayerProfiles` находятся в `padel-application`. HTTP-клиенты ботов и оповещений, загрузка файлов, аренда опроса и запуск фоновых задач находятся в `padel-integrations`. Bootstrap связывает конфигурацию, права, маршрутизацию команд и меню. `padel-persistence` владеет состоянием доставки и опроса. [Границы #1933](../specs/done/LFPT-1933-telegram-integrations.md) |
-| Точки входа, связывание Spring и совместимые адаптеры | `padel-bootstrap/pom.xml` подключает корневые `src/main/java`, `src/main/resources` и `src/test/java`. Здесь находятся главный класс, безопасность и сессии, общий STOMP-брокер, связывание транзакций и совместимые маршруты с их ресурсами. Модуль собирает единый Boot JAR. |
+| Запуск и связывание Spring | В `padel-bootstrap/src/main/java` находятся главный класс, настройки безопасности и сессий, STOMP-брокер и адаптеры для соединения нескольких модулей. Конфигурация запуска и сборка Expo находятся в `padel-bootstrap/src/main/resources`. Контроллеры, шаблоны и общие браузерные ресурсы поставляет `padel-web`. |
 | Публичный каталог клубов | HTTP/MVC, модель страницы и шаблоны списка/карточки находятся в `padel-web`. Bootstrap подключает `WebConfiguration`, предоставляет JSON-фасад и общий обработчик ошибок. [Маршруты](../docs/endpoints/view-controllers.md#clubviewcontroller--get-clubs-get-clubsid) |
 | Личный календарь, профиль, кабинет и участие | HTTP-чтение календаря и профиля, обзор и личные действия участия, GET кабинета и профиля находятся в `padel-web`. Типизированные сценарии записи и отмены находятся в `padel-application`. Bootstrap связывает текущего игрока, сессии, транзакции и старые HTTP-маршруты записи. [Карта владельцев фазы 8](../docs/modular-monolith/phase-8/acceptance.md#границы-после-фазы-8) |
 | Управление мероприятием и права организатора | `TournamentAdministration` в `padel-application` определяет доступ к событию, назначение и активность новой площадки и правила базовых команд. Bootstrap подключает порты, разрешает ID HTTP-ресурсов, применяет прежние ошибки, заполняет формы и ведёт транзакции. [Граница управления](../specs/done/LFPT-1925-admin-tournament-management.md) |
 | Редактор результатов и история проведения | `padel-application` содержит `FinishedResultsQuery`, `FinishedResultsCommand`, `FinishedResultsReads` и порты журнала. `padel-persistence` читает строки редактора через `JpaFinishedResultsReads`. Bootstrap связывает проверку организатора, версию, транзакции проведения и публикацию после фиксации. [Границы #1931](../specs/done/LFPT-1931-conduct-history-results.md) |
 | Схема БД | `padel-persistence/src/main/resources/db/changelog/`. Новый changeset добавляется в `versions/` и включается в `changelog-master.yaml` |
-| Тесты | Тесты чистого движка, сценария или контракта размещаются в `src/test/java` соответствующего модуля. Интеграционные проверки собранного приложения, HTTP и браузера остаются в корневом `src/test/java`, который компилирует bootstrap |
-| Клиенты | React в `frontend/`, Expo в `mobile-app/`. Сборка мобильного сайта публикуется из `src/main/resources/static/app/` |
+| Тесты | Тесты чистого движка, сценария или контракта размещаются в `src/test/java` соответствующего модуля. Интеграционные проверки собранного приложения, HTTP и браузера остаются в `padel-bootstrap/src/test/java` |
+| Клиенты | React в `frontend/`, Expo в `mobile-app/`. Сборка мобильного сайта публикуется из `padel-bootstrap/src/main/resources/static/app/` |
 
-Например, правка запроса очереди в `TournamentRegistrationRepository` идёт в `padel-persistence`, общий статус заявки в `padel-application`, а браузерный тест регистрации в корневой `src/test/java` с импортами из этих модулей. В корневом `model/PlayerPadel` сохранён формат чтения старых сессий. JPA-профиль и запросы к нему находятся в `padel-persistence`.
+Например, правка запроса очереди в `TournamentRegistrationRepository` идёт в `padel-persistence`, общий статус заявки в `padel-application`, а браузерный тест регистрации в `padel-bootstrap/src/test/java` с импортами из этих модулей. В совместимом типе `model/PlayerPadel` сохранён формат чтения старых сессий. JPA-профиль и запросы к нему находятся в `padel-persistence`.
 
 Для новых потребителей отделённых сценариев используй действующий прикладной порт или сценарий. Новый storage-адаптер получает типы из application, сохраняет текущую транзакцию и общий `DataSource`. Bootstrap подключает адаптеры. Действующие переходные ссылки перечислены точными парами в [реестре](../.github/bin/persistence-bridges.txt), который проверяется по байткоду JAR.
 
@@ -546,7 +552,7 @@ King of Court шлёт real-time состояние на `/topic/tournament/{kin
 
 | Изменение | Владелец и проверка |
 |---|---|
-| Маршрут клуба или экран результатов | Найди mapping в `padel-web`, проверь прикладной порт и связывание прав в bootstrap. Интеграционные тесты собранного приложения лежат в корневом `src/test/java`, например `PublicClubApplicationIntegrationTest` для каталога. Для UI используй браузер. |
+| Маршрут клуба или экран результатов | Найди mapping в `padel-web`, проверь прикладной порт и связывание прав в bootstrap. Интеграционные тесты собранного приложения лежат в `padel-bootstrap/src/test/java`, например `PublicClubApplicationIntegrationTest` для каталога. Для UI используй браузер. |
 | Запрос дополнительных очков или миграция | JDBC-адаптер `JdbcAdditionalPoints` и ресурсы Liquibase принадлежат `padel-persistence`. Порт `AdditionalPoints` — в `padel-application`. Интеграция проверяется на отдельной PostgreSQL. При изменении миграций CI сверяет запуск на чистой базе и обновление. |
 | Вызов Telegram или почтовый шаблон | HTTP/SMTP и шаблоны принадлежат `padel-integrations`. Используй нейтральный порт из `padel-application`, сохрани границы транзакций и проверяй через тестовый транспорт. Например, `PlayerTelegramApiTest` находится в тестовом дереве bootstrap, а `MetaDeliveryJobTest` — в модуле интеграций. |
 
@@ -672,7 +678,7 @@ Email Prometheus-метрики: `email_daily`, `email_daily_limit`, `email_sent
 - `TestTournamentController` использует прикладные порты для внутреннего тестирования организатором. SQL и JPA принадлежат модулю хранения.
 - При добавлении новой Liquibase-миграции: создать файл `v1.XX-<description>.yaml` в `versions/` и добавить `include` в конец `changelog-master.yaml`.
 - Таблица регистраций называется `tournament_registrations_db` (не `tournament_registration`).
-- **i18n**: публичный UI, admin-панель и email-шаблоны переведены на `es`/`ru`/`en` через Spring `AcceptHeaderLocaleResolver` (auto-detect по `Accept-Language`, без переключателя). Ключи — в `src/main/resources/i18n/messages_{es,ru,en}.properties`, JS-строки — в `static/js/i18n/messages-{es,ru,en}.js`. Подробности и статус — [docs/i18n/README.md](../docs/i18n/README.md).
+- **i18n**: публичный UI, admin-панель и email-шаблоны переведены на `es`/`ru`/`en` через Spring `AcceptHeaderLocaleResolver` (auto-detect по `Accept-Language`, без переключателя). Ключи — в `padel-web/src/main/resources/i18n/messages_{es,ru,en}.properties`, JS-строки — в `static/js/i18n/messages-{es,ru,en}.js`. Подробности и статус — [docs/i18n/README.md](../docs/i18n/README.md).
 
 ## QR-ссылки Reby
 

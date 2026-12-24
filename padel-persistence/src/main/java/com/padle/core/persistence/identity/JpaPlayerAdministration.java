@@ -20,7 +20,11 @@ class JpaPlayerAdministration implements PlayerAdministration {
     }
 
     public void delete(long id) {
-        players.delete(players.getReferenceById(id));
+        try {
+            players.delete(players.getReferenceById(id));
+        } catch (org.springframework.dao.DataIntegrityViolationException failure) {
+            throw new PlayerAdministration.DeleteConflict(failure);
+        }
     }
 
     public boolean rename(long id, String firstName, String lastName) {

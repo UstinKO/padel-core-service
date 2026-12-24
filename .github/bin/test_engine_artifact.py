@@ -45,6 +45,12 @@ class EngineArtifactTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'Дубликат'):
                         artifact.check_archive(self.archive(directory, duplicate=engine + suffix))
 
+    def test_archived_playoff_package_cannot_remain_in_bootstrap(self):
+        for old in artifact.RETIRED:
+            with self.subTest(old=old), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, 'Дубликат движка'):
+                    artifact.check_archive(self.archive(directory, duplicate=old + '.class'))
+
     def test_each_engine_is_required(self):
         for engine in artifact.ENGINES:
             with self.subTest(engine=engine), tempfile.TemporaryDirectory() as directory:

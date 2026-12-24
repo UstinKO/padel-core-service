@@ -176,13 +176,6 @@
             <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
 
-        <!-- Apache POI for Excel export (temporary) -->
-        <dependency>
-            <groupId>org.apache.poi</groupId>
-            <artifactId>poi-ooxml</artifactId>
-            <version>${poi.version}</version>
-        </dependency>
-
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -229,22 +222,14 @@
 
     <build>
         <finalName>padel-core-service-${project.version}</finalName>
-        <!-- Единственный владелец временного legacy-дерева; копий исходников в модулях нет. -->
-        <sourceDirectory>${padel.root}/src/main/java</sourceDirectory>
-        <testSourceDirectory>${padel.root}/src/test/java</testSourceDirectory>
         <resources>
             <resource>
-                <directory>${padel.root}/src/main/resources</directory>
+                <directory>${project.basedir}/src/main/resources</directory>
             </resource>
             <resource>
                 <directory>${padel.root}/target/generated-resources/frontend</directory>
             </resource>
         </resources>
-        <testResources>
-            <testResource>
-                <directory>${padel.root}/src/test/resources</directory>
-            </testResource>
-        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -19,7 +19,7 @@ try {
                 submitted = route.request().postData();
                 return route.fulfill({ contentType: 'text/html', body: '<p>saved</p>' });
             });
-            const properties = await readFile(new URL(`../../src/main/resources/i18n/messages_${language}.properties`, import.meta.url), 'utf8');
+            const properties = await readFile(new URL(`../../padel-web/src/main/resources/i18n/messages_${language}.properties`, import.meta.url), 'utf8');
             const value = key => properties.split('\n').find(line => line.startsWith(`admin.payments.presence.${key}=`)).split('=').slice(1).join('=');
             const fixture = `<!doctype html><html lang="${language}"><head><style>dialog { margin: 0; } ${css}</style></head><body>
                 <dialog class="attendance-review" data-attendance-review aria-labelledby="title">

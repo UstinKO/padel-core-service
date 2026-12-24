@@ -7,7 +7,10 @@ const code = readFileSync(
   resolve('../padel-web/src/main/resources/static/js/solo-roster.js'),
   'utf8',
 );
-const sideCode = readFileSync(resolve('../src/main/resources/static/js/playing-side.js'), 'utf8');
+const sideCode = readFileSync(
+  resolve('../padel-web/src/main/resources/static/js/playing-side.js'),
+  'utf8',
+);
 const fragment = readFileSync(
   resolve('../padel-web/src/main/resources/templates/fragments/solo-roster.html'),
   'utf8',

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator } from '@playwright/test';
 
-const staticRoot = new URL('../../src/main/resources/static/', import.meta.url);
+const staticRoot = new URL('../../padel-web/src/main/resources/static/', import.meta.url);
 
 async function centered(dialog: Locator) {
   await expect(dialog).toBeVisible();

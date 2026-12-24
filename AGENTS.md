@@ -22,7 +22,7 @@
 - При создании рабочей issue обязателен подходящий открытый Milestone; если раздела нет — создай его и добавь в навигацию по [.agents/ISSUE_ORGANIZATION.md](.agents/ISSUE_ORGANIZATION.md). Это часть создания задачи, без отдельного подтверждения классификации.
 - Java source/release **17**, хотя CI и Docker используют 21. DTO — типизированные, маппинг — MapStruct, бизнес-логика — в сервисах, вычисления по возможности отдельно от I/O. Полные требования — в CODE_STYLE.
 - Новые пользовательские строки сразу переводятся на ES/RU/EN. Документация меняется вместе с кодом. Миграции Liquibase добавляются новыми файлами.
-- Для Expo выполняй `pnpm --dir mobile-app test` и `pnpm --dir mobile-app typecheck`. После изменений исходников выполняй `pnpm --dir mobile-app build:site` и включай результат в ресурсы bootstrap в `src/main/resources/static/app/`.
+- Для Expo выполняй `pnpm --dir mobile-app test` и `pnpm --dir mobile-app typecheck`. После изменений исходников выполняй `pnpm --dir mobile-app build:site` и включай результат в ресурсы bootstrap в `padel-bootstrap/src/main/resources/static/app/`.
 
 ## Проверка
 
