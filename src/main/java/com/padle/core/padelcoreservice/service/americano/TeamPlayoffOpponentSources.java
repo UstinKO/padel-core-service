@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.admin.PlayoffOpponentsRead;
+
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.web.live.PlayoffOpponentSources;
@@ -28,7 +30,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class TeamPlayoffOpponentSources {
+public class TeamPlayoffOpponentSources implements PlayoffOpponentsRead {
     private final TeamPlayoffReads reads;
     private final PlayoffOpponentMapper mapper;
     private final PlayoffMatchingEngine engine;

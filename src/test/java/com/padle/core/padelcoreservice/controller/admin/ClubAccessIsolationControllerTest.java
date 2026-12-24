@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.web.admin.AdminMatchController;
+
+import com.padle.core.web.admin.AdminClubController;
+
 import com.padle.core.padelcoreservice.dto.ClubDto;
 import com.padle.core.padelcoreservice.dto.MatchDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
@@ -12,7 +16,7 @@ import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.model.enums.OwnerRole;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.controller.view.PaymentManagementController;
+import com.padle.core.web.admin.PaymentManagementController;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.padelcoreservice.support.OwnerFixtures;
 import com.padle.core.persistence.tournament.TournamentRepository;

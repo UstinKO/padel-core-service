@@ -1,6 +1,11 @@
 package com.padle.core.padelcoreservice.rating.feedback;
 
-import com.padle.core.application.elo.EloPilotFeedback;
+import org.springframework.stereotype.Controller;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
+import lombok.RequiredArgsConstructor;
+
 import com.padle.core.application.elo.EloPilotFeedback.Source;
 import com.padle.core.application.elo.EloPilotFeedback.Topic;
 import com.padle.core.padelcoreservice.rating.EloPilotAccess;
@@ -11,19 +16,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.util.UUID;
@@ -38,7 +37,6 @@ public class EloPilotFeedbackController {
     private final ObjectProvider<EloPilotAudience> audience;
     private final EloPilotAccess access;
     private final EloPilotFeedbackService feedback;
-    private final EloPilotFeedback repository;
 
     @PostMapping("/api/rating/feedback")
     @ResponseBody
@@ -58,12 +56,4 @@ public class EloPilotFeedbackController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/admin/rating-feedback")
-    public String inbox(@RequestParam(required = false) Long before, Model model, HttpServletResponse response) {
-        access.protectResponse(response);
-        var entries = repository.latest(before);
-        model.addAttribute("entries", entries);
-        model.addAttribute("nextBefore", entries.size() == 50 ? entries.get(entries.size() - 1).id() : null);
-        return "admin/rating-feedback";
-    }
 }

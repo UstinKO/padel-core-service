@@ -139,9 +139,8 @@ TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAcces
 TOURNAMENT_SERVICE = CLASSES + LEGACY + 'service/TournamentService.class'
 TOURNAMENT_CARD_PORT = b'com/padle/core/application/tournament/TournamentCardStore'
 TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
-    'controller/admin/AdminController', 'controller/view/TournamentViewController',
-    'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl',
-    'service/contact/OrganizerContacts')}
+    'controller/view/TournamentViewController',
+    'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl')}
 REGISTRATION_PORT = b'com/padle/core/application/registration/TournamentRegistrations'
 PAIR_REGISTRATION_PORT = b'com/padle/core/application/registration/PairRegistrations'
 PAIR_REGISTRATION_SERVICE = CLASSES + LEGACY + 'service/DoubleTournamentRegistrationService.class'
@@ -225,7 +224,6 @@ CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'config/KingOfCourtConfiguration': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapper': (KING_CONDUCT_PORT + b'$Run', KING_CONDUCT_PORT + b'$Court'),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
-    CLASSES + LEGACY + 'controller/admin/AdminKingOfCourtController': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'controller/view/KingOfCourtViewController': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'controller/api/KingOfCourtReadWebAdapter': (KING_CONDUCT_PORT + b'$RawStats',),
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
@@ -318,7 +316,7 @@ IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
     'security/oauth2/CustomOAuth2UserService', 'security/oauth2/OAuth2UserManagementService',
     'mapper/PlayerMapper', 'mapper/PlayerMapperImpl', 'mapper/PlayerPrincipalMapper',
     'mapper/PlayerPrincipalMapperImpl', 'mapper/PlayerSummaryMapper', 'mapper/PlayerSummaryMapperImpl',
-    'controller/AuthController', 'controller/api/AccountController', 'controller/api/GuestProfileClaimController',
+    'controller/AuthController', 'controller/api/AccountController',
     'controller/api/PlayerContactController')}
 PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
     'controller/PlayerPadelController', 'controller/player/PerfilController',
@@ -331,7 +329,7 @@ PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
 IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
 ADMIN_XLSX_WEB_CONTROLLER = 'com/padle/core/web/admin/DataExportController.class'
 ADMIN_XLSX_SERVICE = CLASSES + LEGACY + 'results/AdminXlsxExportService'
-OWNER_PRINCIPAL = CLASSES + LEGACY + 'model/Owner.class'
+OWNER_PRINCIPAL = LEGACY + 'model/Owner.class'
 PLAYER_SESSION_FORMAT = CLASSES + LEGACY + 'model/PlayerPadel.class'
 FORBIDDEN = (
     LEGACY.encode(), b'com/padle/core/contract/', b'com/padle/core/web/',
@@ -463,6 +461,24 @@ def check_archive(path, source):
         web = next(name for name in libraries if name.startswith(LIB + 'padel-web-'))
         with zipfile.ZipFile(io.BytesIO(app.read(web))) as library:
             check_test_tool_clients(library, TEST_TOOL_WEB_CLIENTS)
+            if (CLASSES + OWNER_PRINCIPAL in names or OWNER_PRINCIPAL not in library.namelist()
+                    or b'Ljakarta/persistence/Entity;' in library.read(OWNER_PRINCIPAL)):
+                raise ValueError('У совместимого principal Owner должен быть один владелец в padel-web')
+            card_markers = DATABASE_TYPES + (b'tournaments_db', b'SELECT ')
+            web_clients = {
+                'com/padle/core/web/admin/AdminController': card_markers,
+                LEGACY + 'service/contact/OrganizerContacts': card_markers,
+                'com/padle/core/web/admin/GuestProfileClaimController': DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',),
+            }
+            for client, markers in web_clients.items():
+                if client + '.class' not in library.namelist():
+                    raise ValueError('В padel-web отсутствует клиент прикладного порта: ' + client)
+                for entry in library.namelist():
+                    if entry.removesuffix('.class').split('$', 1)[0] == client and any(
+                            marker in library.read(entry) for marker in markers):
+                        raise ValueError('Административный клиент обращается к БД в обход порта: ' + entry)
+            if KING_CONDUCT_PORT not in library.read('com/padle/core/web/admin/AdminKingOfCourtController.class'):
+                raise ValueError('Пульт King of Court должен использовать прикладной порт проведения')
             if ADMIN_XLSX_WEB_CONTROLLER not in library.namelist():
                 raise ValueError('В padel-web отсутствует контроллер административной выгрузки XLSX')
             xlsx_code = library.read(ADMIN_XLSX_WEB_CONTROLLER)
@@ -597,8 +613,6 @@ def check_archive(path, source):
             code = app.read(facade) if facade in names else b''
             if any(marker in code for marker in DATABASE_TYPES):
                 raise ValueError('Клиент хранилища обращается к БД в обход порта: ' + facade)
-        if OWNER_PRINCIPAL not in names or b'Ljakarta/persistence/Entity;' in app.read(OWNER_PRINCIPAL):
-            raise ValueError('Owner в bootstrap должен быть отделённым от JPA principal')
         if PLAYER_SESSION_FORMAT not in names or b'jakarta/persistence/' in app.read(PLAYER_SESSION_FORMAT):
             raise ValueError('PlayerPadel в bootstrap должен содержать только формат старой сессии')
         for nested in libraries:

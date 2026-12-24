@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminPayments;
+
 import com.padle.core.application.registration.ManualPaymentCommands;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrations;
@@ -42,7 +44,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PaymentService {
+public class PaymentService implements AdminPayments {
     private static final String PARTNER_PAYMENT_MARKER = ManualPaymentCommands.PARTNER_PAYMENT_MARKER;
     private static final String DEFAULT_CURRENCY = "ARS";
     private static final Set<RegistrationStatus> PAYMENT_ROSTER = Set.of(RegistrationStatus.CONFIRMED,

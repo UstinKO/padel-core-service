@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.admin.AdminTeamAmericanoState;
+
 import com.padle.core.application.roundrobin.RoundRobinMatchCommands;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
@@ -51,7 +53,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class TeamAmericanoService {
+public class TeamAmericanoService implements AdminTeamAmericanoState {
 
     private final TournamentAccessService tournamentAccessService;
     private final RoundRobinRankingQuery rankingQuery;

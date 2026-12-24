@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.application.admin.RatingHistoryExport;
+
 import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
 import com.padle.core.padelcoreservice.rating.EloPilotSnapshot;
@@ -34,7 +36,7 @@ import java.util.zip.ZipOutputStream;
 @Service
 @Profile("!preview")
 @ConditionalOnProperty(name = {"app.rating.pilot.enabled", "app.rating.pilot.auto-refresh"}, havingValue = "true")
-public class PilotEloRefresh {
+public class PilotEloRefresh implements RatingHistoryExport {
     private final EloRefreshSource source;
     private final PreviewEloLiveEvents live;
     private final EloPilotSnapshot initial;

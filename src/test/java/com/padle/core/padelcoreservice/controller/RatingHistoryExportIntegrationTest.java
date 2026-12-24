@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.controller;
 
 import com.padle.core.padelcoreservice.preview.PilotEloRefresh;
-import com.padle.core.padelcoreservice.controller.admin.RatingHistoryExportController;
+import com.padle.core.web.admin.RatingHistoryExportController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

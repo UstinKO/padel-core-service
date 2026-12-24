@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.SignedInPlayer;
+
 import com.padle.core.web.player.PlayerProfileResponse;
 import com.padle.core.padelcoreservice.dto.RegistroRequestDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -21,7 +23,7 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class AccountService {
+public class AccountService implements SignedInPlayer {
     private final PlayerProfiles profiles;
     private final PlayerRegistrationService registration;
     private final PlayerPhoneGuard phoneGuard;

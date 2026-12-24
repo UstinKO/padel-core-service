@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.SocialDrafts;
+
 import com.padle.core.application.publication.TournamentSocialDraftSource;
 import com.padle.core.application.publication.TournamentSocialPackages.Format;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
@@ -32,7 +34,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class TournamentSocialDraftService {
+public class TournamentSocialDraftService implements SocialDrafts {
 
     private static final ZoneId BUENOS_AIRES = ZoneId.of("America/Argentina/Buenos_Aires");
 

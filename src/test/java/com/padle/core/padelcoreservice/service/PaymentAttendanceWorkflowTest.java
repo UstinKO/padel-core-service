@@ -14,7 +14,7 @@ import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.dto.PaymentManagementViewDto;
 import com.padle.core.padelcoreservice.dto.PaymentUpdateDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.service.PaymentAttendanceWorkflow.Arrival;
+import com.padle.core.web.admin.AdminPaymentAttendance.Arrival;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import com.padle.core.persistence.conduct.americano.AmericanoTeam;
 import com.padle.core.persistence.identity.PlayerPadel;

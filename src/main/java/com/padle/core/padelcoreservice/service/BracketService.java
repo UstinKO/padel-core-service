@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminBracketRead;
+
 import com.padle.core.application.conduct.bracket.ClassicMatchData;
 import com.padle.core.application.conduct.bracket.ClassicMatches;
 import com.padle.core.application.conduct.bracket.MatchStatus;
@@ -23,7 +25,7 @@ import java.util.stream.IntStream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class BracketService {
+public class BracketService implements AdminBracketRead {
 
     private final ClassicMatches matches;
     private final MatchMapper matchMapper;

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.application.admin.MarketingCsv;
+
 import lombok.RequiredArgsConstructor;
 import com.padle.core.application.marketing.MarketingPaymentsReader;
 import org.springframework.stereotype.Service;
@@ -11,7 +13,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class MarketingReportService {
+public class MarketingReportService implements MarketingCsv {
     private final MarketingPaymentsReader reader;
 
     public String export(long tournamentId) {

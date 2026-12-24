@@ -3,11 +3,11 @@ package com.padle.core.padelcoreservice.config;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Event;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
-import com.padle.core.padelcoreservice.controller.admin.AdminKingOfCourtController;
+import com.padle.core.web.admin.AdminKingOfCourtController;
 import com.padle.core.padelcoreservice.controller.view.KingOfCourtViewController;
 import com.padle.core.web.conduct.kingofcourt.KingOfCourtStateDTO;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
+import com.padle.core.application.conduct.history.ConductVersions;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -32,7 +32,7 @@ class AnalyticsKingTrafficTest {
         when(service.getCurrentState(7L)).thenReturn(KingOfCourtStateDTO.builder().tournamentId(999L).build());
         var controller = new KingOfCourtViewController(conduct, service);
         var admin = new AdminKingOfCourtController(service, conduct,
-                mock(TournamentAccessService.class), mock(TournamentConductHistory.class));
+                mock(TournamentAccessService.class), mock(ConductVersions.class));
         var byKing = new ExtendedModelMap();
         var byParent = new ExtendedModelMap();
         var adminModel = new ExtendedModelMap();

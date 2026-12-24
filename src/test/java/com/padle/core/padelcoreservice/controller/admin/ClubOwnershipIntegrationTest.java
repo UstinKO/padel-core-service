@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.web.admin.AdminPlayerController;
+
+import com.padle.core.web.admin.AdminController;
+
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerPadel;

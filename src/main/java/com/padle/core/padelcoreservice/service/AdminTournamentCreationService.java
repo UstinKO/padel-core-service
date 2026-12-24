@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminTournamentCreation;
+
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.model.Owner;
 import lombok.RequiredArgsConstructor;
@@ -8,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class AdminTournamentCreationService {
+public class AdminTournamentCreationService implements AdminTournamentCreation {
     private final TournamentService tournaments;
     private final CanchaBookingSettingsService settings;
 

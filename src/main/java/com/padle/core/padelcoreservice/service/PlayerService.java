@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminPlayers;
+
 import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
 import com.padle.core.application.identity.PlayerProfiles;
@@ -41,7 +43,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PlayerService implements TeamPlayoffParticipants {
+public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
 
     private final PlayerRepository playerRepository;
     private final PlayerProfiles profiles;

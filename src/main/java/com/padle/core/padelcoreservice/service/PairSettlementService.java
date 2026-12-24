@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.admin.AdminPairSettlements;
+
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.PairSettlements;
@@ -20,14 +22,14 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class PairSettlementService {
+public class PairSettlementService implements AdminPairSettlements {
     private final PairSettlements ledger;
     private final PairTermsService terms;
     private final PairRegistrations registrations;
 
-    public record Pair(UUID bookingId, String participants) {}
 
-    public record LegacyBooker(Long playerId, String playerName, String participants) {}
+
+
 
     @Transactional(readOnly = true)
     public List<Settlement> settlements(Long tournamentId) {

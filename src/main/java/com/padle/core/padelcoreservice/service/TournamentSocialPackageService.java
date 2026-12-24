@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.SocialPackages;
+
 import com.padle.core.application.publication.TournamentSocialPackages;
 import com.padle.core.application.publication.TournamentSocialPackages.Content;
 import com.padle.core.application.publication.TournamentSocialPackages.Format;
@@ -27,7 +29,7 @@ import java.util.zip.ZipOutputStream;
 
 @Service
 @RequiredArgsConstructor
-public class TournamentSocialPackageService {
+public class TournamentSocialPackageService implements SocialPackages {
     private static final int MAX_GROUP_EDGE = 2048;
     private static final int MAX_CARD_BYTES = 2 * 1024 * 1024;
     private static final int MAX_CAPTION_LENGTH = 12_000;
@@ -35,10 +37,9 @@ public class TournamentSocialPackageService {
     private final TournamentAccessService access;
     private final TournamentSocialDraftService drafts;
 
-    public record Metadata(long version, OffsetDateTime savedAt, String savedBy, Format format, List<String> cards) {}
-    public record Upload(long version, Format format, String instagram, String telegram,
-                         MultipartFile primary, MultipartFile finalist, MultipartFile bracket) {}
-    public record Download(String filename, byte[] bytes) {}
+
+
+
 
     private record Jpeg(byte[] bytes, int height) {}
 
