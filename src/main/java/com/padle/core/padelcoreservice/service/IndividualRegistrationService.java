@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.TournamentLevelPolicy;
+
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.identity.PlayerProfiles;
@@ -77,7 +79,7 @@ class IndividualRegistrationService {
         if (!player.hasValidContact()) {
             throw new TournamentRegistrationException(message("contact.validation.PHONE_REQUIRED"));
         }
-        TournamentLevelPolicy.assertEligible(fields.tipo(), fields.categoriaNivel(), player.nivelJugador(),
+        TournamentLevelMessages.assertEligible(fields.tipo(), fields.categoriaNivel(), player.nivelJugador(),
                 messages, LocaleContextHolder.getLocale());
         if (!event.isActive()) {
             throw new TournamentRegistrationException("Tournament is not active");

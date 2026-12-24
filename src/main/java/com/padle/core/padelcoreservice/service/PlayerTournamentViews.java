@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.PlayerTournamentOverview;
+
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -29,7 +31,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PlayerTournamentViews {
+public class PlayerTournamentViews implements PlayerTournamentOverview {
 
     private static final Comparator<TournamentDto> BY_START = Comparator.comparing(TournamentDto::getFechaInicio)
             .thenComparing(TournamentDto::getHoraInicio);
@@ -56,18 +58,6 @@ public class PlayerTournamentViews {
         return new PlayerDashboardTournaments(historical(registrations),
                 registrations.stream().map(registration -> registration.tournament().id()).toList());
     }
-
-    public record MyTournamentEntry(TournamentDto tournament, RegistrationStatus registrationStatus,
-                                     Integer waitlistPosition, LocalDateTime registrationDate,
-                                     ParticipationStatus participationStatus, boolean replacementNeeded) {
-        public MyTournamentEntry(TournamentDto tournament, RegistrationStatus registrationStatus,
-                                 Integer waitlistPosition, LocalDateTime registrationDate) {
-            this(tournament, registrationStatus, waitlistPosition, registrationDate,
-                    ParticipationStatus.NOT_REQUIRED, false);
-        }
-    }
-
-    public record PlayerTournamentsOverview(List<MyTournamentEntry> upcoming, List<TournamentDto> historical) {}
 
     @Timed(name = "tournament.my.tournaments.time", tags = {"service=tournament", "operation=myTournaments"})
     public PlayerTournamentsOverview getMyTournamentsOverview(long playerId) {

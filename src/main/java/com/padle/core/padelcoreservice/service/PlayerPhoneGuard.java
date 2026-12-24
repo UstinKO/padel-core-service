@@ -1,7 +1,9 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.identity.AvailablePlayerPhone;
+
 import com.padle.core.padelcoreservice.config.GuestClaimContact;
-import com.padle.core.padelcoreservice.exception.ClaimPhoneInUseException;
+import com.padle.core.application.identity.ClaimPhoneInUseException;
 import com.padle.core.application.identity.PlayerContacts;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -12,14 +14,14 @@ import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
-class PlayerPhoneGuard {
+class PlayerPhoneGuard implements AvailablePlayerPhone {
     static final String LOCK_PREFIX = "partner-phone:";
 
     private final PlayerContacts players;
     private final GuestClaimContact claimContact;
     private final MessageSource messages;
 
-    void requireAvailable(String phone, Long currentId) {
+    public void requireAvailable(String phone, Long currentId) {
         if (phone == null || phone.isBlank()) {
             return;
         }

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.ClubCatalogue;
+
 import com.padle.core.web.admin.AdminClubs;
 
 import com.padle.core.application.clubs.ClubAdminReadPort;
@@ -24,7 +26,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class ClubService implements AdminClubs {
+public class ClubService implements AdminClubs, ClubCatalogue {
 
     private final ClubAdminReadPort clubReads;
     private final ClubAdminWritePort clubWrites;

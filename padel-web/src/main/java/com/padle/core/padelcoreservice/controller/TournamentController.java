@@ -1,0 +1,128 @@
+package com.padle.core.padelcoreservice.controller;
+
+import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.web.admin.AdminTournamentAccess;
+import com.padle.core.web.player.PlayerTournaments;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/tournaments")
+@RequiredArgsConstructor
+public class TournamentController {
+
+    private final PlayerTournaments tournamentService;
+    private final AdminTournamentAccess tournamentAccessService;
+
+    @GetMapping
+    public ResponseEntity<List<TournamentDto>> getAllTournaments() {
+        return ResponseEntity.ok(tournamentService.getAllPublicTournaments());
+    }
+
+    @GetMapping("/upcoming")
+    public ResponseEntity<List<TournamentDto>> getUpcomingTournaments() {
+        return ResponseEntity.ok(tournamentService.getUpcomingTournaments());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<TournamentDto> getTournamentById(@PathVariable Long id) {
+        return tournamentService.getTournamentDtoById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/club/{clubId}")
+    public ResponseEntity<List<TournamentDto>> getTournamentsByClub(@PathVariable Long clubId) {
+        return ResponseEntity.ok(tournamentService.getPublicTournamentsByClub(clubId));
+    }
+
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<TournamentDto>> getTournamentsByStatus(@PathVariable TournamentStatus status) {
+        return ResponseEntity.ok(tournamentService.getTournamentsByStatus(status));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<TournamentDto>> searchTournaments(
+            @RequestParam(required = false) Long clubId,
+            @RequestParam(required = false) GenderFormat genero,
+            @RequestParam(required = false) String nivel,
+            @RequestParam(required = false) TournamentType tipo,
+            @RequestParam(required = false) TournamentStatus estado) {
+        return ResponseEntity.ok(tournamentService.searchTournaments(clubId, genero, nivel, tipo, estado));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
+    public ResponseEntity<TournamentDto> createTournament(@Valid @RequestBody TournamentDto tournamentDto,
+                                                          Authentication authentication) {
+        Owner owner = extractOwner(authentication);
+        return ResponseEntity.ok(tournamentService.createTournament(tournamentDto, owner.getId()));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
+    public ResponseEntity<TournamentDto> updateTournament(@PathVariable Long id,
+                                                          @Valid @RequestBody TournamentDto tournamentDto,
+                                                          Authentication authentication) {
+        Owner owner = extractOwner(authentication);
+        return tournamentService.updateTournament(id, tournamentDto, owner)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
+    public ResponseEntity<TournamentDto> updateTournamentStatus(@PathVariable Long id,
+                                                                @RequestParam TournamentStatus status,
+                                                                Authentication authentication) {
+        Owner owner = extractOwner(authentication);
+        return tournamentService.updateTournamentStatus(id, status, owner.getId(), owner)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
+    public ResponseEntity<Void> deleteTournament(@PathVariable Long id,
+                                                 Authentication authentication) {
+        Owner owner = extractOwner(authentication);
+
+        // Проверяем права на удаление
+        tournamentAccessService.assertCanManageTournament(owner, id);
+
+        if (tournamentService.deleteTournament(id)) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.notFound().build();
+    }
+
+    @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ORGANIZER')")
+    public ResponseEntity<List<TournamentDto>> getMyTournaments(Authentication authentication) {
+        Owner owner = extractOwner(authentication);
+        return ResponseEntity.ok(tournamentService.getTournamentsForOwner(owner.getId(), owner.isSuperAdmin()));
+    }
+
+    private Owner extractOwner(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new SecurityException("Not authenticated");
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof Owner) {
+            return (Owner) principal;
+        }
+        throw new SecurityException("Invalid principal type");
+    }
+}

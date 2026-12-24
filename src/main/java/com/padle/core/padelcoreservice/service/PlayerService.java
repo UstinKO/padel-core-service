@@ -1,25 +1,23 @@
 package com.padle.core.padelcoreservice.service;
 
-import com.padle.core.web.admin.AdminPlayers;
-
 import com.padle.core.application.conduct.playoff.TeamPlayoffParticipants;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.Participant;
+import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.identity.PasswordResetTokens;
+import com.padle.core.application.identity.PlayerAdministration;
+import com.padle.core.application.identity.PlayerContacts;
+import com.padle.core.application.identity.PlayerProfileChanges;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayingSide;
-
+import com.padle.core.application.registration.PairRegistrations;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.mapper.PlayerMapper;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.application.identity.PasswordResetTokens;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.persistence.tournament.RegistrationSnapshotMapper;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentStorageMapper;
+import com.padle.core.web.admin.AdminPlayers;
+import com.padle.core.web.player.PublicPlayerProfiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -32,28 +30,27 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
+public class PlayerService implements TeamPlayoffParticipants, AdminPlayers, PlayerProfileChanges, PublicPlayerProfiles {
 
-    private final PlayerRepository playerRepository;
+    private final TeamPlayoffWrites playoff;
+    private final PlayerAdministration administration;
+    private final PlayerContacts contacts;
     private final PlayerProfiles profiles;
     private final PlayerDirectoryService directory;
     private final PlayerPhoneGuard phoneGuard;
     private final PlayerMapper playerMapper;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
-    private final TournamentRegistrationRepository registrationRepository;
-    private final RegistrationSnapshotMapper registrationSnapshots;
+    private final PairRegistrations pairs;
     private final TournamentNotificationService tournamentNotifications;
     private final MessageSource messageSource;
     private final PasswordResetTokens passwordResetTokens;
@@ -99,35 +96,18 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
      * Обновляет статус регистрации после подтверждения email для парных турниров
      */
     private void updateDoubleRegistrationStatusAfterEmailConfirm(long playerId) {
-        // Находим все регистрации в статусе PENDING_PARTNER для этого игрока
-        List<TournamentRegistration> pendingRegistrations = registrationRepository
-                .findActiveDoubleRegistrationsByPlayerId(playerId)
-                .stream()
-                .filter(reg -> reg.getStatus() == RegistrationStatus.PENDING_PARTNER)
-                .toList();
-
-        for (TournamentRegistration registration : pendingRegistrations) {
-            // Определяем новый статус на основе наличия места
-            RegistrationStatus newStatus = registration.getPosition() != null ?
-                    RegistrationStatus.CONFIRMED : RegistrationStatus.WAITLIST;
-
-            registration.setStatus(newStatus);
-            registrationRepository.save(registration);
-
-            // Обновляем статус основной регистрации
-            registrationRepository.findByTournamentIdAndPlayerId(
-                            registration.getTournament().getId(), registration.getMainPlayerId())
-                    .ifPresent(mainReg -> {
-                        mainReg.setStatus(newStatus);
-                        registrationRepository.save(mainReg);
-
-                        tournamentNotifications.sendPairRegistrationEmails(
-                                registrationSnapshots.toView(mainReg), registrationSnapshots.toView(registration),
-                                TournamentStorageMapper.INSTANCE.snapshot(mainReg.getTournament()));
-                    });
-
-            log.info("Updated double registration status to {} for player {}",
-                    newStatus, playerId);
+        for (var partner : pairs.activeDoublesForPlayer(playerId)) {
+            if (partner.getStatus() != RegistrationStatus.PENDING_PARTNER) continue;
+            var status = partner.getPosition() == null ? RegistrationStatus.WAITLIST : RegistrationStatus.CONFIRMED;
+            pairs.setStatus(partner.getId(), status);
+            partner.setStatus(status);
+            if (partner.getMainPlayerId() != null) {
+                pairs.forPlayer(partner.getTournament().id(), partner.getMainPlayerId()).ifPresent(main -> {
+                    pairs.setStatus(main.getId(), status);
+                    main.setStatus(status);
+                    tournamentNotifications.sendPairRegistrationEmails(main.view(), partner.view(), main.getTournament());
+                });
+            }
         }
     }
 
@@ -145,27 +125,27 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
 
     @Transactional(readOnly = true)
     public boolean hasTournamentRegistrations(Long id) {
-        return registrationRepository.existsByPlayerId(id);
+        return administration.hasRegistration(id);
     }
 
     // Разрешено только для игроков без единой регистрации на турнир —
     // иначе физическое удаление рискует нарушить FK-ограничения других таблиц
     @Transactional
     public void eliminarJugador(Long id) {
-        PlayerPadel player = playerRepository.findById(id)
+        var player = profiles.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
 
-        if (registrationRepository.existsByPlayerId(id)) {
+        if (administration.hasRegistration(id)) {
             throw new IllegalStateException(
                     messageSource.getMessage("admin.players.error.has_registrations", null, LocaleContextHolder.getLocale()));
         }
 
         // Токены сброса пароля создаются независимо от регистраций на турниры
         // и не имеют ON DELETE CASCADE — без явного удаления заблокируют удаление игрока
-        passwordResetTokens.revokeForPlayer(player.getId());
+        passwordResetTokens.revokeForPlayer(player.id());
 
         try {
-            playerRepository.delete(player);
+            administration.delete(id);
         } catch (DataIntegrityViolationException e) {
             log.error("No se pudo eliminar el jugador {} por restricciones de integridad referencial: {}", id, e.getMessage());
             throw new IllegalStateException(
@@ -182,21 +162,19 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
         if (firstName.isBlank() || firstName.length() > 100 || lastName.length() > 100) {
             throw new IllegalArgumentException("Недопустимое имя или фамилия игрока");
         }
-        return playerRepository.actualizarNombre(id, firstName, lastName) == 1;
+        return administration.rename(id, firstName, lastName);
     }
 
     @Transactional
     public void actualizarLadoJugador(Long id, PlayingSide side) {
-        var player = playerRepository.lockPlayers(List.of(id)).stream().findFirst().orElseThrow();
-        player.setPlayingSide(side);
+        administration.setSide(id, side);
     }
 
     @Transactional
     public void actualizarNivelJugador(Long id, Nivel nivel) {
-        PlayerPadel player = playerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
-        player.setNivelJugador(nivel);
-        playerRepository.save(player);
+        if (!administration.setLevel(id, nivel)) {
+            throw new IllegalArgumentException("Jugador no encontrado con ID: " + id);
+        }
         log.info("Nivel actualizado para jugador con ID: {} -> {}", id, nivel);
     }
 
@@ -212,14 +190,13 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
     // перестаёт подходить. Новый хэш также заменяет заглушку в старых гостевых аккаунтах.
     @Transactional
     public String generarCredencialesInvitado(Long id) {
-        PlayerPadel player = playerRepository.findById(id)
+        var player = profiles.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado con ID: " + id));
         if (!player.isGuestAccount()) {
             throw new IllegalStateException("El jugador no tiene un email de invitado");
         }
         String rawPassword = generarPasswordAleatoria();
-        player.setPasswordHash(passwordEncoder.encode(rawPassword));
-        playerRepository.save(player);
+        profiles.updatePassword(id, passwordEncoder.encode(rawPassword));
         log.info("Credenciales de invitado regeneradas para jugador con ID: {}", id);
         return rawPassword;
     }
@@ -236,11 +213,7 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
 
     @Transactional(readOnly = true)
     public long contarJugadoresActivos() {
-        return playerRepository.countByActivoTrue();
-    }
-
-    public Optional<PlayerPadel> getPlayerById(Long playerId) {
-        return playerRepository.findById(playerId);
+        return profiles.countActive();
     }
 
     @Transactional(readOnly = true)
@@ -267,77 +240,42 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
 
     /**
      * Находит игрока по телефону (среди активных) либо создаёт нового «гостевого»
-     * с адресом в формате {@link PlayerPadel#isGuestEmail} и с захэшированным паролем.
+     * с адресом в формате {@link com.padle.core.application.identity.PlayerIdentity#isGuestEmail} и с захэшированным паролем.
      * Не создаёт дубль профиля, если телефон
      * уже принадлежит активному игроку.
      */
-    @Transactional
-    public PlayerPadel resolverJugadorPorTelefonoOCrearInvitado(String nombre, String apellido, String telefono) {
-        return playerRepository.findByTelefono(telefono)
-                .filter(PlayerPadel::isActivo)
+    private PlayerProfiles.Profile resolverJugadorPorTelefonoOCrearInvitado(String nombre, String apellido, String telefono) {
+        return contacts.findByTelefono(telefono)
+                .filter(PlayerProfiles.Profile::activo)
                 .orElseGet(() -> crearJugadorInvitado(nombre, apellido, telefono));
     }
 
-    @Transactional
-    public PlayerPadel crearInvitadoParaPartidoHistorico(String nombre, String apellido) {
+    private PlayerProfiles.Profile crearInvitadoParaPartidoHistorico(String nombre, String apellido) {
         String firstName = nombre.strip().replaceAll("\\s+", " ");
         String lastName = apellido.strip().replaceAll("\\s+", " ");
         if (firstName.isBlank() || firstName.length() > 100 || lastName.length() > 100) {
             throw new InvalidStateException("admin.playoff.participant.invalid_name");
         }
-        String normalized = playerRepository.normalizeHistoricalGuestName((firstName + " " + lastName).strip());
-        playerRepository.acquireContactLock("historical-guest:" + normalized);
-        if (playerRepository.existsByHistoricalGuestName(normalized)) {
+        if (administration.lockHistoricalNameAndCheckExists((firstName + " " + lastName).strip())) {
             throw new InvalidStateException("admin.playoff.participant.duplicate_name");
         }
         return crearJugadorInvitado(firstName, lastName, null);
     }
 
-    private PlayerPadel crearJugadorInvitado(String nombre, String apellido, String telefono) {
-        return crearJugadorInvitado(nombre, apellido, telefono, null, null);
+    private PlayerProfiles.Profile crearJugadorInvitado(String nombre, String apellido, String telefono) {
+        return crearPerfilInvitado(nombre, apellido, telefono, null, null);
     }
 
     /** Создаёт новый профиль; данные существующего игрока этим методом не обновляются. */
     @Transactional
-    public PlayerPadel crearJugadorInvitado(String nombre, String apellido, String telefono,
-                                            String telegram, PlayingSide playingSide) {
-        String email = "guest." + UUID.randomUUID() + "@1padel.guest";
-        PlayerPadel player = PlayerPadel.builder()
-                .nombre(nombre)
-                .apellido(apellido)
-                .telefono(telefono)
-                .telegramUsername(telegram)
-                .playingSide(playingSide)
-                .email(email)
-                .passwordHash(passwordEncoder.encode(generarPasswordAleatoria()))
-                .emailConfirmado(true)
-                .activo(true)
-                .preferredLocale("es")
-                // nivel_jugador — NOT NULL: координатор, добавляющий игрока в форме «Добавить
-                // команду», уровень там не указывает — как и при регистрации через OAuth2
-                // (см. OAuth2UserManagementService.createOrUpdateUser).
-                .nivelJugador(Nivel.SIN_ESPECIFICAR)
-                .build();
-        PlayerPadel saved = playerRepository.save(player);
-        log.info("Создан профиль гостевого игрока: ID={}", saved.getId());
-        return saved;
-    }
-
-    @Transactional
     public PlayerProfiles.Profile crearPerfilInvitado(String nombre, String apellido, String telefono,
-                                                     String telegram, PlayingSide playingSide) {
-        var saved = crearJugadorInvitado(nombre, apellido, telefono, telegram, playingSide);
-        return profiles.findById(saved.getId()).orElseThrow();
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<PlayerPadel> findByTelefono(String telefono) {
-        return playerRepository.findByTelefono(telefono);
-    }
-
-    @Transactional(readOnly = true)
-    public boolean existsByTelefono(String telefono) {
-        return playerRepository.existsByTelefono(telefono);
+                                                      String telegram, PlayingSide playingSide) {
+        String email = "guest." + UUID.randomUUID() + "@1padel.guest";
+        var guest = new PlayerProfiles.NewPlayer(nombre, apellido, email, telefono, telegram, Nivel.SIN_ESPECIFICAR,
+                "es", playingSide, passwordEncoder.encode(generarPasswordAleatoria()), null, false, null, null);
+        var saved = profiles.create(guest).profile();
+        log.info("Создан профиль гостевого игрока: ID={}", saved.id());
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -348,26 +286,6 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
     @Transactional(readOnly = true)
     public boolean existsByTelegramUsername(String telegramUsername) {
         return profiles.existsByTelegramUsername(telegramUsername);
-    }
-
-    @Transactional
-    public PlayerPadel save(PlayerPadel player) {
-        if (player.getId() == null) {
-            player.setFechaRegistro(LocalDateTime.now());
-        }
-        requireAvailableChangedPhone(player);
-        return playerRepository.save(player);
-    }
-
-    private void requireAvailableChangedPhone(PlayerPadel player) {
-        if (player.getId() == null || playerRepository.findById(player.getId())
-                .filter(saved -> Objects.equals(saved.getTelefono(), player.getTelefono())).isEmpty()) {
-            phoneGuard.requireAvailable(player.getTelefono(), player.getId());
-        }
-    }
-
-    public Optional<PlayerPadel> findByTelegramUsername(String telegramUsername) {
-        return playerRepository.findByTelegramUsername(telegramUsername);
     }
 
     @Transactional(readOnly = true)
@@ -381,12 +299,16 @@ public class PlayerService implements TeamPlayoffParticipants, AdminPlayers {
     @Override
     @Transactional
     public Participant resolveGuest(String firstName, String lastName, String phone) {
-        return resolverJugadorPorTelefonoOCrearInvitado(firstName, lastName, phone);
+        return participant(resolverJugadorPorTelefonoOCrearInvitado(firstName, lastName, phone));
     }
 
     @Override
     @Transactional
     public Participant createHistoricalGuest(String firstName, String lastName) {
-        return crearInvitadoParaPartidoHistorico(firstName, lastName);
+        return participant(crearInvitadoParaPartidoHistorico(firstName, lastName));
     }
+    private Participant participant(PlayerProfiles.Profile player) {
+        return playoff.participant(player.id()).orElseThrow();
+    }
+
 }

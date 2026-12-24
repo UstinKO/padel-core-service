@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.PublicKingOfCourtState;
+
 import com.padle.core.web.admin.AdminKingOfCourt;
 
 import com.padle.core.application.conduct.history.ConductAction;
@@ -25,7 +27,7 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class KingOfCourtService implements AdminKingOfCourt {
+public class KingOfCourtService implements AdminKingOfCourt, PublicKingOfCourtState {
     private final KingOfCourtCommands commands;
     private final KingOfCourtStateReader stateReader;
     private final TournamentAccessService tournamentAccessService;

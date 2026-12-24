@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.security;
 
+import com.padle.core.web.player.RegistrationAttempts;
+
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.padle.core.padelcoreservice.logging.AlertSeverity;
@@ -37,7 +39,7 @@ import java.util.stream.Collectors;
 /** Ограничивает IP по назначению запроса; эскалация применяется только к признакам абьюза. */
 @Component
 @Slf4j
-public class RateLimitFilter extends OncePerRequestFilter {
+public class RateLimitFilter extends OncePerRequestFilter implements RegistrationAttempts {
 
     private final AccountResponses responses;
     private final LongSupplier millis;

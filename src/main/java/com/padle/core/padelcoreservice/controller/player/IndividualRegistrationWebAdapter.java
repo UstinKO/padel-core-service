@@ -4,7 +4,7 @@ import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.exception.PlayerLevelRequiredException;
+import com.padle.core.application.registration.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.logging.AlertSeverity;

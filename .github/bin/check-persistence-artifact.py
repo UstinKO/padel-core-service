@@ -139,7 +139,6 @@ TOURNAMENT_ACCESS_PORT = b'com/padle/core/application/tournament/TournamentAcces
 TOURNAMENT_SERVICE = CLASSES + LEGACY + 'service/TournamentService.class'
 TOURNAMENT_CARD_PORT = b'com/padle/core/application/tournament/TournamentCardStore'
 TOURNAMENT_CARD_CLIENTS = {CLASSES + LEGACY + name for name in (
-    'controller/view/TournamentViewController',
     'config/AnalyticsTrafficConfig', 'mapper/TournamentMapper', 'mapper/TournamentMapperImpl')}
 REGISTRATION_PORT = b'com/padle/core/application/registration/TournamentRegistrations'
 PAIR_REGISTRATION_PORT = b'com/padle/core/application/registration/PairRegistrations'
@@ -307,22 +306,31 @@ BRIDGES = Path(__file__).with_name('persistence-bridges.txt')
 DATABASE_TYPES = (PERSISTENCE.encode(), b'org/springframework/jdbc/', b'org/springframework/data/',
                   b'jakarta/persistence/', b'javax/sql/', b'java/sql/')
 IDENTITY_CLIENTS = {CLASSES + LEGACY + name for name in (
-    'service/AccountService', 'service/PlayerRegistrationService', 'service/PlayerContactService',
-    'service/PlayerPhoneGuard', 'service/PasswordResetService', 'service/GuestProfileClaimService',
-    'service/PlayerDuplicatesAuditService', 'security/PlayerUserService',
-    'security/oauth2/CustomOAuth2UserService', 'security/oauth2/OAuth2UserManagementService',
-    'mapper/PlayerMapper', 'mapper/PlayerMapperImpl', 'mapper/PlayerPrincipalMapper',
-    'mapper/PlayerPrincipalMapperImpl', 'mapper/PlayerSummaryMapper', 'mapper/PlayerSummaryMapperImpl',
-    'controller/AuthController', 'controller/api/AccountController',
-    'controller/api/PlayerContactController')}
+    'service/AccountService',
+    'service/PlayerRegistrationService',
+    'service/PlayerPhoneGuard',
+    'service/PasswordResetService',
+    'service/GuestProfileClaimService',
+    'service/PlayerDuplicatesAuditService',
+    'security/oauth2/CustomOAuth2UserService',
+    'security/oauth2/OAuth2UserManagementService',
+    'mapper/PlayerSummaryMapper',
+    'mapper/PlayerSummaryMapperImpl',
+)}
 PLAYER_READ_CLIENTS = {CLASSES + LEGACY + name for name in (
-    'controller/PlayerPadelController', 'controller/player/PerfilController',
-    'controller/player/PlayerDashboardController',
-    'service/PlayerDirectoryService', 'service/PlayingSideService', 'service/ParticipantPreferences',
-    'service/PlayerEventsService', 'service/PlayerParticipationReviews', 'service/PlayerTournamentViews',
-    'dto/PlayerPage', 'mapper/PlayerEventsMapper', 'mapper/PlayerEventsMapperImpl',
-    'mapper/PlayingSideMapper', 'mapper/PlayingSideMapperImpl',
-    'mapper/PlayerTournamentViewMapper', 'mapper/PlayerTournamentViewMapperImpl')}
+    'service/PlayerDirectoryService',
+    'service/PlayingSideService',
+    'service/ParticipantPreferences',
+    'service/PlayerEventsService',
+    'service/PlayerParticipationReviews',
+    'service/PlayerTournamentViews',
+    'mapper/PlayerEventsMapper',
+    'mapper/PlayerEventsMapperImpl',
+    'mapper/PlayingSideMapper',
+    'mapper/PlayingSideMapperImpl',
+    'mapper/PlayerTournamentViewMapper',
+    'mapper/PlayerTournamentViewMapperImpl',
+)}
 IDENTITY_STORAGE = (b'player_padel_db', b'password_reset_tokens', b'guest_profile_claims', b'/repository/')
 ADMIN_XLSX_WEB_CONTROLLER = 'com/padle/core/web/admin/DataExportController.class'
 ADMIN_XLSX_SERVICE = CLASSES + LEGACY + 'results/AdminXlsxExportService'
@@ -467,6 +475,22 @@ def check_archive(path, source):
                 LEGACY + 'service/contact/OrganizerContacts': card_markers,
                 'com/padle/core/web/admin/GuestProfileClaimController': DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',),
             }
+            web_clients[LEGACY + 'controller/view/TournamentViewController'] = card_markers
+            for name in (
+                    'controller/AuthController',
+                    'controller/PlayerPadelController',
+                    'controller/api/AccountController',
+                    'controller/api/PlayerContactController',
+                    'controller/player/PerfilController',
+                    'controller/player/PlayerDashboardController',
+                    'dto/PlayerPage',
+                    'mapper/PlayerMapper',
+                    'mapper/PlayerMapperImpl',
+                    'mapper/PlayerPrincipalMapper',
+                    'mapper/PlayerPrincipalMapperImpl',
+                    'security/PlayerUserService',
+            ):
+                web_clients[LEGACY + name] = DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',)
             for client, markers in web_clients.items():
                 if client + '.class' not in library.namelist():
                     raise ValueError('В padel-web отсутствует клиент прикладного порта: ' + client)

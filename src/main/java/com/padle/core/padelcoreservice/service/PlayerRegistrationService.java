@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.player.PlayerSignup;
+
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayerProfiles;
@@ -20,7 +22,7 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PlayerRegistrationService {
+public class PlayerRegistrationService implements PlayerSignup {
     private final PlayerProfiles profiles;
     private final PlayerContacts contacts;
     private final PlayerPhoneGuard phoneGuard;
