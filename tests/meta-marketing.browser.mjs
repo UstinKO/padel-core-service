@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import test, { before, after, beforeEach } from 'node:test';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
-const source = new URL('../src/main/resources/static/js/', import.meta.url);
+const source = new URL('../padel-web/src/main/resources/static/js/', import.meta.url);
 const eventId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const externalId = createHash('sha256').update('test-visitor').digest('hex');
 let browser;

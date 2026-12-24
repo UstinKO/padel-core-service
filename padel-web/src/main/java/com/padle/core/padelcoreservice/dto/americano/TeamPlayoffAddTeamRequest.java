@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffTeamInput;
 import lombok.Data;
 
 /**
@@ -11,7 +12,7 @@ import lombok.Data;
  * существующей команды.
  */
 @Data
-public class TeamPlayoffAddTeamRequest {
+public class TeamPlayoffAddTeamRequest implements PlayoffTeamInput.NewTeam {
     private Long player1Id;
     private String player1Nombre;
     private String player1Apellido;

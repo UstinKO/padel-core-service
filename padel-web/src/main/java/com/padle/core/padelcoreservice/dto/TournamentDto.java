@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.dto;
 
+import com.padle.core.application.registration.PairTournamentRegistration;
+
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
@@ -28,7 +30,7 @@ import java.time.ZoneId;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class TournamentDto {
+public class TournamentDto implements PairTournamentRegistration.Event {
     private Long id;
     @Positive
     @JsonIgnore

@@ -1,0 +1,77 @@
+package com.padle.core.application.registration;
+
+import com.padle.core.application.registration.CanchaBookingLifecycle;
+import com.padle.core.application.registration.CanchaBookingLifecycle.Event;
+import com.padle.core.application.registration.CanchaBookingLifecycle.Prepared;
+import com.padle.core.application.registration.CanchaBookingLifecycle.Registration;
+import com.padle.core.application.registration.CanchaBookingPricing.Channel;
+import com.padle.core.application.registration.CanchaBookingPricing.Quote;
+import com.padle.core.application.registration.CanchaBookingPricing.Rejected;
+import com.padle.core.application.registration.TournamentRegistrations.View;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentCard;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.application.registration.TournamentRegistrationException;
+import com.padle.core.application.tournament.EventTiming;
+import lombok.RequiredArgsConstructor;
+
+import java.util.Objects;
+import java.util.Optional;
+
+@RequiredArgsConstructor
+public class CanchaRegistrationCharges {
+    private final CanchaBookingLifecycle pricing;
+    private final java.util.function.Function<String, String> translate;
+
+    public Optional<Prepared> prepare(TournamentCard event, Quote quote, Channel channel, long playerId) {
+        if (!supported(event)) {
+            if (quote != null) {
+                throw new TournamentRegistrationException(text("registration.pricing.unavailable"));
+            }
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(pricing.prepare(event(event), quote, channel, playerId));
+        } catch (Rejected rejected) {
+            String key = switch (rejected.problem()) {
+                case SELECTION_REQUIRED -> "registration.pricing.selectionRequired";
+                case PRICE_CHANGED -> "registration.pricing.changed";
+                case UNAVAILABLE -> "registration.pricing.unavailable";
+            };
+            throw new TournamentRegistrationException(text(key));
+        }
+    }
+
+    public void registered(TournamentCard event, View row, Channel channel, Optional<Prepared> prepared) {
+        prepared.ifPresent(price -> pricing.registered(event(event), registration(row), channel, price));
+    }
+
+    public void promoted(TournamentCard event, View row) {
+        if (supported(event)) {
+            pricing.promoted(event(event), registration(row));
+        }
+    }
+
+    public void movedToReserve(TournamentCard event, View row) {
+        if (supported(event)) {
+            pricing.movedToReserve(event(event), registration(row));
+        }
+    }
+
+    private boolean supported(TournamentCard event) {
+        return event.fields().tipo() == TournamentType.CANCHA_ABIERTA && event.fields().modalidad() != Modalidad.DOBLES;
+    }
+
+    public static Event event(TournamentCard event) {
+        var fields = event.fields();
+        return new Event(event.id(), EventTiming.start(fields.fechaInicio(), fields.horaInicio(), fields.timeZone()).toInstant(),
+                fields.precio(), Objects.requireNonNullElse(fields.moneda(), "ARS"),
+                Objects.requireNonNullElse(fields.durationMinutes(), 0));
+    }
+
+    private Registration registration(View row) {
+        return new Registration(row.id(), row.cancellationVersion(), row.player().id(), row.status());
+    }
+
+    private String text(String key) { return translate.apply(key); }
+}

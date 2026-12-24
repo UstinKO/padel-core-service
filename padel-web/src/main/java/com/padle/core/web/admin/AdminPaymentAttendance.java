@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface AdminPaymentAttendance {
-    record Arrival(long registrationId, boolean partnerRow, UUID bookingId, boolean arrived) { }
+    record Arrival(long registrationId, boolean partnerRow, UUID bookingId, boolean arrived) implements com.padle.core.application.registration.PaymentAttendance.Arrival { }
 
     interface Candidate {
         long registrationId();

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
 const input = JSON.parse(await readFile(process.argv[2], 'utf8'));
-const sample = JSON.parse(await readFile('src/test/resources/contracts/round-robin-query/points-initial.json', 'utf8'));
+const sample = JSON.parse(await readFile('padel-bootstrap/src/test/resources/contracts/round-robin-query/points-initial.json', 'utf8'));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH);
 const browser = await chromium.launch();
 const errors = [];

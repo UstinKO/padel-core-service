@@ -19,7 +19,7 @@ test('ожидание и подтверждение исключений RU/ES/
                     ? route.fulfill({ json: { safe, reason: 'remainder', affectedTeams: [9, 10] } })
                     : route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><button id="opener">Open</button><div style="padding-inline:1rem"><div id="schedulingWaits" style="margin-inline:1.5rem"></div></div><script>const TOURNAMENT_ID=1;window.APP_MESSAGES={};function showToast(){}function refreshCourtBoard(){}</script></body></html>` }));
                 await page.goto('http://schedule.test/fixture');
-                await page.addScriptTag({ path: root + 'src/main/resources/static/js/i18n/t.js' });
+                await page.addScriptTag({ path: root + 'padel-web/src/main/resources/static/js/i18n/t.js' });
                 for (const name of ['team-playoff-scheduling-messages.js', 'team-playoff-scheduling.js']) {
                     await page.addScriptTag({ path: root + 'padel-web/src/main/resources/static/js/' + name });
                 }

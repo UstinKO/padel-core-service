@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.dto;
 
+import com.padle.core.application.registration.PairTournamentRegistration;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -14,7 +16,7 @@ import lombok.Builder;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class PartnerRegistrationDto {
+public class PartnerRegistrationDto implements PairTournamentRegistration.Partner {
 
     public interface ManualPartner {}
 

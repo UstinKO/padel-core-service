@@ -13,6 +13,10 @@ from java_classfile import type_references
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = 'com/padle/core/integrations/'
 PORT = 'com/padle/core/application/notification/EmailDelivery'
+EMAIL_SERVICE = 'com/padle/core/padelcoreservice/service/EmailService'
+EMAIL_METRICS = PREFIX + 'email/EmailDeliveryMetrics'
+EMAIL_SOURCE_TYPES = {'com/padle/core/padelcoreservice/annotation/' + name for name in ('Timed', 'MetricTag', 'TrackErrors')}
+EMAIL_SOURCE_TYPES.add('com/padle/core/padelcoreservice/util/TournamentLevelText')
 TELEGRAM_PORTS = {
     'HttpPlayerTelegramApi': 'PlayerTelegramApi',
     'HttpPlayerTelegramFiles': 'PlayerTelegramFileDownload',
@@ -26,6 +30,8 @@ TELEGRAM_PORTS = {
 }
 TELEGRAM_BOOTSTRAP = 'com/padle/core/padelcoreservice/telegram/'
 REQUIRED = {
+    PREFIX + 'notification/AmericanoEnrollmentMail.class', PREFIX + 'email/PairRosterMail.class', PREFIX + 'email/SoloRosterMail.class',
+    EMAIL_SERVICE + '.class', EMAIL_METRICS + '.class',
     PREFIX + 'email/EmailIntegrationConfiguration.class',
     PREFIX + 'email/SmtpEmailDelivery.class',
     'padel-email.yml',
@@ -39,6 +45,7 @@ REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'HttpCampaignTranslation', 'TelegramBotPoller', 'TelegramService', 'TelegramReminderScheduler',
     'PlayerTelegramPollAlerts', 'TelegramLogAppender', 'StructuredAlert', 'PlayerTelegramMenu', 'PlayerTelegramBookings',
     'PlayerTelegramBookingTracking', 'TelegramReceiptButtons'))
+REQUIRED.update(PREFIX + 'results/' + name + '.class' for name in ('AdminXlsxExportService', 'ResultFiles'))
 FORBIDDEN = ('com/padle/core/padelcoreservice/', 'com/padle/core/persistence/',
              'com/padle/core/web/', 'com/padle/core/contract/', 'jakarta/persistence/',
              'org/springframework/data/', 'org/springframework/jdbc/', 'java/sql/', 'javax/sql/')
@@ -74,8 +81,6 @@ def check(jar):
         if duplicates(bootstrap_entries):
             raise ValueError('В bootstrap остались классы или ресурсы адаптера рассылки')
 
-        email_client = bootstrap + 'com/padle/core/padelcoreservice/service/EmailService.class'
-        check_email_client(boot.read(email_client), email_client)
         application = next(entry for entry in libraries if entry.startswith('BOOT-INF/lib/padel-application-'))
         with zipfile.ZipFile(io.BytesIO(boot.read(application))) as module:
             feedback = 'com/padle/core/application/elo/EloPilotFeedbackService.class'
@@ -95,12 +100,23 @@ def check(jar):
             if resources(files) != expected or any(occurrences[path] != 1 for path in expected | REQUIRED):
                 raise ValueError('Требуется ровно один экземпляр каждого класса и ресурса почтового адаптера')
             for path in files:
-                if path.startswith(PREFIX) and path.endswith('.class'):
+                is_mail = path.removesuffix('.class').split('$', 1)[0] == EMAIL_SERVICE
+                if (path.startswith(PREFIX) or is_mail) and path.endswith('.class'):
                     code = module.read(path)
                     if code[:4] != b'\xca\xfe\xba\xbe' or code[6:8] != b'\x00\x3d':
                         raise ValueError(f'Класс {path} должен быть скомпилирован для Java 17')
-                    if any(reference.startswith(FORBIDDEN) for reference in type_references(code)):
+                    references = type_references(code)
+                    if is_mail:
+                        references = {ref for ref in references if ref not in EMAIL_SOURCE_TYPES
+                                      and ref.split('$', 1)[0] != EMAIL_SERVICE}
+                    # EmailService сохраняет прежнее имя и принадлежит этой же библиотеке.
+                    if any(reference.startswith(FORBIDDEN) and reference.split('$', 1)[0] != EMAIL_SERVICE
+                           for reference in references):
                         raise ValueError(f'Класс {path} зависит от запрещённого слоя')
+            client = module.read(EMAIL_SERVICE + '.class')
+            check_email_client(client, EMAIL_SERVICE)
+            if EMAIL_METRICS not in type_references(client):
+                raise ValueError('Почтовый сервис должен подключать метрики через EmailDeliveryMetrics')
             for adapter, port in TELEGRAM_PORTS.items():
                 code = module.read(PREFIX + f'telegram/{adapter}.class')
                 if f'com/padle/core/application/telegram/{port}' not in type_references(code):
@@ -142,6 +158,7 @@ def check_meta_delivery(bootstrap_entries, module):
 
 def duplicates(paths):
     return bool(resources(paths)) or any(path in ('padel-email.yml', 'padel-meta.yml') or
+                                         path.removesuffix('.class').split('$', 1)[0] == EMAIL_SERVICE or
                                          path.startswith(PREFIX) and path.endswith('.class')
                                          for path in paths)
 

@@ -1,21 +1,35 @@
-# LFPT-1935. Владельцы точек входа bootstrap
+# Владельцы точек входа и компоновки приложения
 
-Карта фиксирует состояние после слияния #2000 и #2001 на дереве `a79af9f62ae2ac073fbb1eee4aba570d8b42c4ca` релизного коммита `a21ae770`. Она охватывает общий запуск, маршруты совместимости, тестовые и служебные входы. Прямые обращения к типам хранения сверяются отдельно по [реестру переходных зависимостей](../../.github/bin/persistence-bridges.txt). [Постановка #1935](https://github.com/UstinKO/padel-core-service/issues/1935)
+## Январская релизная ветка после LFPT-2121
 
-Корневые `src/main/java` и `src/test/java` принадлежат сборке bootstrap. Все контроллеры пространства `/admin` и `/api/admin` поставляет padel-web. Служебные и пользовательские входы смешанных контроллеров выделены по URL. [Границы админки](../../specs/features/LFPT-2123-admin-mvc.md).
+Все семь Maven-модулей используют собственные каталоги `src`. В `padel-bootstrap` находятся `PadelCoreServiceApplication`, конфигурация Spring и инфраструктура, которая соединяет модули в одном процессе. Сквозные тесты запускают этот же контекст. Список модулей, их зависимости и правила для новых функций приведены в [карте архитектуры](target-architecture.md). [Постановка #2121](https://github.com/UstinKO/padel-core-service/issues/2121)
 
-## Запуск и упаковка
+| Семейство | Где менять поведение | Что соединяет bootstrap |
+|---|---|---|
+| Вход, сессия и права | HTTP кабинета, админки и публичных страниц, разрешение действий организатора и преобразования DTO находятся в `padel-web`. Профили, учётные записи и восстановление доступа используют порты `padel-application` и хранилища `padel-persistence`. | `SecurityConfig`, фильтры сессии, обработчики OAuth2, сопоставление Spring principal, настройки JWT и cookie |
+| Запись и оплата | В `padel-application` находятся `IndividualEnrollment`, `PairTournamentRegistration`, `PairRosterChanges`, `RegistrationCancellations`, `PlayerPayments` и правила тарифов. MVC, формы и видимость полей обслуживает `padel-web`. Изменения, цены и журнал сохраняет `padel-persistence`. | `PairRosterConfiguration`, `CanchaBookingConfiguration` и конфигурация платежей подключают доставку, кеш тарифных предложений и действующий контекст безопасности |
+| Проведение и рейтинги | В `padel-application` выполняются команды матча, этапов, посева, истории и изменения результатов. Расчёты сеток и расписаний находятся в `padel-tournament-engines`. В `padel-web` находятся пульты, сборка состояния для экрана, публичное табло и экран телевизора. | `ConductHistoryConfiguration`, `PublicLiveNotifications`, `PlayoffWebSocketEvents` и `WebSocketConfig` подключают фиксацию транзакции, публикацию обновления и брокер STOMP |
+| Обмен данными, фоновые задачи и экспорт | `padel-application` задаёт условия отправки, формирует отчёты и хранит прикладные порты. Транспорт Telegram, Meta, SMTP и создание XLSX находятся в `padel-integrations`. Плановые запросы, журналы и таблицы обслуживает `padel-persistence`. | Выбор провайдера и конфигурации, передача уведомлений после фиксации, согласованный снимок экспорта, подключение метрик и планировщиков |
+| Ресурсы, клиенты и проверка | `padel-api-contract` поставляет общие типы внешних контрактов. `padel-web/src/main/resources` содержит страницы, общие фрагменты, статику и переводы. `padel-persistence` поставляет Liquibase, `padel-integrations` — почтовые шаблоны. | Bootstrap упаковывает шесть библиотек и готовые клиенты React и Expo, задаёт конфигурацию запуска и preview. Сквозные HTTP, WebSocket, сессионные и браузерные тесты находятся в `padel-bootstrap/src/test` |
+
+Прямые переходные зависимости прикладных классов bootstrap от типов хранения были удалены в LFPT-2118. [Реестр переходных зависимостей](../../.github/bin/persistence-bridges.txt), [проверка содержимого JAR](../../.github/bin/check-persistence-artifact.py).
+
+## История аудита LFPT-1935
+
+Ниже приведены маршруты, владельцы и контрольная сумма для дерева `a79af9f62ae2ac073fbb1eee4aba570d8b42c4ca` после слияния #2000 и #2001. Для разработки в январской ветке применяется карта выше. [Постановка #1935](https://github.com/UstinKO/padel-core-service/issues/1935)
+
+### Запуск и упаковка на `a79af9f6`
 
 | Граница | Владелец и ответственность | Проверка |
 |---|---|---|
-| Maven и запуск | Корневой POM агрегирует семь модулей. `padel-bootstrap` единолично компилирует корневые `src/main/java` и `src/test/java`, включает корневые ресурсы и результат сборки React, упаковывает один исполняемый Spring Boot JAR. Точка входа `PadelCoreServiceApplication` импортирует `PersistenceConfiguration` и `WebConfiguration`. Остальные шесть модулей поставляются библиотеками внутри `BOOT-INF/lib`. | [POM reactor](../../pom.xml), [POM bootstrap](../../padel-bootstrap/pom.xml), [Dockerfile](../../Dockerfile) |
+| Maven и запуск | Корневой POM агрегирует семь модулей. `padel-bootstrap` компилирует своё дерево `src`, загружает конфигурацию из собственных ресурсов и включает результат сборки React в один исполняемый Spring Boot JAR. Точка входа `PadelCoreServiceApplication` импортирует `PersistenceConfiguration` и `WebConfiguration`. Остальные шесть модулей поставляются библиотеками внутри `BOOT-INF/lib`. | [POM reactor](../../pom.xml), [POM bootstrap](../../padel-bootstrap/pom.xml), [Dockerfile](../../Dockerfile) |
 | Web и PostgreSQL | `WebConfiguration` подключает компоненты `padel-web`. `PersistenceConfiguration` включает пакет компонентов хранения и регистрирует его для автонастройки JPA. Один контекст приложения использует общую PostgreSQL и changelog из `padel-persistence`. Bootstrap связывает прикладные сценарии, проверки доступа, транзакции и уведомления после фиксации. | [Проверка состава web](../../.github/bin/check-web-artifact.py), [проверка хранения](../../.github/bin/check-persistence-artifact.py) |
 | Email, Telegram и CAPI | `EmailConfiguration`, `PlayerTelegramConfiguration` и `MetaConfiguration` связывают приложение с `padel-integrations`. Перенесённый транспорт, почтовые шаблоны, опрос Telegram и фоновая доставка Telegram/CAPI принадлежат `padel-integrations`. `SchedulingConfiguration` включает общую обработку расписаний через `app.scheduling.enabled`. Bootstrap сохраняет прикладные входы и запуск оставшихся служебных действий. | [Проверка состава интеграций](../../.github/bin/check-integrations-artifact.py), [контракт Telegram](../endpoints/player-telegram.md), [контракт Meta](../endpoints/meta-marketing.md) |
 | Статические клиенты | Bootstrap раздаёт React из `/web/` через `SpaWebConfig` и собранный Expo из `static/app/`. `MobileAppViewController` в `padel-web` перенаправляет `GET /app` на `/app/`, который открывает статический `index.html`. Значения настройки `app.spa.routes` определяют обычные SPA-маршруты. `ReleaseConfiguration` проверяет допустимый набор маршрутов при включённом выпуске UI v2. HTTP-проверки ролей остаются в `SecurityConfig`. | `MobileAppViewControllerTest`, `SpaRoutingIntegrationTest`, `SpaRoutingDisabledIntegrationTest`, `ReleaseConfigurationTest`. [Регламент UI v2](../ui-v2-release.md) |
 
 Архив из локальной сборки Docker того же дерева подтвердил единственный `Start-Class` в manifest, шесть внутренних библиотек `padel-*`, единственный главный changelog Liquibase в `padel-persistence`, `static/web/index.html` и `static/app/index.html` в классах bootstrap. SHA-256 этого локального JAR — `0ea7cc05ef9aea9a5fc221d1fc0382fe1a4a13f21be2248852a1f9ed8a927300`.
 
-## Совместимые веб- и API-маршруты
+### Совместимые веб- и API-маршруты на `a79af9f6`
 
 | Вход | Владелец HTTP и граница сценария | Проверка |
 |---|---|---|
@@ -28,7 +42,7 @@
 | `/torneos`, `/torneo/{id}`, `/torneo/{id}/king-of-court`, `/tournaments/{americano,team-americano,team-playoff,king-of-court}/…` | `TorneosController`, `TournamentViewController`, `KingOfCourtViewController` и контроллеры `controller/view/americano` в bootstrap сохраняют серверные страницы, старые ссылки и переходы по турнирным форматам. Управляющие действия требуют подтверждённых прав на турнир. Команды проведения и редактор результатов размещены отдельно в `padel-web`, сценарии и расчёты — в `padel-application` и `padel-tournament-engines`. | `AmericanoAdminPagesSecurityTest`, `TeamAmericanoViewControllerRedirectTest`, `TeamPlayoffViewControllerAddTeamRedirectTest`. [Редактор и история](../../specs/done/LFPT-1931-conduct-history-results.md) |
 | `/oct-tg`, `/oct-wa`, `/oct-ig`, `/ig-bio`, `/qr/reby/{site,telegram}` и зарегистрированные короткие ссылки | `MarketingRedirectController` и `RebyQrController` обслуживают публичные ссылки и QR в `padel-web`. Сводные маркетинговые данные защищены отдельной ролью `SUPER_ADMIN`. `QrStatsService` в bootstrap связывает порт `RebyQrActions` со счётчиками. Страницы `/terminos`, `/privacidad` и `/cookies` обслуживает `LegalController` в `padel-web`, где размещены их Thymeleaf-шаблоны. | `MarketingRedirectControllerTest`, `RebyQrControllerTest`. [Маркетинговый контракт](../endpoints/meta-marketing.md) |
 
-## Тестовые и служебные маршруты
+### Тестовые и служебные маршруты на `a79af9f6`
 
 | Вход | Владельцы и условия доступа | Проверка |
 |---|---|---|

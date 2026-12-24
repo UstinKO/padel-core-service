@@ -9,6 +9,14 @@ import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import java.util.List;
 
 public interface PlayerPairRegistration {
+    void replaceCurrentPartner(TournamentDto tournament, Long playerId, Long currentPartnerId, PartnerRegistrationDto candidate);
+
+    void confirmReserveStillActive(String token);
+
+    com.padle.core.web.registration.ReserveActions.Preview previewReserveCancellation(String token);
+
+    void cancelReserveByToken(String token);
+
     TournamentRegistrationDto acceptPairProposal(String token);
 
     TournamentRegistrationDto addPartnerToSoloRegistration(Long tournamentId, Long playerId, PartnerRegistrationDto partnerDto);

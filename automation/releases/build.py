@@ -18,7 +18,7 @@ def main():
     actual_revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     if args.revision != actual_revision:
         raise ValueError('Ревизия пакета не соответствует исходному checkout')
-    manifest = artifact.inspect(args.jar, args.revision, root / 'src/main/resources/static/app')
+    manifest = artifact.inspect(args.jar, args.revision, root / artifact.EXPO_DIRECTORY)
     (root / 'target/release-manifest.json').write_text(json.dumps(manifest, indent=2))
     image = build(args.jar, manifest, root / 'automation/releases/Dockerfile', root / 'target/release-image')
     package(root, args.jar, args.revision, manifest, image)

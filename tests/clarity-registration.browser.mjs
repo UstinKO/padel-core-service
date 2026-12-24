@@ -4,8 +4,7 @@ import { createServer } from 'node:http';
 import test, { before, after } from 'node:test';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
-const scripts = new URL('../src/main/resources/static/js/', import.meta.url);
-const webScripts = new URL('../padel-web/src/main/resources/static/js/', import.meta.url);
+const scripts = new URL('../padel-web/src/main/resources/static/js/', import.meta.url);
 let browser;
 let server;
 let origin;
@@ -18,7 +17,7 @@ before(async () => {
         const url = new URL(request.url, 'http://localhost');
         if (url.pathname.startsWith('/js/')) {
             response.setHeader('Content-Type', 'text/javascript');
-            response.end(await readFile(new URL(url.pathname.slice(4), url.pathname === '/js/tournament-details.js' ? webScripts : scripts)));
+            response.end(await readFile(new URL(url.pathname.slice(4), scripts)));
         } else if (url.pathname === '/api/cookies/reject') {
             response.setHeader('Set-Cookie', 'cookieConsent=rejected; Path=/');
             response.end('{}');

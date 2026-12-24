@@ -7,6 +7,10 @@ public interface PlayerAdministration {
 
     void delete(long playerId);
 
+    final class DeleteConflict extends RuntimeException {
+        public DeleteConflict(Throwable cause) { super(cause); }
+    }
+
     boolean rename(long playerId, String firstName, String lastName);
 
     void setSide(long playerId, PlayingSide side);

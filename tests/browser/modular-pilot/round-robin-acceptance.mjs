@@ -9,11 +9,11 @@ const errors = [];
 const contexts = [];
 const output = 'target/round-robin-acceptance';
 const dictionaries = Object.fromEntries(await Promise.all(['ru', 'es', 'en'].map(async language => {
-  const text = await readFile(`src/main/resources/i18n/messages_${language}.properties`, 'utf8');
+  const text = await readFile(`padel-web/src/main/resources/i18n/messages_${language}.properties`, 'utf8');
   return [language, Object.fromEntries(text.split(/\r?\n/).filter(line => line.includes('='))
     .map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))];
 })));
-const sample = JSON.parse(await readFile('src/test/resources/contracts/round-robin-query/points-initial.json', 'utf8'));
+const sample = JSON.parse(await readFile('padel-bootstrap/src/test/resources/contracts/round-robin-query/points-initial.json', 'utf8'));
 const createPage = async () => {
   const context = await browser.newContext({ httpCredentials: {
     origin: input.origin, username: 'preview', password: input.gatewayPassword,

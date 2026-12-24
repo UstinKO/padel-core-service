@@ -1,21 +1,19 @@
 package com.padle.core.application.clubs;
 
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
-import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaClass;
-import java.util.Set;
-import java.util.List;
-import com.tngtech.archunit.lang.ArchRule;
 import com.padle.core.engines.results.FinishedPlayoff;
 import com.padle.core.engines.roundrobin.RoundRobinSchedule;
-import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
-import com.padle.core.padelcoreservice.service.americano.BoundaryLegacy;
-import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngineBackdoor;
 import com.padle.core.padelcoreservice.dto.BoundaryDto;
 import com.padle.core.padelcoreservice.model.BoundaryEntity;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.padle.core.padelcoreservice.service.americano.BoundaryLegacy;
+import com.padle.core.padelcoreservice.service.americano.RoundRobinPointsStandingsEngineBackdoor;
+import com.padle.core.padelcoreservice.service.americano.RoundRobinSetStandingsEngine;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +21,8 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ApplicationArchitectureTest {
     static final Set<String> ENGINE_TYPES = Set.of(
@@ -31,9 +31,19 @@ class ApplicationArchitectureTest {
             "RoundRobinPointsStandingsEngine", "RoundRobinPointsStandingsEngine$Team",
             "RoundRobinPointsStandingsEngine$Ranked", "RoundRobinFinalOrderEngine",
             "RoundRobinFinalOrderEngine$Standing", "RoundRobinFinalOrderEngine$Match",
-            "RoundRobinFinalOrderEngine$Ranked", "EarlyPlayoffSeeding",
+            "RoundRobinFinalOrderEngine$Ranked",
             "AmericanoScheduleEngine", "AmericanoScheduleEngine$MatchSlot",
             "AmericanoScheduleValidator", "AmericanoScheduleValidator$ScheduleReport");
+
+    static final String PLAYOFF_PACKAGE = "com.padle.core.engines.playoff";
+    static final Set<String> PLAYOFF_ENGINE_TYPES = Set.of(
+            "EarlyPlayoffSeeding", "EarlyPlayoffSeeding$Fixture", "EarlyPlayoffSeeding$Pair",
+            "EarlyPlayoffSeeding$Result", "EarlyPlayoffSeeding$Standing", "PlayoffContinuation", "PlayoffFormat",
+            "PlayoffMatchingEngine", "PlayoffMatchingEngine$Candidate", "PlayoffMatchingEngine$MatchingResult",
+            "PlayoffMatchingEngine$Pairing", "PlayoffMatchingEngine$PriorityOrder", "QualificationCompletion",
+            "QualificationCompletion$Pair", "QualificationSchedule", "QualificationSchedule$Check",
+            "QualificationSchedule$Meeting", "QualificationSchedule$Suggestion", "QualificationSchedule$Team",
+            "TeamWaiting", "TeamWaiting$Context", "TeamWaiting$Interval", "TeamWaiting$Pause", "TeamWaiting$Waiting");
 
     static final Set<String> KING_ENGINE_TYPES = Set.of(
             "KingOfCourtPairingEngine", "KingOfCourtPairingEngine$PartnershipKey",
@@ -45,7 +55,9 @@ class ApplicationArchitectureTest {
             String name = type.getBaseComponentType().getName();
             String prefix = "com.padle.core.padelcoreservice.service.americano.";
             String kingPrefix = "com.padle.core.padelcoreservice.service.";
-            return name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()))
+            return type.getBaseComponentType().getPackageName().equals(PLAYOFF_PACKAGE)
+                    && PLAYOFF_ENGINE_TYPES.contains(name.substring(PLAYOFF_PACKAGE.length() + 1))
+                    || name.startsWith(prefix) && ENGINE_TYPES.contains(name.substring(prefix.length()))
                     || name.startsWith(kingPrefix) && KING_ENGINE_TYPES.contains(name.substring(kingPrefix.length()));
         }
     };
@@ -85,6 +97,18 @@ class ApplicationArchitectureTest {
             assertThat(ENGINE.test(types.get("com.padle.core.padelcoreservice.service.americano." + type))).isTrue();
         }
         assertThat(ENGINE.test(types.get(RoundRobinSetStandingsEngine.class.getName() + "$Meetings"))).isFalse();
+    }
+
+    @Test
+    void onlyTheAgreedPlayoffCalculationsAndTheirPublicInputsAreAvailable() {
+        var types = new ClassFileImporter().importPackages(PLAYOFF_PACKAGE);
+        for (String name : PLAYOFF_ENGINE_TYPES) {
+            var type = types.get(PLAYOFF_PACKAGE + "." + name);
+            assertThat(type.getModifiers()).contains(com.tngtech.archunit.core.domain.JavaModifier.PUBLIC);
+            assertThat(ENGINE.test(type)).isTrue();
+        }
+        assertThat(ENGINE.test(types.get(PLAYOFF_PACKAGE + ".EarlyPlayoffSeeding$Search"))).isFalse();
+        assertThat(ENGINE.test(types.get(PLAYOFF_PACKAGE + ".QualificationPairing"))).isFalse();
     }
 
     @Test

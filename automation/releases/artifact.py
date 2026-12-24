@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 PREFIX = 'BOOT-INF/classes/static'
+EXPO_DIRECTORY = Path('padel-bootstrap/src/main/resources/static/app')
 
 
 def digest(data):

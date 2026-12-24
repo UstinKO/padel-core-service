@@ -14,7 +14,7 @@ import java.util.UUID;
  * страницы управления платежами (там полей вдвое больше, они не нужны на запись).
  */
 @Data
-public class PaymentUpdateDto {
+public class PaymentUpdateDto implements com.padle.core.application.registration.PaymentAttendance.Change {
     private Long registrationId;
     private Long paymentId;
     private boolean hasPayment;
