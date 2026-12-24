@@ -1,7 +1,4 @@
-package com.padle.core.padelcoreservice.service.conduct;
-
-import com.padle.core.application.conduct.history.ConductAction;
-import com.padle.core.application.conduct.history.ConductSubject;
+package com.padle.core.application.conduct.history;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

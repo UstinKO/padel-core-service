@@ -333,7 +333,7 @@
             <div class="ranking-header">
                 <h3><i class="fas fa-chart-line"></i> <span th:text="#{americano.ranking.title}">Clasificación</span></h3>
             </div>
-            <div th:replace="~{fragments/individual-ranking :: publicTable(false, 'public-americano-ranking', ${ranking.ranking}, ${currentPlayerId})}"></div>
+            <div th:replace="~{fragments/individual-ranking :: publicTable(false, 'public-americano-ranking', ${ranking?.ranking}, ${currentPlayerId})}"></div>
         </div>
     </div>
 </main>

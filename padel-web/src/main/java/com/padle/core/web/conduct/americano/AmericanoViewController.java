@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.americano;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
@@ -7,9 +7,8 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.web.admin.AdminTournaments;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
-import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +18,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
 import java.util.List;
 
 @Controller
@@ -28,9 +26,9 @@ import java.util.List;
 @Slf4j
 public class AmericanoViewController {
 
-    private final AmericanoService americanoService;
-    private final TournamentService tournamentService;
-    private final com.padle.core.padelcoreservice.service.TournamentAccessService tournamentAccessService;
+    private final AmericanoConsole americanoService;
+    private final AdminTournaments tournamentService;
+    private final com.padle.core.web.admin.AdminTournamentAccess tournamentAccessService;
 
     // ==================== ОСНОВНАЯ СТРАНИЦА ====================
 

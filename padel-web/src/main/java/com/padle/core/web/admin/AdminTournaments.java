@@ -44,4 +44,8 @@ public interface AdminTournaments {
     Optional<TournamentDto> updateTournamentStatus(Long id, TournamentStatus newStatus, Long updatedBy, Owner owner);
 
     long waitlistCountForOwner(Long ownerId);
+
+    Optional<TournamentDto> updateTournamentStatus(Long id, TournamentStatus newStatus, Long updatedBy);
+
+    Optional<TournamentDto> getActiveTournamentById(Long id);
 }

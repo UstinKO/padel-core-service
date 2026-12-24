@@ -1,7 +1,6 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
 import lombok.Data;
-import java.util.List;
 
 // ── Конфигурация запуска Team Americano ─────────────────────────────────────
 

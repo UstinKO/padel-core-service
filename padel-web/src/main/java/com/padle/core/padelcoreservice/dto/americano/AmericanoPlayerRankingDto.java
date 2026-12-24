@@ -1,9 +1,7 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import com.padle.core.application.identity.PlayingSide;
-
 import com.padle.core.application.conduct.points.PointsTotal;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

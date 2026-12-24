@@ -1,10 +1,10 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.playoff;
 
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.americano.PlayoffPairExchange;
-import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
+import com.padle.core.web.admin.AdminTournamentAccess;
+import com.padle.core.application.conduct.playoff.PlayoffPairs;
+import com.padle.core.application.conduct.history.ConductRevision;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -12,7 +12,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 
 @RestController
@@ -20,12 +19,12 @@ import java.util.List;
 @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ORGANIZER', 'CLUB_ADMIN')")
 @RequiredArgsConstructor
 public class TeamPlayoffPairController {
-    private final TournamentAccessService access;
-    private final PlayoffPairExchange pairs;
-    private final TournamentConductHistory history;
+    private final AdminTournamentAccess access;
+    private final PlayoffPairs pairs;
+    private final ConductRevision history;
     private final MessageSource messages;
 
-    public record Preview(long version, PlayoffPairExchange.Options options) {}
+    public record Preview(long version, PlayoffPairs.Options options) {}
     public record Saved(boolean success) {}
     public record Problem(boolean success, String message) {}
     public record LegacyCandidate(Long matchId, int slot, Long teamId, String teamDisplayName) {}
@@ -50,7 +49,7 @@ public class TeamPlayoffPairController {
 
     @PostMapping("/correct-pair")
     public Saved correct(@PathVariable Long matchId, @RequestParam Long expectedConductVersion,
-                         @RequestBody PlayoffPairExchange.Correction correction, @AuthenticationPrincipal Owner owner) {
+                         @RequestBody PlayoffPairs.Correction correction, @AuthenticationPrincipal Owner owner) {
         access.assertCanManageAmericanoMatch(owner, matchId);
         requireVersion(expectedConductVersion);
         pairs.correct(matchId, correction);
@@ -59,7 +58,7 @@ public class TeamPlayoffPairController {
 
     @PostMapping("/swap-team")
     public Saved exchange(@PathVariable Long matchId, @RequestParam(required = false) Long expectedConductVersion,
-                          @RequestBody PlayoffPairExchange.Request request, @AuthenticationPrincipal Owner owner) {
+                          @RequestBody PlayoffPairs.Request request, @AuthenticationPrincipal Owner owner) {
         access.assertCanManageAmericanoMatch(owner, matchId);
         requireVersion(expectedConductVersion);
         pairs.exchange(matchId, request);

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductChange;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;

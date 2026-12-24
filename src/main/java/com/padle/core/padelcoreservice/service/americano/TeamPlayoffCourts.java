@@ -1,151 +1,30 @@
 package com.padle.core.padelcoreservice.service.americano;
 
-import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
+import com.padle.core.application.conduct.playoff.PlayoffCourtCommands;
+import com.padle.core.application.conduct.playoff.PlayoffCourtCommands.Change;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
-import com.padle.core.application.conduct.history.ConductSubject;
-import com.padle.core.application.conduct.history.ConductAction;
-import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
-import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
-import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.padelcoreservice.service.WebSocketService;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
-import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
-import com.padle.core.padelcoreservice.util.AfterCommit;
+import com.padle.core.web.conduct.playoff.PlayoffCourts;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.IntStream;
-
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
-public class TeamPlayoffCourts {
-    private final TeamPlayoffWrites storage;
+public class TeamPlayoffCourts implements PlayoffCourts {
+    private final PlayoffCourtCommands commands;
     private final TeamPlayoffService playoff;
-    private final TournamentConductHistory history;
-    private final WebSocketService webSocket;
 
-    public record Court(int number, List<AmericanoMatchDto> occupants) {}
-    public record Options(long version, AmericanoMatchDto match, boolean canQueue, List<Court> courts) {}
-    public record Change(long version, Integer courtNumber, Long swapMatchId, boolean confirmed) {}
-
+    @Override
+    @Transactional(readOnly = true)
     public Options options(Long matchId) {
-        var source = requireMatch(matchId);
-        long tournamentId = source.getTournament().getId();
-        long version = history.revision(tournamentId);
-        var active = storage.matches(tournamentId).stream()
-                .filter(MatchState::isInProgress).toList();
-        var courts = IntStream.rangeClosed(1, playoff.getConfiguredCourts(tournamentId))
-                .mapToObj(number -> new Court(number, active.stream()
-                        .filter(match -> Objects.equals(number, match.getCourtNumber()))
-                        .map(playoff::toMatchDto).toList())).toList();
-        if (history.revision(tournamentId) != version) throw invalid("stale");
-        return new Options(version, playoff.toMatchDto(source), canQueue(source), courts);
+        var state = ConductCommandErrors.translate(() -> commands.options(matchId));
+        var courts = state.courts().stream().map(court -> new Court(court.number(),
+                court.occupants().stream().map(playoff::toMatchDto).toList())).toList();
+        return new Options(state.version(), playoff.toMatchDto(state.match()), state.canQueue(), courts);
     }
 
-    @Transactional
-    @ConductChange(value = ConductAction.COURT, subject = ConductSubject.AMERICANO_MATCH)
+    @Override
     public MatchState change(Long matchId, Change change) {
-        var source = requireMatch(matchId);
-        long tournamentId = source.getTournament().getId();
-        if (history.revision(tournamentId) != change.version()) throw invalid("stale");
-        if (Objects.equals(source.getCourtNumber(), change.courtNumber()) && change.swapMatchId() == null) return source;
-        if ((source.isInProgress() || source.isCompleted() || change.swapMatchId() != null) && !change.confirmed()) {
-            throw invalid("confirm");
-        }
-        if (change.courtNumber() == null) {
-            if (!canQueue(source) || change.swapMatchId() != null) throw invalid("queue_unavailable");
-            source.setCourtNumber(null);
-            source.setStatus(AmericanoRoundStatus.QUEUED);
-            source.setStartedAt(null);
-            source.setPlayoffPlayStarted(false);
-            source.setPairingConfirmed(true);
-        } else {
-            if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) playoff.validateParticipantsReady(source);
-            if (!source.isCompleted() && source.getPlayoffStage() != null) {
-                playoff.validatePlayoffStart(source);
-            }
-            if (!source.isCompleted() && (source.getTeam1Id() == null || source.getTeam2Id() == null)) {
-                throw invalid("unavailable");
-            }
-            validateCourt(tournamentId, change.courtNumber());
-            changeAssignedCourt(source, change);
-        }
-        storage.saveMatch(source);
-        notifyUpdated(source);
-        return source;
-    }
-
-    private void changeAssignedCourt(MatchState source, Change change) {
-        if (source.isCompleted()) {
-            if (change.swapMatchId() != null) throw invalid("swap_unavailable");
-        } else {
-            var occupants = occupants(source, change.courtNumber());
-            if (change.swapMatchId() == null) {
-                if (!occupants.isEmpty()) throw invalid("occupied");
-            } else {
-                swap(source, change, occupants);
-            }
-        }
-        source.setPairingConfirmed(true);
-        source.setCourtNumber(change.courtNumber());
-        if (source.isQueued() || source.getStatus() == AmericanoRoundStatus.PENDING) {
-            source.start();
-            if (source.getPlayoffStage() != null) source.setPlayoffPlayStarted(true);
-        }
-    }
-
-    private void swap(MatchState source, Change change, List<MatchState> occupants) {
-        if (!source.isInProgress() || occupants.size() != 1
-                || !occupants.get(0).getId().equals(change.swapMatchId())) throw invalid("swap_unavailable");
-        int previous = Objects.requireNonNullElse(source.getCourtNumber(), 0);
-        validateCourt(source.getTournament().getId(), previous);
-        var other = occupants.get(0);
-        if (occupants(other, previous).stream().anyMatch(match -> !match.getId().equals(source.getId()))) {
-            throw invalid("occupied");
-        }
-        other.setCourtNumber(previous);
-        storage.saveMatch(other);
-        notifyUpdated(other);
-    }
-
-    private List<MatchState> occupants(MatchState source, int court) {
-        return storage.matches(source.getTournament().getId()).stream()
-                .filter(MatchState::isInProgress)
-                .filter(match -> !match.getId().equals(source.getId()) && Objects.equals(match.getCourtNumber(), court))
-                .toList();
-    }
-
-    private void validateCourt(long tournamentId, int court) {
-        if (court < 1 || court > playoff.getConfiguredCourts(tournamentId)) throw invalid("invalid");
-    }
-
-    private MatchState requireMatch(long id) {
-        var match = storage.match(id).orElseThrow(() -> new ResourceNotFoundException("Match not found"));
-        if (match.getTournament().getTipo() != TournamentType.AMERICANO_TEAMS
-                || match.getStatus() == AmericanoRoundStatus.CANCELLED) throw invalid("unavailable");
-        return match;
-    }
-
-    private boolean canQueue(MatchState match) {
-        return !match.isCompleted() && match.getCompletedAt() == null
-                && match.getTeam1Id() != null && match.getTeam2Id() != null
-
-                && match.getTeam1Games() == null && match.getTeam2Games() == null
-                && match.getTeam1Score() == null && match.getTeam2Score() == null;
-    }
-
-    private void notifyUpdated(MatchState match) {
-        var dto = playoff.toMatchDto(match);
-        AfterCommit.run(() -> webSocket.notifyTeamPlayoffMatchUpdated(dto.getTournamentId(), dto));
-    }
-
-    private InvalidStateException invalid(String reason) {
-        return new InvalidStateException("admin.playoff.courts." + reason);
+        return ConductCommandErrors.translate(() -> commands.change(matchId, change));
     }
 }

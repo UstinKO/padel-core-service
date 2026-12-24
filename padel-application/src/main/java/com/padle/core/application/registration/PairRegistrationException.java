@@ -1,5 +1,7 @@
 package com.padle.core.application.registration;
 
+import com.padle.core.application.registration.TournamentRegistrationException;
+
 public class PairRegistrationException extends TournamentRegistrationException {
 
     public enum Reason {

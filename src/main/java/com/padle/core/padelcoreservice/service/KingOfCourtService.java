@@ -16,7 +16,7 @@ import com.padle.core.web.conduct.kingofcourt.PlayerStatsDTO;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
+import com.padle.core.application.conduct.history.ConductChange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

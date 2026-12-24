@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffCourtCommands;
+import com.padle.core.application.conduct.playoff.PlayoffPairs;
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.MatchState;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
@@ -45,7 +48,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -59,7 +61,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -175,7 +176,7 @@ class TeamPlayoffEndToEndTest {
                 .allSatisfy(team -> {
                     assertThat(team.state()).isEqualTo("finished");
                     assertThat(team.currentSeconds()).isNull();
-                    assertThat(team.intervals()).noneMatch(TeamPlayoffService.TeamPause::current);
+                    assertThat(team.intervals()).noneMatch(PlayoffConduct.TeamPause::current);
                 });
         assertThat(matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.PLAYOFF))
                 .allSatisfy(match -> {
@@ -419,7 +420,7 @@ class TeamPlayoffEndToEndTest {
                 .filter(option -> option.block() == null && !option.encounters().isEmpty())
                 .findFirst().orElseThrow();
         assertThat(selected.confirmNotStarted()).isTrue();
-        var command = new PlayoffPairExchange.Request(sourceSlot, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
+        var command = new PlayoffPairs.Request(sourceSlot, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         var oldQualification = matchRepository.findByTournamentIdAndPhase(tournament, TournamentPhase.QUALIFICATION)
                 .stream().map(BracketMatch::of).toList();
         var saved = exchange.exchange(sourceId, command);
@@ -469,12 +470,12 @@ class TeamPlayoffEndToEndTest {
         var selected = exchange.options(completed.getId(), 1, true).candidates().stream()
                 .filter(option -> option.matchId().equals(started.getId()) && option.block() == null)
                 .findFirst().orElseThrow();
-        var command = new PlayoffPairExchange.Request(1, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
+        var command = new PlayoffPairs.Request(1, selected.matchId(), selected.slot(), true, true, "Подтверждённое ручное исключение для проверки истории обмена");
         assertThatThrownBy(() -> exchange.correct(completed.getId(),
-                new PlayoffPairExchange.Correction(command, true, null, null)))
+                new PlayoffPairs.Correction(command, true, null, null)))
                 .isInstanceOf(InvalidStateException.class).hasMessageEndingWith(".correct_score");
-        var saved = exchange.correct(completed.getId(), new PlayoffPairExchange.Correction(command, true,
-                new PlayoffPairExchange.Score(6, 2), new PlayoffPairExchange.Score(4, 6)));
+        var saved = exchange.correct(completed.getId(), new PlayoffPairs.Correction(command, true,
+                new PlayoffPairs.Score(6, 2), new PlayoffPairs.Score(4, 6)));
         assertThat(saved.firstBefore().firstGames()).isEqualTo(5);
         assertThat(saved.firstBefore().secondGames()).isEqualTo(6);
         assertThat(saved.firstAfter().firstGames()).isEqualTo(6);
@@ -543,11 +544,11 @@ class TeamPlayoffEndToEndTest {
         var started = queued.getStartedAt();
         assertThat(started).isNotNull();
         var options = courts.options(queued.getId());
-        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), 2, null, true));
+        courts.change(queued.getId(), new PlayoffCourtCommands.Change(options.version(), 2, null, true));
         matchRepository.flush();
         assertThat(queued.getStartedAt()).isEqualTo(started);
         options = courts.options(queued.getId());
-        courts.change(queued.getId(), new TeamPlayoffCourts.Change(options.version(), null, null, true));
+        courts.change(queued.getId(), new PlayoffCourtCommands.Change(options.version(), null, null, true));
         matchRepository.flush();
         assertThat(queued.getStartedAt()).isNull();
         assertThat(teams.get(0).getReadyAt()).isEqualTo(arrival);
@@ -567,7 +568,7 @@ class TeamPlayoffEndToEndTest {
                 .filter(match -> !match.isCompleted() && match.getCourtNumber() != null
                         && match.getTeam1Id() != null && match.getTeam2Id() != null)
                 .forEach(match -> courts.change(match.getId(),
-                        new TeamPlayoffCourts.Change(courts.options(match.getId()).version(), null, null, true)));
+                        new PlayoffCourtCommands.Change(courts.options(match.getId()).version(), null, null, true)));
     }
 
     @ParameterizedTest
@@ -866,7 +867,6 @@ class TeamPlayoffEndToEndTest {
     private void assertQuarterFinalSeedingMatchesSpecTable(Long tournamentId, int teamCount) {
         List<AmericanoMatch> qfMatches = matchRepository.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.QUARTER_FINAL);
         assertThat(qfMatches).hasSize(4);
-
 
         List<AmericanoMatch> playInMatches = matchRepository.findByTournamentIdAndPlayoffStage(tournamentId, PlayoffStage.ROUND_OF_16);
         assertThat(playInMatches).hasSize(PlayoffFormat.playInTeams(teamCount) / 2);

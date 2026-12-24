@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.playoff;
 
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoRoundDto;
@@ -6,9 +6,7 @@ import org.junit.jupiter.api.Test;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffReadService;
 import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
 import org.mapstruct.factory.Mappers;
-
 import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**

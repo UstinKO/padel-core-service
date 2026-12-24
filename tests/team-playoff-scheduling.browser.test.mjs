@@ -19,10 +19,11 @@ test('ожидание и подтверждение исключений RU/ES/
                     ? route.fulfill({ json: { safe, reason: 'remainder', affectedTeams: [9, 10] } })
                     : route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><button id="opener">Open</button><div style="padding-inline:1rem"><div id="schedulingWaits" style="margin-inline:1.5rem"></div></div><script>const TOURNAMENT_ID=1;window.APP_MESSAGES={};function showToast(){}function refreshCourtBoard(){}</script></body></html>` }));
                 await page.goto('http://schedule.test/fixture');
-                for (const name of ['i18n/t.js', 'team-playoff-scheduling-messages.js', 'team-playoff-scheduling.js']) {
-                    await page.addScriptTag({ path: root + 'src/main/resources/static/js/' + name });
+                await page.addScriptTag({ path: root + 'src/main/resources/static/js/i18n/t.js' });
+                for (const name of ['team-playoff-scheduling-messages.js', 'team-playoff-scheduling.js']) {
+                    await page.addScriptTag({ path: root + 'padel-web/src/main/resources/static/js/' + name });
                 }
-                await page.addStyleTag({ path: root + 'src/main/resources/static/css/team-playoff-scheduling.css' });
+                await page.addStyleTag({ path: root + 'padel-web/src/main/resources/static/css/team-playoff-scheduling.css' });
                 await page.evaluate(() => window.teamPlayoffSchedule.update({ teams: [
                     { teamId: 1, number: 1, currentSeconds: 600, maximumSeconds: 900, totalSeconds: 2220, reason: 'preserve_remainder', state: 'waiting', complete: true, firstSeconds: 720, intervals: [
                         {previousMatchId:null,nextMatchId:1,fromStage:'ARRIVAL',toStage:'QUALIFICATION',seconds:720,current:false,since:'2026-11-29T14:00:00-03:00',until:'2026-11-29T14:12:00-03:00'},

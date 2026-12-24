@@ -29,10 +29,8 @@ import com.padle.core.application.registration.RegistrationCancellationHistory;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import java.time.LocalDateTime;
 import java.util.Optional;
-
 import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -66,7 +64,7 @@ class AmericanoServiceCancelNotificationTest {
                 new RegistrationCancellationService(mock(CanchaBookingLifecycle.class), mock(RegistrationCancellationHistory.class),
                         registrations, null, null, null, null),
                 tournaments, registrations, conduct, new AmericanoRoundCommands(conduct), clubReads, null, null, null,
-                emailService, tournamentAccessService, null);
+                emailService, tournamentAccessService, null, null);
 
         LocalDateTime start = LocalDateTime.now().plusDays(2);
         Tournament tournament = Tournament.builder()

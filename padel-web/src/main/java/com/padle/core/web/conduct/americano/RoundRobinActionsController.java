@@ -1,12 +1,10 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.americano;
 
 import com.padle.core.padelcoreservice.dto.americano.RoundRobinAdditionalMatchRequest;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.americano.RoundRobinAdditionalMatches;
-import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
+import com.padle.core.web.admin.AdminTournamentAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -22,9 +20,9 @@ import java.util.Locale;
 @RequestMapping("/tournaments/team-americano/api/round-robin")
 @RequiredArgsConstructor
 public class RoundRobinActionsController {
-    private final TournamentAccessService access;
-    private final RoundRobinAdditionalMatches additional;
-    private final TeamAmericanoService service;
+    private final AdminTournamentAccess access;
+    private final RoundRobinAdditionalActions additional;
+    private final RoundRobinConsole service;
     private final MessageSource messages;
 
     public record Saved(Long id, boolean success) {}

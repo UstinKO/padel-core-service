@@ -1,38 +1,32 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.engines.roundrobin.RoundRobinSchedule;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Round;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
-
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.enums.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import java.util.*;
-import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.*;
 
 class RoundRobinRulesTest {
     @Test
     void existingGeneratorSchedulesEveryOpponentOnceForEvenAndOddFields() {
-        var service = new TeamAmericanoService(null, null, null, null, null, null, null, null, null);
         for (int count = 2; count <= 16; count++) {
-            var teams = IntStream.range(0, count).mapToObj(i -> team(i + 1)).toList();
-            List<long[]> pairs = ReflectionTestUtils.invokeMethod(service, "circleMethodPairs", teams);
-            assertThat(pairs).hasSize(count * (count - 1) / 2);
             for (int courts = 1; courts <= 5; courts++) {
-                List<List<long[]>> rounds = ReflectionTestUtils.invokeMethod(service, "distributeIntoRounds", pairs, count, courts);
+                var rounds = RoundRobinSchedule.rounds(count, courts);
                 var seen = new HashSet<String>();
                 for (var round : rounds) {
                     assertThat(round.size()).isBetween(1, courts);
-                    var busy = new HashSet<Long>();
+                    var busy = new HashSet<Integer>();
                     for (var pair : round) {
-                        assertThat(pair[0]).isNotEqualTo(pair[1]);
-                        assertThat(busy.add(pair[0])).isTrue();
-                        assertThat(busy.add(pair[1])).isTrue();
-                        assertThat(seen.add(Math.min(pair[0], pair[1]) + ":" + Math.max(pair[0], pair[1]))).isTrue();
+                        assertThat(pair.first()).isNotEqualTo(pair.second());
+                        assertThat(busy.add(pair.first())).isTrue();
+                        assertThat(busy.add(pair.second())).isTrue();
+                        assertThat(seen.add(Math.min(pair.first(), pair.second()) + ":" + Math.max(pair.first(), pair.second()))).isTrue();
                     }
                 }
                 assertThat(seen).hasSize(count * (count - 1) / 2);

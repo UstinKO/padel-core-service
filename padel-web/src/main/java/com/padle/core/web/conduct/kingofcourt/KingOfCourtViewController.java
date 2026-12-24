@@ -1,9 +1,9 @@
-package com.padle.core.padelcoreservice.controller.view;
+package com.padle.core.web.conduct.kingofcourt;
 
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct;
 import com.padle.core.application.conduct.kingofcourt.KingOfCourtConduct.Run;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.padelcoreservice.service.KingOfCourtService;
+import com.padle.core.web.admin.AdminKingOfCourt;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -11,7 +11,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-
 import java.util.Optional;
 
 @Controller
@@ -19,7 +18,7 @@ import java.util.Optional;
 public class KingOfCourtViewController {
 
     private final KingOfCourtConduct conduct;
-    private final KingOfCourtService kingOfCourtService;
+    private final AdminKingOfCourt kingOfCourtService;
 
     @GetMapping("/tournaments/king-of-court/{kingId}")
     public String viewKingOfCourtByKingId(@PathVariable Long kingId, Model model, Authentication authentication) {

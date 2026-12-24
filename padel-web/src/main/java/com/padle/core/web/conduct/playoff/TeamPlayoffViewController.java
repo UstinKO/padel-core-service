@@ -1,5 +1,6 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.playoff;
 
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
@@ -15,14 +16,10 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Round;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
-import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
-import com.padle.core.padelcoreservice.service.PlayerService;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.TournamentService;
-import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
-import com.padle.core.padelcoreservice.service.americano.TeamQualificationScheduling;
-import com.padle.core.padelcoreservice.service.americano.TeamPlayoffReadService;
-import com.padle.core.padelcoreservice.service.conduct.TournamentConductHistory;
+import com.padle.core.web.admin.AdminPlayers;
+import com.padle.core.web.admin.AdminTournamentAccess;
+import com.padle.core.web.admin.AdminTournaments;
+import com.padle.core.application.conduct.history.ConductRevision;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,15 +36,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 @Controller
@@ -56,12 +50,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class TeamPlayoffViewController {
 
-    private final TeamPlayoffService playoffService;
-    private final TeamPlayoffReadService readService;
-    private final TournamentService tournamentService;
-    private final TournamentAccessService tournamentAccessService;
-    private final TournamentConductHistory conductHistory;
-    private final PlayerService playerService;
+    private final PlayoffConsole playoffService;
+    private final PlayoffRoundViews readService;
+    private final AdminTournaments tournamentService;
+    private final AdminTournamentAccess tournamentAccessService;
+    private final ConductRevision conductHistory;
+    private final AdminPlayers playerService;
     private final MessageSource messageSource;
 
     // ══════════════════════════════════════════════════════════════════════
@@ -141,7 +135,7 @@ public class TeamPlayoffViewController {
             model.addAttribute("ranking", ranking);
             model.addAttribute("qualRounds", splitQualificationWaves(qualRoundDtos));
             // Доступность кнопки "Начать плей-офф" до полного завершения
-            // квалификации — см. TeamPlayoffService.canInitPlayoff.
+            // квалификации — см. PlayoffConsole.canInitPlayoff.
             model.addAttribute("canInitPlayoff", !playoffStarted && playoffService.canInitPlayoff(tournamentId));
         }
 
@@ -446,7 +440,7 @@ public class TeamPlayoffViewController {
     @GetMapping("/api/{tournamentId}/early-playoff")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ORGANIZER', 'CLUB_ADMIN')")
     @ResponseBody
-    public TeamPlayoffService.EarlyPlayoff earlyPlayoff(@PathVariable Long tournamentId,
+    public PlayoffConduct.EarlyPlayoff earlyPlayoff(@PathVariable Long tournamentId,
             @RequestParam(required = false) Long firstId, @RequestParam(required = false) Long secondId,
             @AuthenticationPrincipal Owner owner) {
         tournamentAccessService.assertCanManageTournament(owner, tournamentId);
@@ -484,7 +478,7 @@ public class TeamPlayoffViewController {
     @GetMapping("/api/{tournamentId}/qual-safety")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ORGANIZER', 'CLUB_ADMIN')")
     @ResponseBody
-    public TeamQualificationScheduling.Preview qualificationSafety(
+    public PlayoffConduct.QualificationPreview qualificationSafety(
             @PathVariable Long tournamentId, @RequestParam Long firstId, @RequestParam Long secondId, @RequestParam(required = false) Long matchId,
             @AuthenticationPrincipal Owner currentOwner) {
         tournamentAccessService.assertCanManageTournament(currentOwner, tournamentId);
@@ -616,7 +610,7 @@ public class TeamPlayoffViewController {
         try {
             int slot = Integer.parseInt(String.valueOf(body.get("slot")));
             Long teamId = Long.valueOf(String.valueOf(body.get("teamId")));
-            TeamPlayoffService.MatchTeamChangeResult changeResult = playoffService.changeMatchTeam(matchId, slot, teamId,
+            PlayoffConduct.MatchTeamChangeResult changeResult = playoffService.changeMatchTeam(matchId, slot, teamId,
                     Boolean.TRUE.equals(body.get("approvedOverride")), (String) body.get("overrideReason"));
             result.put("success", true);
             result.put("match", playoffService.toMatchDto(changeResult.match()));

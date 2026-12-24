@@ -1,9 +1,10 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.web.player.PublicAmericanoState;
-
+import com.padle.core.application.conduct.americano.AmericanoFormatType;
+import com.padle.core.application.conduct.americano.AmericanoScheduling;
+import com.padle.core.web.conduct.americano.AmericanoConsole;
 import com.padle.core.application.admin.AdminAmericanoState;
-
 import com.padle.core.application.conduct.americano.AmericanoConduct;
 import com.padle.core.application.conduct.americano.AmericanoRoundCommands;
 import com.padle.core.application.conduct.americano.AmericanoConduct.MatchState;
@@ -12,9 +13,6 @@ import com.padle.core.application.conduct.americano.AmericanoConduct.PlayerState
 import com.padle.core.application.conduct.americano.AmericanoConduct.RoundState;
 import com.padle.core.application.conduct.history.ConductSubject;
 import com.padle.core.application.conduct.history.ConductAction;
-import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
-import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
-
 import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.padelcoreservice.util.AfterCommit;
@@ -44,29 +42,26 @@ import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.application.conduct.points.AdditionalPoints;
 import com.padle.core.application.conduct.points.ScoreSheet;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
+import com.padle.core.application.conduct.history.ConductChange;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.padelcoreservice.service.cancellation.CancellationContext;
 import com.padle.core.application.registration.CancellationHistory.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class AmericanoService implements AdminAmericanoState, PublicAmericanoState {
+public class AmericanoService implements AdminAmericanoState, PublicAmericanoState, AmericanoConsole {
 
     private final RegistrationCancellationService cancellations;
     private final TournamentCardStore tournaments;
@@ -80,6 +75,7 @@ public class AmericanoService implements AdminAmericanoState, PublicAmericanoSta
     private final EmailService emailService;
     private final TournamentAccessService tournamentAccessService;
     private final AdditionalPoints additionalPoints;
+    private final AmericanoScheduling scheduling;
 
     // ═══════════════════════════════════════════════════════════════════════
     // РЕГИСТРАЦИЯ НА ТУРНИР
@@ -240,360 +236,33 @@ public class AmericanoService implements AdminAmericanoState, PublicAmericanoSta
             tags = {"service=americano", "operation=initialize"}
     )
     @Transactional
-    @ConductChange(ConductAction.START)
     public void initializeAmericanoTournament(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
-        log.info("Initializing Americano tournament={} config={}", tournamentId, config);
-
         TournamentCard tournament = requireTournament(tournamentId);
-
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
-
-        if (tournament.fields().tipo() != TournamentType.AMERICANO) {
-            throw new InvalidStateException("Tournament is not Americano type");
-        }
-        if (tournament.fields().modalidad() != Modalidad.INDIVIDUAL) {
-            throw new InvalidStateException("Americano tournaments are only available in individual mode");
-        }
-        if (conduct.initialized(tournamentId)) {
-            throw new InvalidStateException("Tournament already initialized");
-        }
-        if (tournament.fields().estado() != TournamentStatus.CERRADO) {
-            throw new InvalidStateException(
-                    "Tournament must be in CERRADO status to initialize. Current: " + tournament.fields().estado());
-        }
-
-        List<Profile> confirmed = registrations.confirmedPlayers(tournamentId);
-
-        int playerCount = confirmed.size();
-        log.info("Found {} confirmed registrations", playerCount);
-
-        if (playerCount < 4) {
-            throw new InvalidStateException(
-                    "Minimum 4 players required for Americano. Current: " + playerCount);
-        }
-
-        // Случайная жеребьёвка начальных позиций
-        List<Profile> shuffled = new ArrayList<>(confirmed);
-        Collections.shuffle(shuffled);
-
-        List<PlayerState> americanoPlayers = IntStream.range(0, shuffled.size())
-                .mapToObj(i -> PlayerState.builder()
-                        .tournamentId(tournamentId)
-                        .player(shuffled.get(i))
-                        .initialPosition(i + 1)
-                        .currentPosition(i + 1)
-                        .build())
-                .collect(Collectors.toList());
-
-        conduct.addPlayers(americanoPlayers);
-
-        // Генерируем раунды с выбором алгоритма
-        AmericanoFormatType mode = config.getGenerationMode();
-        GenerationResult result = generateRounds(tournamentId, config, mode);
-
-        roundCommands.startInitializedRounds(tournamentId);
-
-        log.info("Americano tournament initialized: {} players, {} rounds, format={}",
-                playerCount, config.getTotalRounds(), result.formatType());
+        ConductCommandErrors.translate(() -> scheduling.initialize(tournamentId, tournament, parameters(config)));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // ГЕНЕРАЦИЯ РАУНДОВ (Full / Flex / Auto)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /**
-     * Точка входа: строит расписание через {@link AmericanoScheduleEngine}, проверяет его
-     * {@link AmericanoScheduleValidator} и сохраняет раунды. Возвращает результат с типом формата.
-     */
     @Transactional
-    public GenerationResult generateRounds(Long tournamentId, AmericanoConfigDto config,
-                                           AmericanoFormatType requestedMode) {
-
-        requireTournament(tournamentId);
-        List<PlayerState> players = conduct.activePlayers(tournamentId);
-
-        int N = players.size();
-        int courts = config.getCourts();
-        int totalRounds = config.getTotalRounds();
-
-        boolean perfectPossible = AmericanoScheduleEngine.isPerfectCycleAchievable(N, courts, totalRounds);
-        if (requestedMode == AmericanoFormatType.FULL && !perfectPossible) {
-            throw new InvalidStateException(String.format(
-                    "Full Americano imposible para N=%d, courts=%d, rounds=%d", N, courts, totalRounds));
-        }
-
-        List<List<AmericanoScheduleEngine.MatchSlot>> slots =
-                AmericanoScheduleEngine.generate(N, courts, totalRounds);
-        validateGeneratedSchedule(N, courts, slots, perfectPossible);
-
-        List<RoundState> rounds = persistRounds(tournamentId, players, slots, config);
-
-        // ── Пост-проверка ───────────────────────────────────────────────────
-        AmericanoFormatType verified = verifyFormat(rounds, N);
-        int repeatCount = countPartnerRepeats(rounds);
-        int maxByeDiff = calcMaxByeDifference(players);
-        String message = buildFormatMessage(verified, repeatCount, maxByeDiff);
-
-        log.info("Format verification: requested={}, verified={}, repeats={}, maxByeDiff={}",
-                requestedMode, verified, repeatCount, maxByeDiff);
-
-        return new GenerationResult(verified, repeatCount, maxByeDiff, message);
+    public AmericanoScheduling.GenerationResult generateRounds(Long tournamentId, AmericanoConfigDto config,
+                                                               AmericanoFormatType requestedMode) {
+        return ConductCommandErrors.translate(() -> scheduling.generateRounds(tournamentId, parameters(config), requestedMode));
     }
-
-    /**
-     * Расписание, нарушающее обязательные условия валидатора, не подтверждается (бросает
-     * исключение, а не сохраняется): неполный/некорректный раунд — всегда ошибка; повтор
-     * партнёрской пары — ошибка и там, где он математически недостижим (значит баг генератора).
-     */
-    private void validateGeneratedSchedule(int n, int courts, List<List<AmericanoScheduleEngine.MatchSlot>> slots,
-                                           boolean perfectPossible) {
-        AmericanoScheduleValidator.ScheduleReport validation = AmericanoScheduleValidator.validate(n, courts, slots);
-        if (!validation.hardViolations().isEmpty()) {
-            throw new InvalidStateException(
-                    "Расписание Americano некорректно: " + String.join("; ", validation.hardViolations()));
-        }
-        if (perfectPossible && validation.partnerRepeats() > 0) {
-            throw new InvalidStateException(
-                    "Внутренняя ошибка генератора Americano: обнаружен повтор партнёрской пары "
-                            + "там, где это математически недостижимо");
-        }
-    }
-
-    // ── Сохранение раундов в БД ──────────────────────────────────────────────
-
-    /**
-     * Преобразует раунды {@link AmericanoScheduleEngine.MatchSlot} в сущности и сохраняет.
-     * Игроки, не попавшие в матчи раунда, получают bye (запись в PlayerState.byeCount).
-     */
-    private List<RoundState> persistRounds(Long tournamentId,
-                                               List<PlayerState> players,
-                                               List<List<AmericanoScheduleEngine.MatchSlot>> allRoundSlots,
-                                               AmericanoConfigDto config) {
-        List<RoundState> savedRounds = new ArrayList<>();
-
-        for (int r = 0; r < allRoundSlots.size(); r++) {
-            List<AmericanoScheduleEngine.MatchSlot> slots = allRoundSlots.get(r);
-            int roundNumber = r + 1;
-
-            RoundState round = RoundState.builder()
-                    .tournamentId(tournamentId)
-                    .roundNumber(roundNumber)
-                    .status(AmericanoRoundStatus.PENDING)
-                    .pointsPerMatch(config.getPointsPerMatch())
-                    .isDoubles(true)
-                    .courts(config.getCourts())
-                    .note("Ronda " + roundNumber)
-                    .build();
-
-            RoundState savedRound = conduct.addRound(round);
-            markByePlayers(players, slots, roundNumber);
-
-            List<MatchState> matches = buildMatches(savedRound, players, slots);
-            conduct.addMatches(savedRound.getId(), matches);
-            savedRound.setMatches(matches);
-            savedRounds.add(savedRound);
-        }
-
-        return savedRounds;
-    }
-
-    private void markByePlayers(List<PlayerState> players, List<AmericanoScheduleEngine.MatchSlot> slots,
-                                int roundNumber) {
-        Set<Integer> playingIndices = playingIndices(slots);
-        IntStream.range(0, players.size())
-                .filter(i -> !playingIndices.contains(i))
-                .forEach(i -> {
-                    PlayerState ap = players.get(i);
-                    ap.setByeCount(ap.getByeCount() + 1);
-                    ap.setLastByeRound(roundNumber);
-                    conduct.savePlayer(ap);
-                });
-    }
-
-    private Set<Integer> playingIndices(List<AmericanoScheduleEngine.MatchSlot> slots) {
-        return slots.stream()
-                .flatMap(s -> Stream.of(s.team1A(), s.team1B(), s.team2A(), s.team2B()))
-                .collect(Collectors.toSet());
-    }
-
-    /**
-     * Строит сущности матчей раунда из слотов движка — корт берётся из {@code slot.court()},
-     * а не из порядкового номера матча (назначение корта — отдельный шаг движка).
-     */
-    private List<MatchState> buildMatches(RoundState round,
-                                                     List<PlayerState> players,
-                                                     List<AmericanoScheduleEngine.MatchSlot> slots) {
-        return IntStream.range(0, slots.size())
-                .mapToObj(i -> {
-                    AmericanoScheduleEngine.MatchSlot slot = slots.get(i);
-                    return MatchState.builder()
-                            .roundId(round.getId())
-                            .roundNumber(round.getRoundNumber())
-                            .pointsPerMatch(round.getPointsPerMatch())
-                            .tournamentId(round.getTournamentId())
-                            .matchNumber(i + 1)
-                            .team1Player1(PlayerName.from(players.get(slot.team1A()).getPlayer()))
-                            .team1Player2(PlayerName.from(players.get(slot.team1B()).getPlayer()))
-                            .team2Player1(PlayerName.from(players.get(slot.team2A()).getPlayer()))
-                            .team2Player2(PlayerName.from(players.get(slot.team2B()).getPlayer()))
-                            .isDoubles(true)
-                            .status(AmericanoRoundStatus.PENDING)
-                            .courtNumber(slot.court())
-                            .build();
-                })
-                .toList();
-    }
-
-    // ── Пост-проверка формата ───────────────────────────────────────────────
-
-    /**
-     * Проверяет реальный результат генерации и присваивает FULL или FLEX.
-     * FULL только если: каждая пара сыграла вместе ровно 1 раз, без пропусков и повторов.
-     */
-    private AmericanoFormatType verifyFormat(List<RoundState> rounds, int N) {
-        Map<String, Integer> partnerPairCount = new HashMap<>();
-
-        for (RoundState round : rounds) {
-            for (MatchState match : round.getMatches()) {
-                String key1 = pairKey(match.getTeam1Player1().id(), match.getTeam1Player2().id());
-                String key2 = pairKey(match.getTeam2Player1().id(), match.getTeam2Player2().id());
-                partnerPairCount.merge(key1, 1, Integer::sum);
-                partnerPairCount.merge(key2, 1, Integer::sum);
-            }
-        }
-
-        long pairsTotal = (long) N * (N - 1) / 2;
-        long pairsGenerated = partnerPairCount.size();
-
-        // Проверка А: покрыты все пары ровно 1 раз
-        boolean allCoveredOnce = pairsGenerated == pairsTotal
-                && partnerPairCount.values().stream().allMatch(c -> c == 1);
-
-        return allCoveredOnce ? AmericanoFormatType.FULL : AmericanoFormatType.FLEX;
-    }
-
-    private int countPartnerRepeats(List<RoundState> rounds) {
-        Map<String, Integer> pairCount = new HashMap<>();
-        for (RoundState round : rounds) {
-            for (MatchState match : round.getMatches()) {
-                pairCount.merge(pairKey(match.getTeam1Player1().id(),
-                        match.getTeam1Player2().id()), 1, Integer::sum);
-                pairCount.merge(pairKey(match.getTeam2Player1().id(),
-                        match.getTeam2Player2().id()), 1, Integer::sum);
-            }
-        }
-        return (int) pairCount.values().stream().filter(c -> c > 1).count();
-    }
-
-    private int calcMaxByeDifference(List<PlayerState> players) {
-        Map<Long, Integer> byeMap = new HashMap<>();
-        for (PlayerState ap : players) {
-            byeMap.put(ap.getPlayer().id(), ap.getByeCount());
-        }
-        if (byeMap.isEmpty()) return 0;
-        int min = byeMap.values().stream().mapToInt(v -> v).min().orElse(0);
-        int max = byeMap.values().stream().mapToInt(v -> v).max().orElse(0);
-        return max - min;
-    }
-
-    private String buildFormatMessage(AmericanoFormatType type, int repeats, int maxByeDiff) {
-        if (type == AmericanoFormatType.FULL) {
-            return "Сгенерирован Full Americano: каждая пара игроков сыграла вместе ровно 1 раз";
-        }
-        StringBuilder sb = new StringBuilder("Сгенерирован Flex Americano");
-        if (repeats > 0) sb.append(": ").append(repeats).append(" повтор(а/ов) партнёров");
-        if (maxByeDiff > 0) sb.append(", max разница bye = ").append(maxByeDiff);
-        return sb.toString();
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // ПРЕДПРОСМОТР РАУНДОВ (без сохранения в БД)
-    // ═══════════════════════════════════════════════════════════════════════
 
     @Transactional(readOnly = true)
     public List<AmericanoRoundDto> previewRounds(Long tournamentId, AmericanoConfigDto config, Owner currentOwner) {
-        log.info("Previewing rounds tournament={} config={}", tournamentId, config);
-
         TournamentCard tournament = requireTournament(tournamentId);
-
         tournamentAccessService.assertCanManage(currentOwner, tournament.accessContext());
+        var rounds = ConductCommandErrors.translate(() -> scheduling.preview(tournamentId, parameters(config)));
+        return rounds.stream().map(preview -> {
+            var dto = americanoMapper.toDto(preview.round());
+            dto.setByePlayerNames(preview.byePlayerNames());
+            return dto;
+        }).toList();
+    }
 
-        List<PlayerState> players = conduct.activePlayers(tournamentId);
-
-        if (players.isEmpty()) {
-            // Турнир ещё не инициализирован — строим preview из регистраций
-            players = registrations.confirmedPlayers(tournamentId).stream()
-                    .map(player -> PlayerState.builder()
-                            .tournamentId(tournamentId)
-                            .player(player)
-                            .initialPosition(0)
-                            .currentPosition(0)
-                            .status(AmericanoPlayerStatus.ACTIVE)
-                            .byeCount(0)
-                            .build())
-                    .collect(Collectors.toList());
-        }
-
-        if (players.size() < 4) {
-            throw new InvalidStateException("Minimum 4 players required for preview");
-        }
-
-        int N = players.size();
-        int courts = config.getCourts();
-        int totalRounds = config.getTotalRounds();
-
-        List<List<AmericanoScheduleEngine.MatchSlot>> allRoundSlots =
-                AmericanoScheduleEngine.generate(N, courts, totalRounds);
-
-        List<PlayerState> finalPlayers = players;
-        List<RoundState> previewRounds = IntStream.range(0, allRoundSlots.size())
-                .mapToObj(r -> {
-                    List<AmericanoScheduleEngine.MatchSlot> slots = allRoundSlots.get(r);
-                    int roundNumber = r + 1;
-                    RoundState round = RoundState.builder()
-                            .tournamentId(tournamentId)
-                            .roundNumber(roundNumber)
-                            .status(AmericanoRoundStatus.PENDING)
-                            .pointsPerMatch(config.getPointsPerMatch())
-                            .isDoubles(true)
-                            .courts(courts)
-                            .note("Ronda " + roundNumber + " (preview)")
-                            .build();
-                    round.setMatches(buildMatches(round, finalPlayers, slots));
-                    return round;
-                })
-                .toList();
-
-        // Преобразуем в DTO и добавляем byePlayerNames
-        return previewRounds.stream()
-                .map(round -> {
-                    AmericanoRoundDto dto = americanoMapper.toDto(round);
-
-                    // Вычисляем ID игроков, участвующих в матчах этого раунда
-                    Set<Long> playingIds = round.getMatches().stream()
-                            .flatMap(m -> Stream.of(
-                                    m.getTeam1Player1() != null ? m.getTeam1Player1().id() : null,
-                                    m.getTeam1Player2() != null ? m.getTeam1Player2().id() : null,
-                                    m.getTeam2Player1() != null ? m.getTeam2Player1().id() : null,
-                                    m.getTeam2Player2() != null ? m.getTeam2Player2().id() : null
-                            ))
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet());
-
-                    // Игроки, не участвующие в матчах → bye
-                    List<String> byeNames = finalPlayers.stream()
-                            .filter(ap -> !playingIds.contains(ap.getPlayer().id()))
-                            .map(ap -> ap.getPlayer().getNombreCompleto())
-                            .collect(Collectors.toList());
-
-                    dto.setByePlayerNames(byeNames);
-
-                    log.debug("Раунд {}: играют {}, отдыхают {}",
-                            round.getRoundNumber(), playingIds.size(), byeNames.size());
-
-                    return dto;
-                })
-                .collect(Collectors.toList());
+    private AmericanoScheduling.Parameters parameters(AmericanoConfigDto config) {
+        return new AmericanoScheduling.Parameters(config.getPointsPerMatch(), config.getCourts(),
+                config.getTotalRounds(), config.getGenerationMode());
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -737,20 +406,17 @@ public class AmericanoService implements AdminAmericanoState, PublicAmericanoSta
         // Определяем тип формата и качество сетки
         List<RoundState> rounds =
                 conduct.rounds(tournamentId);
-        AmericanoFormatType fmt = verifyFormat(rounds, players.size());
-        int repeatCount = countPartnerRepeats(rounds);
-        int maxByeDiff = calcMaxByeDifference(players);
-        String message = buildFormatMessage(fmt, repeatCount, maxByeDiff);
+        var format = scheduling.assess(rounds, players);
 
         return AmericanoRankingDto.builder()
                 .tournamentId(tournamentId)
                 .tournamentName(tournament.fields().nombre())
                 .totalRounds(totalRounds)
                 .completedRounds(completedRounds)
-                .formatType(fmt)
-                .formatMessage(message)
-                .partnerRepeatCount(repeatCount)
-                .maxByeDifference(maxByeDiff)
+                .formatType(format.formatType())
+                .formatMessage(format.message())
+                .partnerRepeatCount(format.partnerRepeatCount())
+                .maxByeDifference(format.maxByeDifference())
                 .ranking(rankingDtos)
                 .build();
     }
@@ -901,10 +567,6 @@ public class AmericanoService implements AdminAmericanoState, PublicAmericanoSta
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found"));
     }
 
-    private String pairKey(Long a, Long b) {
-        return a < b ? a + "_" + b : b + "_" + a;
-    }
-
     private Long idOf(PlayerName p) {
         return p != null ? p.id() : null;
     }
@@ -984,15 +646,4 @@ public class AmericanoService implements AdminAmericanoState, PublicAmericanoSta
         ConductCommandErrors.translate(() -> roundCommands.changePointsLimit(round, newLimit));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // ВНУТРЕННИЙ RECORD ДЛЯ РЕЗУЛЬТАТА ГЕНЕРАЦИИ
-    // ═══════════════════════════════════════════════════════════════════════
-
-    public record GenerationResult(
-            AmericanoFormatType formatType,
-            int partnerRepeatCount,
-            int maxByeDifference,
-            String message
-    ) {
-    }
 }

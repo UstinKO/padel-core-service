@@ -1,4 +1,4 @@
-package com.padle.core.padelcoreservice.controller.view.americano;
+package com.padle.core.web.conduct.americano;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
@@ -7,13 +7,11 @@ import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoConfigDto;
 import com.padle.core.padelcoreservice.dto.americano.TeamAmericanoRankingDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
-import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.service.TournamentService;
-import com.padle.core.padelcoreservice.service.americano.TeamAmericanoService;
+import com.padle.core.web.admin.AdminTournamentAccess;
+import com.padle.core.web.admin.AdminTournaments;
 import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
@@ -27,7 +25,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +36,10 @@ import java.util.Optional;
 @Slf4j
 public class TeamAmericanoViewController {
 
-    private final TeamAmericanoService teamAmericanoService;
-    private final TournamentService tournamentService;
+    private final RoundRobinConsole teamAmericanoService;
+    private final AdminTournaments tournamentService;
     private final RoundRobinStorage storage;
-    private final TournamentAccessService tournamentAccessService;
+    private final AdminTournamentAccess tournamentAccessService;
 
     // ══════════════════════════════════════════════════════════════════════
     // ПУБЛИЧНАЯ СТРАНИЦА ТУРНИРА
@@ -343,7 +340,7 @@ public class TeamAmericanoViewController {
     // ══════════════════════════════════════════════════════════════════════
 
     /**
-     * Собирает DTO для раундов с матчами (аналогично AmericanoService.getRounds).
+     * Собирает DTO для раундов с матчами (аналогично AmericanoConsole.getRounds).
      */
     private List<AmericanoRoundDto> getRoundsDto(Long tournamentId) {
         return storage.rounds(tournamentId)

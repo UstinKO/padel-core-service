@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.dto.americano;
 
-import com.padle.core.padelcoreservice.model.enums.AmericanoFormatType;
+import com.padle.core.application.conduct.americano.AmericanoFormatType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

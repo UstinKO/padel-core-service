@@ -100,6 +100,12 @@ REQUIRED.update(PREFIX + 'conduct/history/' + name + '.class' for name in (
 REQUIRED.update(PREFIX + 'conduct/kingofcourt/' + name + '.class' for name in (
     'KingOfCourtCommands', 'KingOfCourtCommands$InvalidState', 'KingOfCourtCommands$NotFound',
     'KingOfCourtNotifications'))
+REQUIRED.update(PREFIX + path + '.class' for path in (
+    'roundrobin/RoundRobinScheduling', 'conduct/americano/AmericanoScheduling', 'registration/TournamentRegistrationException', 'conduct/americano/AmericanoFormatType',
+    'conduct/history/ConductChange', 'conduct/history/ConductRevision', 'conduct/americano/RoundRobinConduct',
+    'conduct/playoff/PlayoffConduct', 'conduct/playoff/PlayoffMatchOperations', 'conduct/playoff/PlayoffPairCommands',
+    'conduct/playoff/PlayoffPairs', 'conduct/playoff/PlayoffCourtCommands', 'conduct/playoff/PlayoffCourtCommands$Change',
+))
 REQUIRED.update(PREFIX + 'conduct/kingofcourt/KingOfCourtConduct' + suffix + '.class' for suffix in (
     '', '$Event', '$Player', '$Roster', '$Run', '$Round', '$Court', '$Team', '$Result', '$Stats', '$RawStats'))
 REQUIRED.update(PREFIX + 'conduct/live/PublicLiveData' + suffix + '.class' for suffix in (
@@ -169,7 +175,8 @@ ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinPointsStandingsEngine', 'RoundRobinPointsStandingsEngine$Team',
     'RoundRobinPointsStandingsEngine$Ranked', 'RoundRobinFinalOrderEngine',
     'RoundRobinFinalOrderEngine$Standing', 'RoundRobinFinalOrderEngine$Match', 'RoundRobinFinalOrderEngine$Ranked',
-    'EarlyPlayoffSeeding']}
+    'EarlyPlayoffSeeding', 'AmericanoScheduleEngine', 'AmericanoScheduleEngine$MatchSlot',
+    'AmericanoScheduleValidator', 'AmericanoScheduleValidator$ScheduleReport']}
 ALLOWED_ENGINES.update('com/padle/core/padelcoreservice/service/' + name for name in (
     'KingOfCourtPairingEngine', 'KingOfCourtPairingEngine$PartnershipKey',
     'KingOfCourtPairingEngine$PartnershipStats', 'KingOfCourtPairingEngine$PlayedCourt'))

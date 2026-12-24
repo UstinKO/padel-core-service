@@ -1,9 +1,13 @@
 package com.padle.core.padelcoreservice.service.americano;
 
 import com.padle.core.web.player.PublicTeamPlayoffState;
-
+import com.padle.core.application.conduct.playoff.PlayoffPairs;
+import com.padle.core.web.conduct.playoff.PlayoffRoundViews;
+import com.padle.core.application.conduct.playoff.PlayoffPairCommands;
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
+import com.padle.core.application.conduct.playoff.PlayoffMatchOperations;
+import com.padle.core.web.conduct.playoff.PlayoffConsole;
 import com.padle.core.application.admin.AdminPlayoffState;
-
 import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
 import com.padle.core.application.conduct.playoff.TeamPlayoffMatchCommands;
 import com.padle.core.application.conduct.playoff.TeamPlayoffMatchCommands.PlayoffScoreChange;
@@ -30,8 +34,6 @@ import com.padle.core.application.conduct.americano.AmericanoRoundStatus;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.registration.RegistrationSource;
-
-
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.service.americano.EarlyPlayoffSeeding.Fixture;
 import com.padle.core.padelcoreservice.service.americano.EarlyPlayoffSeeding.Pair;
@@ -47,22 +49,18 @@ import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.service.SoloRosterTeams;
 import com.padle.core.application.registration.RegistrationPairPositions;
 import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.service.WebSocketService;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
-import com.padle.core.padelcoreservice.util.AfterCommit;
+import com.padle.core.application.conduct.history.ConductChange;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -72,7 +70,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffState {
+public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffState, PlayoffConsole, PlayoffMatchOperations {
 
     private final TeamPlayoffReadService readService;
     private final TeamPlayoffWrites storage;
@@ -86,8 +84,7 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
     private final TeamPlayoffQuarterFinals quarterFinals;
     private final TeamPlayoffReads reads;
 
-
-    public TeamPlayoffReadService.HistoricalParticipant historicalParticipant(Long matchId, int side) {
+    public PlayoffRoundViews.HistoricalParticipant historicalParticipant(Long matchId, int side) {
         return readService.historicalParticipant(matchId, side);
     }
 
@@ -181,7 +178,6 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         if (storage.hasCircleRounds(tournamentId)) {
             throw new InvalidStateException("round_robin.error.format");
         }
-
 
         Participant player1 = resolvePlayerForNewTeam(req.getPlayer1Id(), req.getPlayer1Nombre(),
                 req.getPlayer1Apellido(), req.getPlayer1Telefono(), "Jugador 1");
@@ -572,20 +568,6 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
     // ПЛЕЙ-ОФФ
     // ═══════════════════════════════════════════════════════════════════════
 
-    public record EarlyTeam(long id, Integer number, String name) {}
-    public record EarlyMatch(EarlyTeam first, EarlyTeam second) {}
-    public record EarlyPlayoff(boolean available, int finishedTeams, int remainingMatches, List<Integer> freeCourts,
-                               List<EarlyTeam> readyTeams, List<EarlyMatch> matches, List<Integer> pendingMatchNumbers,
-                               String reason, String manualStatus, List<EarlyTeam> projectedByes, boolean semifinal,
-                               List<EarlyMatch> consequences) {
-        public EarlyPlayoff(boolean available, int finishedTeams, int remainingMatches, List<Integer> freeCourts,
-                            List<EarlyTeam> readyTeams, List<EarlyMatch> matches, List<Integer> pendingMatchNumbers,
-                            String reason, String manualStatus, List<EarlyTeam> projectedByes, boolean semifinal) {
-            this(available, finishedTeams, remainingMatches, freeCourts, readyTeams, matches, pendingMatchNumbers,
-                    reason, manualStatus, projectedByes, semifinal, List.of());
-        }
-    }
-
     public EarlyPlayoff earlyPlayoff(Long tournamentId, Long firstId, Long secondId) {
         Pair manual = firstId != null && secondId != null ? Pair.of(firstId, secondId) : null;
         List<Team> teams = activeRankedTeams(tournamentId).toList();
@@ -813,7 +795,7 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         }
         MatchState saved = storage.saveMatch(match);
         var update = toMatchDto(saved);
-        AfterCommit.run(() -> webSocketService.notifyTeamPlayoffMatchCreated(tournamentId, update));
+        webSocketService.notifyTeamPlayoffMatchCreated(tournamentId, update);
         return saved;
     }
 
@@ -1038,7 +1020,7 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         }
 
         List<MatchState> playoffMatches = storage.matchesInPhase(tournamentId, TournamentPhase.PLAYOFF);
-        if (playoffMatches.stream().anyMatch(PlayoffPairExchange::scoredOrStarted)) {
+        if (playoffMatches.stream().anyMatch(PlayoffPairCommands::scoredOrStarted)) {
             throw new InvalidStateException("admin.playoff.swap.regen_blocked");
         }
 
@@ -1245,7 +1227,8 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         return match;
     }
 
-    void advanceAfterPairCorrection(MatchState match) {
+    @Override
+    public void advanceAfterPairCorrection(MatchState match) {
         if (match.getPlayoffStage() == PlayoffStage.ROUND_OF_16) quarterFinals.refresh(match.getTournament().getId());
         else tryFormNextPlayoffStage(match);
         tryAutoCompleteRound(match.getRound().getId());
@@ -1343,12 +1326,6 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
                 .map(this::toDto).toList();
     }
 
-    public record QualificationTeamGroups(
-            List<AmericanoTeamDto> notPlayedFirstMatch,
-            List<AmericanoTeamDto> awaitingSecondMatch,
-            List<AmericanoTeamDto> qualificationDone) {
-    }
-
     /**
      * Те же команды, что и {@link #getAvailableTeamsForQualification}, но разбитые на 3 группы
      * для координатора: ещё не сыгравшие ни одного матча (высший приоритет), ожидающие 2-й матч
@@ -1435,13 +1412,6 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         return time == null ? null : time.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime();
     }
 
-    public record TeamPause(Long previousMatchId, Long nextMatchId, String fromStage, String toStage,
-                            java.time.OffsetDateTime since, java.time.OffsetDateTime until, Long seconds, boolean current) {}
-    public record TeamWait(long teamId, int number, Long currentSeconds, long maximumSeconds, long totalSeconds,
-                           LocalDateTime since, String reason, Long firstSeconds, boolean complete, String state,
-                           List<TeamPause> intervals) {}
-    public record SchedulingState(LocalDateTime serverTime, List<TeamWait> teams, boolean completable, List<Long> affectedTeams) {}
-
     public SchedulingState qualificationSchedulingState(long tournamentId) {
         var state = qualificationScheduling.snapshot(tournamentId, null);
         var recommendations = QualificationSchedule.suggest(state.inputs(), state.meetings());
@@ -1462,10 +1432,9 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         return new SchedulingState(LocalDateTime.now(), waits, remaining.safe(), affected);
     }
 
-    public record PairSafety(boolean safe, List<Long> affectedTeams) {}
-
-    PairSafety playoffPairSafety(long tournamentId, PlayoffStage stage, Set<Long> replaced,
-                                List<PlayoffPairExchange.Pair> proposed) {
+    @Override
+    public PairSafety playoffPairSafety(long tournamentId, PlayoffStage stage, Set<Long> replaced,
+                                List<PlayoffPairs.Pair> proposed) {
         var pairs = proposed.stream().map(p -> QualificationCompletion.Pair.of(p.first().id(), p.second().id()))
                 .collect(Collectors.toSet());
         var opponents = buildPriorOpponentsMap(tournamentId);
@@ -1492,13 +1461,15 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
                 .flatMap(p -> Stream.of(p.first().number().longValue(), p.second().number().longValue())).distinct().sorted().toList());
     }
 
-    void validateParticipantsReady(MatchState match) {
+    @Override
+    public void validateParticipantsReady(MatchState match) {
         if (!isAttended(getActiveTeam(match.getTeam1Id())) || !isAttended(getActiveTeam(match.getTeam2Id()))) {
             throw new InvalidStateException("team_playoff.early.manual.teams");
         }
     }
 
-    void validatePlayoffStart(MatchState match) {
+    @Override
+    public void validatePlayoffStart(MatchState match) {
         validateQualificationPriority(match.getTournament().getId());
         quarterFinals.validateConfirmation(match);
     }
@@ -1536,7 +1507,7 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
         return storage.saveMatch(match);
     }
 
-    public TeamQualificationScheduling.Preview qualificationPreview(Long tournamentId, Long first, Long second, Long matchId) {
+    public PlayoffConduct.QualificationPreview qualificationPreview(Long tournamentId, Long first, Long second, Long matchId) {
         return qualificationScheduling.preview(tournamentId, first, second, matchId);
     }
 
@@ -1569,9 +1540,6 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
     private Optional<TeamState> extraTeam(Long tournamentId) {
         List<TeamState> untouched = teamsWithoutQualMatch(tournamentId);
         return untouched.size() == 1 ? Optional.of(untouched.get(0)) : Optional.empty();
-    }
-
-    public record MatchTeamChangeResult(MatchState match, String warning) {
     }
 
     /**
@@ -2177,7 +2145,7 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
 
             MatchState savedNextMatch = storage.saveMatch(nextMatch);
             var updated = toMatchDto(savedNextMatch);
-            AfterCommit.run(() -> webSocketService.notifyTeamPlayoffTeamAdvanced(tournament.getId(), updated));
+            webSocketService.notifyTeamPlayoffTeamAdvanced(tournament.getId(), updated);
         }
     }
 
@@ -2481,5 +2449,13 @@ public class TeamPlayoffService implements AdminPlayoffState, PublicTeamPlayoffS
 
     public AmericanoMatchDto toMatchDto(Match match) {
         return readService.toMatchDto(match);
+    }
+
+    @Override
+    public void notifyAfterCommit(MatchState... matches) {
+        for (var match : matches) {
+            var dto = toMatchDto(match);
+            webSocketService.notifyTeamPlayoffMatchUpdated(dto.getTournamentId(), dto);
+        }
     }
 }

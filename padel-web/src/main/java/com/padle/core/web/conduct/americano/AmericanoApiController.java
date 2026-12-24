@@ -1,10 +1,9 @@
-package com.padle.core.padelcoreservice.controller.api.americano;
+package com.padle.core.web.conduct.americano;
 
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.dto.americano.*;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +11,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 import java.util.Map;
 
@@ -22,7 +20,7 @@ import java.util.Map;
 @Slf4j
 public class AmericanoApiController {
 
-    private final AmericanoService americanoService;
+    private final AmericanoConsole americanoService;
 
     // ==================== РЕГИСТРАЦИЯ ====================
 
