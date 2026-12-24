@@ -187,9 +187,9 @@ CONDUCT_CLIENT_CONTRACTS = {
         b'com/padle/core/application/conduct/results/FinishedResultsCommand',
         b'com/padle/core/application/tournament/TournamentCardStore'),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffService': (TEAM_PLAYOFF_WRITES, TEAM_PLAYOFF_READS, REGISTRATION_PORT),
-    CLASSES + LEGACY + 'service/americano/TeamPlayoffCourts': (TEAM_PLAYOFF_WRITES,),
+    CLASSES + LEGACY + 'service/americano/TeamPlayoffCourts': (b'com/padle/core/application/conduct/playoff/PlayoffCourtCommands',),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffQuarterFinals': (TEAM_PLAYOFF_WRITES,),
-    CLASSES + LEGACY + 'service/americano/PlayoffPairExchange': (TEAM_PLAYOFF_WRITES,),
+    CLASSES + LEGACY + 'service/americano/PlayoffPairExchange': (b'com/padle/core/application/conduct/playoff/PlayoffPairCommands',),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffReadService': (TEAM_PLAYOFF_READS,),
     CLASSES + LEGACY + 'service/americano/TeamPlayoffOpponentSources': (
         TEAM_PLAYOFF_READS, TEAM_PLAYOFF_READS + b'$OpponentFacts'),
@@ -198,17 +198,15 @@ CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'service/americano/TeamQualificationScheduling': (TEAM_PLAYOFF_READS, REGISTRATION_PORT),
     CLASSES + LEGACY + 'mapper/TeamPlayoffRoundMapper': (TEAM_PLAYOFF_READS + b'$Round',),
     CLASSES + LEGACY + 'mapper/TeamPlayingSideMapper': (TEAM_PLAYOFF_READS + b'$Team',),
-    CLASSES + LEGACY + 'controller/view/americano/TeamPlayoffViewController': (
-        TEAM_PLAYOFF_READS + b'$Match', TEAM_PLAYOFF_STATE + b'$MatchState'),
     CLASSES + LEGACY + 'service/americano/TeamAmericanoService': (
-        ROUND_ROBIN_STORAGE, REGISTRATION_PORT, b'com/padle/core/application/tournament/TournamentCardStore'),
+        ROUND_ROBIN_STORAGE, b'com/padle/core/application/roundrobin/RoundRobinScheduling',
+        b'com/padle/core/application/tournament/TournamentCardStore'),
     CLASSES + LEGACY + 'service/americano/RoundRobinAdditionalMatches': (ROUND_ROBIN_STORAGE,),
     CLASSES + LEGACY + 'service/americano/RoundRobinRules': (ROUND_ROBIN_STORAGE + b'$Match',),
     CLASSES + LEGACY + 'service/americano/RoundRobinStandings': (ROUND_ROBIN_STORAGE + b'$Team',),
     CLASSES + LEGACY + 'mapper/americano/RoundRobinFinalOrderMapper': (ROUND_ROBIN_STORAGE + b'$Match',),
     CLASSES + LEGACY + 'mapper/americano/RoundRobinPointsStandingsMapper': (ROUND_ROBIN_STORAGE + b'$Team',),
     CLASSES + LEGACY + 'mapper/americano/RoundRobinSetStandingsMapper': (ROUND_ROBIN_STORAGE + b'$Team',),
-    CLASSES + LEGACY + 'controller/view/americano/TeamAmericanoViewController': (ROUND_ROBIN_STORAGE,),
     CLASSES + LEGACY + 'service/americano/AmericanoService': (
         AMERICANO_CONDUCT_PORT, REGISTRATION_PORT,
         b'com/padle/core/application/tournament/TournamentCardStore',
@@ -224,7 +222,6 @@ CONDUCT_CLIENT_CONTRACTS = {
     CLASSES + LEGACY + 'config/KingOfCourtConfiguration': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapper': (KING_CONDUCT_PORT + b'$Run', KING_CONDUCT_PORT + b'$Court'),
     CLASSES + LEGACY + 'mapper/KingOfCourtMapperImpl': (KING_CONDUCT_PORT + b'$Player',),
-    CLASSES + LEGACY + 'controller/view/KingOfCourtViewController': (KING_CONDUCT_PORT,),
     CLASSES + LEGACY + 'controller/api/KingOfCourtReadWebAdapter': (KING_CONDUCT_PORT + b'$RawStats',),
     CLASSES + LEGACY + 'service/PublicLiveAccess': (PUBLIC_LIVE_PORT,),
     CLASSES + LEGACY + 'service/PublicLiveNotifications': (PUBLIC_LIVE_PORT,),
@@ -477,6 +474,16 @@ def check_archive(path, source):
                     if entry.removesuffix('.class').split('$', 1)[0] == client and any(
                             marker in library.read(entry) for marker in markers):
                         raise ValueError('Административный клиент обращается к БД в обход порта: ' + entry)
+            conduct_controllers = {
+                'kingofcourt/KingOfCourtViewController': (KING_CONDUCT_PORT,),
+                'americano/TeamAmericanoViewController': (ROUND_ROBIN_STORAGE,),
+                'playoff/TeamPlayoffViewController': (TEAM_PLAYOFF_READS + b'$Match', TEAM_PLAYOFF_STATE + b'$MatchState'),
+            }
+            for controller, contracts in conduct_controllers.items():
+                path = 'com/padle/core/web/conduct/' + controller + '.class'
+                code = library.read(path)
+                if any(port not in code for port in contracts) or any(marker in code for marker in DATABASE_TYPES):
+                    raise ValueError('Игровой пульт должен использовать прикладные контракты: ' + controller)
             if KING_CONDUCT_PORT not in library.read('com/padle/core/web/admin/AdminKingOfCourtController.class'):
                 raise ValueError('Пульт King of Court должен использовать прикладной порт проведения')
             if ADMIN_XLSX_WEB_CONTROLLER not in library.namelist():

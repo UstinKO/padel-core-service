@@ -6,7 +6,7 @@ import com.padle.core.application.registration.CancellationHistory.Candidate;
 import com.padle.core.application.registration.CancellationHistory.Entry;
 import com.padle.core.application.registration.CancellationHistory.Result;
 import com.padle.core.application.registration.CancellationHistory.Scope;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.mapper.CancellationHistoryMapper;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.application.registration.RegistrationCancellationHistory;

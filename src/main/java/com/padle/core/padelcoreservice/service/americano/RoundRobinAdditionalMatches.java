@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.conduct.americano.RoundRobinAdditionalActions;
 import java.util.List;
 import com.padle.core.application.roundrobin.RoundRobinMatchCommands.Placement;
 import com.padle.core.application.roundrobin.RoundRobinMatchCommands;
@@ -8,10 +9,9 @@ import com.padle.core.application.roundrobin.RoundRobinStorage;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Match;
 import com.padle.core.application.roundrobin.RoundRobinStorage.Team;
 import com.padle.core.application.tournament.TournamentCardStore;
-
 import com.padle.core.padelcoreservice.dto.americano.*;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
+import com.padle.core.application.conduct.history.ConductChange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class RoundRobinAdditionalMatches {
+public class RoundRobinAdditionalMatches implements RoundRobinAdditionalActions {
     private final TournamentCardStore tournaments;
     private final RoundRobinStorage storage;
     private final RoundRobinMatchCommands matchCommands;

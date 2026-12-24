@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.conduct.playoff.PlayoffConduct;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoMatchDto;
 import com.padle.core.padelcoreservice.dto.americano.AmericanoTeamDto;
@@ -24,13 +25,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -208,7 +207,7 @@ class TeamPlayoffQueueTest {
 
         var queued = playoffService.queueQualificationMatch(tournamentId, t1.getId(), t2.getId(), true, "Двухкомандный сценарий проверки очереди и истории");
 
-        TeamPlayoffService.MatchTeamChangeResult result =
+        PlayoffConduct.MatchTeamChangeResult result =
                 playoffService.changeMatchTeam(queued.getId(), 1, t3.getId());
 
         assertThat(result.match().isQueued()).isTrue();

@@ -6,7 +6,7 @@ import com.padle.core.application.registration.SoloRoster.Board;
 import com.padle.core.application.registration.SoloRoster.Command;
 import com.padle.core.application.registration.SoloRoster.Found;
 import com.padle.core.application.registration.SoloRoster.Preview;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.web.admin.AdminRosterMoves;
 import com.padle.core.web.admin.SoloRosterActions;

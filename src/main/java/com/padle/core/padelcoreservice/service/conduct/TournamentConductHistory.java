@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.conduct;
 
+import com.padle.core.application.conduct.history.ConductChange;
+import com.padle.core.application.conduct.playoff.PlayoffPairs;
+import com.padle.core.application.conduct.history.ConductRevision;
 import com.padle.core.application.conduct.points.AdditionalPoints.Entry;
 import com.padle.core.application.conduct.history.ConductAction;
 import com.padle.core.application.conduct.history.ConductResultTarget;
@@ -20,7 +23,6 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.PublicLiveNotifications;
 import com.padle.core.padelcoreservice.service.TournamentAccessService;
 import com.padle.core.padelcoreservice.service.WebSocketService;
-import com.padle.core.padelcoreservice.service.americano.PlayoffPairExchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -31,7 +33,6 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
-
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,7 +41,7 @@ import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
-public class TournamentConductHistory {
+public class TournamentConductHistory implements ConductRevision {
 
     private final ConductVersions versions;
     private final PublicLiveNotifications publicChanges;
@@ -90,7 +91,7 @@ public class TournamentConductHistory {
         Object result = operation.get();
         snapshots.flushPendingChanges();
         String after = snapshots.capture(tournamentId, type);
-        if (result instanceof PlayoffPairExchange.Outcome exchange) {
+        if (result instanceof PlayoffPairs.Outcome exchange) {
             ObjectNode auditSnapshot = (ObjectNode) json.readTree(after);
             auditSnapshot.set("playoffSwap", json.valueToTree(exchange));
             after = json.writeValueAsString(auditSnapshot);
@@ -133,7 +134,7 @@ public class TournamentConductHistory {
         var exchange = json.readTree(chosen.snapshot()).get("playoffSwap");
         return new Preview(chosen.version(), revision(tournamentId), differences,
                 activeRosterChanged, snapshots.cancelled(tournamentId),
-                exchange == null ? null : json.treeToValue(exchange, PlayoffPairExchange.Outcome.class));
+                exchange == null ? null : json.treeToValue(exchange, PlayoffPairs.Outcome.class));
     }
 
     @Transactional
@@ -257,7 +258,7 @@ public class TournamentConductHistory {
     }
 
     public record Preview(Version version, long latestVersion, List<RegistrationDifference> registrationDifferences,
-                          boolean activeRosterChanged, boolean cancelled, PlayoffPairExchange.Outcome playoffSwap) {
+                          boolean activeRosterChanged, boolean cancelled, PlayoffPairs.Outcome playoffSwap) {
         public boolean registrationsChanged() {
             return !registrationDifferences.isEmpty();
         }

@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.web.conduct.playoff.PlayoffRoundViews;
 import com.padle.core.application.conduct.americano.PlayoffStage;
 import com.padle.core.application.conduct.americano.TournamentPhase;
 import com.padle.core.application.conduct.playoff.TeamPlayoffReads.Match;
@@ -21,7 +22,6 @@ import com.padle.core.padelcoreservice.mapper.TeamPlayoffRoundMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ import java.util.stream.IntStream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class TeamPlayoffReadService {
+public class TeamPlayoffReadService implements PlayoffRoundViews {
     private final TeamPlayoffReads reads;
     private final TeamPlayingSideMapper playingSideMapper;
     private final TeamPlayoffRoundMapper mapper;
@@ -403,8 +403,6 @@ public class TeamPlayoffReadService {
     private static Long waitingSeconds(Map<Long, TeamWaiting.Waiting> waiting, Long teamId) {
         return Optional.ofNullable(waiting.get(teamId)).map(TeamWaiting.Waiting::currentSeconds).orElse(null);
     }
-
-    public record HistoricalParticipant(String tournamentName, AmericanoMatchDto match, int side, String name) {}
 
     HistoricalParticipant historicalParticipant(long matchId, int side) {
         var match = reads.match(matchId).orElseThrow(() -> new ResourceNotFoundException("Match not found"));

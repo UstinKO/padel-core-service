@@ -26,4 +26,6 @@ public interface AdminPlayers {
     List<PlayerResponseDto> getRecentPlayers(int limit);
 
     boolean hasTournamentRegistrations(Long id);
+
+    List<PlayerResponseDto> searchActivePlayers(String query);
 }

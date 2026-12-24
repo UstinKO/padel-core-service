@@ -20,7 +20,7 @@ import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
 import com.padle.core.application.registration.PlayerParticipation.RequestSummary;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.dto.SoloDoubleRegistrationDto;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
 import com.padle.core.application.registration.CancellationHistory;
 import org.springframework.security.access.AccessDeniedException;

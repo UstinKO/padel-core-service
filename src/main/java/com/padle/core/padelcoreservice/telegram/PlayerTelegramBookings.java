@@ -14,7 +14,7 @@ import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.service.calendar.EventSchedule;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramBookingService.Category;
 import lombok.RequiredArgsConstructor;

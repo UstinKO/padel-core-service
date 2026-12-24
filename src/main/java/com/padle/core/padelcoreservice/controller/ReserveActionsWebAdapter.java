@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
-import com.padle.core.padelcoreservice.exception.TournamentRegistrationException;
+import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
 import com.padle.core.web.registration.ReserveActions;
 import lombok.RequiredArgsConstructor;

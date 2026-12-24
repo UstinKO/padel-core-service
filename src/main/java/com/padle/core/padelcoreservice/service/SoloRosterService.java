@@ -32,7 +32,7 @@ import com.padle.core.application.registration.SoloRoster.Result;
 import com.padle.core.application.registration.SoloRosterException;
 import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.service.cancellation.RegistrationCancellationService;
-import com.padle.core.padelcoreservice.service.conduct.ConductChange;
+import com.padle.core.application.conduct.history.ConductChange;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
