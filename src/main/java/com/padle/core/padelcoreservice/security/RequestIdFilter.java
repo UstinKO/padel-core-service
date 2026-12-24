@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.security;
 
-import com.padle.core.web.player.RequestCorrelation;
+import com.padle.core.application.diagnostics.RequestCorrelation;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

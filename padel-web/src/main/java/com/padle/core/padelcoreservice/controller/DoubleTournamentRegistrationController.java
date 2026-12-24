@@ -8,7 +8,7 @@ import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.application.registration.PlayerLevelRequiredException;
 import com.padle.core.application.registration.PairRegistrationException;
 import com.padle.core.application.registration.PairRegistrationException.Reason;
-import com.padle.core.web.player.RequestCorrelation;
+import com.padle.core.application.diagnostics.RequestCorrelation;
 import com.padle.core.application.registration.TournamentRegistrationException;
 import com.padle.core.web.player.PlayerPairRegistration;
 import com.padle.core.web.player.PlayerTournaments;

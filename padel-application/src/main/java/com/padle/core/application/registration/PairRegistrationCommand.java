@@ -54,6 +54,7 @@ public class PairRegistrationCommand {
     }
 
     public void processWaitlist(TournamentCard tournament, Set<Long> deferred, Consumer<PairRegistration> admitted) {
+        pairs.flushChanges();
         Long tournamentId = tournament.id();
         int occupied = Math.toIntExact(tournaments.occupiedPairCount(tournamentId));
         int waitingPosition = 1;
@@ -66,6 +67,7 @@ public class PairRegistrationCommand {
                 waitingPosition++;
             }
         }
+        pairs.flushChanges();
     }
 
     private List<List<PairRegistration>> readyReservePairs(Long tournamentId) {

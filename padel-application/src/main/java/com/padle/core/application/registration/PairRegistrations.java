@@ -33,6 +33,9 @@ public interface PairRegistrations {
 
     void setWaitlistPosition(long registrationId, int position);
 
+    /** Синхронизирует места с хранилищем перед подсчётом слотов и после присвоения позиций. */
+    void flushChanges();
+
     List<View> lookingForPartner(long tournamentId);
 
     Optional<PairRegistration> byInvitation(String token);

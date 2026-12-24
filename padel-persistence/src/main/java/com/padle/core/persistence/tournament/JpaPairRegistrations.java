@@ -90,6 +90,11 @@ public class JpaPairRegistrations implements PairRegistrations {
     }
 
     @Override
+    public void flushChanges() {
+        rows.flush();
+    }
+
+    @Override
     public List<View> lookingForPartner(long tournamentId) {
         return rows.findLookingForPartnerByTournamentId(tournamentId).stream().map(snapshots::toView).toList();
     }

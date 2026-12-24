@@ -908,6 +908,7 @@ public class TournamentService implements TestPlayerRegistrationCleanup, AdminTo
         var memberIds = pair.stream().map(PairRegistration::getId).toList();
         memberIds.forEach(participationRequests::close);
         pairRegistrationCommand.returnToWaitlist(tournamentId, memberIds);
+        pairs.flushChanges();
         pairRegistrationCommand.reorderPairPositions(tournamentId);
         processDoublesWaitlist(tournament, Set.copyOf(memberIds));
         pair.forEach(member -> sendMovedToReserveEmail(member, tournament));
