@@ -8,6 +8,7 @@ import com.padle.core.padelcoreservice.service.LegacyPlayerProfileEditor;
 import com.padle.core.padelcoreservice.service.LegacyPlayerProfileEditor.Form;
 import com.padle.core.padelcoreservice.service.LegacyPlayerProfileEditor.Rejected;
 import com.padle.core.padelcoreservice.service.LegacyPlayerProfileEditor.Updated;
+import com.padle.core.web.rating.EloPlayerPage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/perfil")
 @RequiredArgsConstructor
 @Slf4j
-public class PerfilController {
+public class PerfilController implements EloPlayerPage {
     private final LegacyPlayerProfileEditor editor;
     private final PlayerSessionAuthentication playerSessions;
     private final PlayerUserService playerUsers;

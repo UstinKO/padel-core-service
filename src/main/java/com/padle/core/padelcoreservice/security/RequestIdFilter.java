@@ -1,17 +1,17 @@
 package com.padle.core.padelcoreservice.security;
 
+import com.padle.core.application.diagnostics.RequestCorrelation;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.core.annotation.Order;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-
-import java.io.IOException;
-import java.util.UUID;
 
 /**
  * Короткий сквозной идентификатор на один HTTP-запрос — кладётся в MDC, чтобы на него
@@ -23,7 +23,7 @@ import java.util.UUID;
 @Order(SessionRepositoryFilter.DEFAULT_ORDER - 1)
 public class RequestIdFilter extends OncePerRequestFilter {
 
-    public static final String MDC_KEY = "requestId";
+    public static final String MDC_KEY = RequestCorrelation.MDC_KEY;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,

@@ -1,9 +1,12 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.receipts.ReceiptData.Player;
+import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.PlayerParticipation.Review;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.telegram.PlayerTelegramConnections;
-import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
-import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
@@ -11,26 +14,29 @@ import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.application.telegram.PlayerTelegramApi.Update;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
-import com.padle.core.application.registration.ParticipationStatus;
-import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.application.registration.PlayerParticipation.Review;
+import com.padle.core.application.telegram.PlayerTelegramBotActions;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.PlayerTelegramOnboarding;
+import com.padle.core.integrations.telegram.PlayerTelegramConfirmation;
+import com.padle.core.integrations.telegram.PlayerTelegramMenu;
+import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.application.receipts.ReceiptStorage;
-import com.padle.core.application.receipts.ReceiptData.Player;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -40,14 +46,13 @@ class PlayerTelegramConfirmationTest {
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final PlayerTelegramDeliveryStore deliveryStore = mock(PlayerTelegramDeliveryStore.class);
     private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
-    private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
     private final ReceiptStorage players = mock(ReceiptStorage.class);
     private final ParticipationRequestStore requests = mock(ParticipationRequestStore.class);
     private final TournamentParticipationService participation = mock(TournamentParticipationService.class);
     private final PlayerTelegramAccess access = new PlayerTelegramAccess(PlayerTelegramPilotTest.properties(42L, 10L));
     private PlayerTelegramMessages messages;
     private Player player;
-    private PlayerTelegramUpdateHandler poller;
+    private PlayerTelegramBotActions poller;
 
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource();
@@ -57,7 +62,6 @@ class PlayerTelegramConfirmationTest {
         player = new Player(42L, Locale.forLanguageTag("ru"), true, false);
         when(api.available()).thenReturn(true);
         when(api.send(anyLong(), anyString(), anyList())).thenReturn(new Result("SENT", 456L));
-        when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(connections.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, true)));
         when(players.player(42L)).thenReturn(Optional.of(player));
         when(requests.findTournamentId(requestId)).thenReturn(Optional.of(10L));
@@ -68,13 +72,12 @@ class PlayerTelegramConfirmationTest {
         poller = poller();
     }
 
-    private PlayerTelegramUpdateHandler poller() {
+    private PlayerTelegramBotActions poller() {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
         var receipts = mock(PlayerTelegramReceipts.class);
-        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts);
-        ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
-        return new PlayerTelegramUpdateHandler(api, store, mock(PlayerTelegramLinks.class), players, messages,
-                delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,
+        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts, "https://padel.example");
+        return new PlayerTelegramBotActions(api, connections, mock(PlayerTelegramBotActions.Links.class), players, messages,
+                delivery, participation::confirmTelegram, mock(java.util.function.LongConsumer.class), access, requests, confirmation::show, receipts,
                 mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class));
     }
 
@@ -136,7 +139,7 @@ class PlayerTelegramConfirmationTest {
     }
 
     @Test void otherPlayerOrEventCannotChangeParticipationOrMessages() {
-        when(store.byUser(789L)).thenReturn(Optional.of(new Connection(99L, 789L, 789L, true)));
+        when(connections.byUser(789L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(99L, 789L, 789L, true)));
         when(players.player(99L)).thenReturn(Optional.of(new Player(99L, Locale.forLanguageTag("es"), true, false)));
         poller.handle(callback("stranger", 789L, start));
         when(requests.findTournamentId(requestId)).thenReturn(Optional.of(11L));

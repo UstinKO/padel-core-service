@@ -2,53 +2,44 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.application.telegram.CampaignTranslation;
+import com.padle.core.application.telegram.TelegramManagementAccess;
+import com.padle.core.application.telegram.TelegramMessagePreviewService;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
-import com.padle.core.web.telegram.CampaignModels.LanguageCount;
-import com.padle.core.web.telegram.CampaignModels.Texts;
 import com.padle.core.web.telegram.CampaignModels.Translated;
-import com.padle.core.web.telegram.TelegramAudienceModels.Candidate;
 import com.padle.core.web.telegram.TelegramAudienceModels.Selection;
+import com.padle.core.web.telegram.TelegramCampaignWebMapper;
+import com.padle.core.web.telegram.TelegramMessageWebAdapter;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.annotation.Timed;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
-@RequiredArgsConstructor
-public class TelegramCampaignTranslationService {
-    private final CampaignAudienceGuard guard;
-    private final TelegramMessagePreviewService preview;
-    private final TelegramCampaignTranslator translator;
-    private final Cache<Long, Bucket> limits = CacheBuilder.newBuilder().maximumSize(10000)
-            .expireAfterAccess(1, TimeUnit.HOURS).build();
+public class TelegramCampaignTranslationService extends com.padle.core.application.telegram.TelegramCampaignTranslationService
+        implements TelegramMessageWebAdapter.Translations {
+    private final TelegramCampaignWebMapper mapper;
+
+    public TelegramCampaignTranslationService(CampaignAudienceGuard guard, TelegramMessagePreviewService preview,
+            TelegramCampaignTranslator translator, TelegramManagementAccess access, TelegramCampaignWebMapper mapper) {
+        super(guard, preview, source -> {
+            var translated = translator.translate(source);
+            return new CampaignTranslation.Translation(translated.sourceLanguage(), translated.es(), translated.ru(), translated.en());
+        }, quota(), access);
+        this.mapper = mapper;
+    }
+
+    private static Quota quota() {
+        Cache<Long, Bucket> limits = CacheBuilder.newBuilder().maximumSize(10000).expireAfterAccess(1, TimeUnit.HOURS).build();
+        return ownerId -> limits.asMap().computeIfAbsent(ownerId, key -> Bucket.builder()
+                .addLimit(Bandwidth.builder().capacity(6).refillGreedy(6, Duration.ofMinutes(1)).build())
+                .addLimit(Bandwidth.builder().capacity(60).refillGreedy(60, Duration.ofHours(1)).build()).build()).tryConsume(1);
+    }
 
     @Timed("telegram.campaign.translation")
-    public Translated translate(Owner session, Selection selection) {
-        var actor = guard.actor(session.getId());
-        var audience = preview.preview(actor, selection);
-        if (audience.recipients().isEmpty()) {
-            return new Translated("other", Texts.empty(), List.of());
-        }
-        var bucket = limits.asMap().computeIfAbsent(actor.getId(), key -> Bucket.builder()
-                .addLimit(Bandwidth.builder().capacity(6).refillGreedy(6, Duration.ofMinutes(1)).build())
-                .addLimit(Bandwidth.builder().capacity(60).refillGreedy(60, Duration.ofHours(1)).build()).build());
-        if (!bucket.tryConsume(1)) {
-            throw new AccountException(HttpStatus.TOO_MANY_REQUESTS, "TELEGRAM_TRANSLATION_LIMIT");
-        }
-        var translation = translator.translate(selection.text());
-        var counts = audience.recipients().stream().collect(Collectors.groupingBy(
-                Candidate::language, Collectors.counting()));
-        var languages = counts.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                .map(entry -> new LanguageCount(entry.getKey(), entry.getValue())).toList();
-        return new Translated(translation.sourceLanguage(), translation.texts(), languages);
+    public Translated translate(Owner owner, Selection selection) {
+        return mapper.translated(translate(mapper.account(owner), mapper.selection(selection)));
     }
 }

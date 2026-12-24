@@ -1,37 +1,39 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.integrations.telegram.TelegramCampaignWorker;
-import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.tournament.GenderFormat;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.support.OwnerFixtures;
-import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.config.TelegramCampaignProperties;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.integrations.telegram.TelegramCampaignWorker;
+import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
+import com.padle.core.padelcoreservice.config.TelegramCampaignProperties;
+import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.padelcoreservice.service.EmailService;
 import com.padle.core.padelcoreservice.service.TournamentNotificationService;
+import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import java.math.BigDecimal;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -39,11 +41,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -72,7 +75,8 @@ class TelegramMessagePreviewBrowserTest {
     @Autowired TournamentRepository events;
     @Autowired TournamentRegistrationRepository registrations;
     @Autowired ClubRepository clubs;
-    @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramAccess telegramAccess;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired PasswordEncoder passwords;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
@@ -185,7 +189,7 @@ class TelegramMessagePreviewBrowserTest {
                 if (index > 0) {
                     String token = UUID.randomUUID().toString();
                     connections.token(id, token, OffsetDateTime.now().plusMinutes(10), "ru");
-                    connections.bind(token, 7_770_000_000L + id, 7_770_000_000L + id).orElseThrow();
+                    connections.bind(token, 7_770_000_000L + id, 7_770_000_000L + id, telegramAccess::allowsPlayer).orElseThrow();
                 }
                 var player = players.findById(id).orElseThrow(); player.setPreferredLocale(locales.get(index));
                 players.saveAndFlush(player);
@@ -245,7 +249,7 @@ class TelegramMessagePreviewBrowserTest {
         var charlie = player("QA Charlie", suffix, password, Nivel.C7);
         connections.token(alpha.getId(), suffix, OffsetDateTime.now().plusMinutes(10), "ru");
         long chat = 7_770_000_000L + alpha.getId();
-        connections.bind(suffix, chat, chat).orElseThrow();
+        connections.bind(suffix, chat, chat, telegramAccess::allowsPlayer).orElseThrow();
         registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(alpha)
                 .status(RegistrationStatus.CONFIRMED).isActive(true).position(1).build());
         registrations.saveAndFlush(TournamentRegistration.builder().tournament(event).player(bravo)

@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.controller.test;
 
-import com.padle.core.padelcoreservice.service.TelegramReminderScheduler;
-import com.padle.core.padelcoreservice.service.TelegramService;
+import com.padle.core.integrations.telegram.TelegramReminderScheduler;
+import com.padle.core.integrations.telegram.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;

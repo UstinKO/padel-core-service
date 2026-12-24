@@ -1,24 +1,27 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.identity.AccountOperationRejected;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.telegram.PlayerTelegramConnections;
-import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
-import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Result;
-import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.PlayerTelegramLinks;
 import com.padle.core.application.telegram.TelegramPlayer;
-import com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections;
-import com.padle.core.persistence.telegram.JdbcPlayerTelegramDeliveryStore;
+import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
+import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import com.padle.core.persistence.telegram.JdbcPlayerTelegramConnections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Locale;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -41,29 +44,29 @@ class PlayerTelegramPilotTest {
 
     @Test void anotherAccountCannotIssueALinkOrChangePreferencesEvenWithASavedConnection() {
         var api = mock(PlayerTelegramApi.class);
-        var store = mock(PlayerTelegramStore.class);
+        var store = mock(PlayerTelegramConnections.class);
         var config = properties(42L, 10L);
         var links = new PlayerTelegramLinks(config, api, store, new PlayerTelegramAccess(config));
         when(api.available()).thenReturn(true);
         var outsider = new TelegramPlayer(99L, "Outsider Player", true, false, Locale.ENGLISH);
-        when(store.preference(99L)).thenReturn(ContactPreference.UNSPECIFIED);
+        when(store.preference(99L)).thenReturn(Preference.UNSPECIFIED);
         var status = links.status(outsider);
         assertThat(status.available()).isFalse();
         assertThat(status.connected()).isFalse();
         assertThat(status.eligible()).isFalse();
-        assertThatThrownBy(() -> links.issue(outsider, Locale.ENGLISH)).isInstanceOf(AccountException.class);
-        assertThatThrownBy(() -> links.preference(outsider, ContactPreference.WHATSAPP)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> links.issue(outsider, Locale.ENGLISH)).isInstanceOf(AccountOperationRejected.class);
+        assertThatThrownBy(() -> links.preference(outsider, Preference.WHATSAPP)).isInstanceOf(AccountOperationRejected.class);
         verify(store, never()).token(anyLong(), anyString(), any(), anyString());
-        verify(store, never()).preference(anyLong(), any(ContactPreference.class));
+        verify(store, never()).preference(anyLong(), any(Preference.class));
         verify(store, never()).connection(anyLong());
     }
 
     @Test void anUnexpiredOldTokenCannotBindAnotherAccountAfterPilotIsEnabled() {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForList(anyString(), eq(Long.class), eq("old-token"))).thenReturn(List.of(99L));
-        var store = new PlayerTelegramStore(new JdbcPlayerTelegramDeliveryStore(jdbc), new PlayerTelegramAccess(properties(42L, 10L)),
-                new JdbcPlayerTelegramConnections(jdbc));
-        assertThat(store.bind("old-token", 123L, 123L)).isEmpty();
+        var store = new JdbcPlayerTelegramConnections(jdbc);
+        var access = new PlayerTelegramAccess(properties(42L, 10L));
+        assertThat(store.bind("old-token", 123L, 123L, access::allowsPlayer)).isEmpty();
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 

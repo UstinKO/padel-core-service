@@ -1,32 +1,37 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.ParticipationStatus;
-import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.service.TelegramParticipationCoordinator;
-import com.padle.core.padelcoreservice.service.TournamentAccessService;
-import com.padle.core.padelcoreservice.telegram.TelegramConfirmationModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.Connection;
-import com.padle.core.application.telegram.PlayerTelegramApi.Result;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Connection;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore.Outcome;
+import com.padle.core.application.telegram.TelegramNotifications;
+import com.padle.core.application.telegram.TelegramParticipationCoordinator;
 import com.padle.core.application.telegram.TelegramParticipationData;
 import com.padle.core.application.telegram.TelegramParticipationData.Event;
 import com.padle.core.application.telegram.TelegramParticipationData.Player;
 import com.padle.core.application.telegram.TelegramParticipationData.Registration;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.mapper.OwnerPrincipalMapperImpl;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.service.TournamentAccessService;
+import com.padle.core.padelcoreservice.telegram.TelegramConfirmationModels.*;
+import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.web.telegram.TelegramCampaignWebMapperImpl;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -44,13 +50,16 @@ class TelegramConfirmationComposerTest {
     private final PlayerTelegramAccess access = mock(PlayerTelegramAccess.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
     private final TelegramParticipationCoordinator participation = mock(TelegramParticipationCoordinator.class);
-    private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
+    private final PlayerTelegramConnections store = mock(PlayerTelegramConnections.class);
+    private final PlayerTelegramDeliveryStore deliveries = mock(PlayerTelegramDeliveryStore.class);
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramMessages messages = mock(PlayerTelegramMessages.class);
-    private final PlayerTelegramNotifications notifications = new PlayerTelegramNotifications(data,
-            mock(InternalClubReadPort.class), participation, store, messages, delivery, access, mock(PlayerTelegramReceipts.class));
+    private final TelegramNotifications notifications = new TelegramNotifications(data,
+            mock(InternalClubReadPort.class), participation, store, deliveries, messages, delivery, access, mock(TelegramNotifications.ReceiptButtons.class), "https://padel.example");
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data, rights, access, api, participation, notifications, transactions);
+    private final TelegramCampaignWebMapperImpl mapper = new TelegramCampaignWebMapperImpl();
+    private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data,
+            new TelegramManagementAccessAdapter(rights, new OwnerPrincipalMapperImpl()), access, api, participation, notifications, transactions, mapper);
     private final Owner owner = Owner.builder().id(1L).build();
     private final PlayerPadel player = PlayerPadel.builder().id(2L).nombre("Игрок").apellido("Тест").email("fixture@example.test").activo(true).preferredLocale("ru").build();
     private Tournament event;
@@ -69,13 +78,13 @@ class TelegramConfirmationComposerTest {
         when(access.allowsEvent(10L)).thenReturn(true);
         when(access.allowsPlayer(anyLong())).thenReturn(true);
         when(store.connection(2L)).thenReturn(Optional.of(new Connection(2L, 4L, 4L, true)));
-        when(store.menuSession(4L)).thenReturn(Optional.of("generation-1"));
+        when(store.generation(4L)).thenReturn(Optional.of(new PlayerTelegramConnections.Generation(2, 4, OffsetDateTime.parse("2026-01-01T12:00:00Z"))));
         when(participation.current(any())).thenAnswer(call -> current);
         when(participation.recipient(any(), any())).thenReturn(Optional.of(2L));
         when(data.player(2L)).thenAnswer(call -> Optional.of(registration().player()));
         when(messages.eventName(anyString(), any())).thenReturn("Турнир");
         when(messages.text(eq("request"), any(), any(Object[].class))).thenReturn("Исходный текст");
-        when(participation.request(10L, owner)).thenAnswer(call -> {
+        when(participation.request(10L, mapper.account(owner))).thenAnswer(call -> {
             current = Optional.of(new Request(UUID.randomUUID(), 20L, 0, null, Trigger.ORGANIZER,
                     ParticipationStatus.PENDING, OffsetDateTime.now().plusDays(7), null));
             return List.of(20L);
@@ -114,7 +123,7 @@ class TelegramConfirmationComposerTest {
         ordered.verify(delivery).sendOnce(anyString(), eq(10L), eq(20L), eq(4L), eq(command.messages().get(0).text()),
                 argThat(buttons -> buttons.stream().flatMap(List::stream).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("c:"))));
         assertThatThrownBy(() -> composer.send(10L, owner, command)).isInstanceOf(AccountException.class);
-        verify(participation, times(1)).request(10L, owner);
+        verify(participation, times(1)).request(10L, mapper.account(owner));
     }
 
     @Test void rejectsAnotherAuthorAndInjectedOrDuplicateRegistrationBeforeAnyWrite() {
@@ -131,7 +140,7 @@ class TelegramConfirmationComposerTest {
 
     @Test void disconnectAndRelinkToTheSameTelegramInvalidatePreview() {
         var preview = composer.preview(10L, owner);
-        when(store.menuSession(4L)).thenReturn(Optional.of("generation-2"));
+        when(store.generation(4L)).thenReturn(Optional.of(new PlayerTelegramConnections.Generation(2, 4, OffsetDateTime.parse("2026-01-02T12:00:00Z"))));
         assertThatThrownBy(() -> composer.send(10L, owner, command(preview, "Текст"))).isInstanceOf(AccountException.class);
         verify(participation, never()).request(anyLong(), any());
     }
@@ -148,7 +157,7 @@ class TelegramConfirmationComposerTest {
     }
 
     @Test void doesNotOfferAnotherSendForRecordedUnknownOrFailedDelivery() {
-        when(store.deliveryResult(anyString())).thenReturn(Optional.of(new Result("UNKNOWN", null)));
+        when(deliveries.deliveryResult(anyString())).thenReturn(Optional.of(new Outcome("UNKNOWN", null)));
         assertThat(composer.preview(10L, owner).messages()).isEmpty();
     }
 

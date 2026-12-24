@@ -2,59 +2,68 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.receipts.ReceiptRegistrations;
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.PlayerEventOverview;
+import com.padle.core.application.registration.PlayerEventOverview.*;
+import com.padle.core.application.registration.PlayerParticipation;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
-
-import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
 import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
-import com.padle.core.application.registration.ParticipationStatus;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Reason;
 import com.padle.core.application.telegram.PlayerTelegramBookingJourney.Step;
-import org.springframework.dao.DataAccessResourceFailureException;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Connection;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramEventPayments;
+import com.padle.core.application.telegram.PlayerTelegramOrganizerContact;
+import com.padle.core.application.telegram.PlayerTelegramPaymentInstructions;
+import com.padle.core.application.telegram.PlayerTelegramTariffs;
+import com.padle.core.application.telegram.TelegramMenuSession;
 import com.padle.core.application.tournament.*;
-import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
+import com.padle.core.integrations.telegram.PlayerTelegramBookingTracking;
+import com.padle.core.integrations.telegram.PlayerTelegramBookings;
+import com.padle.core.integrations.telegram.PlayerTelegramMenu;
+import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
 import com.padle.core.padelcoreservice.config.PlayerTelegramBookingProperties;
+import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.application.registration.PlayerParticipation;
 import com.padle.core.padelcoreservice.config.PlayerTelegramTariffProperties;
-import com.padle.core.application.registration.PlayerEventOverview;
-import com.padle.core.application.registration.PlayerEventOverview.*;
-import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
-import com.padle.core.padelcoreservice.service.PlayerEventsService;
-import com.padle.core.padelcoreservice.service.PairTermsService;
 import com.padle.core.padelcoreservice.service.DoubleTournamentRegistrationService;
+import com.padle.core.padelcoreservice.service.PairTermsService;
+import com.padle.core.padelcoreservice.service.PlayerEventsService;
 import com.padle.core.padelcoreservice.service.TournamentParticipationService;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.time.OffsetDateTime;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.Optional;
-import java.util.Locale;
-import java.util.UUID;
-import java.util.stream.IntStream;
+import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class PlayerTelegramMenuTest {
-    private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
+    private static final PlayerTelegramConnections.Generation GENERATION =
+            new PlayerTelegramConnections.Generation(42, 123, OffsetDateTime.parse("2026-01-01T10:00:00Z"));
+    private final PlayerTelegramConnections store = mock(PlayerTelegramConnections.class);
     private final PlayerProfiles players = mock(PlayerProfiles.class);
     private final PlayerEventsService events = mock(PlayerEventsService.class);
     private final TournamentParticipationService participation = mock(TournamentParticipationService.class);
@@ -73,15 +82,14 @@ class PlayerTelegramMenuTest {
         source.setBasename("i18n/messages");
         source.setDefaultEncoding("UTF-8");
         messages = new PlayerTelegramMessages(source);
-        menu = new PlayerTelegramMenu(store, players,
+        menu = TelegramDialogConfiguration.playerTelegramMenu(store, players,
                 new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelFixtureBot", false, 24, 3,
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
                 messages, delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact,
-                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class));
-        ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
+                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class), "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
-        when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));
+        when(store.generation(123L)).thenReturn(Optional.of(GENERATION));
         stubPlayer(PLAYER_ID, "ru", true, "fixture@example.test");
         when(events.overview(PLAYER_ID)).thenReturn(new PlayerEventOverview(List.of(entry(20L)), List.of()));
     }
@@ -103,7 +111,7 @@ class PlayerTelegramMenuTest {
     }
 
     private String action(String value) {
-        return "m:" + value + ":k:0:" + Long.toString(start.toEpochSecond(), 36) + ":session12345";
+        return "m:" + value + ":k:0:" + Long.toString(start.toEpochSecond(), 36) + ":" + TelegramMenuSession.id(GENERATION);
     }
 
     private void click(String id, String data) {
@@ -214,7 +222,8 @@ class PlayerTelegramMenuTest {
                         ParticipationStatus.CONFIRMED, false, false, false, false, false));
         click("confirm", action("c"));
         verify(participation).confirmTelegram(requestId, PLAYER_ID, start.toEpochSecond());
-        when(store.menuSession(123L)).thenReturn(Optional.of("new-session"));
+        when(store.generation(123L)).thenReturn(Optional.of(
+                new PlayerTelegramConnections.Generation(42, 123, GENERATION.linkedAt().plusHours(1))));
         click("old-link", action("x"));
         verify(events, never()).withdrawTelegram(anyLong(), anyLong(), anyLong(), anyLong());
     }
@@ -239,7 +248,7 @@ class PlayerTelegramMenuTest {
     }
 
     @Test void malformedUnknownAndReceiptOutsidePilotDoNotMutateAnything() {
-        click("bad", "m:x:broken:0:1:session12345");
+        click("bad", "m:x:broken:0:1:" + TelegramMenuSession.id(GENERATION));
         click("unknown", "m:unknown");
         click("receipts", "m:receipts");
         assertThat(menu.callback(new Callback("legacy", new User(123L), null, "c:existing"))).isFalse();
@@ -272,8 +281,8 @@ class PlayerTelegramMenuTest {
         when(service.actor(123L)).thenReturn(Optional.of(profile));
         when(service.page(123L, PlayerTelegramBookingService.Category.CANCHA, 0))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(), 0, 1));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
-                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
+        var booking = TelegramDialogConfiguration.playerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class), "https://padel.example");
         booking.callback(new Callback("empty", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:CANCHA:0"));
         verify(delivery).sendOnce(eq("booking:empty"), isNull(), isNull(), eq(123L), contains("Пока нет ближайших"),
@@ -293,8 +302,8 @@ class PlayerTelegramMenuTest {
         when(event.horaInicio()).thenReturn(LocalTime.NOON);
         when(service.page(123L, PlayerTelegramBookingService.Category.INDIVIDUAL, 1))
                 .thenReturn(new PlayerTelegramBookingService.Page(List.of(event), 1, 3));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
-                messages, delivery, api, mock(PlayerTelegramBookingTracking.class));
+        var booking = TelegramDialogConfiguration.playerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, true, 42L),
+                messages, delivery, api, mock(PlayerTelegramBookingTracking.class), "https://padel.example");
         booking.callback(new Callback("page", new User(123L), new Message(8L, new User(999L),
                 new Chat(123L, "private"), "fixture"), "b:l:INDIVIDUAL:1"));
         verify(delivery).sendOnce(eq("booking:page"), isNull(), isNull(), eq(123L), contains("page 2 of 3"),
@@ -312,8 +321,8 @@ class PlayerTelegramMenuTest {
         when(service.actor(123L)).thenReturn(Optional.of(profile));
         when(service.register(123L, 10L, 1L, "signed"))
                 .thenThrow(new DataAccessResourceFailureException("fixture"));
-        var booking = new PlayerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, false, null),
-                messages, delivery, api, tracking);
+        var booking = TelegramDialogConfiguration.playerTelegramBookings(service, mock(PlayerTelegramTariffs.class), mock(PlayerTelegramPaymentInstructions.class), mock(PlayerTelegramReceipts.class), new PlayerTelegramBookingProperties(true, false, null),
+                messages, delivery, api, tracking, "https://padel.example");
         assertThatThrownBy(() -> booking.callback(new Callback("failure", new User(123L),
                 new Message(8L, new User(999L), new Chat(123L, "private"), "fixture"), "b:r:a:1:signed")))
                 .isInstanceOf(DataAccessResourceFailureException.class);

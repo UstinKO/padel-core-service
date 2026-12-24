@@ -83,7 +83,7 @@
     </appender>
 
     <!-- Аппендер для отправки WARN/ERROR в Telegram (через статическую очередь) -->
-    <appender name="TELEGRAM" class="com.padle.core.padelcoreservice.logging.TelegramLogAppender">
+    <appender name="TELEGRAM" class="com.padle.core.integrations.telegram.TelegramLogAppender">
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>WARN</level>
         </filter>

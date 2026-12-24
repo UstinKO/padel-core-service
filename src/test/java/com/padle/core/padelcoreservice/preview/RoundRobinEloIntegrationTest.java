@@ -1,39 +1,39 @@
 package com.padle.core.padelcoreservice.preview;
 
-import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.application.conduct.americano.RoundRobinScoringMode;
-
-import com.padle.core.application.tournament.GenderFormat;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.dto.americano.*;
-import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.elo.EloMatchHistory;
+import com.padle.core.application.elo.PreviewEloReplay;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
-import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.clubs.ClubRepository;
-import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.padelcoreservice.dto.americano.*;
+import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.*;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.conduct.americano.AmericanoMatchRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
+import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
+import com.padle.core.persistence.tournament.TournamentRepository;
 import jakarta.persistence.EntityManager;
-import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import java.time.*;
-import java.util.*;
+
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
@@ -80,7 +80,7 @@ class RoundRobinEloIntegrationTest {
         int loser = mode == RoundRobinScoringMode.SETS ? 4 : 14;
         service.submitMatchResult(circle.get(0).getId(), winner, loser);
         em.flush();
-        var live = new PreviewEloLiveEvents(storage, king, americano, playoff);
+        var live = new PreviewEloLiveEvents(storage, king, americano, playoff).results();
         var event = live.load(LocalDate.now()).events().stream().filter(e -> e.key().equals("S-" + tournament.getId())).findFirst().orElseThrow();
         assertThat(event.format()).isEqualTo("pair");
         assertThat(event.resultsUrl()).isEqualTo("/tournaments/team-americano/" + tournament.getId());

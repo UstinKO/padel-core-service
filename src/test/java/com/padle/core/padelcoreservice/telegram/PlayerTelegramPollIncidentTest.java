@@ -1,19 +1,22 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.application.telegram.PlayerTelegramApi;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.filter.ThresholdFilter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
 import com.padle.core.application.telegram.PlayerTelegramPolling;
+import com.padle.core.integrations.telegram.PlayerTelegramPollAlerts;
 import com.padle.core.integrations.telegram.PlayerTelegramPollJob;
-import com.padle.core.padelcoreservice.logging.TelegramAlertQueue;
-import com.padle.core.padelcoreservice.logging.TelegramLogAppender;
-import com.padle.core.padelcoreservice.service.TelegramReminderScheduler;
-import com.padle.core.padelcoreservice.service.TelegramService;
+import com.padle.core.integrations.telegram.TelegramAlertQueue;
+import com.padle.core.integrations.telegram.TelegramLogAppender;
+import com.padle.core.integrations.telegram.TelegramReminderScheduler;
+import com.padle.core.integrations.telegram.TelegramService;
+import java.net.SocketTimeoutException;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,9 +33,6 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
-
-import java.net.SocketTimeoutException;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;

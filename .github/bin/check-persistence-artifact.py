@@ -166,8 +166,6 @@ PAYMENT_CLIENT_PORTS = {
 }
 EMAIL_REMINDERS_PORT = b'com/padle/core/application/tournament/TournamentEmailReminders'
 EMAIL_CLIENT_CONTRACTS = {
-    CLASSES + LEGACY + 'service/IndividualTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
-    CLASSES + LEGACY + 'service/PairTournamentReminderScheduler': (EMAIL_REMINDERS_PORT,),
     CLASSES + LEGACY + 'service/TournamentNotificationService': (REGISTRATION_PORT + b'$View',),
     CLASSES + LEGACY + 'service/EmailService': (b'com/padle/core/application/notification/EmailDelivery',),
 }
@@ -274,32 +272,18 @@ LEGACY_STORAGE.update(LEGACY + 'repository/americano/' + name + 'Repository' for
 LEGACY_STORAGE.update(LEGACY + 'adapter/roundrobin/LegacyRoundRobin' + op + 'Adapter' for op in ROUND_ROBIN_OPERATIONS)
 LEGACY_STORAGE.update(LEGACY + 'mapper/americano/' + name + suffix for name in ROUND_ROBIN_MAPPERS for suffix in ('', 'Impl'))
 STORAGE_CLIENTS = tuple(CLASSES + LEGACY + name + '.class' for name in (
-    'telegram/PlayerTelegramLinks', 'telegram/PlayerTelegramOnboarding', 'telegram/PlayerTelegramOnboardingStore',
-    'telegram/PlayerTelegramStore', 'telegram/PlayerTelegramUpdateHandler', 'telegram/PlayerTelegramNotifications',
-    'telegram/PlayerTelegramSummary', 'telegram/PlayerTelegramScheduler', 'service/TelegramBotPoller',
-    'service/TelegramParticipationCoordinator', 'service/TelegramReminderScheduler', 'service/TelegramMessagePreviewService',
-    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard',
-    'telegram/TelegramCampaignDispatch', 'mapper/TelegramAudienceMapper', 'mapper/TelegramAudienceMapperImpl',
-    'receipts/ReceiptStore', 'receipts/ReceiptIntake', 'receipts/ReceiptRegistrations', 'receipts/ReceiptReviewService',
-    'receipts/PaymentReceiptWebAdapter', 'telegram/PlayerTelegramConfirmation', 'telegram/PlayerTelegramReceipts',
-    'service/marketing/QrStatsService', 'marketing/MarketingReportService', 'marketing/RegistrationSourceReportService',
-    'marketing/AttributionRegistrationJournal', 'marketing/InternalAttributionService', 'marketing/MarketingContextService',
-    'service/TournamentSocialDraftService', 'controller/admin/TournamentSocialDraftController',
-    'service/TournamentSocialPackageService', 'controller/admin/TournamentSocialPackageController',
-    'results/ResultExportService', 'results/ResultSnapshot',
+    'service/TelegramParticipationCoordinator', 'service/TelegramMessagePreviewService',
+    'telegram/TelegramCampaignService', 'telegram/CampaignAudienceGuard', 'mapper/TelegramAudienceMapper',
+    'mapper/TelegramAudienceMapperImpl', 'receipts/ReceiptReviewService',
+    'receipts/PaymentReceiptWebAdapter', 'service/TournamentSocialDraftService',
+    'service/TournamentSocialPackageService', 'results/ResultExportService', 'results/ResultSnapshot',
     'service/PublicDiscoveryService', 'service/calendar/PublicCalendarService',
-    'service/SoloRegistrationSchedulerService', 'controller/api/TelegramPipelineStatusController', 'controller/admin/AdminTelegramPipelineController',
-    'service/TournamentAccessService',
-    'service/conduct/AdditionalPointsService', 'service/conduct/ConductAdminWebAdapter',
-    'controller/view/RankingController', 'mapper/RankingMapper', 'mapper/RankingMapperImpl',
-    'preview/PreviewConfiguration', 'preview/PreviewFixtureService',
-    'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData', 'preview/PilotEloRefresh',
-    'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents', 'rating/feedback/EloPilotFeedbackController',
-    'rating/feedback/EloPilotFeedbackService'))
-TEST_TOOL_CLIENTS = tuple(CLASSES + LEGACY + 'controller/test/' + name for name in (
-    'TestTournamentController', 'TestRegistrationMessages', 'TestRegistrationCancellationWebAdapter'))
+    'service/TournamentAccessService', 'service/conduct/AdditionalPointsService',
+    'service/conduct/ConductAdminWebAdapter', 'preview/PreviewConfiguration',
+    'preview/PreviewFixtureService', 'preview/PlayoffPilotFixtureService', 'preview/PlayoffPilotData',
+    'preview/PilotEloRefresh', 'preview/PreviewEloHistory', 'preview/PreviewEloLiveEvents'))
 TEST_TOOL_WEB_CLIENTS = tuple('com/padle/core/web/testtournament/' + name for name in (
-    'TestTournamentPlayersController', 'TestTournamentRosterController',
+    'TestRegistrationCancellationWebAdapter', 'TestRegistrationMessages', 'TestTournamentController', 'TestTournamentPlayersController', 'TestTournamentRosterController',
     'TestManualRegistrationController', 'TestTournamentStatsResponse', 'RegistrationCancellationController'))
 TEST_TOOL_SQL = (b'tournament_registrations_db', b'tournaments_db', b'player_padel_db',
                  b'admin_registration_requests_db')
@@ -467,6 +451,13 @@ def check_archive(path, source):
             card_markers = DATABASE_TYPES + (b'tournaments_db', b'SELECT ')
             web_clients = {
                 'com/padle/core/web/admin/AdminController': card_markers,
+                **{LEGACY + 'marketing/' + name: DATABASE_TYPES for name in
+                   ('MarketingContextService', 'InternalAttributionService', 'AttributionRegistrationJournal')},
+                **{'com/padle/core/web/' + name: DATABASE_TYPES for name in (
+                    'admin/TournamentSocialDraftController', 'admin/TournamentSocialPackageController',
+                    'admin/AdminTelegramPipelineController', 'telegram/TelegramPipelineStatusController',
+                    'rating/RankingController', 'rating/RankingMapper', 'rating/RankingMapperImpl',
+                    'rating/EloPilotFeedbackController')},
                 LEGACY + 'service/contact/OrganizerContacts': card_markers,
                 'com/padle/core/web/admin/GuestProfileClaimController': DATABASE_TYPES + IDENTITY_STORAGE + (b'SELECT ',),
             }
@@ -513,6 +504,12 @@ def check_archive(path, source):
         missing_registration = {client + '.class' for client in REGISTRATION_SCENARIOS}.difference(names)
         if missing_registration:
             raise ValueError('В bootstrap отсутствуют клиенты регистрации: ' + ', '.join(sorted(missing_registration)))
+        application = next(entry for entry in libraries if entry.startswith(LIB + 'padel-application-'))
+        with zipfile.ZipFile(io.BytesIO(app.read(application))) as library:
+            for scenario in ('IndividualTournamentReminderScheduler', 'PairTournamentReminderScheduler'):
+                entry = 'com/padle/core/application/notification/' + scenario + '.class'
+                if entry not in library.namelist() or EMAIL_REMINDERS_PORT not in library.read(entry):
+                    raise ValueError('Прикладное напоминание должно использовать TournamentEmailReminders: ' + scenario)
         if REGISTRATION_PORT not in app.read(TOURNAMENT_SERVICE):
             raise ValueError('TournamentService должен читать состав через прикладной порт')
         if PAIR_REGISTRATION_PORT not in app.read(PAIR_REGISTRATION_SERVICE):
@@ -608,9 +605,10 @@ def check_archive(path, source):
                     raise ValueError('Bootstrap обращается к истории предложений пары в обход порта: ' + name)
                 if any(marker in code for marker in participation_types):
                     raise ValueError('Bootstrap обращается к хранению запросов участия в обход порта: ' + name)
-        check_test_tool_clients(app, TEST_TOOL_CLIENTS)
         for facade in STORAGE_CLIENTS:
-            code = app.read(facade) if facade in names else b''
+            if facade not in names:
+                raise ValueError('В bootstrap отсутствует клиент прикладного порта: ' + facade)
+            code = app.read(facade)
             if any(marker in code for marker in DATABASE_TYPES):
                 raise ValueError('Клиент хранилища обращается к БД в обход порта: ' + facade)
         if PLAYER_SESSION_FORMAT not in names or b'jakarta/persistence/' in app.read(PLAYER_SESSION_FORMAT):

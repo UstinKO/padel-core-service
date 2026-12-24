@@ -1,7 +1,19 @@
 package com.padle.core.padelcoreservice.preview;
 
-import org.junit.jupiter.params.ParameterizedTest;
+import com.padle.core.application.elo.EloStandings;
+import java.io.InputStreamReader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -14,17 +26,7 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.expression.ThymeleafEvaluationContext;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Properties;
-import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UnratedMixedHistoryTemplateTest {
@@ -48,11 +50,11 @@ class UnratedMixedHistoryTemplateTest {
             context.setVariable(ThymeleafEvaluationContext.THYMELEAF_EVALUATION_CONTEXT_CONTEXT_VARIABLE_NAME,
                     new ThymeleafEvaluationContext(application, new DefaultConversionService()));
             var day = LocalDate.of(2026, 11, 28);
-            var event = new PreviewEloRanking.TournamentElo(day, "C8", 1500, 4, 1, 1, "Americano", "americano", null);
-            var row = new PreviewEloRanking.Row(7L, "Player", "C8", true, BigDecimal.valueOf(1500),
-                    1, 1, 1, null, List.of(), new PreviewEloRanking.Achievements(1, 1, 0, 0), List.of(event));
+            var event = new EloStandings.TournamentElo(day, "C8", 1500, 4, 1, 1, "Americano", "americano", null);
+            var row = new EloStandings.Row(7L, "Player", "C8", true, BigDecimal.valueOf(1500),
+                    1, 1, 1, null, List.of(), new EloStandings.Achievements(1, 1, 0, 0), List.of(event));
             context.setVariable("player", new Player(7)); context.setVariable("eloRow", row);
-            context.setVariable("previewElo", new PreviewEloRanking.Snapshot(day, List.of(row)));
+            context.setVariable("previewElo", new EloStandings.Snapshot(day, List.of(row)));
             var withoutMixed = engine.process("fragments/elo-preview", Set.of("playerCard"), context);
             assertThat(withoutMixed).contains("Americano", "data-stat=\"tournaments\">1</dd>")
                     .doesNotContain("data-unrated=\"true\"");

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
-
+import com.padle.core.application.telegram.PlayerTelegramConnections.Connection;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramBotActions;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
 import com.padle.core.application.telegram.PlayerTelegramApi.Message;
@@ -55,8 +57,8 @@ class PlayerTelegramJoinBrowserTest {
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
     @Autowired PasswordEncoder passwords;
-    @Autowired PlayerTelegramUpdateHandler poller;
-    @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramBotActions poller;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;

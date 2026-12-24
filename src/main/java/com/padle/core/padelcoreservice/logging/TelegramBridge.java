@@ -3,12 +3,13 @@ package com.padle.core.padelcoreservice.logging;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.core.Appender;
+import com.padle.core.integrations.telegram.TelegramAlertQueue;
+import com.padle.core.integrations.telegram.TelegramLogAppender;
 import jakarta.annotation.PostConstruct;
+import java.util.Iterator;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
-import java.util.Iterator;
 
 /**
  * Передаёт очередь алертов из Spring-контекста в TelegramLogAppender через LoggerContext.

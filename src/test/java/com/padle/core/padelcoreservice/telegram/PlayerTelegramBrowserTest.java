@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
-
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Nivel;
@@ -70,7 +72,8 @@ class PlayerTelegramBrowserTest {
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
     @Autowired ClubRepository clubs;
-    @Autowired PlayerTelegramStore store;
+    @Autowired PlayerTelegramAccess telegramAccess;
+    @Autowired PlayerTelegramConnections store;
     @Autowired PasswordEncoder passwords;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
@@ -154,7 +157,7 @@ class PlayerTelegramBrowserTest {
             assertThat(completed).as("Браузерная проверка Telegram завершилась вовремя").isTrue();
             assertThat(process.exitValue()).as(Files.readString(output.resolve("browser.log"))).isZero();
             fixture.scenarios().forEach(scenario -> {
-                assertThat(store.preference(scenario.playerId())).isEqualTo(TelegramModels.ContactPreference.TELEGRAM);
+                assertThat(store.preference(scenario.playerId())).isEqualTo(Preference.TELEGRAM);
                 assertThat(players.findById(scenario.playerId()).orElseThrow().getPreferredLocale()).isEqualTo(scenario.language());
                 assertThat(registrations.findByTournamentIdAndPlayerId(scenario.eventId(), scenario.playerId()).orElseThrow().getStatus())
                         .isEqualTo(RegistrationStatus.CONFIRMED);
@@ -188,8 +191,8 @@ class PlayerTelegramBrowserTest {
             if (!completed) process.destroyForcibly();
             assertThat(completed).as("Проверка ограниченного пилота завершилась вовремя").isTrue();
             assertThat(process.exitValue()).as(Files.readString(output.resolve("pilot-browser.log"))).isZero();
-            assertThat(store.preference(selected.playerId())).isEqualTo(TelegramModels.ContactPreference.TELEGRAM);
-            assertThat(store.preference(fixture.scenarios().get(1).playerId())).isEqualTo(TelegramModels.ContactPreference.UNSPECIFIED);
+            assertThat(store.preference(selected.playerId())).isEqualTo(Preference.TELEGRAM);
+            assertThat(store.preference(fixture.scenarios().get(1).playerId())).isEqualTo(Preference.UNSPECIFIED);
             verify(api, never()).send(anyLong(), anyString(), anyList());
             verify(api, never()).updates(anyLong());
         } finally {
@@ -208,7 +211,7 @@ class PlayerTelegramBrowserTest {
         var connected = player("connected", suffix, password, 299);
         store.token(connected.getId(), "browser-verified-token", OffsetDateTime.now().plusMinutes(10), "es");
         long chatId = 7_770_000_000L + Integer.toUnsignedLong(suffix.hashCode());
-        store.bind("browser-verified-token", chatId, chatId).orElseThrow();
+        store.bind("browser-verified-token", chatId, chatId, telegramAccess::allowsPlayer).orElseThrow();
         var languages = List.of("es", "ru", "en");
         var scenarios = IntStream.range(0, languages.size()).mapToObj(index -> {
             var player = player(languages.get(index), suffix, password, 201 + index);

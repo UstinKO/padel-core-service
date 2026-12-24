@@ -1,15 +1,15 @@
 package com.padle.core.padelcoreservice.service.marketing;
 
-import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
 import com.padle.core.application.marketing.QrCounters;
+import com.padle.core.application.marketing.QrStatsService;
+import com.padle.core.application.marketing.RebyQrActions;
 import com.padle.core.web.marketing.QrRequestPolicy;
-import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessResourceFailureException;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -20,7 +20,7 @@ class QrStatsServiceTest {
 
     @Test
     void databaseFailureDoesNotBlockRedirect() {
-        doThrow(new DataAccessResourceFailureException("offline"))
+        doThrow(new QrCounters.WriteFailure(new DataAccessResourceFailureException("offline")))
                 .when(repository).increment(any(), eq("reby"), eq("site"));
         assertThatCode(() -> service.recordClick("site")).doesNotThrowAnyException();
     }
@@ -60,9 +60,9 @@ class QrStatsServiceTest {
     void invalidPeriodNeverQueriesDatabase() {
         LocalDate start = LocalDate.of(2026, 11, 1);
         assertThatThrownBy(() -> service.stats(start, start.minusDays(1)))
-                .isInstanceOf(InvalidQrPeriodException.class);
+                .isInstanceOf(RebyQrActions.InvalidPeriod.class);
         assertThatThrownBy(() -> service.stats(start, start.plusDays(366)))
-                .isInstanceOf(InvalidQrPeriodException.class);
+                .isInstanceOf(RebyQrActions.InvalidPeriod.class);
         verifyNoInteractions(repository);
     }
 
@@ -85,10 +85,10 @@ class QrStatsServiceTest {
 
     @Test
     void landingFailureDoesNotBlockAndInvalidSourceNeverWrites() {
-        doThrow(new DataAccessResourceFailureException("offline")).when(repository)
+        doThrow(new QrCounters.WriteFailure(new DataAccessResourceFailureException("offline"))).when(repository)
                 .increment(any(), eq("black_padel"), eq("site"));
         assertThatCode(() -> service.recordLanding("black_padel")).doesNotThrowAnyException();
-        assertThatThrownBy(() -> service.recordLanding("unknown")).isInstanceOf(InvalidQrPeriodException.class);
+        assertThatThrownBy(() -> service.recordLanding("unknown")).isInstanceOf(RebyQrActions.InvalidPeriod.class);
         verify(repository, times(1)).increment(any(), eq("black_padel"), eq("site"));
     }
 

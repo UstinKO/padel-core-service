@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
-
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.persistence.registration.ParticipationRequest;
@@ -26,7 +28,6 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.padelcoreservice.service.TelegramMessagePreviewService;
 import com.padle.core.web.telegram.TelegramAudienceModels.*;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.ContactPreference;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -55,7 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class TelegramMessagePreviewIntegrationTest {
     @Autowired TelegramMessagePreviewService service;
-    @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramAccess telegramAccess;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
     @Autowired TournamentRepository events;
@@ -125,7 +127,7 @@ class TelegramMessagePreviewIntegrationTest {
         connections.disconnect(a.getId());
         assertThat(service.preview(owner, selection).unavailable()).extracting(Candidate::availability)
                 .containsExactlyInAnyOrder(Availability.NOT_CONNECTED, Availability.GUEST);
-        connections.preference(a.getId(), ContactPreference.WHATSAPP);
+        connections.preference(a.getId(), Preference.WHATSAPP);
         assertThat(service.preview(owner, selection).unavailable()).extracting(Candidate::availability)
                 .contains(Availability.WHATSAPP);
         verifyNoInteractions(api);
@@ -269,6 +271,6 @@ class TelegramMessagePreviewIntegrationTest {
     private void link(PlayerPadel player) {
         connections.token(player.getId(), UUID.randomUUID().toString(), OffsetDateTime.now().plusMinutes(10), "ru");
         String hash = jdbc.queryForObject("SELECT token_hash FROM player_telegram_tokens WHERE player_id = ?", String.class, player.getId());
-        connections.bind(hash, 7_000_000_000L + player.getId(), 7_000_000_000L + player.getId()).orElseThrow();
+        connections.bind(hash, 7_000_000_000L + player.getId(), 7_000_000_000L + player.getId(), telegramAccess::allowsPlayer).orElseThrow();
     }
 }

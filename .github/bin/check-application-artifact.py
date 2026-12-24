@@ -34,6 +34,10 @@ REQUIRED.update(PREFIX + 'testtournament/' + name + '.class' for name in (
     'TestTournamentRoster$Stats', 'TestTournamentRosterReader'))
 REQUIRED.update(PREFIX + 'notification/' + name + '.class'
                 for name in ('EmailDelivery', 'EmailDelivery$Failure'))
+REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
+    'PlayerTelegramLinks', 'PlayerTelegramOnboarding', 'PlayerTelegramOnboardingStore', 'PlayerTelegramOrganizerContact'))
+REQUIRED.update(PREFIX + 'receipts/' + name + '.class' for name in (
+    'ReceiptFiles', 'ReceiptStore', 'ReceiptRegistrations', 'ReceiptIntake', 'ReceiptReviewNotifications'))
 REQUIRED.add(PREFIX + 'telegram/TelegramPipelineControl.class')
 REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
     'TelegramCampaignStore', 'TelegramCampaignStore$TextVersions', 'TelegramCampaignStore$Header',
@@ -159,6 +163,22 @@ REQUIRED.update(READ_PREFIX + name + '.class' for name in [
     'RoundRobinFinishCancelled', 'RoundRobinFinishIncomplete',
     'RoundRobinScoring', 'RoundRobinMatchCommands', 'RoundRobinMatchCommands$Placement'])
 ENGINE_PREFIX = 'com/padle/core/padelcoreservice/service/americano/'
+REQUIRED.update(PREFIX + path + '.class' for path in (
+    'elo/EloStandings', 'elo/PreviewEloReplay', 'elo/EloRefreshSource', 'elo/EloPilotSnapshot', 'elo/EloPilotResults',
+    'elo/EloPilotFeedbackService', 'notification/IndividualTournamentReminderScheduler',
+    'notification/PairTournamentReminderScheduler', 'notification/SoloRegistrationSchedulerService',
+    'marketing/QrStatsService', 'marketing/QrStats', 'marketing/QrStats$Day', 'marketing/QrSummary',
+    'marketing/RebyQrActions', 'marketing/AttributionVisits', 'elo/EloLiveEvents', 'elo/PreviewEloCalculation',
+    'preview/PreviewFixtureOperations', 'preview/PlayoffFixtureOperations', 'preview/PlayoffFixtureScenarios',
+    'marketing/RegistrationSourceReportService', 'marketing/MarketingReportService', 'telegram/TelegramCampaignDispatch',
+    'telegram/TelegramBooking', 'telegram/PlayerTelegramTariffs', 'telegram/PlayerTelegramPaymentInstructions',
+    'telegram/PlayerTelegramEventPayments', 'telegram/TelegramText', 'telegram/TelegramLocale', 'telegram/TelegramMenuSession',
+    'telegram/TelegramMenuActions', 'telegram/TelegramNotifications', 'telegram/TelegramOrganizerSummary',
+    'telegram/TelegramParticipationSummary', 'telegram/PlayerTelegramScheduler', 'telegram/PlayerTelegramAccess',
+    'telegram/PlayerTelegramBotActions', 'telegram/CampaignAudienceGuard', 'telegram/CampaignTextSnapshots',
+    'telegram/TelegramCampaignService', 'telegram/TelegramCampaignTranslationService', 'telegram/TelegramMessagePreviewService',
+    'telegram/TelegramConfirmationComposer', 'telegram/TelegramParticipationCoordinator'))
+
 ALLOWED_ENGINES = {ENGINE_PREFIX + name for name in [
     'RoundRobinSetStandingsEngine', 'RoundRobinSetStandingsEngine$Team',
     'RoundRobinSetStandingsEngine$Match', 'RoundRobinSetStandingsEngine$Ranked',

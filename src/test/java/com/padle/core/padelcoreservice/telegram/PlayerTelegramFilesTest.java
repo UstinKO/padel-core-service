@@ -1,7 +1,9 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.identity.AccountOperationRejected;
 import com.padle.core.integrations.telegram.HttpPlayerTelegramFiles;
-import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.integrations.telegram.PlayerTelegramFiles;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -9,7 +11,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
-import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
@@ -37,10 +39,10 @@ class PlayerTelegramFilesTest {
     }
     @Test void rejectsRemotePathsAndFilesOverTheLimitBeforeDownload() {
         metadata("https://attacker.example/file.pdf", 12);
-        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountOperationRejected.class);
         server.verify(); server.reset();
         metadata("documents/file.pdf", 5_242_881);
-        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountOperationRejected.class);
         server.verify();
     }
     @Test void aLyingSizeCannotBypassTheStreamingLimit() {
@@ -48,7 +50,7 @@ class PlayerTelegramFilesTest {
         var oversized = new byte[5_242_881];
         System.arraycopy("%PDF-".getBytes(StandardCharsets.US_ASCII),0,oversized,0,5);
         server.expect(anything()).andRespond(withSuccess(oversized, MediaType.APPLICATION_OCTET_STREAM));
-        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> files.download("fixture-file")).isInstanceOf(AccountOperationRejected.class);
         server.verify();
     }
     @Test void networkErrorsDoNotExposeTheBotTokenOrUnderlyingCause() {
