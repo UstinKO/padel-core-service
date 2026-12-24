@@ -912,3 +912,5 @@ CanchaBookingStore.Cycle, владельца через TournamentCardStore, а�
 записи; PlayerTelegramEventPaymentProperties независимо ограничивает новый раздел.
 Callback `m:p` проходит прежние проверки сессии, игрока, версии и времени меню.
 [Контракт и тесты](../specs/features/LFPT-2018-telegram-my-event-payment.md).
+
+Административные шаблоны `templates/admin/**` и связанные фрагменты, стили и скрипты панели поставляются библиотекой padel-web. [Карта переезда](../docs/modular-monolith/admin-migration.md).

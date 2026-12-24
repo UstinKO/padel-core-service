@@ -48,14 +48,14 @@
                     <span th:text="#{admin.telegram_pipeline.status_paused}">Приостановлен</span>
                 </p>
 
-                <form th:action="@{/admin/telegram-pipeline/toggle}" method="post">
-                    <button th:if="${!paused}" type="submit" class="btn btn-danger"
-                            th:attr="onclick=|return confirm('${#messages.msg('admin.telegram_pipeline.confirm_pause')}')|">
+                <form th:action="@{/admin/telegram-pipeline/toggle}" method="post"
+                      th:attr="data-confirm=${paused} ? #{admin.telegram_pipeline.confirm_resume} : #{admin.telegram_pipeline.confirm_pause}"
+                      onsubmit="return confirm(this.dataset.confirm)">
+                    <button th:if="${!paused}" type="submit" class="btn btn-danger">
                         <i class="fas fa-hand"></i>
                         <span th:text="#{admin.telegram_pipeline.btn_pause}">Pausar pipeline</span>
                     </button>
-                    <button th:if="${paused}" type="submit" class="btn btn-primary"
-                            th:attr="onclick=|return confirm('${#messages.msg('admin.telegram_pipeline.confirm_resume')}')|">
+                    <button th:if="${paused}" type="submit" class="btn btn-primary">
                         <i class="fas fa-play"></i>
                         <span th:text="#{admin.telegram_pipeline.btn_resume}">Reanudar pipeline</span>
                     </button>

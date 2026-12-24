@@ -8,7 +8,7 @@ import zipfile
 
 PACKAGE = 'com/padle/core/web/'
 LEGACY = 'com/padle/core/padelcoreservice/'
-TEMPLATES = {
+RESOURCES = {
     'templates/clubs/list.html',
     'templates/clubs/view.html',
     'templates/community/asado.html',
@@ -18,7 +18,90 @@ TEMPLATES = {
     'templates/legal/privacidad.html',
     'templates/legal/cookies.html',
     'templates/tournaments/team-playoff/tv.html',
+    'static/css/admin-action-help.css',
+    'static/css/admin-event-calendar.css',
+    'static/css/admin-forms.css',
+    'static/css/admin-publication-link.css',
+    'static/css/admin-session.css',
+    'static/css/admin-tournament-list.css',
+    'static/css/admin_details_style_fix.css',
+    'static/css/cancha-booking-settings.css',
+    'static/css/club-accounts.css',
+    'static/css/finished-results.css',
+    'static/css/organizer-contact.css',
+    'static/css/payment-attendance.css',
+    'static/css/payment-management.css',
+    'static/css/payment-receipts.css',
+    'static/css/qr-report.css',
+    'static/css/registration-sources.css',
+    'static/css/results-export.css',
+    'static/css/solo-roster.css',
+    'static/css/telegram-booking-statistics.css',
+    'static/css/telegram-connections.css',
+    'static/css/telegram-messages.css',
+    'static/css/tournament-social-draft.css',
+    'static/js/admin-americano.js',
+    'static/js/admin-calendar-return.js',
+    'static/js/admin-event-calendar-dates.mjs',
+    'static/js/admin-event-calendar.js',
+    'static/js/admin-menu.js',
+    'static/js/admin-publication-link.js',
+    'static/js/admin-session.js',
+    'static/js/admin-tournament-list.js',
+    'static/js/cancha-booking-settings.js',
+    'static/js/finished-results.js',
+    'static/js/organizer-contact.js',
+    'static/js/payment-attendance.js',
+    'static/js/payment-management.js',
+    'static/js/payment-receipts.js',
+    'static/js/qr-report.js',
+    'static/js/registration-sources.js',
+    'static/js/results-export.js',
+    'static/js/solo-roster.js',
+    'static/js/telegram-booking-statistics.js',
+    'static/js/telegram-connections.js',
+    'static/js/telegram-messages.js',
+    'static/js/tournament-social-draft.js',
+    'templates/fragments/admin-footer.html',
+    'templates/fragments/admin-header.html',
+    'templates/fragments/cancha-booking-settings.html',
+    'templates/fragments/conduct-history.html',
+    'templates/fragments/payment-receipts.html',
+    'templates/fragments/results-export.html',
+    'templates/fragments/solo-roster.html',
+    'templates/fragments/telegram-booking-statistics.html',
+    'templates/fragments/telegram-connections.html',
+    'templates/fragments/tournament-publication-link.html',
+    'templates/fragments/tournament-social-draft.html',
     'templates/admin/telegram-messages.html',
+    'static/css/admin.css',
+    'static/js/admin.js',
+    'templates/admin/americano/historical-participant.html',
+    'templates/admin/americano/preview-double-rounds.html',
+    'templates/admin/americano/preview-rounds.html',
+    'templates/admin/americano/tournament-double.html',
+    'templates/admin/americano/tournament-playoff.html',
+    'templates/admin/americano/tournament.html',
+    'templates/admin/club-accounts/details.html',
+    'templates/admin/club-accounts/list.html',
+    'templates/admin/clubs/details.html',
+    'templates/admin/clubs/form.html',
+    'templates/admin/clubs/list.html',
+    'templates/admin/panel.html',
+    'templates/admin/players/details.html',
+    'templates/admin/players/list.html',
+    'templates/admin/qr-report.html',
+    'templates/admin/rating-feedback.html',
+    'templates/admin/registration-sources.html',
+    'templates/admin/telegram-pipeline.html',
+    'templates/admin/tournaments/conduct-history.html',
+    'templates/admin/tournaments/details.html',
+    'templates/admin/tournaments/finished-results.html',
+    'templates/admin/tournaments/form.html',
+    'templates/admin/tournaments/king-of-court.html',
+    'templates/admin/tournaments/list.html',
+    'templates/admin/tournaments/matches.html',
+    'templates/admin/tournaments/payments.html',
     'templates/waitlist-confirmation.html',
     'templates/reserve-cancel-confirm.html',
     'templates/accept-pair.html',
@@ -192,7 +275,7 @@ def check(jar):
         if len(web) != 1:
             raise ValueError('Требуется ровно одна библиотека padel-web')
         bootstrap = 'BOOT-INF/classes/'
-        moved = TEMPLATES | ROUTES | MODELS | LEGACY_CLASSES
+        moved = RESOURCES | ROUTES | MODELS | LEGACY_CLASSES
         legacy_types = {path.removesuffix('.class') for path in moved if path.endswith('.class')}
         bootstrap_entries = [path.removeprefix(bootstrap) for path in libraries if path.startswith(bootstrap)]
         broker_config = LEGACY + 'config/WebSocketConfig.class'
@@ -204,7 +287,7 @@ def check(jar):
             files = module.namelist()
             if broker_config in files:
                 raise ValueError('В padel-web находится копия конфигурации общего STOMP-брокера')
-            if any(files.count(path) != 1 for path in TEMPLATES | ROUTES | MODELS):
+            if any(files.count(path) != 1 for path in RESOURCES | ROUTES | MODELS):
                 raise ValueError('В padel-web требуется по одному экземпляру контроллеров, моделей и шаблонов')
             if any(module.read(path)[6:8] != b'\x00\x3d' for path in ROUTES | MODELS):
                 raise ValueError('Контроллеры и модели должны быть скомпилированы для Java 17')
@@ -215,4 +298,4 @@ if __name__ == '__main__':
     parser.add_argument('--jar', type=Path,
                         default=Path('padel-bootstrap/target/padel-core-service-0.0.1-SNAPSHOT.jar'))
     check(parser.parse_args().jar)
-    print('web-artifact: один модуль, контроллеры и модели Java 17, шаблоны клубов и TV')
+    print('web-artifact: один модуль, контроллеры и модели Java 17, серверные шаблоны и статика')

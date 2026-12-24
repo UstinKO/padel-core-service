@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = process.env.PLAYWRIGHT_MODULE_PATH
     ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href) : require('playwright');
-const script = await readFile(new URL('../../src/main/resources/static/js/payment-attendance.js', import.meta.url), 'utf8');
-const css = await readFile(new URL('../../src/main/resources/static/css/payment-attendance.css', import.meta.url), 'utf8');
+const script = await readFile(new URL('../../padel-web/src/main/resources/static/js/payment-attendance.js', import.meta.url), 'utf8');
+const css = await readFile(new URL('../../padel-web/src/main/resources/static/css/payment-attendance.css', import.meta.url), 'utf8');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_EXECUTABLE });
 let checked = 0;
 try {
