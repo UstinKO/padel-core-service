@@ -1,33 +1,40 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.receipts.ReceiptData;
+import com.padle.core.application.receipts.ReceiptData.*;
+import com.padle.core.application.receipts.ReceiptIntake;
+import com.padle.core.application.receipts.ReceiptRegistrations;
+import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.application.receipts.ReceiptStore;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
 import com.padle.core.application.telegram.PlayerTelegramApi.Document;
 import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
-import com.padle.core.application.receipts.ReceiptData;
-import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.integrations.telegram.PlayerTelegramFiles;
+import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
+import com.padle.core.padelcoreservice.receipts.*;
+import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.padelcoreservice.receipts.*;
-import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.application.receipts.ReceiptStorage;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.context.support.ResourceBundleMessageSource;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.support.ResourceBundleMessageSource;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -35,7 +42,7 @@ class PlayerTelegramReceiptsTest {
     private final ReceiptRegistrations registrations = mock(ReceiptRegistrations.class);
     private final ReceiptStore receipts = mock(ReceiptStore.class);
     private final ReceiptIntake intake = mock(ReceiptIntake.class);
-    private final PlayerTelegramStore connections = mock(PlayerTelegramStore.class);
+    private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
     private final ReceiptStorage storage = mock(ReceiptStorage.class);
     private final PlayerTelegramFiles files = mock(PlayerTelegramFiles.class);
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
@@ -49,11 +56,11 @@ class PlayerTelegramReceiptsTest {
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
-                new PlayerTelegramMessages(source), menu, access);
+                new PlayerTelegramMessages(source), menu::allows, access);
         when(registrations.enabled()).thenReturn(true);
         when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
-        when(connections.byUser(123)).thenReturn(Optional.of(new Connection(42,123,123,true)));
-        when(connections.connection(42)).thenReturn(Optional.of(new Connection(42,123,123,true)));
+        when(connections.byUser(123)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42,123,123,true)));
+        when(connections.connection(42)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42,123,123,true)));
         when(storage.player(42L)).thenReturn(Optional.of(new Player(42L, player.getLocale(), true, false)));
     }
     private TournamentRegistration row(long id, String name) {

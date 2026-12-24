@@ -1,12 +1,13 @@
 package com.padle.core.padelcoreservice.preview;
 
-import org.junit.jupiter.api.Test;
-
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.elo.PreviewEloReplay;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,7 +60,7 @@ class PreviewEloReplayTest {
         var history = new PreviewEloReplay.History(NAMES, List.of(first, second), Map.of(8L, 1L));
         var merged = replay.replay(FIRST_DAY, history.names(), history.events());
         assertThat(merged.rows()).noneMatch(player -> player.id() == 8L);
-        assertThat(row(merged, 1).achievements()).isEqualTo(new PreviewEloRanking.Achievements(2, 6, 1, 1));
+        assertThat(row(merged, 1).achievements()).isEqualTo(new EloStandings.Achievements(2, 6, 1, 1));
         assertThat(row(merged, 1).tournamentHistory()).hasSize(2);
         assertThat(history.events().get(1).runnersUp()).containsExactly(1L);
         assertThat(history.events().get(1).title()).isEqualTo("Second");
@@ -120,7 +121,7 @@ class PreviewEloReplayTest {
         assertThat(row(corrected, 1).category()).isEqualTo("C5");
         assertThat(row(corrected, 1).elo()).isLessThan(row(original, 1).elo());
         assertThat(row(corrected, 5).elo()).isGreaterThan(row(original, 5).elo());
-        assertThat(row(corrected, 1).progress()).isEqualTo(new PreviewEloRanking.Progress(1, 5, 4, 1, 1, 0));
+        assertThat(row(corrected, 1).progress()).isEqualTo(new EloStandings.Progress(1, 5, 4, 1, 1, 0));
     }
 
     @Test
@@ -153,10 +154,10 @@ class PreviewEloReplayTest {
         var afterFirst = replay.replay(FIRST_DAY, NAMES, List.of(initial, opponents, distant));
         assertThat(row(afterFirst, 1).category()).isEqualTo("C8");
         assertThat(row(afterFirst, 3).category()).isEqualTo("C8");
-        var progress = new PreviewEloRanking.CategoryProgress("C5",
-                new PreviewEloRanking.Progress(1, 6, 3, 1, 1, 1), false);
-        var next = new PreviewEloRanking.CategoryProgress("C7",
-                new PreviewEloRanking.Progress(0, 0, 0, 2, 6, 3), true);
+        var progress = new EloStandings.CategoryProgress("C5",
+                new EloStandings.Progress(1, 6, 3, 1, 1, 1), false);
+        var next = new EloStandings.CategoryProgress("C7",
+                new EloStandings.Progress(0, 0, 0, 2, 6, 3), true);
         assertThat(row(afterFirst, 1).strongerCategories()).containsExactly(next, progress);
         var seeded = new PreviewEloReplay(40).replay(FIRST_DAY, NAMES, List.of(initial, opponents, distant));
         assertThat(row(seeded, 1).strongerCategories()).containsExactly(next, progress);
@@ -172,7 +173,7 @@ class PreviewEloReplayTest {
         var afterSecond = replay.replay(FIRST_DAY, NAMES, List.of(initial, opponents, distant, secondC5));
         assertThat(row(afterSecond, 1).category()).isEqualTo("C5");
         assertThat(row(afterSecond, 1).confirmed()).isTrue();
-        assertThat(row(afterSecond, 1).strongerCategories()).extracting(PreviewEloRanking.CategoryProgress::category)
+        assertThat(row(afterSecond, 1).strongerCategories()).extracting(EloStandings.CategoryProgress::category)
                 .containsExactly("C4");
     }
 
@@ -192,7 +193,7 @@ class PreviewEloReplayTest {
         return new PreviewEloReplay.Game(key, batch, ids, left, right, finalMatch);
     }
 
-    private PreviewEloRanking.Row row(PreviewEloRanking.Snapshot snapshot, long id) {
+    private EloStandings.Row row(EloStandings.Snapshot snapshot, long id) {
         return snapshot.rows().stream().filter(player -> player.id() == id).findFirst().orElseThrow();
     }
 }

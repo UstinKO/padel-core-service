@@ -1,16 +1,17 @@
 package com.padle.core.padelcoreservice.preview;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
-
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.elo.PreviewEloReplay;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -64,7 +65,7 @@ class PreviewEloCategoryTest {
         assertThat(first.rows().get(0).elo()).isEqualByComparingTo(BigDecimal.valueOf(expectedElo));
         var confirmed = replay.replay(day, names, List.of(event(category, 1, 3), event(category, 2, 3)));
         assertThat(confirmed.rows().get(0).confirmed()).isTrue();
-        assertThat(confirmed.rows().get(0).strongerCategories()).extracting(PreviewEloRanking.CategoryProgress::category)
+        assertThat(confirmed.rows().get(0).strongerCategories()).extracting(EloStandings.CategoryProgress::category)
                 .containsExactly(category.equals("C3") ? new String[]{} : new String[]{"C3"});
     }
 }

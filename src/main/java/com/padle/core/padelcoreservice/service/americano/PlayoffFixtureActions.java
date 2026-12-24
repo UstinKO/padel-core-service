@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.preview.PlayoffFixtureScenarios;
 import com.padle.core.padelcoreservice.dto.americano.TeamPlayoffAddTeamRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -9,10 +10,16 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("preview")
 @RequiredArgsConstructor
-public class PlayoffFixtureActions {
+public class PlayoffFixtureActions implements PlayoffFixtureScenarios.Playoff {
     private final TeamPlayoffService playoff;
 
-    public long addTeam(long eventId, TeamPlayoffAddTeamRequest request) {
+    public long addTeam(long eventId, long firstPlayer, long secondPlayer) {
+        var request = new TeamPlayoffAddTeamRequest();
+        request.setPlayer1Id(firstPlayer);
+        request.setPlayer2Id(secondPlayer);
+        request.setRegistrationSource("ADMIN_MANUAL");
+        request.setHasPaid(true);
+        request.setAttended(true);
         return playoff.addTeam(eventId, request).getId();
     }
 

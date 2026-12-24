@@ -6,7 +6,7 @@ import com.padle.core.application.registration.ManualPaymentCommands;
 import com.padle.core.application.registration.PairRegistrations;
 import com.padle.core.application.registration.Payments;
 import com.padle.core.application.tournament.TournamentCardStore;
-import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
+import com.padle.core.application.receipts.ReceiptRegistrations;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,29 +1,30 @@
 package com.padle.core.padelcoreservice.controller.api;
 
 import com.padle.core.application.identity.PlayerAccountRules;
-
 import com.padle.core.web.admin.AdminTelegramController;
 import com.padle.core.web.admin.TelegramInvitationsController;
-
 import com.padle.core.web.admin.GuestProfileClaimController;
-
 import com.padle.core.padelcoreservice.dto.AccountFieldError;
 import com.padle.core.application.community.AsadoException;
-import com.padle.core.web.community.AsadoAdminController;
-import com.padle.core.web.community.AsadoController;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.controller.TelegramConnectController;
 import com.padle.core.application.identity.ClaimPhoneInUseException;
 import com.padle.core.padelcoreservice.security.AccountResponses;
+import com.padle.core.web.community.AsadoAdminController;
+import com.padle.core.web.community.AsadoController;
 import com.padle.core.web.player.OrganizerParticipationController;
-import com.padle.core.web.player.PlayingSideController;
 import com.padle.core.web.player.PlayerEventOverviewController;
 import com.padle.core.web.player.PlayerEventsController;
-import com.padle.core.web.player.PlayerProfileController;
 import com.padle.core.web.player.PlayerParticipationController;
+import com.padle.core.web.player.PlayerProfileController;
+import com.padle.core.web.player.PlayingSideController;
+import com.padle.core.web.telegram.PlayerTelegramController;
 import com.padle.core.web.telegram.TelegramCampaignController;
+import com.padle.core.web.telegram.TelegramConnectController;
 import com.padle.core.web.telegram.TelegramMessagePreviewController;
+import com.padle.core.web.telegram.TelegramOnboardingController;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -34,8 +35,6 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
-import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {AccountController.class, PlayerProfileController.class, PublicAccountConfigController.class, GuestProfileClaimController.class, OrganizerParticipationController.class, PlayerParticipationController.class,

@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.service.marketing;
 
+import com.padle.core.application.marketing.QrLandingPolicy;
+import com.padle.core.application.marketing.QrStatsService;
+import com.padle.core.web.marketing.QrLandingInterceptor;
 import jakarta.servlet.DispatcherType;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;

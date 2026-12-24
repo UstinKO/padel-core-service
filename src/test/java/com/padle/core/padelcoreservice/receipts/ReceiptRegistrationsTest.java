@@ -1,16 +1,18 @@
 package com.padle.core.padelcoreservice.receipts;
 
+import com.padle.core.application.identity.AccountOperationRejected;
 import com.padle.core.application.receipts.ReceiptData.Registration;
+import com.padle.core.application.receipts.ReceiptRegistrations;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -35,10 +37,10 @@ class ReceiptRegistrationsTest {
         var row = row(42, 10, 2, RegistrationStatus.CONFIRMED, TournamentStatus.FINALIZADO);
         when(storage.registration(100)).thenReturn(Optional.of(row));
         assertThat(scope.require(100, 42, 2)).isEqualTo(row);
-        assertThatThrownBy(() -> scope.require(100, 43, 2)).isInstanceOf(AccountException.class);
-        assertThatThrownBy(() -> scope.require(100, 42, 1)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> scope.require(100, 43, 2)).isInstanceOf(AccountOperationRejected.class);
+        assertThatThrownBy(() -> scope.require(100, 42, 1)).isInstanceOf(AccountOperationRejected.class);
         when(storage.registration(100)).thenReturn(Optional.of(row(42, 11, 2, RegistrationStatus.CONFIRMED, TournamentStatus.FINALIZADO)));
-        assertThatThrownBy(() -> scope.require(100, 42, 2)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> scope.require(100, 42, 2)).isInstanceOf(AccountOperationRejected.class);
     }
 
     @Test void choicesExcludeCancelledDraftAndOutsidePilot() {
@@ -56,7 +58,7 @@ class ReceiptRegistrationsTest {
         var good = row(42, 10, 2, RegistrationStatus.CONFIRMED, TournamentStatus.FINALIZADO);
         when(storage.lockRegistration(10, 100)).thenReturn(Optional.of(good));
         assertThat(scope.lock(10, 100, 42, 2)).isEqualTo(good);
-        assertThatThrownBy(() -> scope.lock(10, 100, 42, 1)).isInstanceOf(AccountException.class);
+        assertThatThrownBy(() -> scope.lock(10, 100, 42, 1)).isInstanceOf(AccountOperationRejected.class);
     }
 
     @Test void closedWindowBlocksNewUploadsButAllowsReview() {
@@ -67,9 +69,9 @@ class ReceiptRegistrationsTest {
         when(storage.lockRegistration(10, 100)).thenReturn(Optional.of(expired));
         assertThat(scope.choices(42)).isEmpty();
         assertThatThrownBy(() -> scope.requireUpload(100, 42, 2))
-                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+                .isInstanceOf(AccountOperationRejected.class).hasMessage("RECEIPT_WINDOW_CLOSED");
         assertThatThrownBy(() -> scope.lockUpload(10, 100, 42, 2))
-                .isInstanceOf(AccountException.class).hasMessage("RECEIPT_WINDOW_CLOSED");
+                .isInstanceOf(AccountOperationRejected.class).hasMessage("RECEIPT_WINDOW_CLOSED");
         assertThat(scope.require(100, 42, 2)).isEqualTo(expired);
         assertThat(scope.lock(10, 100, 42, 2)).isEqualTo(expired);
     }

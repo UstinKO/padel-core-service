@@ -9,9 +9,13 @@ import com.padle.core.application.telegram.TelegramParticipationData.Registratio
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramStore;
+import com.padle.core.application.identity.OwnerAccount;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.TelegramManagementAccess;
+import com.padle.core.web.telegram.TelegramCampaignWebMapper;
+import org.springframework.http.HttpStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,14 +27,16 @@ import static org.mockito.Mockito.*;
 class TelegramParticipationPilotTest {
     private final TelegramParticipationData data = mock(TelegramParticipationData.class);
     private final ParticipationRequestStore requests = mock(ParticipationRequestStore.class);
-    private final TournamentAccessService access = mock(TournamentAccessService.class);
+    private final TelegramManagementAccess access = mock(TelegramManagementAccess.class);
     private final TelegramParticipationCoordinator service = new TelegramParticipationCoordinator(data, requests, access,
-            mock(PlayerTelegramStore.class), new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelTestBot", true, 24, 3,
-                    null, null, false, "fixture-token", true, 42L, 10L)));
+            mock(PlayerTelegramConnections.class), mock(PlayerTelegramDeliveryStore.class), new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelTestBot", true, 24, 3,
+                    null, null, false, "fixture-token", true, 42L, 10L)), mock(TelegramCampaignWebMapper.class));
 
     @Test void manualAndAutomaticRequestsCannotTouchAnotherEvent() {
         assertThat(service.prepare(11L)).isEmpty();
-        var owner = Owner.builder().id(1L).build();
+        var owner = mock(OwnerAccount.class);
+        when(access.rejected(TelegramManagementAccess.Failure.CONFLICT, "TELEGRAM_UNAVAILABLE"))
+                .thenReturn(new AccountException(HttpStatus.CONFLICT, "TELEGRAM_UNAVAILABLE"));
         assertThatThrownBy(() -> service.request(11L, owner)).isInstanceOf(AccountException.class);
         verify(access).assertCanManageTournament(owner, 11L);
         verifyNoInteractions(data, requests);

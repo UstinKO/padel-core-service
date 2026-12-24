@@ -1,25 +1,31 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.persistence.registration.ParticipationRequestRepository;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramLinks;
+import com.padle.core.application.telegram.PlayerTelegramScheduler;
+import com.padle.core.application.telegram.TelegramPlayerAdapter;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.application.tournament.Nivel;
 import com.padle.core.persistence.identity.PlayerRepository;
-import tools.jackson.databind.ObjectMapper;
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
+import java.time.OffsetDateTime;
+import java.util.Locale;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.OffsetDateTime;
-import java.util.UUID;
-import java.util.Locale;
+import tools.jackson.databind.ObjectMapper;
+
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -37,7 +43,8 @@ class PlayerTelegramPilotIntegrationTest {
     @Autowired PlayerProfiles profiles;
     @Autowired ParticipationRequestRepository requests;
     @Autowired PlayerTelegramLinks links;
-    @Autowired PlayerTelegramStore store;
+    @Autowired PlayerTelegramAccess telegramAccess;
+    @Autowired PlayerTelegramConnections store;
     @Autowired PlayerTelegramScheduler scheduler;
     @Autowired ObjectMapper json;
     @Autowired MockMvc mvc;
@@ -61,7 +68,7 @@ class PlayerTelegramPilotIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"preference\":\"WHATSAPP\"}"))
                 .andExpect(status().isConflict());
         store.token(outsider.getId(), "old-fixture-token", OffsetDateTime.now().plusMinutes(10), "en");
-        assertThat(store.bind("old-fixture-token", 123L, 123L)).isEmpty();
+        assertThat(store.bind("old-fixture-token", 123L, 123L, telegramAccess::allowsPlayer)).isEmpty();
         assertThat(store.connection(outsider.getId())).isEmpty();
         var link = links.issue(TelegramPlayerAdapter.from(profiles.findById(tester.getId()).orElseThrow()), Locale.forLanguageTag("ru"));
         String token = link.url().substring(link.url().indexOf("start=") + 6);

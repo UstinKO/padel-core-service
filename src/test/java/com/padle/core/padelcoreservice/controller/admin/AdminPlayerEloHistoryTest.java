@@ -1,21 +1,19 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
-import com.padle.core.web.admin.AdminPlayerController;
-
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.registration.TournamentRegistrations;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.padelcoreservice.preview.PreviewEloRanking;
-import com.padle.core.padelcoreservice.rating.PilotEloRanking;
-import com.padle.core.application.registration.TournamentRegistrations;
-import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.PlayerDirectoryService;
+import com.padle.core.padelcoreservice.service.PlayerService;
 import com.padle.core.padelcoreservice.service.TournamentService;
+import com.padle.core.web.admin.AdminPlayerController;
+import com.padle.core.web.rating.PilotEloRanking;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.MessageSource;
 import org.springframework.ui.ExtendedModelMap;
-
-import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -29,7 +27,7 @@ class AdminPlayerEloHistoryTest {
         var registrations = mock(TournamentRegistrations.class);
         var rating = mock(PilotEloRanking.class);
         var player = PlayerResponseDto.builder().id(461L).email("player@example.com").build();
-        var row = mock(PreviewEloRanking.Row.class);
+        var row = mock(EloStandings.Row.class);
         when(directory.obtenerJugadorPorId(461L)).thenReturn(player);
         when(tournaments.getActiveRegistrationsByPlayer(461L)).thenReturn(List.of());
         when(rating.playerRow(461L)).thenReturn(Optional.of(row));

@@ -1,62 +1,66 @@
 package com.padle.core.padelcoreservice.receipts;
 
-import com.padle.core.application.tournament.GenderFormat;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.support.OwnerFixtures;
-import com.padle.core.padelcoreservice.exception.AccountException;
-import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.identity.AccountOperationRejected;
+import com.padle.core.application.receipts.ReceiptData.*;
+import com.padle.core.application.receipts.ReceiptIntake;
+import com.padle.core.application.receipts.ReceiptStorage;
+import com.padle.core.application.receipts.ReceiptStore;
+import com.padle.core.application.registration.ManualPaymentCommands.Confirmation;
 import com.padle.core.application.registration.PaymentMethod;
 import com.padle.core.application.registration.PaymentStatus;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.application.receipts.ReceiptData.*;
-import com.padle.core.application.receipts.ReceiptStorage;
-import com.padle.core.application.registration.ManualPaymentCommands.Confirmation;
+import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
+import com.padle.core.padelcoreservice.exception.AccountException;
+import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.PaymentRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.clubs.ClubRepository;
-import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.context.transaction.TestTransaction;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramReceipts;
-import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.ZonedDateTime;
-import java.time.ZoneId;
-import java.time.LocalTime;
-import java.util.List;
-import java.util.UUID;
+
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -99,11 +103,11 @@ class ReceiptIntegrationTest {
         assertThat(botReceipts.confirmationButtons(outsider.getTournament().getId(), outsider.getPlayer().getId(),
                 outsider.getPlayer().getLocale())).isEmpty();
         assertThatThrownBy(() -> intake.receive(11901, outsider.getPlayer().getId(), 34567, "fixture-file"))
-                .isInstanceOf(AccountException.class);
+                .isInstanceOf(AccountOperationRejected.class);
         var upload = intake.receive(11902, allowed.getPlayer().getId(), 34567, "fixture-file");
         when(receiptProperties.pilotTournamentId()).thenReturn(outsider.getTournament().getId());
         assertThatThrownBy(() -> intake.attach(upload.id(), allowed.getPlayer().getId(), 34567,
-                allowed.getId(), allowed.getCancellationVersion(), FILE)).isInstanceOf(AccountException.class);
+                allowed.getId(), allowed.getCancellationVersion(), FILE)).isInstanceOf(AccountOperationRejected.class);
         assertThat(store.list(allowed.getTournament().getId())).isEmpty();
         when(receiptProperties.pilotTournamentId()).thenReturn(allowed.getTournament().getId());
         var receipt = intake.attach(upload.id(), allowed.getPlayer().getId(), 34567,
@@ -153,7 +157,7 @@ class ReceiptIntegrationTest {
         event.setFechaInicio(start.minusDays(2).toLocalDate());
         events.saveAndFlush(event);
         assertThatThrownBy(() -> intake.receive(11916, row.getPlayer().getId(), 34567, "another-file"))
-                .isInstanceOf(AccountException.class);
+                .isInstanceOf(AccountOperationRejected.class);
         assertThat(reviews.file(owner, event.getId(), received.id()).content()).isEqualTo(FILE.content());
         var accepted = reviews.accept(owner, event.getId(), received.id(),
                 new Confirmation(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER));
@@ -326,7 +330,7 @@ class ReceiptIntegrationTest {
         var owner = owner(); var row = row(owner); var foreign = row(owner);
         var upload = intake.receive(11007,row.getPlayer().getId(),34567,"fixture-file");
         assertThatThrownBy(() -> intake.attach(upload.id(),foreign.getPlayer().getId(),34567,
-                row.getId(),row.getCancellationVersion(),FILE)).isInstanceOf(AccountException.class);
+                row.getId(),row.getCancellationVersion(),FILE)).isInstanceOf(AccountOperationRejected.class);
         assertThat(store.list(row.getTournament().getId())).isEmpty();
     }
 

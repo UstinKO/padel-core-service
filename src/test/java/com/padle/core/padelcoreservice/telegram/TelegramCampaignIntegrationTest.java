@@ -1,45 +1,51 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.integrations.telegram.TelegramCampaignWorker;
-import com.padle.core.application.telegram.PlayerTelegramApi;
-import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.identity.AccountOperationRejected;
 import com.padle.core.application.receipts.ReceiptData;
+import com.padle.core.application.receipts.ReceiptIntake;
+import com.padle.core.application.receipts.ReceiptRegistrations;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
+import com.padle.core.application.telegram.PlayerTelegramLinks;
+import com.padle.core.application.telegram.PlayerTelegramScheduler;
 import com.padle.core.application.telegram.TelegramCampaignStore;
 import com.padle.core.application.telegram.TelegramCampaignStore.Dispatch;
-import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.tournament.GenderFormat;
+import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.integrations.telegram.TelegramCampaignWorker;
 import com.padle.core.padelcoreservice.config.*;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.padelcoreservice.receipts.ReceiptProperties;
+import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.registration.ParticipationRequestRepository;
+import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.Tournament;
 import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.clubs.Club;
-import com.padle.core.padelcoreservice.model.enums.*;
-import com.padle.core.application.registration.RegistrationStatus;
-import com.padle.core.application.tournament.Modalidad;
-import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.application.tournament.TournamentType;
-import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.clubs.ClubRepository;
 import com.padle.core.web.telegram.CampaignModels.*;
 import com.padle.core.web.telegram.TelegramAudienceModels.*;
-import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import com.padle.core.padelcoreservice.receipts.ReceiptProperties;
-import com.padle.core.padelcoreservice.receipts.ReceiptRegistrations;
-import com.padle.core.padelcoreservice.receipts.ReceiptIntake;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,6 +56,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
+
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
@@ -74,7 +81,8 @@ class TelegramCampaignIntegrationTest {
     @Autowired TelegramCampaignTranslationService translationService;
     @Autowired TelegramCampaignStore store;
     @Autowired TelegramCampaignWorker worker;
-    @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramAccess telegramAccess;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired PlayerTelegramDeliveryStore deliveries;
     @Autowired PlayerRepository players;
     @Autowired OwnerFixtures owners;
@@ -193,11 +201,11 @@ class TelegramCampaignIntegrationTest {
         assertThat(campaigns.prepare(other, prepare(null, Set.of(), Set.of())).canTest()).isFalse();
         assertThatThrownBy(() -> campaigns.test(other, draft.campaignId(), new Action(UUID.randomUUID(), true)))
                 .isInstanceOf(AccessDeniedException.class);
-        connections.preference(self.getId(), TelegramModels.ContactPreference.WHATSAPP);
+        connections.preference(self.getId(), Preference.WHATSAPP);
         assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
         assertThatThrownBy(() -> campaigns.test(admin, draft.campaignId(), new Action(UUID.randomUUID(), true)))
                 .isInstanceOf(AccountException.class);
-        connections.preference(self.getId(), TelegramModels.ContactPreference.TELEGRAM); link(self);
+        connections.preference(self.getId(), Preference.TELEGRAM); link(self);
         when(flags.enabled()).thenReturn(false);
         assertThat(campaigns.prepare(admin, selection).canTest()).isFalse();
         assertThatThrownBy(() -> campaigns.test(admin, draft.campaignId(), new Action(UUID.randomUUID(), true)))
@@ -323,7 +331,7 @@ class TelegramCampaignIntegrationTest {
     @Test void whatsappAndPilotChangesInvalidateQueuedRecipientsAndGlobalPilotCannotSend() {
         var owner=owner(OwnerRole.ORGANIZER);var event=event(owner);var a=player();row(event,a);link(a);
         var first=campaigns.prepare(owner,prepare(event.getId(),Set.of(Group.ALL),Set.of()));campaigns.confirm(owner,first.campaignId());
-        connections.preference(a.getId(),TelegramModels.ContactPreference.WHATSAPP);worker.tick();
+        connections.preference(a.getId(),Preference.WHATSAPP);worker.tick();
         assertThat(store.rows(first.campaignId()).get(0).reason()).isEqualTo("WHATSAPP");
         var b=player();row(event,b);link(b);
         var second=campaigns.prepare(owner,prepare(event.getId(),Set.of(Group.ALL),Set.of()));campaigns.confirm(owner,second.campaignId());
@@ -389,7 +397,7 @@ class TelegramCampaignIntegrationTest {
                 .extracting(ReceiptData.Registration::id).containsExactly(allowed.getId());
         assertThat(receiptChoices.choices(other.getPlayer().getId())).isEmpty();
         assertThatThrownBy(() -> receiptIntake.receive(9_000_000 + other.getId(), other.getPlayer().getId(),
-                chat(other.getPlayer()), "fixture-file")).isInstanceOf(AccountException.class);
+                chat(other.getPlayer()), "fixture-file")).isInstanceOf(AccountOperationRejected.class);
         var upload = receiptIntake.receive(9_000_000 + allowed.getId(), allowed.getPlayer().getId(),
                 chat(allowed.getPlayer()), "fixture-file");
         var file = new ReceiptData.File("application/pdf", "%PDF-1.7\nsynthetic receipt".getBytes(StandardCharsets.US_ASCII));
@@ -527,6 +535,6 @@ class TelegramCampaignIntegrationTest {
     private long chat(PlayerPadel player) { return 8_100_000_000L+player.getId(); }
     private void link(PlayerPadel player) {
         String hash=UUID.randomUUID().toString();connections.token(player.getId(),hash,OffsetDateTime.now().plusMinutes(10),"ru");
-        connections.bind(hash,chat(player),chat(player)).orElseThrow();
+        connections.bind(hash,chat(player),chat(player), telegramAccess::allowsPlayer).orElseThrow();
     }
 }

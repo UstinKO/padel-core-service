@@ -1,14 +1,16 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
 import com.padle.core.integrations.telegram.StoredPlayerTelegramDelivery;
-import com.padle.core.application.telegram.PlayerTelegramApi.Result;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
 import static org.mockito.Mockito.*;
 
 class PlayerTelegramDeliveryTest {

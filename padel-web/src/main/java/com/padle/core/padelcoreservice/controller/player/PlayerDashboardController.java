@@ -1,11 +1,11 @@
 package com.padle.core.padelcoreservice.controller.player;
 
+import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.dto.PartnerRegistrationDto;
 import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.application.registration.TournamentRegistrationException;
-import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.web.player.PlayerPairRegistration;
 import com.padle.core.web.player.PlayerTournaments;
@@ -18,7 +18,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
-
+import com.padle.core.web.rating.EloPlayerPage;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -26,7 +26,7 @@ import java.util.Optional;
 @Controller
 @RequiredArgsConstructor
 @Slf4j
-public class PlayerDashboardController {
+public class PlayerDashboardController implements EloPlayerPage {
 
     private final MessageSource messageSource;
     private final PlayerTournaments tournamentService;
