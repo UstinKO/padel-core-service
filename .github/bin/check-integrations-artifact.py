@@ -16,6 +16,9 @@ PORT = 'com/padle/core/application/notification/EmailDelivery'
 TELEGRAM_PORTS = {
     'HttpPlayerTelegramApi': 'PlayerTelegramApi',
     'HttpPlayerTelegramFiles': 'PlayerTelegramFileDownload',
+    'PlayerTelegramFiles': 'PlayerTelegramFileDownload',
+    'PlayerTelegramConfirmation': 'PlayerTelegramDelivery',
+    'PlayerTelegramReceipts': 'PlayerTelegramBotActions$Receipts',
     'HttpLegacyTelegramTransport': 'LegacyTelegramTransport',
     'TelegramCampaignWorker': 'TelegramCampaignStore',
     'StoredPlayerTelegramDelivery': 'PlayerTelegramDelivery',
@@ -30,6 +33,12 @@ REQUIRED = {
     PREFIX + 'telegram/TelegramScheduledJobs.class',
     *(PREFIX + f'telegram/{adapter}.class' for adapter in TELEGRAM_PORTS),
 }
+REQUIRED.update(PREFIX + 'scheduling/' + name + '.class' for name in (
+    'TournamentReminderJobs', 'TelegramReminderJobs', 'AttributionExpiryJobs'))
+REQUIRED.update(PREFIX + 'telegram/' + name + '.class' for name in (
+    'HttpCampaignTranslation', 'TelegramBotPoller', 'TelegramService', 'TelegramReminderScheduler',
+    'PlayerTelegramPollAlerts', 'TelegramLogAppender', 'StructuredAlert', 'PlayerTelegramMenu', 'PlayerTelegramBookings',
+    'PlayerTelegramBookingTracking', 'TelegramReceiptButtons'))
 FORBIDDEN = ('com/padle/core/padelcoreservice/', 'com/padle/core/persistence/',
              'com/padle/core/web/', 'com/padle/core/contract/', 'jakarta/persistence/',
              'org/springframework/data/', 'org/springframework/jdbc/', 'java/sql/', 'javax/sql/')
@@ -65,12 +74,12 @@ def check(jar):
         if duplicates(bootstrap_entries):
             raise ValueError('В bootstrap остались классы или ресурсы адаптера рассылки')
 
-        for consumer in ('service/EmailService', 'rating/feedback/EloPilotFeedbackService'):
-            path = bootstrap + 'com/padle/core/padelcoreservice/' + consumer + '.class'
-            references = type_references(boot.read(path))
-            if PORT not in references or any(reference.startswith(
-                    ('jakarta/mail/', 'org/springframework/mail/', 'org/thymeleaf/')) for reference in references):
-                raise ValueError(f'Клиент {consumer} должен использовать нейтральный порт доставки')
+        email_client = bootstrap + 'com/padle/core/padelcoreservice/service/EmailService.class'
+        check_email_client(boot.read(email_client), email_client)
+        application = next(entry for entry in libraries if entry.startswith('BOOT-INF/lib/padel-application-'))
+        with zipfile.ZipFile(io.BytesIO(boot.read(application))) as module:
+            feedback = 'com/padle/core/application/elo/EloPilotFeedbackService.class'
+            check_email_client(module.read(feedback), feedback)
 
         for library in (entry for entry in libraries
                         if entry.startswith('BOOT-INF/lib/padel-') and entry != owned[0]):
@@ -100,6 +109,13 @@ def check(jar):
             if PORT not in type_references(adapter):
                 raise ValueError('SMTP-адаптер не использует прикладной порт доставки')
             check_meta_delivery(bootstrap_entries, module)
+
+
+def check_email_client(code, path):
+    references = type_references(code)
+    if PORT not in references or any(reference.startswith(
+            ('jakarta/mail/', 'org/springframework/mail/', 'org/thymeleaf/')) for reference in references):
+        raise ValueError(f'Клиент {path} должен использовать нейтральный порт доставки')
 
 
 def check_meta_delivery(bootstrap_entries, module):

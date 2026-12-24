@@ -1,28 +1,13 @@
 package com.padle.core.padelcoreservice.config.spa;
 
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.application.elo.EloPilotSnapshot;
+import com.padle.core.application.elo.EloStandings;
 import com.padle.core.padelcoreservice.preview.PilotEloRefresh;
-import com.padle.core.padelcoreservice.preview.PreviewEloRanking;
-import com.padle.core.padelcoreservice.rating.EloPilotAccess;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
-import com.padle.core.padelcoreservice.rating.EloPilotSnapshot;
-import com.padle.core.padelcoreservice.rating.PilotEloRanking;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.context.support.StaticMessageSource;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.HttpRequestHandler;
-import org.springframework.web.util.ServletRequestPathUtils;
-import tools.jackson.databind.json.JsonMapper;
-
+import com.padle.core.padelcoreservice.security.AuthenticatedPlayerIdentityAdapter;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.web.rating.EloPilotAccess;
+import com.padle.core.web.rating.PilotEloRanking;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +16,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.support.StaticMessageSource;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.HttpRequestHandler;
+import org.springframework.web.util.ServletRequestPathUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,14 +48,14 @@ class PilotDashboardRoutingTest {
 
     private SpaForwardHandlerMapping mapping(boolean enabled) throws Exception {
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        var row = new PreviewEloRanking.Row(226L, "Selected", "C7", true, BigDecimal.valueOf(1540),
+        var row = new EloStandings.Row(226L, "Selected", "C7", true, BigDecimal.valueOf(1540),
                 1, 1, 1, null, List.of(), null, List.of());
-        var snapshot = new EloPilotSnapshot(new PreviewEloRanking.Snapshot(LocalDate.of(2026, 11, 13),
+        var snapshot = new EloPilotSnapshot(new EloStandings.Snapshot(LocalDate.of(2026, 11, 13),
                 List.of(row)), 40, Map.of(327L, 226L));
         var path = directory.resolve("snapshot.json");
         Files.writeString(path, mapper.writeValueAsString(snapshot));
         var properties = new EloPilotProperties(enabled, Set.of(226L), path);
-        var access = new EloPilotAccess(properties);
+        var access = new EloPilotAccess(properties, new AuthenticatedPlayerIdentityAdapter());
         var beans = new DefaultListableBeanFactory();
         if (enabled) {
             beans.registerSingleton("pilot", new PilotEloRanking(mapper, properties, access, Optional.of(refresh)));

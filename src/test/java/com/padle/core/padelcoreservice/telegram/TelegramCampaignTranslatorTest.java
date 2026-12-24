@@ -1,12 +1,13 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.padelcoreservice.config.TelegramTranslationProperties;
+import com.padle.core.integrations.telegram.HttpCampaignTranslation;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
@@ -16,7 +17,7 @@ class TelegramCampaignTranslatorTest {
     private final ObjectMapper json = new ObjectMapper();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
     private final TelegramCampaignTranslator translator = new TelegramCampaignTranslator(
-            new TelegramTranslationProperties(true, "qa-key", "gpt-6.1-terra"), http, json);
+            new HttpCampaignTranslation(true, "qa-key", "gpt-6.1-terra", http, json));
 
     @Test void sendsOnlySourceAndKeepsOriginalRussianAndSpanishExactly() {
         for (String language : new String[]{"ru", "es"}) {
@@ -33,7 +34,7 @@ class TelegramCampaignTranslatorTest {
         }
     }
     @Test void unavailableProviderDoesNotMakeRequest() {
-        var disabled = new TelegramCampaignTranslator(new TelegramTranslationProperties(false, "", "gpt-6.1-terra"), http, json);
+        var disabled = new TelegramCampaignTranslator(new HttpCampaignTranslation(false, "", "gpt-6.1-terra", http, json));
         assertThatThrownBy(() -> disabled.translate("Hola")).isInstanceOf(AccountException.class)
                 .hasMessage("TELEGRAM_TRANSLATION_UNAVAILABLE");
         server.verify();

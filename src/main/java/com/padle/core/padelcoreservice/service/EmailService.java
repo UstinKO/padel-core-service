@@ -1,29 +1,29 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.notification.EmailDelivery;
+import com.padle.core.application.notification.ReminderMail;
 import com.padle.core.application.registration.PairReplacementNotices;
-import com.padle.core.padelcoreservice.util.TournamentLevelText;
-
+import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.integrations.telegram.TelegramReminderScheduler;
 import com.padle.core.padelcoreservice.annotation.MetricTag;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.annotation.TrackErrors;
 import com.padle.core.padelcoreservice.metrics.EmailMetricsService;
-import com.padle.core.application.tournament.TournamentType;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.stereotype.Service;
-import org.springframework.context.MessageSource;
-
+import com.padle.core.padelcoreservice.util.TournamentLevelText;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.MessageSource;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class EmailService {
+public class EmailService implements ReminderMail {
 
     private final EmailDelivery delivery;
     private final EmailMetricsService emailMetricsService;  // ← ДОБАВЛЕНО

@@ -1,0 +1,408 @@
+package com.padle.core.integrations.telegram;
+
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
+import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.PlayerEventOverview.Action;
+import com.padle.core.application.registration.PlayerEventOverview.Entry;
+import com.padle.core.application.registration.PlayerEventOverview.Mode;
+import com.padle.core.application.registration.PlayerEventOverview.ParticipationAction;
+import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.PlayerTelegramApi.Button;
+import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
+import com.padle.core.application.telegram.PlayerTelegramBotActions;
+import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramEventPayments;
+import com.padle.core.application.telegram.PlayerTelegramTariffs;
+import com.padle.core.application.telegram.TelegramLocale;
+import com.padle.core.application.telegram.TelegramMenuActions;
+import com.padle.core.application.telegram.TelegramPlayer;
+import com.padle.core.application.telegram.TelegramPlayerAdapter;
+import com.padle.core.application.telegram.TelegramText;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongPredicate;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static com.padle.core.application.telegram.TelegramMenuActions.canDecline;
+import static com.padle.core.application.telegram.TelegramMenuActions.participationOpen;
+
+public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
+    private static final int PAGE_SIZE = 5;
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'xxx");
+    private final TelegramMenuActions actions;
+    private final PlayerProfiles players;
+    private final PlayerTelegramAccess access;
+    private final TelegramReceiptButtons receipts;
+    private final TelegramText messages;
+    private final PlayerTelegramDelivery delivery;
+    private final PlayerTelegramApi api;
+    private final BooleanSupplier enabled;
+    private final LongPredicate allowed;
+    private final Supplier<Optional<String>> organizerContact;
+    private final PlayerTelegramBookings bookings;
+    private final PlayerTelegramTariffs tariffs;
+    private final PlayerTelegramEventPayments eventPayments;
+    private final String baseUrl;
+    private final Predicate<RuntimeException> expectedFailure;
+
+    public PlayerTelegramMenu(TelegramMenuActions actions, PlayerProfiles players, PlayerTelegramAccess access,
+            TelegramReceiptButtons receipts, TelegramText messages, PlayerTelegramDelivery delivery,
+            PlayerTelegramApi api, BooleanSupplier enabled, LongPredicate allowed,
+            Supplier<Optional<String>> organizerContact, PlayerTelegramBookings bookings,
+            PlayerTelegramTariffs tariffs, PlayerTelegramEventPayments eventPayments, String baseUrl,
+            Predicate<RuntimeException> expectedFailure) {
+        this.actions = actions;
+        this.players = players;
+        this.access = access;
+        this.receipts = receipts;
+        this.messages = messages;
+        this.delivery = delivery;
+        this.api = api;
+        this.enabled = enabled;
+        this.allowed = allowed;
+        this.organizerContact = organizerContact;
+        this.bookings = bookings;
+        this.tariffs = tariffs;
+        this.eventPayments = eventPayments;
+        this.baseUrl = baseUrl;
+        this.expectedFailure = expectedFailure;
+    }
+
+    public boolean home(String key, long userId) {
+        return player(userId).map(player -> {
+            send(key, userId, messages.text(bookings.available(player.id()) ? "booking.welcome" : "menu.welcome",
+                            player.locale(), player.name()),
+                    homeButtons(player));
+            return true;
+        }).orElse(false);
+    }
+
+    public boolean contact(String key, long userId, String languageCode) {
+        if (!enabled.getAsBoolean() || userId <= 0) return false;
+        var actor = player(userId);
+        var locale = actor.map(TelegramPlayer::locale)
+                .orElseGet(() -> TelegramLocale.forLanguage(languageCode));
+        var url = organizerContact.get();
+        String message = url.isPresent() ? "menu.contactIntro" : "menu.contactUnavailable";
+        var navigation = actor.stream().flatMap(player -> back(locale).stream());
+        var buttons = Stream.concat(contactButtons(locale, url), navigation).toList();
+        send(key, userId, messages.text(message, locale), buttons);
+        return true;
+    }
+
+    public boolean list(String key, long userId) {
+        return player(userId).map(player -> {
+            list(key, player, userId, 0);
+            return true;
+        }).orElse(false);
+    }
+
+    public boolean callback(Callback callback) {
+        if (bookings.callback(callback)) return true;
+        String data = Objects.requireNonNullElse(callback.data(), "");
+        if (!enabled.getAsBoolean() || !data.startsWith("m:")) {
+            return false;
+        }
+        var actor = player(callback.from().id());
+        var locale = actor.map(TelegramPlayer::locale)
+                .orElseGet(() -> TelegramLocale.forLanguage(callback.from().languageCode()));
+        api.acknowledge(callback.id(), "");
+        String key = "menu:" + callback.id();
+        if (actor.isEmpty()) {
+            send(key, callback.from().id(), messages.text("menu.connect", locale), List.of(List.of(
+                    Button.link(messages.text("menu.connectButton", locale), baseUrl + "/telegram/join"))));
+            return true;
+        }
+        try {
+            handle(key, callback, actor.orElseThrow(), data.split(":", -1));
+        } catch (RuntimeException exception) {
+            if (!(exception instanceof IllegalArgumentException) && !expectedFailure.test(exception)) throw exception;
+            send(key + ":unavailable", callback.from().id(), messages.text("menu.unavailable", locale),
+                    back(locale));
+        }
+        return true;
+    }
+
+    private void handle(String key, Callback callback, TelegramPlayer player, String[] parts) {
+        if (parts.length == 2 && parts[1].equals("home")) {
+            home(key, callback.from().id());
+        } else if (parts.length == 3 && parts[1].equals("events")) {
+            list(key, player, callback.from().id(), Integer.parseInt(parts[2]));
+        } else if (parts.length == 2 && parts[1].equals("receipts")) {
+            String message = actions.receiptChoices(player.id()).isEmpty()
+                    ? "receipt.unavailable" : "receipt.help";
+            send(key, callback.from().id(), messages.text(message, player.locale()), back(player.locale()));
+        } else if (parts.length == 6) {
+            action(key, callback, player, parts);
+        } else {
+            throw unavailable();
+        }
+    }
+
+    private void action(String key, Callback callback, TelegramPlayer player, String[] parts) {
+        String session = actions.menuSession(callback.from().id()).orElseThrow(PlayerTelegramMenu::unavailable);
+        if (!session.equals(parts[5])) {
+            throw unavailable();
+        }
+        long registrationId = Long.parseLong(parts[2], 36);
+        long version = Long.parseLong(parts[3], 36);
+        long start = Long.parseLong(parts[4], 36);
+        var entry = entries(player).stream().filter(row -> row.registrationId() == registrationId)
+                .filter(row -> row.version() == version && row.event().startsAt().toEpochSecond() == start)
+                .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
+        switch (parts[1]) {
+            case "v" -> card(key, player, callback.from().id(), entry, session);
+            case "p" -> payment(key, player, callback.from().id(), entry, session);
+            case "c" -> confirm(key, callback, player, entry);
+            case "d" -> declinePrompt(key, callback.from().id(), player, entry, session);
+            case "n" -> decline(key, callback, player, entry);
+            case "w" -> withdrawalPrompt(key, callback.from().id(), player, entry, session);
+            case "x" -> withdraw(key, callback, player, entry);
+            default -> throw unavailable();
+        }
+    }
+
+    private List<Entry> entries(TelegramPlayer player) {
+        var overview = actions.overview(player.id());
+        var receiptIds = actions.receiptChoices(player.id()).stream()
+                .map(row -> row.id()).collect(Collectors.toSet());
+        var recent = overview.history().stream()
+                .filter(row -> row.registrationStatus() != RegistrationStatus.CANCELLED)
+                .filter(row -> receiptIds.contains(row.registrationId()));
+        return Stream.concat(overview.upcoming().stream(), recent)
+                .filter(row -> access.allowsEvent(row.event().id()))
+                .sorted(Comparator.comparing(row -> row.event().startsAt())).toList();
+    }
+
+    private void list(String key, TelegramPlayer player, long userId, int page) {
+        var rows = entries(player);
+        var locale = player.locale();
+        if (rows.isEmpty()) {
+            var navigation = Stream.concat(bookings.homeButtons(player.id(), locale).stream(), back(locale).stream()).toList();
+            send(key, userId, messages.text(bookings.available(player.id()) ? "booking.emptyOwn" : "menu.empty", locale), navigation);
+            return;
+        }
+        int pages = (rows.size() + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (page < 0 || page >= pages) {
+            throw unavailable();
+        }
+        String session = actions.menuSession(userId).orElseThrow(PlayerTelegramMenu::unavailable);
+        var choices = rows.stream().skip((long) page * PAGE_SIZE).limit(PAGE_SIZE)
+                .map(row -> List.of(Button.action(label(row, locale), data("v", row, session))));
+        var navigation = IntStream.rangeClosed(Math.max(0, page - 1), Math.min(pages - 1, page + 1))
+                .filter(index -> index != page).mapToObj(index -> Button.action(
+                        messages.text(index < page ? "menu.previous" : "menu.next", locale), "m:events:" + index)).toList();
+        var buttons = Stream.concat(choices, Stream.of(navigation, back(locale).get(0)))
+                .filter(row -> !row.isEmpty()).toList();
+        send(key, userId, messages.text("menu.eventsTitle", locale, page + 1, pages), buttons);
+    }
+
+    private String label(Entry entry, Locale locale) {
+        String name = messages.eventName(entry.event().name(), locale);
+        return entry.event().startsAt().format(DateTimeFormatter.ofPattern("dd/MM")) + " · "
+                + name.substring(0, Math.min(name.length(), 48));
+    }
+
+    private void card(String key, TelegramPlayer player, long userId, Entry entry, String session) {
+        var locale = player.locale();
+        String text = messages.text("menu.card", locale, messages.eventName(entry.event().name(), locale),
+                entry.event().startsAt().format(DATE), Objects.requireNonNullElse(entry.event().clubName(), "—"),
+                messages.text("menu.registration." + entry.registrationStatus(), locale),
+                messages.text("menu.participation." + entry.participationStatus(), locale));
+        text += tariffs.saved(entry.registrationId(), entry.version(), player.id(), locale)
+                .map(price -> "\n\n" + price).orElse("");
+        if (entry.mode() != Mode.INDIVIDUAL) {
+            String partner = entry.replacementNeeded() ? messages.text("menu.replacementNeeded", locale)
+                    : Objects.requireNonNullElse(entry.partnerName(), messages.text("menu.noPartner", locale));
+            text += "\n" + messages.text("menu.partner", locale, partner);
+            if (entry.mode() == Mode.PAIR && participationOpen(entry)) text += "\n\n" + messages.text("menu.pairHelp", locale);
+        }
+        if (entry.cancellationDeadlinePassed() && !canDecline(entry)
+                && !entry.availableActions().contains(Action.WITHDRAW)
+                && !entry.availableActions().contains(Action.CANCEL_PAIR)) {
+            text += "\n\n" + messages.text("menu.cancellationClosed", locale);
+        }
+        if (!participationOpen(entry)) text += "\n\n" + messages.text("menu.receiptAfterStart", locale);
+        send(key, userId, text, cardButtons(player, entry, session));
+    }
+
+    private void payment(String key, TelegramPlayer player, long userId, Entry entry, String session) {
+        var locale = player.locale();
+        var view = eventPayments.view(entry, player.id(), locale).orElseThrow(PlayerTelegramMenu::unavailable);
+        var reference = new RegistrationRef(entry.registrationId(), entry.version(), player.id(), entry.event().id());
+        var upload = view.upload() ? receipts.buttons(reference, player.id(), locale) : List.<List<Button>>of();
+        var navigation = List.of(List.of(Button.action(messages.text("menu.payment.back", locale), data("v", entry, session))),
+                List.of(Button.action(messages.text("menu.events", locale), "m:events:0")));
+        var buttons = Stream.of(upload.stream(), contactButtons(locale), navigation.stream()).flatMap(stream -> stream).toList();
+        String text = view.text() + (upload.isEmpty() ? "" : "\n\n" + messages.text("booking.payment.receiptHelp", locale));
+        send(key, userId, text, buttons);
+    }
+
+    private boolean hasPartner(TelegramPlayer player, Entry entry) {
+        return entry.mode() == Mode.PAIR && actions.hasActivePartner(entry.event().id(), player.id());
+    }
+
+    private List<List<Button>> cardButtons(TelegramPlayer player, Entry entry, String session) {
+        var locale = player.locale();
+        boolean partner = hasPartner(player, entry);
+        var confirm = entry.participation().stream().filter(row -> participationOpen(entry) && !row.delegated())
+                .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM))
+                .map(row -> List.of(Button.action(messages.text("confirm", locale), data("c", entry, session))));
+        var decline = canDecline(entry) ? Stream.of(List.of(partner
+                ? Button.action(messages.text("menu.decline", locale), data("d", entry, session))
+                : Button.link(messages.text("menu.declineSite", locale), accountUrl()))) : Stream.<List<Button>>empty();
+        boolean canWithdraw = participationOpen(entry) && entry.availableActions().contains(Action.WITHDRAW) && !canDecline(entry)
+                && (entry.mode() != Mode.PAIR || partner);
+        var withdrawal = canWithdraw
+                ? Stream.of(List.of(Button.action(messages.text("menu.withdraw", locale), data("w", entry, session))))
+                : Stream.<List<Button>>empty();
+        var pair = participationOpen(entry) && entry.availableActions().contains(Action.CANCEL_PAIR)
+                ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        var upload = receipts.confirmationButtons(entry.event().id(), player.id(), locale);
+        var payment = eventPayments.view(entry, player.id(), locale).stream()
+                .map(view -> List.of(Button.action(messages.text("menu.payment.button", locale), data("p", entry, session))));
+        return Stream.of(confirm, decline, withdrawal, replacementButtons(player, entry, partner), pair, payment, upload.stream(),
+                        contactButtons(locale),
+                        Stream.of(List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + entry.event().id())),
+                                List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))))
+                .flatMap(stream -> stream).toList();
+    }
+
+    private Stream<List<Button>> replacementButtons(TelegramPlayer player, Entry entry, boolean partner) {
+        var locale = player.locale();
+        if (entry.mode() == Mode.INDIVIDUAL || !participationOpen(entry)) return Stream.empty();
+        var self = partner && entry.availableActions().contains(Action.CANCEL_PAIR)
+                ? Stream.of(List.of(Button.link(messages.text("menu.replaceSelf", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        var change = actions.canReplaceCurrentPartner(entry.event().id(), player.id())
+                ? Stream.of(List.of(Button.link(messages.text("menu.replacePartner", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        var add = !partner ? Stream.of(List.of(Button.link(messages.text("menu.addPartner", locale), accountUrl())))
+                : Stream.<List<Button>>empty();
+        return Stream.of(self, change, add).flatMap(stream -> stream);
+    }
+
+    private String accountUrl() {
+        return baseUrl + "/players/dashboard";
+    }
+
+    private void declinePrompt(String key, long userId, TelegramPlayer player, Entry entry, String session) {
+        if (!canDecline(entry) || !hasPartner(player, entry)) throw unavailable();
+        send(key, userId, messages.text(withdrawalPromptKey(entry), player.locale(),
+                messages.eventName(entry.event().name(), player.locale())), List.of(
+                List.of(Button.action(messages.text("menu.declineYes", player.locale()), data("n", entry, session))),
+                List.of(Button.action(messages.text("menu.keep", player.locale()), data("v", entry, session)))));
+    }
+
+    private void decline(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        var request = entry.participation().stream().filter(row -> !row.delegated())
+                .filter(row -> row.availableActions().contains(ParticipationAction.DECLINE))
+                .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
+        actions.decline(request.requestId(), player.id(), entry.event().startsAt().toEpochSecond());
+        withdrawn(key, callback, player, entry);
+    }
+
+    private String withdrawalPromptKey(Entry entry) {
+        if (entry.mode() != Mode.PAIR) return "menu.withdrawPrompt";
+        return entry.registrationStatus() == RegistrationStatus.WAITLIST
+                ? "menu.withdrawReservePrompt" : "menu.withdrawPairPrompt";
+    }
+
+    private void confirm(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        var request = entry.participation().stream().filter(row -> !row.delegated())
+                .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM)
+                        || row.status() == ParticipationStatus.CONFIRMED)
+                .findFirst().orElseThrow(PlayerTelegramMenu::unavailable);
+        var review = actions.confirm(request.requestId(), player.id(), entry.event().startsAt().toEpochSecond());
+        if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
+            throw unavailable();
+        }
+        send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
+                callback.from().id(), messages.text("confirmationMessage", player.locale(),
+                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
+    }
+
+    private void withdrawalPrompt(String key, long userId, TelegramPlayer player, Entry entry, String session) {
+        if (!entry.availableActions().contains(Action.WITHDRAW)
+                || entry.mode() == Mode.PAIR && !hasPartner(player, entry)) {
+            throw unavailable();
+        }
+        var locale = player.locale();
+        String prompt = withdrawalPromptKey(entry);
+        send(key, userId, messages.text(prompt, locale, messages.eventName(entry.event().name(), locale)), List.of(
+                List.of(Button.action(messages.text("menu.withdrawYes", locale), data("x", entry, session))),
+                List.of(Button.action(messages.text("menu.keep", locale), data("v", entry, session)))));
+    }
+
+    private void withdraw(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        actions.withdraw(player.id(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond());
+        withdrawn(key, callback, player, entry);
+    }
+
+    private void withdrawn(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        send("menu-withdrawn:" + player.id() + ":" + entry.registrationId() + ":" + entry.version(),
+                callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.locale(),
+                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+        api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
+    }
+
+    private List<List<Button>> homeButtons(TelegramPlayer player) {
+        var locale = player.locale();
+        var upload = actions.receiptChoices(player.id()).isEmpty() ? Stream.<List<Button>>empty()
+                : Stream.of(List.of(Button.action(messages.text("receipt.button", locale), "m:receipts")));
+        return Stream.of(bookings.homeButtons(player.id(), locale).stream(),
+                        Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
+                        upload, Stream.of(List.of(Button.link(messages.text("menu.account", locale), accountUrl()))),
+                        contactButtons(locale))
+                .flatMap(stream -> stream).toList();
+    }
+
+    private Stream<List<Button>> contactButtons(Locale locale) {
+        return contactButtons(locale, organizerContact.get());
+    }
+
+    private Stream<List<Button>> contactButtons(Locale locale, Optional<String> url) {
+        return url.stream().map(value -> List.of(Button.link(messages.text("menu.contact", locale), value)));
+    }
+
+    private List<List<Button>> back(Locale locale) {
+        return List.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"),
+                Button.action(messages.text("menu.home", locale), "m:home")));
+    }
+
+    private Optional<TelegramPlayer> player(long userId) {
+        return actions.linkedPlayer(userId).flatMap(players::findById)
+                .filter(Profile::activo).filter(player -> !player.isGuestAccount())
+                .filter(player -> access.allowsPlayer(player.id()) && allowed.test(player.id()))
+                .map(TelegramPlayerAdapter::from);
+    }
+
+    private static String data(String action, Entry entry, String session) {
+        return "m:" + action + ":" + Long.toString(entry.registrationId(), 36) + ":"
+                + Long.toString(entry.version(), 36) + ":" + Long.toString(entry.event().startsAt().toEpochSecond(), 36)
+                + ":" + session;
+    }
+
+    private void send(String key, long userId, String text, List<List<Button>> buttons) {
+        delivery.sendOnce(key, null, null, userId, text, buttons);
+    }
+
+    private static IllegalArgumentException unavailable() {
+        return new IllegalArgumentException("PLAYER_EVENT_ACTION_UNAVAILABLE");
+    }
+}

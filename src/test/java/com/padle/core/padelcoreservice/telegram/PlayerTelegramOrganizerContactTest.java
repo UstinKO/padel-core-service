@@ -2,27 +2,28 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
+import com.padle.core.application.telegram.PlayerTelegramOrganizerContact;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class PlayerTelegramOrganizerContactTest {
-    private final PlayerTelegramStore store = mock(PlayerTelegramStore.class);
+    private final PlayerTelegramConnections store = mock(PlayerTelegramConnections.class);
     private final PlayerProfiles players = mock(PlayerProfiles.class);
     private final PlayerTelegramProperties properties = new PlayerTelegramProperties(true, "FixtureBot", false,
             24, 3, 1L, 123L, false, "fixture", false, null, null);
-    private final PlayerTelegramOrganizerContact contact = new PlayerTelegramOrganizerContact(properties, store, players);
+    private final PlayerTelegramOrganizerContact contact = new PlayerTelegramOrganizerContact(properties::organizerChatId, store, players);
 
     private void organizer(String username, boolean active, String email) {
         var profile = new Profile(42L, "Fixture", "Organizer", email, null, username, null, "es",
                 false, null, active, true, null, null, null);
-        when(store.byUser(123L)).thenReturn(Optional.of(new TelegramModels.Connection(42L, 123L, 123L, true)));
+        when(store.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, true)));
         when(players.findById(42L)).thenReturn(Optional.of(profile));
     }
 
@@ -45,9 +46,9 @@ class PlayerTelegramOrganizerContactTest {
         organizer("fixture_organizer", true, "fixture@1padel.guest");
         assertThat(contact.url()).isEmpty();
         organizer("fixture_organizer", true, "fixture@example.test");
-        when(store.byUser(123L)).thenReturn(Optional.of(new TelegramModels.Connection(42L, 123L, -123L, true)));
+        when(store.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, -123L, true)));
         assertThat(contact.url()).isEmpty();
-        when(store.byUser(123L)).thenReturn(Optional.of(new TelegramModels.Connection(42L, 123L, 123L, false)));
+        when(store.byUser(123L)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42L, 123L, 123L, false)));
         assertThat(contact.url()).isEmpty();
     }
 }

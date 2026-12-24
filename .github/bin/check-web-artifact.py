@@ -223,8 +223,7 @@ ROUTES = {PACKAGE + path + '.class' for path in (
 )}
 MODELS = {PACKAGE + path + '.class' for path in (
     'discovery/PublicCatalogPage', 'discovery/PublicHomeResponse', 'discovery/PublicTournamentDto',
-    'marketing/QrRequestPolicy', 'marketing/QrStats', 'marketing/QrStats$Day',
-    'marketing/QrSummary', 'marketing/RebyQrActions',
+    'marketing/QrRequestPolicy',
     'consent/MarketingConsentRevocation',
     'community/AsadoPageAccess', 'community/AsadoPageAccess$Participant', 'community/AsadoPageAccess$Event',
     'community/CommunityAccess', 'community/AsadoMapper', 'community/AsadoMapperImpl',
@@ -456,6 +455,24 @@ MODELS.update(LEGACY + path + '.class' for path in (
     'security/PlayerSessionAuthentication',
     'security/oauth2/OAuth2PlayerPrincipal',
 ))
+
+RESOURCES.update({
+    'templates/test/tournaments.html', 'templates/telegram-connect.html', 'templates/telegram-join.html',
+    'templates/ranking.html', 'templates/fragments/elo-feedback.html', 'templates/fragments/elo-preview.html',
+    'templates/fragments/elo-unrated-mixed.html',
+    'static/css/ranking.css', 'static/css/elo-preview.css', 'static/css/telegram-connect.css',
+    'static/js/telegram-connect.js', 'static/js/telegram-join.js', 'static/js/elo-feedback.js',
+    'static/js/elo-preview.js', 'static/js/elo-preview-evolution.js', 'static/js/ranking.js',
+})
+ROUTES.update(PACKAGE + path + '.class' for path in (
+    'telegram/TelegramPipelineStatusController', 'telegram/TelegramConnectController', 'telegram/TelegramJoinController',
+    'telegram/TelegramOnboardingController', 'telegram/PlayerTelegramController', 'testtournament/TestTournamentController',
+    'testtournament/TelegramTestController', 'preview/PlayoffPilotController', 'preview/PreviewController',
+    'preview/PreviewEloHistoryController', 'rating/EloPilotFeedbackController', 'rating/RankingController',
+    'rating/PreviewEloRanking', 'rating/PilotEloRanking'))
+MODELS.add(PACKAGE + 'telegram/PersonalTelegramWebAdapter.class')
+LEGACY_CLASSES.add(LEGACY + 'telegram/TelegramCampaignTranslator.class')
+ROUTES.add(LEGACY + 'marketing/MarketingController.class')
 
 
 def check(jar):

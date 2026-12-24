@@ -1,15 +1,21 @@
 package com.padle.core.web.admin;
 
+import com.padle.core.application.elo.AdminPlayerRanking;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayingSide;
-
-import com.padle.core.padelcoreservice.dto.TournamentDto;
+import com.padle.core.application.registration.TournamentRegistrations;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.dto.PlayerResponseDto;
+import com.padle.core.padelcoreservice.dto.TournamentDto;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.padelcoreservice.model.Owner;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.application.registration.TournamentRegistrations;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -24,19 +30,12 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/admin/players")

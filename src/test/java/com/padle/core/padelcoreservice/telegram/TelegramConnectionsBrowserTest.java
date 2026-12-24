@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
-
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.identity.PlayingSide;
@@ -53,7 +54,7 @@ class TelegramConnectionsBrowserTest {
     @Autowired OwnerFixtures owners;
     @Autowired PasswordEncoder passwords;
     @Autowired PlatformTransactionManager transactions;
-    @Autowired PlayerTelegramStore connections;
+    @Autowired PlayerTelegramConnections connections;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @MockitoBean PlayerTelegramProperties properties;
@@ -62,7 +63,7 @@ class TelegramConnectionsBrowserTest {
 
     record Scenario(String language, int width, String email, String state) {}
     record Fixture(String baseUrl, String password, String adminEmail, List<Scenario> scenarios,
-                   ConnectionStatistics statistics) {}
+                   PlayerTelegramConnections.Statistics statistics) {}
 
     @Test void cabinetChoiceAndAdminStatisticsWorkWithoutSending() throws Exception {
         when(properties.enabled()).thenReturn(true);
@@ -91,9 +92,9 @@ class TelegramConnectionsBrowserTest {
                 tx.executeWithoutResult(status -> {
                     if (state.equals("CONNECTED")) {
                         long id=8_444_000_000L+player.getId();
-                        connections.preference(player.getId(),ContactPreference.TELEGRAM);
+                        connections.preference(player.getId(),Preference.TELEGRAM);
                         jdbc.update("INSERT INTO player_telegram_connections(player_id,user_id,chat_id,enabled) VALUES (?,?,?,true)",player.getId(),id,id);
-                    } else if (state.equals("WHATSAPP")) connections.preference(player.getId(),ContactPreference.WHATSAPP);
+                    } else if (state.equals("WHATSAPP")) connections.preference(player.getId(),Preference.WHATSAPP);
                     else if (state.equals("DECLINED")) connections.invitationDismissed(player.getId(),true);
                 });
                 scenarios.add(new Scenario(language,List.of(1440,390,320).get(index%3),player.getEmail(),state));

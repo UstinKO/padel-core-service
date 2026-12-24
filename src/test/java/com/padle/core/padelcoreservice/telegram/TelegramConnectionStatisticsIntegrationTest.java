@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
-
+import com.padle.core.application.telegram.PlayerTelegramConnections.Preference;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.registration.RegistrationStatus;
@@ -13,7 +14,6 @@ import java.sql.Timestamp;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
-import com.padle.core.padelcoreservice.telegram.TelegramModels.ContactPreference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class TelegramConnectionStatisticsIntegrationTest {
     @Autowired PlayerRepository players;
-    @Autowired PlayerTelegramStore store;
+    @Autowired PlayerTelegramConnections store;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired PlayerTelegramBookingStatistics bookings;
@@ -57,7 +57,7 @@ class TelegramConnectionStatisticsIntegrationTest {
         store.invitationDismissed(connected.getId(), true);
         store.invitationDismissed(declined.getId(), true);
         store.invitationDismissed(whatsapp.getId(), true);
-        store.preference(whatsapp.getId(), ContactPreference.WHATSAPP);
+        store.preference(whatsapp.getId(), Preference.WHATSAPP);
         connection(connected, true);
         connection(disabled, false);
         var result = store.connectionStatistics();
@@ -76,14 +76,14 @@ class TelegramConnectionStatisticsIntegrationTest {
         when(properties.enabled()).thenReturn(true);
         when(properties.pilotEnabled()).thenReturn(false);
         var player = player(false, true);
-        store.preference(player.getId(), ContactPreference.WHATSAPP);
+        store.preference(player.getId(), Preference.WHATSAPP);
         invitation(player, true);
         mvc.perform(get("/api/players/me/telegram").with(playerUser(player)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.invitationDismissed").value(true))
                 .andExpect(jsonPath("$.preference").value("WHATSAPP"));
         invitation(player, false);
         assertThat(store.invitationDismissed(player.getId())).isFalse();
-        store.preference(player.getId(), ContactPreference.TELEGRAM);
+        store.preference(player.getId(), Preference.TELEGRAM);
         connection(player, true);
         var saved = store.connection(player.getId());
         invitation(player, true);

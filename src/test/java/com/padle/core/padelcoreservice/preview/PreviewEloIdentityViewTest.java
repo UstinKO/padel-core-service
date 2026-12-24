@@ -1,14 +1,12 @@
 package com.padle.core.padelcoreservice.preview;
 
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.padelcoreservice.rating.EloPilotAccess;
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.elo.PreviewEloReplay;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.ui.ExtendedModelMap;
-import org.springframework.mock.web.MockHttpServletResponse;
-import tools.jackson.databind.json.JsonMapper;
-
+import com.padle.core.padelcoreservice.security.AuthenticatedPlayerIdentityAdapter;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.web.rating.EloPilotAccess;
+import com.padle.core.web.rating.PreviewEloRanking;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -16,14 +14,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import tools.jackson.databind.json.JsonMapper;
 
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class PreviewEloIdentityViewTest {
     @Test
@@ -40,7 +43,7 @@ class PreviewEloIdentityViewTest {
         var source = mock(PreviewEloHistory.class);
         when(source.calculate(date)).thenReturn(snapshot);
         when(source.aliases()).thenReturn(history.aliases());
-        var access = new EloPilotAccess(new EloPilotProperties(true, Set.of(1L), file));
+        var access = new EloPilotAccess(new EloPilotProperties(true, Set.of(1L), file), new AuthenticatedPlayerIdentityAdapter());
         var view = new PreviewEloRanking(mapper, file, Optional.of(source), access);
         var model = new ExtendedModelMap();
         var player = new PlayerPadel();
@@ -49,7 +52,7 @@ class PreviewEloIdentityViewTest {
                 new MockHttpServletResponse());
         var players = (Map<?, ?>) model.get("previewEloByPlayer");
         assertThat(players.get(8L)).isSameAs(players.get(1L)).isNotNull();
-        assertThat(((PreviewEloRanking.Snapshot) model.get("previewElo")).rows())
+        assertThat(((EloStandings.Snapshot) model.get("previewElo")).rows())
                 .hasSize(4).noneMatch(row -> row.id() == 8L);
 
         clearInvocations(source);

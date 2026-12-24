@@ -2,25 +2,24 @@ package com.padle.core.padelcoreservice.controller.player;
 
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.integrations.telegram.AlertSeverity;
+import com.padle.core.integrations.telegram.StructuredAlert;
 import com.padle.core.padelcoreservice.dto.TournamentRegistrationDto;
 import com.padle.core.padelcoreservice.exception.InvalidStateException;
 import com.padle.core.application.registration.PlayerLevelRequiredException;
 import com.padle.core.padelcoreservice.exception.ResourceNotFoundException;
 import com.padle.core.application.registration.TournamentRegistrationException;
-import com.padle.core.padelcoreservice.logging.AlertSeverity;
-import com.padle.core.padelcoreservice.logging.StructuredAlert;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.service.TournamentService;
 import com.padle.core.web.player.IndividualRegistrationEndpoint;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-
-import java.util.HashMap;
-import java.util.Map;
 
 @Component
 @RequiredArgsConstructor

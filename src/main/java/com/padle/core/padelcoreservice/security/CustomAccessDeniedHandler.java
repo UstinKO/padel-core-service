@@ -1,11 +1,14 @@
 package com.padle.core.padelcoreservice.security;
 
-import com.padle.core.padelcoreservice.logging.AlertSeverity;
-import com.padle.core.padelcoreservice.logging.StructuredAlert;
+import com.padle.core.integrations.telegram.AlertSeverity;
+import com.padle.core.integrations.telegram.StructuredAlert;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
+import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -13,10 +16,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.stereotype.Component;
-
-import java.io.IOException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Issue #278: до этого хендлера любой 403 (как из authorizeHttpRequests, так и из

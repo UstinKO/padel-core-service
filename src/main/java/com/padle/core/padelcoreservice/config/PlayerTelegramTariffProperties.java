@@ -1,17 +1,17 @@
 package com.padle.core.padelcoreservice.config;
 
+import com.padle.core.application.telegram.PlayerTelegramTariffs;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.Objects;
-import java.util.Set;
-
 @ConfigurationProperties("telegram.players.booking.tariffs")
 public record PlayerTelegramTariffProperties(@DefaultValue("false") boolean enabled,
                                              @DefaultValue("true") boolean pilotEnabled,
-                                             Long pilotPlayerId, Set<Long> familyEventIds) {
+                                             Long pilotPlayerId, Set<Long> familyEventIds) implements PlayerTelegramTariffs.Tariffs {
     public PlayerTelegramTariffProperties {
         familyEventIds = Set.copyOf(Objects.requireNonNullElse(familyEventIds, Set.of()));
     }

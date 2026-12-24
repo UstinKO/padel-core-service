@@ -1,23 +1,24 @@
 package com.padle.core.padelcoreservice.rating;
 
-import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.padelcoreservice.security.AuthenticatedPlayerIdentityAdapter;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.security.oauth2.OAuth2PlayerPrincipal;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.web.rating.EloPilotAccess;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EloPilotAccessTest {
-    private final EloPilotAccess access = new EloPilotAccess(new EloPilotProperties(true, Set.of(1L), null));
+    private final EloPilotAccess access = new EloPilotAccess(new EloPilotProperties(true, Set.of(1L), null), new AuthenticatedPlayerIdentityAdapter());
 
     static UsernamePasswordAuthenticationToken player(long id) {
         var player = new PlayerPadel();
@@ -66,9 +67,9 @@ class EloPilotAccessTest {
 
     @Test
     void disabledAndEmptyPilotsDoNotGrantAccess() {
-        assertThat(new EloPilotAccess(new EloPilotProperties(false, Set.of(1L), null))
+        assertThat(new EloPilotAccess(new EloPilotProperties(false, Set.of(1L), null), new AuthenticatedPlayerIdentityAdapter())
                 .allows(player(1), Map.of())).isFalse();
-        assertThat(new EloPilotAccess(new EloPilotProperties(true, Set.of(), null))
+        assertThat(new EloPilotAccess(new EloPilotProperties(true, Set.of(), null), new AuthenticatedPlayerIdentityAdapter())
                 .allows(player(1), Map.of())).isFalse();
         assertThatThrownBy(() -> new EloPilotProperties(true, Set.of(0L), null))
                 .isInstanceOf(IllegalArgumentException.class);

@@ -1,27 +1,29 @@
 package com.padle.core.padelcoreservice.preview;
 
 import com.padle.core.application.elo.EloMatchHistory;
+import com.padle.core.application.elo.EloPilotSnapshot;
+import com.padle.core.application.elo.EloRefreshSource;
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.elo.PreviewEloReplay;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
-import com.padle.core.padelcoreservice.rating.EloPilotSnapshot;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
 import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.math.BigDecimal;
-import java.io.ByteArrayInputStream;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -53,7 +55,7 @@ class PilotEloRefreshTest {
         var actual = replay.replay(day, filtered.names(), filtered.events());
         var expected = replay.replay(day, names, List.of(events.get(0), events.get(3)));
         assertThat(actual).isEqualTo(expected);
-        assertThat(actual.rows()).extracting(PreviewEloRanking.Row::id).containsExactlyInAnyOrder(1L, 2L, 3L, 4L);
+        assertThat(actual.rows()).extracting(EloStandings.Row::id).containsExactlyInAnyOrder(1L, 2L, 3L, 4L);
         assertThat(replay.replay(day, names, events).rows()).hasSize(8);
         assertThat(replay.replay(day, names, events).rows()).isNotEqualTo(actual.rows());
         var mixedHistory = PilotEloRefresh.mixedPairHistory(history, Set.of(196L, 197L, 45L));
@@ -87,14 +89,14 @@ class PilotEloRefreshTest {
         var rows = List.of(1L, 2L, 3L, 4L).stream().map(id -> {
             boolean winner = id <= 2;
             int rating = winner ? winnerRating : loserRating;
-            return new PreviewEloRanking.Row(id, names.get(id), category, false, BigDecimal.valueOf((double) rating),
+            return new EloStandings.Row(id, names.get(id), category, false, BigDecimal.valueOf((double) rating),
                     winner ? 1 : 3, 4, winner ? 1 : 3,
-                    eventLevel.equals("C5") ? new PreviewEloRanking.Progress(1, 1, winner ? 1 : 0, 1, 5, winner ? 2 : 3) : null, List.of(),
-                    new PreviewEloRanking.Achievements(1, 1, 0, 0),
-                    List.of(new PreviewEloRanking.TournamentElo(day, eventLevel, rating, winner ? 12 : -12,
+                    eventLevel.equals("C5") ? new EloStandings.Progress(1, 1, winner ? 1 : 0, 1, 5, winner ? 2 : 3) : null, List.of(),
+                    new EloStandings.Achievements(1, 1, 0, 0),
+                    List.of(new EloStandings.TournamentElo(day, eventLevel, rating, winner ? 12 : -12,
                             1, winner ? 1 : 0, "Legacy", "pair", null)));
         }).toList();
-        var frozen = new PreviewEloRanking.Snapshot(day, rows);
+        var frozen = new EloStandings.Snapshot(day, rows);
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(frozen, 40, Map.of())));
         byte[] original = Files.readAllBytes(snapshotPath);
         var properties = new EloPilotProperties(true, Set.of(1L), snapshotPath);
@@ -149,7 +151,7 @@ class PilotEloRefreshTest {
         assertThat(corrected.events().get(0).games()).containsExactly(played,
                 new PreviewEloReplay.Game("B-1297006686:N4:N5", 4, List.of(166L, 407L, 225L, 221L), 2, 6, false));
         assertThat(new PreviewEloReplay(40, true).replay(day, corrected.names(), corrected.events()).rows())
-                .extracting(PreviewEloRanking.Row::id).doesNotContain(461L).contains(166L, 407L, 225L, 221L);
+                .extracting(EloStandings.Row::id).doesNotContain(461L).contains(166L, 407L, 225L, 221L);
     }
 
     @ParameterizedTest

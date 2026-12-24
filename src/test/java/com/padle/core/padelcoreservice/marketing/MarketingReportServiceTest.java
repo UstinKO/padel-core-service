@@ -1,9 +1,9 @@
 package com.padle.core.padelcoreservice.marketing;
 
 import com.padle.core.application.marketing.MarketingPaymentsReader;
-import org.junit.jupiter.api.Test;
-
+import com.padle.core.application.marketing.MarketingReportService;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

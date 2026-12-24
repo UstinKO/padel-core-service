@@ -1,20 +1,24 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.telegram.LegacyTelegramPlayers;
 import com.padle.core.application.telegram.LegacyTelegramReminders;
+import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.PlayerTelegramPolling;
 import com.padle.core.integrations.telegram.HttpLegacyTelegramTransport;
-import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.integrations.telegram.TelegramBotPoller;
+import com.padle.core.integrations.telegram.TelegramReminderScheduler;
+import com.padle.core.integrations.telegram.TelegramService;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import com.padle.core.padelcoreservice.config.TelegramProperties;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramAccess;
-import com.padle.core.application.telegram.PlayerTelegramPolling;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
-import java.time.LocalTime;
-import java.util.List;
-import java.util.Optional;
+
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -32,7 +36,7 @@ class TelegramLegacyPilotTest {
         when(reminders.recipients(10L)).thenReturn(List.of(
                 new LegacyTelegramReminders.Recipient(42L, null, 123L),
                 new LegacyTelegramReminders.Recipient(99L, null, 999L)));
-        new TelegramReminderScheduler(telegram, access, reminders, mock(InternalClubReadPort.class))
+        new TelegramReminderScheduler(telegram, access, reminders, mock(InternalClubReadPort.class), () -> 0, "http://localhost")
                 .sendReminderByTournamentId(10L);
         verify(telegram).sendDm(eq(999L), anyString(), anyList());
         verify(telegram, never()).sendDm(eq(123L), anyString(), anyList());
@@ -82,7 +86,7 @@ class TelegramLegacyPilotTest {
                 .andExpect(jsonPath("$.parse_mode").value("HTML"))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         var transport = new HttpLegacyTelegramTransport(http, new RestTemplate());
-        new TelegramBotPoller(oldConfig, config, newPoller, access, players, transport).pollUpdates();
+        new TelegramBotPoller(oldConfig, config.enabled(), newPoller, access, players, transport).pollUpdates();
         server.verify();
         verify(newPoller).poll();
         verify(players).updateChat(99L, 999L);

@@ -1,21 +1,27 @@
 package com.padle.core.padelcoreservice.telegram;
 
-import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
 import com.padle.core.application.registration.CanchaBookingPricing.Price;
 import com.padle.core.application.registration.CanchaBookingStore;
 import com.padle.core.application.registration.CanchaBookingStore.Cycle;
-import com.padle.core.application.registration.Payments;
 import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.application.registration.Payments;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.telegram.PlayerTelegramPaymentInstructions;
+import com.padle.core.application.telegram.TelegramBooking.Outcome;
+import com.padle.core.application.telegram.TelegramBooking.PricedResult;
+import com.padle.core.application.telegram.TelegramBooking.Result;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.PublicTournamentCatalog.Event;
 import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.config.PlayerTelegramPaymentProperties;
 import com.padle.core.padelcoreservice.config.PlayerTelegramPaymentProperties.Rate;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramBookingService.Outcome;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramBookingService.PricedResult;
-import com.padle.core.padelcoreservice.telegram.PlayerTelegramBookingService.Result;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,13 +29,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.context.support.ResourceBundleMessageSource;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;

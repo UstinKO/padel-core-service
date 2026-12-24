@@ -1,56 +1,56 @@
 package com.padle.core.padelcoreservice.marketing;
 
-import com.padle.core.application.tournament.GenderFormat;
-import com.padle.core.application.tournament.Nivel;
-import com.padle.core.persistence.identity.PlayerPadel;
-import com.padle.core.persistence.identity.PlayerRepository;
-import com.padle.core.padelcoreservice.model.*;
-import com.padle.core.persistence.tournament.Tournament;
-import com.padle.core.persistence.tournament.TournamentRegistration;
-import com.padle.core.persistence.clubs.Club;
-import org.springframework.security.oauth2.core.user.OAuth2User;
-import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
-import static com.padle.core.padelcoreservice.support.PlayerFixtures.oauthPrincipal;
-import static org.mockito.Mockito.mock;
-import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.marketing.RegistrationAttributionJournal;
+import com.padle.core.application.marketing.RegistrationSourceReportService;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.Nivel;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
+import com.padle.core.padelcoreservice.model.*;
+import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.persistence.clubs.Club;
+import com.padle.core.persistence.clubs.ClubRepository;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import com.padle.core.persistence.tournament.Tournament;
+import com.padle.core.persistence.tournament.TournamentRegistration;
 import com.padle.core.persistence.tournament.TournamentRegistrationRepository;
 import com.padle.core.persistence.tournament.TournamentRepository;
-import com.padle.core.persistence.clubs.ClubRepository;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.ObjectMapper;
-
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.UUID;
 import java.util.Locale;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.oauthPrincipal;
+import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerAuthentication;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 @SpringBootTest(properties = {
         "app.analytics.meta.enabled=false",
@@ -67,7 +67,7 @@ class InternalAttributionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired MessageSource messages;
     @Autowired InternalAttributionService attribution;
-    @Autowired AttributionRegistrationJournal journal;
+    @Autowired RegistrationAttributionJournal journal;
     @Autowired RegistrationSourceReportService reports;
     @Autowired MarketingController controller;
     @Autowired JdbcTemplate jdbc;
@@ -223,7 +223,7 @@ class InternalAttributionIntegrationTest {
     void reportRejectsInvalidPeriodAndFilters() {
         var filter = new RegistrationSourceReportService.Filter(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 1, 2),
                 "last_non_direct", "", "", "", "", "", "", null, null, 0, 50);
-        assertThatThrownBy(() -> reports.report(filter)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reports.report(filter)).isInstanceOf(RegistrationSourceReportService.InvalidFilter.class);
     }
 
     @Test

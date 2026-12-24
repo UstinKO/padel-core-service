@@ -1,12 +1,14 @@
 package com.padle.core.padelcoreservice.preview;
 
-import org.junit.jupiter.api.Test;
-
+import com.padle.core.application.elo.EloRefreshSource;
+import com.padle.core.application.elo.EloStandings;
+import com.padle.core.application.elo.PreviewEloReplay;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,12 +30,12 @@ class EloRefreshSourceTest {
                 Map.of(5L, 1L)), cutoff, managed, Set.of("S-99"));
     }
 
-    private PreviewEloRanking.Snapshot calculate(EloRefreshSource source, PreviewEloReplay.Event... events) {
-        var merged = source.merge(new PreviewEloLiveEvents.LiveHistory(List.of(events), names));
+    private EloStandings.Snapshot calculate(EloRefreshSource source, PreviewEloReplay.Event... events) {
+        var merged = source.merge(new EloRefreshSource.LiveHistory(List.of(events), names));
         return replay.replay(cutoff, merged.names(), merged.events());
     }
 
-    private PreviewEloRanking.Row player(PreviewEloRanking.Snapshot snapshot) {
+    private EloStandings.Row player(EloStandings.Snapshot snapshot) {
         return snapshot.rows().stream().filter(row -> row.id() == 1).findFirst().orElseThrow();
     }
 
@@ -75,7 +77,7 @@ class EloRefreshSourceTest {
         var source = source(Set.of("S-1"));
         var nativeEvent = new PreviewEloReplay.Event("S-1", cutoff.plusDays(5), "C9",
                 List.of(new PreviewEloReplay.Game("pair:100", 1, List.of(5L, 2L, 3L, 4L), 6, 4, true)), Set.of());
-        var merged = source.merge(new PreviewEloLiveEvents.LiveHistory(List.of(nativeEvent), names));
+        var merged = source.merge(new EloRefreshSource.LiveHistory(List.of(nativeEvent), names));
         assertThat(merged.events()).hasSize(1);
         assertThat(merged.events().get(0).category()).isEqualTo("C5");
         assertThat(merged.events().get(0).day()).isEqualTo(cutoff);

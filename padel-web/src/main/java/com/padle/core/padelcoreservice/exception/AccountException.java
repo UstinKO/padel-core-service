@@ -1,9 +1,10 @@
 package com.padle.core.padelcoreservice.exception;
 
-import org.springframework.http.HttpStatus;
+import com.padle.core.application.identity.AccountOperationRejected;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 
-public class AccountException extends RuntimeException {
+public class AccountException extends AccountOperationRejected {
     private final HttpStatus status;
     private final List<String> fields;
 

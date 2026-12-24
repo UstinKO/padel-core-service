@@ -1,6 +1,6 @@
 package com.padle.core.padelcoreservice.config;
 
-import com.padle.core.padelcoreservice.service.marketing.QrLandingInterceptor;
+import com.padle.core.web.marketing.QrLandingInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
