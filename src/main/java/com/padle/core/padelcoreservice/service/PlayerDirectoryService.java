@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminPlayerDirectory;
+
 import com.padle.core.application.identity.PlayerDirectory;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.padelcoreservice.annotation.Timed;
@@ -17,7 +19,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PlayerDirectoryService {
+public class PlayerDirectoryService implements AdminPlayerDirectory {
 
     private final PlayerDirectory directory;
     private final PlayerProfiles profiles;

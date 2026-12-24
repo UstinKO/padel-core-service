@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminMatches;
+
 import com.padle.core.application.conduct.bracket.ClassicBracketCommands;
 import com.padle.core.application.conduct.bracket.ClassicMatchData;
 import com.padle.core.application.conduct.bracket.ClassicMatches;
@@ -19,7 +21,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class MatchService {
+public class MatchService implements AdminMatches {
 
     private final ClassicMatches matches;
     private final MatchMapper matchMapper;

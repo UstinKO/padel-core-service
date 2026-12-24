@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminBookingSettings;
+
 import com.padle.core.application.registration.CanchaBookingPricing;
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
 import com.padle.core.application.registration.CanchaBookingPricing.Configuration;
@@ -35,7 +37,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class CanchaBookingSettingsService {
+public class CanchaBookingSettingsService implements AdminBookingSettings {
     private static final Set<String> CODES = Set.of(CanchaBookingPricing.THREE_HOURS, CanchaBookingPricing.FIVE_HOURS);
     private static final Set<Channel> CHANNELS = Set.of(Channel.TELEGRAM, Channel.WEB);
     private final CanchaBookingStore store;

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service.americano;
 
+import com.padle.core.application.admin.AdminAmericanoState;
+
 import com.padle.core.application.conduct.americano.AmericanoConduct;
 import com.padle.core.application.conduct.americano.AmericanoRoundCommands;
 import com.padle.core.application.conduct.americano.AmericanoConduct.MatchState;
@@ -62,7 +64,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class AmericanoService {
+public class AmericanoService implements AdminAmericanoState {
 
     private final RegistrationCancellationService cancellations;
     private final TournamentCardStore tournaments;

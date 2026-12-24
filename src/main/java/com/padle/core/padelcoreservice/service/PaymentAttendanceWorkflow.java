@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminPaymentAttendance;
+
 import com.padle.core.application.conduct.americano.AmericanoPlayerStatus;
 import com.padle.core.application.conduct.playoff.TeamPlayoffWrites;
 import com.padle.core.application.registration.PairRegistration;
@@ -32,7 +34,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PaymentAttendanceWorkflow {
+public class PaymentAttendanceWorkflow implements AdminPaymentAttendance {
     private static final Set<RegistrationStatus> MAIN = Set.of(RegistrationStatus.CONFIRMED,
             RegistrationStatus.PARTNER_INVITED, RegistrationStatus.PAIR_REGISTERED);
 
@@ -43,9 +45,9 @@ public class PaymentAttendanceWorkflow {
     private final TeamPlayoffWrites roster;
 
     public record Candidate(long registrationId, boolean partnerRow, UUID bookingId,
-                            String playerName) implements Serializable { }
+                            String playerName) implements Serializable, AdminPaymentAttendance.Candidate { }
 
-    public record Arrival(long registrationId, boolean partnerRow, UUID bookingId, boolean arrived) { }
+
 
     private record Row(long registrationId, boolean partnerRow) {
         static Row of(PaymentManagementViewDto row) {

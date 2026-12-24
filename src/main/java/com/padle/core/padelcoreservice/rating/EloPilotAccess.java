@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.rating;
 
+import com.padle.core.web.admin.RatingFeedbackHeaders;
+
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,7 +17,7 @@ import java.util.Optional;
 @Component
 @RequiredArgsConstructor
 @EnableConfigurationProperties(EloPilotProperties.class)
-public class EloPilotAccess {
+public class EloPilotAccess implements RatingFeedbackHeaders {
     private final EloPilotProperties properties;
 
     @Value("${app.rating.pilot.all-players:false}")

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.admin;
 
+import com.padle.core.web.admin.AdminController;
+
 import com.padle.core.application.tournament.EventFormat;
 
 import com.padle.core.padelcoreservice.dto.TournamentDto;

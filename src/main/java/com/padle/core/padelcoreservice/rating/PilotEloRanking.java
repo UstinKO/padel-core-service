@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.rating;
 
+import com.padle.core.web.admin.AdminPlayerRanking;
+
 import com.padle.core.padelcoreservice.controller.player.PerfilController;
 import com.padle.core.padelcoreservice.controller.player.PlayerDashboardController;
 import com.padle.core.padelcoreservice.controller.view.RankingController;
@@ -30,7 +32,7 @@ import java.util.function.Supplier;
 @ControllerAdvice(assignableTypes = {RankingController.class, PlayerDashboardController.class, IndividualRegistrationController.class, PlayerDashboardViewController.class, PerfilController.class, PlayerProfileViewController.class})
 @Profile("!preview")
 @ConditionalOnProperty(name = "app.rating.pilot.enabled", havingValue = "true")
-public class PilotEloRanking implements EloPilotAudience {
+public class PilotEloRanking implements EloPilotAudience, AdminPlayerRanking {
     @Value("${app.rating.pilot.all-players:false}")
     private boolean allPlayers;
     private final EloPilotAccess access;

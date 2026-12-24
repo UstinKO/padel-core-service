@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminTournaments;
+
 import com.padle.core.application.registration.CanchaBookingPricing.Channel;
 import com.padle.core.application.registration.CanchaBookingPricing.Quote;
 import com.padle.core.application.testtournament.TestPlayerRegistrationCleanup;
@@ -78,7 +80,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class TournamentService implements TestPlayerRegistrationCleanup {
+public class TournamentService implements TestPlayerRegistrationCleanup, AdminTournaments {
 
     private final RegistrationCancellationService cancellations;
     private final TournamentRepository tournamentRepository;

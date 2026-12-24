@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.marketing;
 
+import com.padle.core.web.admin.RegistrationSourceReports;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import com.padle.core.application.marketing.SourceReportReader;
@@ -21,15 +23,13 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class RegistrationSourceReportService {
+public class RegistrationSourceReportService implements RegistrationSourceReports {
     private static final ZoneId ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
     private final SourceReportReader reader;
     private final MessageSource messages;
     private final SourceReportMapper mapper;
 
-    public record Filter(LocalDate from, LocalDate to, String model, String source, String placement,
-                         String medium, String campaign, String content, String term,
-                         Long tournamentId, Long clubId, int page, int pageSize) { }
+
 
     public RegistrationSourceReport report(Filter filter) {
         LocalDate today = LocalDate.now(ZONE);

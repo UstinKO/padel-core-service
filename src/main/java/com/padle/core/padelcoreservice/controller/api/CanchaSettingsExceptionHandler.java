@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.web.admin.CanchaBookingSettingsController;
+
 import com.padle.core.padelcoreservice.exception.CanchaSettingsException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;

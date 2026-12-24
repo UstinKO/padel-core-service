@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminOrganizations;
+
 import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.padelcoreservice.annotation.Timed;
@@ -21,7 +23,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class OrganizerOrganizationService {
+public class OrganizerOrganizationService implements AdminOrganizations {
     private final OwnerAccounts owners;
     private final AdminCalendarMapper mapper;
 

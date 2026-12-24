@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.preview;
 
+import com.padle.core.web.admin.AdminPlayerRanking;
+
 import com.padle.core.padelcoreservice.controller.player.PlayerDashboardController;
 import com.padle.core.padelcoreservice.controller.player.PerfilController;
 import com.padle.core.padelcoreservice.controller.view.RankingController;
@@ -37,15 +39,15 @@ public class PreviewEloRanking implements EloPilotAudience {
 
     public record CategoryProgress(String category, Progress progress, boolean eligibleFromOneEvent) { }
 
-    public record Achievements(int tournaments, int matches, int titles, int secondPlaces) { }
+    public record Achievements(int tournaments, int matches, int titles, int secondPlaces) implements AdminPlayerRanking.Achievements { }
 
     public record TournamentElo(LocalDate day, String category, double elo, double change, int matches, int wins,
-                                String title, String format, String resultsUrl) { }
+                                String title, String format, String resultsUrl) implements AdminPlayerRanking.TournamentResult { }
 
     public record Row(long id, String name, String category, boolean confirmed, BigDecimal elo,
                       int categoryPlace, int categorySize, Integer overallPlace, Progress progress,
                       List<CategoryProgress> strongerCategories, Achievements achievements,
-                      List<TournamentElo> tournamentHistory) {
+                      List<TournamentElo> tournamentHistory) implements AdminPlayerRanking.RankingRow {
         public Row {
             strongerCategories = strongerCategories == null ? List.of() : List.copyOf(strongerCategories);
             tournamentHistory = tournamentHistory == null ? List.of() : List.copyOf(tournamentHistory);

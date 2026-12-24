@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminPlayerAudit;
+
 import com.padle.core.padelcoreservice.annotation.Counted;
 import com.padle.core.padelcoreservice.annotation.Timed;
 import com.padle.core.padelcoreservice.dto.DuplicateGroupDto;
@@ -32,7 +34,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PlayerDuplicatesAuditService {
+public class PlayerDuplicatesAuditService implements AdminPlayerAudit {
 
     private final PlayerDuplicateAuditSource source;
     private final PlayerSummaryMapper playerSummaryMapper;

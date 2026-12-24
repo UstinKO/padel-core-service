@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.web.admin.PlayoffOpponentController;
+
 import com.padle.core.web.live.PublicLiveController;
 import com.padle.core.web.live.PublicLiveException;
 import com.padle.core.web.live.TelevisionController;

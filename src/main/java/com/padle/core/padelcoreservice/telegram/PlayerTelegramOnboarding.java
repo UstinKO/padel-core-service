@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.web.admin.TelegramInvitations;
+
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
@@ -19,7 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class PlayerTelegramOnboarding {
+public class PlayerTelegramOnboarding implements TelegramInvitations {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final PlayerTelegramLinks links;
     private final PlayerTelegramStore connections;
@@ -32,7 +34,7 @@ public class PlayerTelegramOnboarding {
     private final String baseUrl;
 
     public record Review(String state, String playerName, String botUrl) {}
-    public record Invitation(boolean available, String url) {}
+
 
     public PlayerTelegramOnboarding(PlayerTelegramLinks links, PlayerTelegramStore connections,
             PlayerTelegramOnboardingStore requests, PlayerTelegramDelivery delivery,

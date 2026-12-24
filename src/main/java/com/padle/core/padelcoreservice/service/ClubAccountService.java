@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminClubAccounts;
+
 import com.padle.core.application.identity.OwnerAccount;
 import com.padle.core.application.identity.OwnerAccounts;
 import com.padle.core.application.clubs.ClubAdminReadPort;
@@ -20,7 +22,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ClubAccountService {
+public class ClubAccountService implements AdminClubAccounts {
     private final OwnerAccounts owners;
     private final ClubAdminReadPort clubReads;
     private final ClubDtoMapper mapper;

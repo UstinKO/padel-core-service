@@ -1,0 +1,11 @@
+package com.padle.core.web.admin;
+
+import com.padle.core.padelcoreservice.model.Owner;
+
+public interface AdminTournamentAccess {
+    void assertCanManageTournament(Owner owner, Long tournamentId);
+
+    boolean canManage(Owner owner, Long tournamentOwnerId, Long tournamentClubId);
+
+    void assertCanManageKing(Owner owner, Long kingId);
+}

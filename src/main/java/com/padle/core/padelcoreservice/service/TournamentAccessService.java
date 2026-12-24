@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.AdminTournamentAccess;
+
 import com.padle.core.application.conduct.bracket.BracketMatchLookup;
 import com.padle.core.application.tournament.TournamentAccessContext;
 import com.padle.core.application.tournament.TournamentAccessLookup;
@@ -16,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class TournamentAccessService {
+public class TournamentAccessService implements AdminTournamentAccess {
 
     private static final String ACCESS_DENIED_MESSAGE = "No tienes permiso para gestionar este torneo";
 

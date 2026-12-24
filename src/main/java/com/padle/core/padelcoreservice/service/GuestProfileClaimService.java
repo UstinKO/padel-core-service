@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.web.admin.GuestProfileActions;
+
 import com.padle.core.application.identity.GuestProfileClaims;
 import com.padle.core.application.identity.GuestProfileClaims.Claim;
 import com.padle.core.application.identity.GuestProfileClaims.ContactChoice;
@@ -36,7 +38,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class GuestProfileClaimService {
+public class GuestProfileClaimService implements GuestProfileActions {
     private final PlayerProfiles players;
     private final PlayerContacts contacts;
     private final ProfileMergePlayers mergePlayers;

@@ -1,5 +1,10 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.web.admin.AdminTelegramController;
+import com.padle.core.web.admin.TelegramInvitationsController;
+
+import com.padle.core.web.admin.GuestProfileClaimController;
+
 import com.padle.core.padelcoreservice.dto.AccountFieldError;
 import com.padle.core.application.community.AsadoException;
 import com.padle.core.web.community.AsadoAdminController;
@@ -32,8 +37,8 @@ import java.util.Locale;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {AccountController.class, PlayerProfileController.class, PublicAccountConfigController.class, GuestProfileClaimController.class, OrganizerParticipationController.class, PlayerParticipationController.class,
-        PlayerEventsController.class, PlayerEventOverviewController.class, AsadoController.class, AsadoAdminController.class, PlayingSideController.class, PlayerTelegramController.class, TelegramMessagePreviewController.class,
-        TelegramCampaignController.class, TelegramOnboardingController.class, TelegramConnectController.class})
+        PlayerEventsController.class, PlayerEventOverviewController.class, AsadoController.class, AsadoAdminController.class, PlayingSideController.class, PlayerTelegramController.class, AdminTelegramController.class, TelegramMessagePreviewController.class,
+        TelegramCampaignController.class, TelegramOnboardingController.class, TelegramInvitationsController.class, TelegramConnectController.class})
 @RequiredArgsConstructor
 public class AccountExceptionHandler {
     private final AccountResponses responses;
