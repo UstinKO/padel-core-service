@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.controller;
 
+import com.padle.core.application.admin.RatingHistoryExport;
 import com.padle.core.padelcoreservice.preview.PilotEloRefresh;
 import com.padle.core.web.admin.RatingHistoryExportController;
 import org.junit.jupiter.api.Test;
@@ -67,5 +68,33 @@ class RatingHistoryExportIntegrationTest {
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(response.getBody()).isNull();
         assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+    }
+    @Test
+    void historicalImportRequiresSuperAdminAndCsrf() throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "event.json", "application/json", "{}".getBytes());
+        var upload = "/admin/import/rating-history";
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(upload).file(file)
+                .with(user("other@example.test").roles("ADMIN"))
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(redirectedUrl("/error/403"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(upload).file(file)
+                .with(user("admin@example.test").roles("SUPER_ADMIN")))
+                .andExpect(redirectedUrl("/error/403"));
+        org.mockito.Mockito.when(refresh.importHistoricalEvent(org.mockito.ArgumentMatchers.any(byte[].class),
+                org.mockito.ArgumentMatchers.eq(false), org.mockito.ArgumentMatchers.eq("admin@example.test")))
+                .thenReturn(new RatingHistoryExport.ImportResult(false, 80, null, null));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(upload).file(file)
+                .with(user("admin@example.test").roles("SUPER_ADMIN"))
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.matches").value(80));
+    }
+    @Autowired com.padle.core.application.elo.EloMatchHistory history;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void storesImportedEventInDatabase() {
+        history.lockImports();
+        history.saveImportedEvent("test-import", "{\"event\":1}", "test-admin");
+        assertThat(history.importedEvents()).contains("{\"event\":1}");
     }
 }

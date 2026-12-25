@@ -4,6 +4,7 @@ import com.padle.core.application.elo.EloMatchHistory;
 import com.padle.core.application.elo.EloPilotResults;
 import com.padle.core.application.elo.EloPilotSnapshot;
 import com.padle.core.application.elo.EloRefreshSource;
+import com.padle.core.application.elo.PreviewEloReplay.Event;
 import com.padle.core.padelcoreservice.rating.EloPilotProperties;
 import com.padle.core.padelcoreservice.service.KingOfCourtService;
 import com.padle.core.padelcoreservice.service.americano.AmericanoService;
@@ -11,11 +12,13 @@ import com.padle.core.padelcoreservice.service.americano.TeamPlayoffService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Чтение результатов без тестовых фикстур, записей рейтинга и таблиц исправлений preview. */
@@ -49,8 +52,38 @@ public class PilotEloRefresh extends EloPilotResults {
     private PilotEloRefresh(ObjectMapper mapper, byte[] history, byte[] snapshot, EloMatchHistory storage,
             KingOfCourtService king, AmericanoService americano, TeamPlayoffService playoff, boolean formatWeighted,
             boolean excludeMixedPairs) {
-        super(mapper.readValue(history, EloRefreshSource.class), mapper.readValue(snapshot, EloPilotSnapshot.class),
+        super(new JsonArchiveEvents(mapper), mapper.readValue(history, EloRefreshSource.class), mapper.readValue(snapshot, EloPilotSnapshot.class),
                 history, snapshot, new PreviewEloLiveEvents(storage, king, americano, playoff).results(), storage,
                 formatWeighted, excludeMixedPairs);
+    }
+
+    private record JsonArchiveEvents(ObjectMapper mapper) implements ArchiveEvents {
+        @Override
+        public Event readUpload(byte[] data) {
+            try {
+                var event = mapper.readTree(data).required("event");
+                if (!event.isObject()) {
+                    throw new IllegalArgumentException("Некорректный архивный турнир");
+                }
+                return mapper.treeToValue(event, Event.class);
+            } catch (JacksonException invalid) {
+                throw new IllegalArgumentException("Некорректный архивный турнир", invalid);
+            }
+        }
+
+        @Override
+        public Event readStored(String json) {
+            return mapper.readValue(json, Event.class);
+        }
+
+        @Override
+        public String writeEvent(Event event) {
+            return mapper.writeValueAsString(event);
+        }
+
+        @Override
+        public byte[] writeArchive(List<String> events) {
+            return mapper.writeValueAsBytes(events.stream().map(mapper::readTree).toList());
+        }
     }
 }

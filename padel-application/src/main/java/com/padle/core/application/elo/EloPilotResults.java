@@ -24,6 +24,7 @@ public class EloPilotResults implements RatingHistoryExport {
     private final boolean formatWeighted;
     private final boolean excludeMixedPairs;
     private final EloMatchHistory storage;
+    private final ArchiveEvents archiveEvents;
     private final byte[] historicalInput;
     private final byte[] initialSnapshot;
 
@@ -31,8 +32,16 @@ public class EloPilotResults implements RatingHistoryExport {
         EloRefreshSource.LiveHistory load(LocalDate cutoff, Set<Long> managedIds, Set<String> excludedEvents);
     }
 
-    public EloPilotResults(EloRefreshSource source, EloPilotSnapshot initial, byte[] historicalInput,
+    public interface ArchiveEvents {
+        PreviewEloReplay.Event readUpload(byte[] data);
+        PreviewEloReplay.Event readStored(String json);
+        String writeEvent(PreviewEloReplay.Event event);
+        byte[] writeArchive(List<String> events);
+    }
+
+    public EloPilotResults(ArchiveEvents archiveEvents, EloRefreshSource source, EloPilotSnapshot initial, byte[] historicalInput,
             byte[] initialSnapshot, LiveResults live, EloMatchHistory storage, boolean formatWeighted, boolean excludeMixedPairs) {
+        this.archiveEvents = archiveEvents;
         this.source = source;
         this.initial = initial;
         this.historicalInput = historicalInput.clone();
@@ -68,24 +77,93 @@ public class EloPilotResults implements RatingHistoryExport {
             zip.putNextEntry(new ZipEntry("pilot-snapshot.json"));
             zip.write(initialSnapshot);
             zip.closeEntry();
+            var imported = storage.importedEvents();
+            if (!imported.isEmpty()) {
+                zip.putNextEntry(new ZipEntry("imported-events.json"));
+                zip.write(archiveEvents.writeArchive(imported));
+                zip.closeEntry();
+            }
         }
         return buffer.toByteArray();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public EloStandings.Snapshot calculate() {
+        return calculateHistory(currentHistory());
+    }
+
+    private EloStandings.Snapshot calculateHistory(PreviewEloReplay.History history) {
+        var asOf = history.events().stream().map(PreviewEloReplay.Event::day).max(LocalDate::compareTo)
+                .filter(day -> day.isAfter(initial.snapshot().asOf())).orElse(initial.snapshot().asOf());
+        return replay.replay(asOf, history.names(), history.events());
+    }
+
+    private PreviewEloReplay.History currentHistory() {
         var testIds = storage.testTournamentIds();
         var excluded = new HashSet<>(source.excludedEvents());
         testIds.forEach(id -> excluded.add("S-" + id));
         var history = excludeTestTournaments(correctJuneQuarterfinal(source.merge(
                 live.load(source.liveAfter(), source.managedIds(), excluded))), testIds);
-        if (excludeMixedPairs) {
-            var mixedPairIds = storage.mixedPairTournamentIds();
-            history = excludeMixedPairs(history, mixedPairIds);
+        if (excludeMixedPairs) history = excludeMixedPairs(history, storage.mixedPairTournamentIds());
+        for (String json : storage.importedEvents()) {
+            history = appendImported(history, archiveEvents.readStored(json));
         }
-        var asOf = history.events().stream().map(PreviewEloReplay.Event::day).max(LocalDate::compareTo)
-                .filter(day -> day.isAfter(initial.snapshot().asOf())).orElse(initial.snapshot().asOf());
-        return replay.replay(asOf, history.names(), history.events());
+        return history;
+    }
+
+    private PreviewEloReplay.History appendImported(PreviewEloReplay.History history, PreviewEloReplay.Event event) {
+        var ids = event.games().stream().flatMap(game -> game.ids().stream()).collect(java.util.stream.Collectors.toSet());
+        var names = new HashMap<>(history.names());
+        storage.playerNames(ids).forEach(names::putIfAbsent);
+        var events = new ArrayList<>(history.events());
+        events.add(event);
+        return new PreviewEloReplay.History(names, events, history.aliases());
+    }
+
+    @Override
+    @Transactional
+    public ImportResult importHistoricalEvent(byte[] data, boolean apply, String actor) {
+        if (data.length == 0 || data.length > 1_000_000) throw new IllegalArgumentException("Invalid file size");
+        var event = archiveEvents.readUpload(data);
+        if (event.key() == null || !event.key().matches("[A-Za-z0-9][A-Za-z0-9:_-]{0,159}")
+                || event.key().startsWith("S-") || event.day() == null || event.day().isAfter(source.liveAfter())
+                || event.level() < 3 || event.level() > 10 || event.format() == null || !Set.of("king", "americano", "pair").contains(event.format())
+                || event.title() == null || event.title().isBlank() || event.title().length() > 200
+                || event.games().isEmpty() || event.games().size() > 1000
+                || (event.resultsUrl() != null && !event.resultsUrl().startsWith("https://"))) {
+            throw new IllegalArgumentException("Invalid historical tournament");
+        }
+        if (apply) storage.lockImports();
+        var history = currentHistory();
+        var canonical = new PreviewEloReplay.History(history.names(), List.of(event), history.aliases()).events().get(0);
+        var ids = canonical.games().stream().flatMap(g -> g.ids().stream()).collect(java.util.stream.Collectors.toSet());
+        if (!storage.playerNames(ids).keySet().containsAll(ids) || !ids.containsAll(canonical.champions())
+                || !ids.containsAll(canonical.runnersUp())) throw new IllegalArgumentException("Unknown player ID");
+        var keys = new HashSet<String>();
+        var fingerprints = new HashSet<String>();
+        for (var old : history.events()) {
+            if (old.key().equals(canonical.key())) throw new IllegalArgumentException("Tournament already exists");
+            for (var game : old.games()) {
+                keys.add(game.key());
+                if (old.day().equals(canonical.day())) fingerprints.add(fingerprint(game));
+            }
+        }
+        for (var game : canonical.games()) {
+            if (game.key() == null || game.key().isBlank() || game.key().length() > 200
+                    || !keys.add(game.key()) || !fingerprints.add(fingerprint(game)) || (game.left() == 0 && game.right() == 0)) {
+                throw new IllegalArgumentException("Duplicate or invalid match");
+            }
+        }
+        var before = calculateHistory(history);
+        var after = calculateHistory(appendImported(history, canonical));
+        if (apply) storage.saveImportedEvent(canonical.key(), archiveEvents.writeEvent(canonical), actor);
+        return new ImportResult(apply, canonical.games().size(), before, after);
+    }
+
+    private static String fingerprint(PreviewEloReplay.Game game) {
+        var a = game.ids().subList(0, 2).stream().sorted().toList() + ":" + game.left();
+        var b = game.ids().subList(2, 4).stream().sorted().toList() + ":" + game.right();
+        return a.compareTo(b) <= 0 ? a + "/" + b : b + "/" + a;
     }
 
     public static PreviewEloReplay.History excludeMixedPairs(PreviewEloReplay.History history, Set<Long> mixedPairIds) {

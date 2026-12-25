@@ -121,7 +121,9 @@ class PilotEloRefreshTest {
         Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(frozen, 40, Map.of(), true)));
         assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("не воспроизводит");
-        verifyNoInteractions(storage, king, americano, playoff);
+        org.mockito.Mockito.verify(storage).importedEvents();
+        org.mockito.Mockito.verifyNoMoreInteractions(storage);
+        verifyNoInteractions(king, americano, playoff);
     }
 
     @Test
@@ -180,6 +182,45 @@ class PilotEloRefreshTest {
         assertThatThrownBy(() -> new PilotEloRefresh(mapper, properties, historyPath, storage, king, americano, playoff))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("не воспроизводит");
         verifyNoInteractions(storage, king, americano, playoff);
+    }
+
+    @Test
+    void previewsAndPersistsHistoricalEventsAndRejectsReplayOfSameImport() throws Exception {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var day = LocalDate.of(2026, 11, 12);
+        var names = Map.of(1L, "A", 2L, "B", 3L, "C", 4L, "D", 5L, "E");
+        var base = new PreviewEloReplay.Event("S-1", day, "C8",
+                List.of(new PreviewEloReplay.Game("americano:1", 1, List.of(1L, 2L, 3L, 4L), 9, 6, false)),
+                Set.of(), Set.of(), "Base", "americano", null);
+        var history = new PreviewEloReplay.History(names, List.of(base));
+        var historyPath = directory.resolve("import-history.json");
+        var snapshotPath = directory.resolve("import-snapshot.json");
+        Files.writeString(historyPath, mapper.writeValueAsString(new EloRefreshSource(history, day, Set.of(), Set.of())));
+        var initial = new PreviewEloReplay(40, true).replay(day, names, List.of(base));
+        Files.writeString(snapshotPath, mapper.writeValueAsString(new EloPilotSnapshot(initial, 40, Map.of(), true)));
+        var storage = mock(EloMatchHistory.class);
+        var imported = new java.util.ArrayList<String>();
+        org.mockito.Mockito.when(storage.importedEvents()).thenReturn(imported);
+        org.mockito.Mockito.when(storage.playerNames(org.mockito.ArgumentMatchers.anySet())).thenReturn(names);
+        org.mockito.Mockito.doAnswer(invocation -> { imported.add(invocation.getArgument(1)); return null; })
+                .when(storage).saveImportedEvent(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        var refresh = new PilotEloRefresh(mapper, new EloPilotProperties(true, Set.of(), snapshotPath), historyPath,
+                storage, mock(KingOfCourtService.class), mock(AmericanoService.class), mock(TeamPlayoffService.class));
+        var event = new PreviewEloReplay.Event("archive-1", day.minusDays(1), "C8",
+                List.of(new PreviewEloReplay.Game("archive:1", 1, List.of(1L, 5L, 3L, 4L), 10, 5, false)),
+                Set.of(), Set.of(), "Historical", "americano", null);
+        var data = mapper.writeValueAsBytes(Map.of("event", event));
+        var preview = refresh.importHistoricalEvent(data, false, "admin");
+        assertThat(preview.applied()).isFalse();
+        assertThat(preview.after().rows()).hasSize(5);
+        assertThat(imported).isEmpty();
+        assertThat(refresh.calculate()).isEqualTo(preview.before());
+        var applied = refresh.importHistoricalEvent(data, true, "admin");
+        assertThat(applied.after()).isEqualTo(preview.after());
+        assertThat(imported).hasSize(1);
+        assertThat(refresh.calculate()).isEqualTo(applied.after());
+        assertThatThrownBy(() -> refresh.importHistoricalEvent(data, true, "admin"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already exists");
     }
 
     @Test
