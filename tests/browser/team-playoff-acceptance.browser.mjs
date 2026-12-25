@@ -85,6 +85,10 @@ try {
         let scoreWrites=0;
         for (let step=0; step<90; step++) {
             await expandStages(page);
+            const queue = page.locator('#queueList');
+            if (await queue.count()) {
+                await queue.locator(':scope > *').first().waitFor({state: 'attached'});
+            }
             const cards=page.locator('#playoffSection .match-card');
             const completed=await cards.locator('.score-display').count();
             if (completed===scenario.pairs-1) break;

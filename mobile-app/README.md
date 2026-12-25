@@ -32,12 +32,13 @@
 ## Сборка и проверка
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm test && pnpm typecheck
-pnpm build:site   # пересобирает ../src/main/resources/static/app (раздаётся на https://1-padel.com/app/)
+pnpm --dir mobile-app install --frozen-lockfile
+pnpm --dir mobile-app test
+pnpm --dir mobile-app typecheck
+pnpm --dir mobile-app build:site
 ```
 
-Готовая сборка в `src/main/resources/static/app/` коммитится вместе с исходниками: сервер собирается Maven без Node. После правки исходников — пересобрать и закоммитить её.
+После изменения исходников Expo закоммить экспорт из `padel-bootstrap/src/main/resources/static/app/` вместе с изменениями в `mobile-app/`. Maven включает готовый экспорт в исполняемый JAR для `/app/`. При той же сборке Maven запускает Node и pnpm для отдельного React-клиента из `frontend/`, который поставляется под `/web/`. [Сборка React](../frontend/README.md#maven).
 
 
 ## Индивидуальная запись из приложения (LFPT-0660)

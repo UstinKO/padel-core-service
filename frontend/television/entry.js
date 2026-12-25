@@ -13,5 +13,5 @@ import 'core-js/es/promise';
 import 'core-js/modules/web.dom-collections.iterator';
 import 'core-js/modules/web.dom-collections.for-each';
 import './compat.js';
-import '../../src/main/resources/static/js/playoff-bracket.js';
-import '../../src/main/resources/static/js/television.js';
+import '../../padel-web/src/main/resources/static/js/playoff-bracket.js';
+import '../../padel-web/src/main/resources/static/js/television.js';

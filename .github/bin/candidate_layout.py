@@ -7,9 +7,12 @@ import re
 import subprocess
 
 
+MAIN_CLASS = "padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/PadelCoreServiceApplication.java"
+INTEGRATIONS = ("padel-integrations/pom.xml", ".github/bin/check-integrations-artifact.py",
+                "padel-web/pom.xml", ".github/bin/check-web-artifact.py", ".github/bin/ci-build-files.sh")
 REQUIRED = {
-    "current": ("padel-integrations/pom.xml", ".github/bin/check-integrations-artifact.py",
-                "padel-web/pom.xml", ".github/bin/check-web-artifact.py", ".github/bin/ci-build-files.sh"),
+    "current": (MAIN_CLASS, ".github/bin/check_module_sources.py", *INTEGRATIONS),
+    "integrations": INTEGRATIONS,
     "web": ("padel-web/pom.xml", ".github/bin/check-web-artifact.py", ".github/bin/ci-build-files.sh"),
     "split": (".github/bin/ci-build-files.sh",),
     "legacy": (),
@@ -25,7 +28,8 @@ def layout(source, revision):
         raise ValueError("Проверяемая ревизия не совпадает с HEAD кандидата")
     if git(source, "rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("Для выбора регламента требуется полная история Git")
-    markers = (("padel-integrations/pom.xml", "current"),
+    markers = ((MAIN_CLASS, "current"),
+               ("padel-integrations/pom.xml", "integrations"),
                ("padel-web/pom.xml", "web"),
                (".github/bin/ci-build-files.sh", "split"))
     selected = next((value for marker, value in markers

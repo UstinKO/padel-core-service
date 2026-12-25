@@ -3,10 +3,16 @@ import { resolve } from 'node:path';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const code = readFileSync(resolve('../src/main/resources/static/js/solo-roster.js'), 'utf8');
-const sideCode = readFileSync(resolve('../src/main/resources/static/js/playing-side.js'), 'utf8');
+const code = readFileSync(
+  resolve('../padel-web/src/main/resources/static/js/solo-roster.js'),
+  'utf8',
+);
+const sideCode = readFileSync(
+  resolve('../padel-web/src/main/resources/static/js/playing-side.js'),
+  'utf8',
+);
 const fragment = readFileSync(
-  resolve('../src/main/resources/templates/fragments/solo-roster.html'),
+  resolve('../padel-web/src/main/resources/templates/fragments/solo-roster.html'),
   'utf8',
 );
 const a = {

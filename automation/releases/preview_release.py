@@ -51,7 +51,7 @@ def bootstrap(adapter, releases, config):
 
 
 def candidate(adapter, config, jar, revision, rehearsal=False):
-    manifest = artifact.inspect(jar, revision, preview.ROOT / 'src/main/resources/static/app', rehearsal=rehearsal)
+    manifest = artifact.inspect(jar, revision, preview.ROOT / artifact.EXPO_DIRECTORY, rehearsal=rehearsal)
     image = build(jar, manifest, preview.ROOT / 'automation/releases/Dockerfile',
                   preview.ROOT / 'target/release-images' / manifest['jarSha256'])
     environment = preview.compose_environment(preview.load())

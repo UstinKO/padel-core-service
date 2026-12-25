@@ -84,7 +84,7 @@ CanchaBookingPricingTest проверяет обе суммы, каналы, в�
 
 ## Настройки администратора
 
-CanchaBookingSettingsService предоставляет чтение, предпросмотр и сохранение
+Веб-адаптер `CanchaBookingSettingsService` вызывает `CanchaBookingEditor` из `padel-application` для чтения, предпросмотра и сохранения
 черновика через /api/admin/tournaments/{eventId}/booking-settings. Новая версия
 с published=false видна админке через settings, но не используется регистрацией
 через configuration. Действующие цены и регистрация сохраняются. Нет маршрута
@@ -158,7 +158,7 @@ cancha_booking_pilot_publications (v1.110), общий published не меняе
 
 ## Выбор тарифа на сайте
 
-CanchaSiteBookingService читает общие опубликованные условия; персональный тест
+`CanchaSiteBookings` в `padel-application` читает общие опубликованные условия. Персональный тест
 Telegram не превращается в публикацию для сайта. Серверный кеш предпросмотров
 ограничен 2048 токенами на 15 минут. При перезапуске или потере токена нужен новый
 просмотр. Изменение расписания, цикла, занятости или цены запрещает старое

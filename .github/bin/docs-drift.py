@@ -16,8 +16,10 @@ import glob
 import os
 import re
 import sys
+from xml.etree import ElementTree
 
-JAVA_ROOTS = ["src/main/java"] + sorted(glob.glob("padel-*/src/main/java"))
+JAVA_ROOTS = [os.path.join(module.text, "src/main/java") for module in
+              ElementTree.parse("pom.xml").findall("{*}modules/{*}module")]
 MIGRATIONS = "padel-persistence/src/main/resources/db/changelog/versions"
 DB_DOC = "docs/database-architecture.md"
 ARCH_DOC = "docs/architecture.md"

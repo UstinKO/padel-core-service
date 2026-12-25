@@ -217,8 +217,8 @@ async function dismissalRegression() {
     const page=await browser.newPage({viewport:{width:500,height:400}});
     const attributes='type="button" data-action-help data-help-title="Help" data-help-text="A short contextual explanation" data-help-close="Close" aria-expanded="false"';
     await page.setContent(`<button id="first" ${attributes} style="position:fixed;left:300px;top:250px">?</button><button id="second" ${attributes} style="position:fixed;left:0;top:0">?</button>`);
-    await page.addStyleTag({path:resolve('src/main/resources/static/css/action-help.css')});
-    await page.addScriptTag({path:resolve('src/main/resources/static/js/action-help.js')});
+    await page.addStyleTag({path:resolve('padel-web/src/main/resources/static/css/action-help.css')});
+    await page.addScriptTag({path:resolve('padel-web/src/main/resources/static/js/action-help.js')});
     await page.locator('#first').click();
     const panel=page.locator('#action-help-popover');
     const close=await panel.locator('button').boundingBox();

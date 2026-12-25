@@ -22,7 +22,7 @@ before(async () => {
         const landing = /^\/padel\/torneo\/(185|196)$/.test(path);
         const language = /^\/(ru|es|en)$/.exec(path)?.[1];
         if (!asset && !landing && !language) return res.writeHead(404).end();
-        const file = asset ? '../src/main/resources/static' + path
+        const file = asset ? '../padel-web/src/main/resources/static' + path
             : landing ? '../target/analytics-traffic/visitor.html' : `../target/publication-link/${language}.html`;
         let body = await readFile(new URL(file, import.meta.url), 'utf8');
         if (language) {

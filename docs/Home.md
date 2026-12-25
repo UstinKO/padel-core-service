@@ -25,7 +25,7 @@
 | [Auth Flow](auth-flow.md) | Form Login, JWT, Google OAuth2, rate limiting, защита регистрации |
 | [Пилот рейтинга Elo](rating-pilot.md) | Ограничение доступа, проверенная история, автоматический пересчёт и тестовый откат |
 | [Запуск и эксплуатация](architecture.md) | Конфигурация, метрики, логи, Docker и выпуск |
-| [История перехода](modular-monolith/README.md) | Этапы, ADR, результаты приёмки. [Где менять код и тесты](../.agents/PROJECT.md#размещение-исходников) |
+| [История перехода](modular-monolith/README.md) | Этапы, ADR, результаты приёмки. [Где менять код и тесты](modular-monolith/target-architecture.md#где-лежат-исходники-и-ресурсы) |
 | Инфраструктурная безопасность | Эксплуатационные подробности доступны во внутреннем справочнике. |
 | [Swarm на одной ВМ](swarm/README.md) | Инвентаризация 19.11.2026, схемы, ADR, ресурсы, риски и порядок #1207–#1218 |
 | [Проведение турнира при отказе двух провайдеров](microservices/README.md) | Автономное судейство, сохранность счёта, Elo и смета. [Смета на 500 пользователей одного веб-приложения](microservices/customer-capacity.md) · [Карта сервисов и схемы взаимодействия](microservices/architecture-map.md) · [Шлюз и скорость ответа](microservices/gateway-and-services.md) · [Границы сервисов по коду и нагрузке](microservices/service-boundaries.md) · [Пять сервисов, базы и протоколы связи](microservices/data-and-contracts.md) · [Аудит пилота](microservices/pilot-readiness.md) · [Испытания команды](microservices/pilot-checks.md) · [Согласование с заказчиком](microservices/customer-agreement.md) |
@@ -37,7 +37,7 @@
 | [План переноса фронтенда](frontend-migration-plan.md) | *Заменён [frontend-react/](frontend-react/README.md) — исторический, июль 2026* |
 | [Сообщения игрокам в Telegram](telegram-message-preview-interface.md) | Выбор получателей, предпросмотр, подтверждённая отправка и история; [серверный контракт](endpoints/player-telegram.md), [порядок общего ручного выпуска](telegram-manual-rollout.md), действующие подключение, участие и чеки |
 | [Telegram → AI-конвейер](codex-migration.md) | Точки входа и порядок активации. Эксплуатационные подробности доступны во внутреннем справочнике. |
-| [Клиент 1Padel.App](../mobile-app/README.md) | Expo/React Native: исходники `mobile-app/`, веб-сборка на `/app/` (`static/app/`), какие API сервера использует |
+| [Клиент 1Padel.App](../mobile-app/README.md) | Expo/React Native: исходники `mobile-app/`, веб-сборка на `/app/`, какие API сервера использует |
 | [Аварийный режим турнира](emergency-mode-analysis.md) | **Анализ (2026-10-23), ждёт ответов заказчика:** офлайн-проведение Team Playoff при недоступном сервере, непрерывные бэкапы, этапы и открытые вопросы |
 | [Регламент проверок PR, слияния и выпуска](ci-check-policy.md) | Действующие правила для команды и агентов, [кеш Maven и диагностика 429](ci-check-policy.md#кеш-maven-в-ci), [переключение релизной ветки](weekly-releases.md#переключение-ветки-по-умолчанию). [Разбор времени CI и деплоя от 02.12.2026](ci-checks-analysis-2026-12-02.md) |
 | [Автономный конвейер](pipeline-autonomy.md) | История устройства движка и автомержа, порядок бэк→фронт и UI в чате |
@@ -52,13 +52,13 @@
 | Изменение в коде | Что обновить |
 |------------------|--------------|
 | Новый, изменённый или удалённый HTTP-эндпоинт | Таблица домена в [domain-overview](domain-overview.md); подробности — в `endpoints/<файл>.md`, если эндпоинт там описан; таблицы URL в `.agents/PROJECT.md` |
-| Перенос кода в другой модуль | [Карта исходников](../.agents/PROJECT.md#размещение-исходников) и [архитектура модулей](modular-monolith/target-architecture.md) |
+| Перенос кода в другой модуль | [Карта исходников и ресурсов](modular-monolith/target-architecture.md#где-лежат-исходники-и-ресурсы), при изменении границы — [зависимости модулей](modular-monolith/target-architecture.md#модули-и-зависимости) |
 | Liquibase-миграция, поле entity, значение enum | [database-architecture](database-architecture.md): колонка, enum, «История миграций», версия схемы в шапке; «Текущая версия» в [architecture](architecture.md) и в `.agents/PROJECT.md` |
 | `SecurityConfig`, `@PreAuthorize`, фильтры, JWT | [auth-flow](auth-flow.md), строка «Аутентификация» в `endpoints/*.md` |
 | Email-шаблон | Таблица шаблонов в [domain-overview](domain-overview.md) § Notifications и в `.agents/PROJECT.md` |
 | Выпуск, CI, Docker, мониторинг | [Запуск и эксплуатация](architecture.md), [регламент CI](ci-check-policy.md) |
 | i18n | [i18n/README](i18n/README.md) |
-| Клиент 1Padel.App (`mobile-app/**`) | `mobile-app/README.md` (контракт с сервером); пересобрать и закоммитить `static/app/` (`pnpm build:site`) |
+| Клиент 1Padel.App (`mobile-app/**`) | [Контракт с сервером](../mobile-app/README.md). Пересобрать экспорт командой `pnpm --dir mobile-app build:site` и закоммитить `padel-bootstrap/src/main/resources/static/app/` |
 | Исправлен баг из пометки `[BUG]` / `[MINOR]` / `[SECURITY — актуально]` | Заменить пометку на `[закрыто, сверено с кодом <дата>]` с одной фразой, как исправлено |
 
 Расхождения, которые ловятся механически (версия схемы, таблицы/колонки/enum, неописанные и несуществующие эндпоинты, ссылки на несуществующие классы), проверяет скрипт:
@@ -77,7 +77,7 @@ python3 .github/bin/docs-drift.py   # код возврата 1 — есть р�
 Java 17 (source) / Java 21 (Docker)
 Spring Boot 4.1 (Spring Framework 7, Security 7, Hibernate 7, Jackson 3)
 PostgreSQL 15 + Liquibase
-Thymeleaf (SSR)
+Thymeleaf (SSR), React UI v2 и Expo для /app/
 Spring Security — JWT + Form Login + Google OAuth2
 Spring WebSocket (STOMP/SockJS)
 Micrometer → Prometheus → Grafana
@@ -155,8 +155,8 @@ SITE_KEY, SECRET_KEY
 
 - [Экспорт результатов в админке](results-export-interface.md) — выбор Excel / CSV и отдельный режим телефонов.
 
-- [Ожидание команд парного турнира](../specs/features/LFPT-1541-team-waiting-timeline.md) — временные границы, исправления и доступ только организаторам.
+- [Ожидание команд парного турнира](../specs/done/LFPT-1541-team-waiting-timeline.md) — временные границы, исправления и доступ только организаторам.
 
-- [Интервалы в пульте организатора](../specs/features/LFPT-1542-team-waiting-interface.md) — детализация ожидания, состояния и доступ.
+- [Интервалы в пульте организатора](../specs/done/LFPT-1542-team-waiting-interface.md) — детализация ожидания, состояния и доступ.
 
 - [Завершение ранней 1/8 и приёмка Team Playoff](../specs/features/LFPT-1675-early-round-completion.md) — статус раунда и матрица 8–16 пар на 4/5 кортах.

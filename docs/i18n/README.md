@@ -63,8 +63,8 @@ messages.properties и словарях ES/RU/EN. Отдельных брауз�
 
 **Как поддерживается полнота дальше:** правило «новый пользовательский текст = ключ в es/ru/en в том же PR» — в `.agents/CODE_STYLE.md` §6.4 и чек-листе `.agents/CODE_REVIEW.md` §7; автоматическая проверка шаблонов тестом с baseline — #538. Пока #538 не влита, полнота держится только на ревью.
 
-- `src/main/resources/i18n/messages_es.properties` / `_ru` / `_en` — публичный UI + email + `admin.*` ключи
-- `src/main/resources/static/js/i18n/messages-{es,ru,en}.js` — JS строки публичного UI и admin-панели
+- `padel-web/src/main/resources/i18n/messages_es.properties` / `_ru` / `_en` — публичный UI + email + `admin.*` ключи
+- `padel-web/src/main/resources/static/js/i18n/messages-{es,ru,en}.js` — JS строки публичного UI и admin-панели
 - Известный пробел: `test/tournaments.html` (dev-инструмент) и `legal/*.html` намеренно не переведены (см. "Что НЕ переводим" ниже)
 
 ---
@@ -72,14 +72,14 @@ messages.properties и словарях ES/RU/EN. Отдельных брауз�
 ## Структура файлов (целевое состояние)
 
 ```
-src/main/resources/
+padel-web/src/main/resources/
 └── i18n/
     ├── messages.properties        ← fallback (дублирует es)
     ├── messages_es.properties     ← испанский (основной)
     ├── messages_ru.properties     ← русский
     └── messages_en.properties     ← английский
 
-src/main/resources/static/js/
+padel-web/src/main/resources/static/js/
 └── i18n/
     ├── t.js                       ← helper функция t(key)
     ├── messages-es.js             ← испанские строки для JS

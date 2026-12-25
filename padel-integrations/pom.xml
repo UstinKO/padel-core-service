@@ -13,6 +13,12 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>com.padle.core</groupId>
             <artifactId>padel-application</artifactId>
         </dependency>
