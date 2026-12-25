@@ -1,4 +1,5 @@
 const byId = id => document.getElementById(id);
+const menu = byId('navbarToggler');
 const words = byId('words').dataset;
 const entry = byId('entry');
 const confirmation = byId('confirmation');
@@ -286,7 +287,9 @@ function totals(games) {
     summary.append(node('strong', words.total));
     for (const [ref, [before, after]] of values) {
         const row = node('div');
-        row.append(node('span', name(ref)), node('span', before + ' → ' + after + ' (' + signed(after - before) + ')', 'change'));
+        const delta = after - before;
+        row.append(node('span', name(ref)),
+            node('span', before + ' → ' + after + ' (' + signed(delta) + ')', delta < 0 ? 'change loss' : 'change'));
         summary.append(row);
     }
     return summary;
@@ -296,7 +299,8 @@ function gameCard(game) {
     const card = node('article', null, 'game');
     const header = node('header', null, 'game-header');
     const status = node('span', words[game.status] +
-        (game.status === 'published' ? ' · ' + game.confirmed + '/' + game.required : ''));
+        (game.status === 'published' ? ' · ' + game.confirmed + '/' + game.required : ''), 'game-status');
+    status.dataset.status = game.status;
     header.append(node('time', dateFormat.format(new Date(game.playedAt))), status);
     card.append(header, match(game.score, game.opening, game.closing));
     const actions = node('div', null, 'league-controls');
@@ -414,4 +418,9 @@ byId('close-moderation').addEventListener('click', () => moderation.close());
 period.addEventListener('submit', event => { event.preventDefault(); load().catch(reportError); });
 byId('all-time').addEventListener('click', () => { period.reset(); load().catch(reportError); });
 byId('more').addEventListener('click', () => load(true).catch(reportError));
+menu.addEventListener('click', () => {
+    const open = byId('navbarNav').classList.toggle('show');
+    menu.classList.toggle('active', open);
+    menu.setAttribute('aria-expanded', String(open));
+});
 load().catch(reportError);
