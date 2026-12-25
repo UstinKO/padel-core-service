@@ -1,0 +1,417 @@
+const byId = id => document.getElementById(id);
+const words = byId('words').dataset;
+const entry = byId('entry');
+const confirmation = byId('confirmation');
+const moderation = byId('moderation');
+const period = byId('period');
+const form = byId('entry-form');
+const language = document.documentElement.lang;
+const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+const combinations = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
+const selected = new Set();
+let league = '1';
+let data;
+let players = new Map();
+let offset = 0;
+let generation = 0;
+let draft = [];
+let submission;
+let moderationAction;
+
+function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text != null) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+}
+
+function button(text, action) {
+    const element = node('button', text);
+    element.type = 'button';
+    element.addEventListener('click', action);
+    return element;
+}
+
+async function request(path = '', body) {
+    const options = { cache: 'no-store' };
+    if (body) {
+        options.method = 'POST';
+        options.headers = {
+            'Content-Type': 'application/json',
+            [document.querySelector('meta[name="_csrf_header"]').content]:
+                document.querySelector('meta[name="_csrf"]').content
+        };
+        options.body = JSON.stringify(body);
+    }
+    const response = await fetch('/api/league' + path, options);
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw Error(words[error.code] || (response.status === 403 ? words.forbidden : words.load));
+    }
+    if (response.status !== 204) return response.json();
+}
+
+function formatParams(start) {
+    const params = new URLSearchParams({ offset: start });
+    const from = period.elements.from.value;
+    const until = period.elements.until.value;
+    if (from) params.set('from', new Date(from + 'T00:00:00').toISOString());
+    if (until) {
+        const date = new Date(until + 'T00:00:00');
+        date.setDate(date.getDate() + 1);
+        params.set('until', date.toISOString());
+    }
+    return params;
+}
+
+async function load(append = false) {
+    const turn = ++generation;
+    const page = await request('?' + formatParams(append ? offset : 0));
+    if (turn !== generation) return;
+    data = page;
+    players = new Map(page.players.map(player => [player.ref, player]));
+    renderRanking();
+    if (!append) {
+        offset = 0;
+        byId('games').replaceChildren();
+    }
+    offset += page.history.length;
+    if (offset === 0) byId('games').append(node('p', words.noHistory, 'empty'));
+    byId('games').append(...page.history.map(gameCard));
+    byId('more').hidden = !page.more;
+    document.querySelector('[data-panel="admin"]').hidden = !page.admin;
+    if (page.admin) renderLinks();
+}
+
+function reportError(error) {
+    byId('feedback').textContent = error.message || words.load;
+}
+
+function showPanel(panel) {
+    for (const tab of document.querySelectorAll('[data-panel]')) {
+        const current = tab.dataset.panel === panel;
+        tab.setAttribute('aria-pressed', String(current));
+        byId(tab.dataset.panel).hidden = !current;
+    }
+}
+
+function renderRanking() {
+    if (!data) return;
+    const roster = data.players.filter(player => !player.archived &&
+        (league === 'singles' ? player.league == null : String(player.league) === league))
+        .sort((a, b) => b.rating - a.rating);
+    const list = byId('players');
+    list.replaceChildren();
+    byId('selection').textContent = selected.size ? selected.size + ' / 4' :
+        league === 'singles' ? '' : data.cutoff ? words.select : words.unavailable;
+    byId('reset').hidden = selected.size === 0;
+    for (const [index, player] of roster.entries()) {
+        const row = node('li');
+        const pick = league === 'singles' ? node('div') : button('', () => togglePlayer(player.ref));
+        pick.className = 'player';
+        if (league !== 'singles') pick.setAttribute('aria-pressed', String(selected.has(player.ref)));
+        const label = node('span', player.label);
+        if (player.self) label.append(node('small', ' · ' + words.self));
+        pick.append(node('span', index + 1), label, node('span', player.rating));
+        row.append(pick);
+        list.append(row);
+    }
+    if (!roster.length) list.append(node('li', words.empty, 'empty'));
+}
+
+function togglePlayer(ref) {
+    if (selected.has(ref)) selected.delete(ref);
+    else if (selected.size < 4) selected.add(ref);
+    renderRanking();
+    if (selected.size !== 4) return;
+    draft = combinations.map((_, index) => ({ index, a: '', b: '' }));
+    byId('teams').textContent = Array.from(selected, name).join(' · ');
+    byId('fixed').checked = false;
+    byId('entry-error').textContent = '';
+    renderScores();
+    entry.showModal();
+    entry.querySelector('h2').focus();
+}
+
+function name(ref) {
+    return players.get(ref)?.label || ref;
+}
+
+function sides(index) {
+    const refs = [...selected];
+    return combinations[index].map(position => refs[position]);
+}
+
+function pairing(index) {
+    const refs = sides(index);
+    return refs.slice(0, 2).map(name).join(' + ') + '  /  ' + refs.slice(2).map(name).join(' + ');
+}
+
+function scoreField(label, value, change) {
+    const field = node('label', label);
+    const input = node('input');
+    input.type = 'number';
+    input.inputMode = 'numeric';
+    input.min = '0';
+    input.max = '99';
+    input.value = value;
+    input.addEventListener('input', () => change(input.value));
+    field.append(input);
+    return field;
+}
+
+function renderScores() {
+    const fixed = byId('fixed').checked;
+    const container = byId('scores');
+    container.replaceChildren();
+    for (const [position, score] of draft.entries()) {
+        const row = node('div', null, 'score-row');
+        if (!fixed || position === 0) {
+            const select = node('select');
+            select.setAttribute('aria-label', pairing(score.index));
+            for (let index = 0; index < combinations.length; index++) {
+                const option = node('option', pairing(index));
+                option.value = index;
+                select.append(option);
+            }
+            select.value = score.index;
+            select.addEventListener('change', () => {
+                score.index = Number(select.value);
+                if (fixed) renderScores();
+                else select.setAttribute('aria-label', pairing(score.index));
+            });
+            row.append(select);
+        } else {
+            row.append(node('strong', pairing(draft[0].index)));
+        }
+        row.append(scoreField(words.teamA, score.a, value => { score.a = value; }),
+            scoreField(words.teamB, score.b, value => { score.b = value; }));
+        const remove = button(words.remove, () => {
+            draft.splice(position, 1);
+            renderScores();
+        });
+        remove.disabled = draft.length === 1;
+        row.append(remove);
+        container.append(row);
+    }
+    byId('add').disabled = draft.length >= 30;
+}
+
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    const error = byId('entry-error');
+    error.textContent = '';
+    if (!data.admin && ![...selected].some(ref => players.get(ref)?.self)) {
+        error.textContent = words.forbidden;
+        return;
+    }
+    const scored = draft.filter(score => score.a !== '' || score.b !== '');
+    if (!scored.length || scored.some(score => score.a === '' || score.b === '' || Number(score.a) + Number(score.b) === 0)) {
+        error.textContent = words.score;
+        return;
+    }
+    const scores = scored.map(score => ({
+        players: sides(byId('fixed').checked ? draft[0].index : score.index), a: Number(score.a), b: Number(score.b)
+    }));
+    if (!submission || JSON.stringify(submission.scores) !== JSON.stringify(scores)) {
+        submission = { id: crypto.randomUUID(), scores };
+    }
+    byId('preview').replaceChildren(...scores.map(score => match(score)));
+    byId('confirmation-error').textContent = '';
+    entry.close();
+    confirmation.showModal();
+    confirmation.querySelector('h2').focus();
+});
+
+async function saving(event, errorId, save) {
+    event.preventDefault();
+    const control = event.submitter;
+    if (control?.disabled) return;
+    if (control) control.disabled = true;
+    byId(errorId).textContent = '';
+    try {
+        await save();
+    } catch (error) {
+        byId(errorId).textContent = error.message || words.load;
+    } finally {
+        if (control) control.disabled = false;
+    }
+}
+
+byId('confirmation-form').addEventListener('submit', event => saving(event, 'confirmation-error', async () => {
+    const games = await request('/days', submission);
+    confirmation.close();
+    submission = undefined;
+    selected.clear();
+    renderRanking();
+    showPanel('history');
+    const receipt = byId('receipt');
+    receipt.replaceChildren(totals(games), ...games.map(gameCard));
+    receipt.hidden = false;
+    byId('feedback').textContent = words.receipt;
+    await load().catch(reportError);
+}));
+
+function match(score, opening, closing) {
+    const details = node('div', null, 'match');
+    const middle = score.players.length / 2;
+    for (const start of [0, middle]) {
+        const side = node('div', null, 'team');
+        for (let index = start; index < start + middle; index++) {
+            const row = node('div', name(score.players[index]));
+            if (closing) {
+                const delta = closing[index] - opening[index];
+                row.append(node('span', ' ' + signed(delta), delta < 0 ? 'change loss' : 'change'));
+            }
+            side.append(row);
+        }
+        if (start === middle) details.append(node('strong', score.a + ':' + score.b, 'game-score'));
+        details.append(side);
+    }
+    return details;
+}
+
+function signed(delta) {
+    return delta > 0 ? '+' + delta : String(delta);
+}
+
+function totals(games) {
+    const values = new Map();
+    for (const game of games) {
+        game.score.players.forEach((ref, index) => {
+            values.set(ref, [values.get(ref)?.[0] ?? game.opening[index], game.closing[index]]);
+        });
+    }
+    const summary = node('section', null, 'league-summary');
+    summary.append(node('strong', words.total));
+    for (const [ref, [before, after]] of values) {
+        const row = node('div');
+        row.append(node('span', name(ref)), node('span', before + ' → ' + after + ' (' + signed(after - before) + ')', 'change'));
+        summary.append(row);
+    }
+    return summary;
+}
+
+function gameCard(game) {
+    const card = node('article', null, 'game');
+    const header = node('header', null, 'game-header');
+    const status = node('span', words[game.status] +
+        (game.status === 'published' ? ' · ' + game.confirmed + '/' + game.required : ''));
+    header.append(node('time', dateFormat.format(new Date(game.playedAt))), status);
+    card.append(header, match(game.score, game.opening, game.closing));
+    const actions = node('div', null, 'league-controls');
+    if (game.canConfirm) {
+        const confirm = button(words.confirm, async () => {
+            confirm.disabled = true;
+            try {
+                await request('/games/' + encodeURIComponent(game.id) + '/review',
+                    { version: game.version, decision: 'CONFIRMED' });
+                await refreshMatch();
+            } catch (error) {
+                reportError(error);
+                confirm.disabled = false;
+            }
+        });
+        confirm.disabled = game.response === 'CONFIRMED';
+        actions.append(confirm);
+    }
+    if (game.canReport) actions.append(button(words.report, () => openModeration(game, false)));
+    if (game.canCorrect) actions.append(button(words.correct, () => openModeration(game, true)));
+    if (actions.childElementCount) card.append(actions);
+    for (const review of game.reviews) {
+        if (review.reason) card.append(node('p', name(review.playerRef) + ' · ' + review.reason));
+    }
+    return card;
+}
+
+function openModeration(game, correct) {
+    const fields = byId('moderation-form').elements;
+    moderationAction = { game, correct };
+    byId('moderation-title').textContent = correct ? words.correct : words.report;
+    byId('moderation-error').textContent = '';
+    byId('moderation-score').hidden = !correct;
+    fields.a.value = game.score.a;
+    fields.b.value = game.score.b;
+    fields.voided.checked = game.status === 'voided';
+    fields.reason.value = '';
+    moderation.showModal();
+}
+
+async function refreshMatch() {
+    byId('receipt').hidden = true;
+    byId('feedback').textContent = words.done;
+    await load();
+}
+
+byId('moderation-form').addEventListener('submit', event => saving(event, 'moderation-error', async () => {
+    const { game, correct } = moderationAction;
+    const fields = event.currentTarget.elements;
+    const input = { version: game.version, reason: fields.reason.value };
+    if (correct) Object.assign(input, { a: Number(fields.a.value), b: Number(fields.b.value), voided: fields.voided.checked });
+    else input.decision = 'REPORTED';
+    await request('/games/' + encodeURIComponent(game.id) + (correct ? '/correction' : '/review'), input);
+    moderation.close();
+    await refreshMatch().catch(reportError);
+}));
+
+function renderLinks() {
+    const rows = [];
+    for (const player of data.players.filter(item => !item.archived)) {
+        const row = node('form', null, 'link-row');
+        const label = node('label', words.profileId);
+        const account = node('input');
+        account.type = 'number';
+        account.min = '1';
+        account.required = true;
+        account.value = player.linkedAccount ?? '';
+        label.append(account);
+        row.append(node('span', player.label), label, node('button', words.link));
+        row.addEventListener('submit', async event => {
+            event.preventDefault();
+            event.submitter.disabled = true;
+            try {
+                await request('/players/' + encodeURIComponent(player.ref) + '/account',
+                    { accountId: account.value });
+                await refreshMatch();
+            } catch (error) {
+                reportError(error);
+            } finally {
+                event.submitter.disabled = false;
+            }
+        });
+        rows.push(row);
+    }
+    byId('links').replaceChildren(...rows);
+}
+
+for (const tab of document.querySelectorAll('[data-panel]')) {
+    tab.addEventListener('click', () => showPanel(tab.dataset.panel));
+}
+for (const tab of document.querySelectorAll('[data-league]')) {
+    tab.addEventListener('click', () => {
+        league = tab.dataset.league;
+        for (const control of document.querySelectorAll('[data-league]')) {
+            control.setAttribute('aria-pressed', String(control === tab));
+        }
+        renderRanking();
+    });
+}
+byId('reset').addEventListener('click', () => { selected.clear(); renderRanking(); });
+byId('close-entry').addEventListener('click', () => entry.close());
+entry.addEventListener('close', () => {
+    if (confirmation.open) return;
+    selected.delete([...selected].at(-1));
+    renderRanking();
+});
+byId('fixed').addEventListener('change', renderScores);
+byId('add').addEventListener('click', () => { draft.push({ index: 0, a: '', b: '' }); renderScores(); });
+byId('back').addEventListener('click', () => { confirmation.close(); entry.showModal(); });
+confirmation.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!confirmation.querySelector('[type=submit], .action').disabled) byId('back').click();
+});
+byId('close-moderation').addEventListener('click', () => moderation.close());
+period.addEventListener('submit', event => { event.preventDefault(); load().catch(reportError); });
+byId('all-time').addEventListener('click', () => { period.reset(); load().catch(reportError); });
+byId('more').addEventListener('click', () => load(true).catch(reportError));
+load().catch(reportError);
