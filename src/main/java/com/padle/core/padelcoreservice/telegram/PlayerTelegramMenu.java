@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.telegram.PlayerTelegramApi;
@@ -62,6 +63,7 @@ public class PlayerTelegramMenu {
     private final PlayerTelegramBookings bookings;
     private final PlayerTelegramTariffs tariffs;
     private final PlayerTelegramEventPayments eventPayments;
+    private final LeagueTelegramEntry leagueEntry;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -106,8 +108,10 @@ public class PlayerTelegramMenu {
         api.acknowledge(callback.id(), "");
         String key = "menu:" + callback.id();
         if (actor.isEmpty()) {
-            send(key, callback.from().id(), messages.text("menu.connect", locale), List.of(List.of(
-                    Button.link(messages.text("menu.connectButton", locale), baseUrl + "/telegram/join"))));
+            var connect = Stream.of(List.of(Button.link(messages.text("menu.connectButton", locale),
+                    baseUrl + "/telegram/join")));
+            send(key, callback.from().id(), messages.text("menu.connect", locale),
+                    Stream.concat(connect, leagueEntry.buttons(locale)).toList());
             return true;
         }
         try {
@@ -364,7 +368,7 @@ public class PlayerTelegramMenu {
         return Stream.of(bookings.homeButtons(player.id(), locale).stream(),
                         Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
                         upload, Stream.of(List.of(Button.link(messages.text("menu.account", locale), accountUrl()))),
-                        contactButtons(locale))
+                        contactButtons(locale), leagueEntry.buttons(locale))
                 .flatMap(stream -> stream).toList();
     }
 

@@ -122,7 +122,9 @@ public class SecurityConfig {
                         // нативного WebSocket) шлют служебные POST без X-XSRF-TOKEN — это не fetch,
                         // csrf.js их не видит. Канал только для broadcast сервер→клиент (нет ни одного
                         // @MessageMapping), все мутации идут через отдельные CSRF-защищённые /api/**.
-                        .ignoringRequestMatchers("/api/auth/login", "/api/auth/refresh", "/ws/**")
+                        .ignoringRequestMatchers("/api/auth/login", "/api/auth/refresh", "/ws/**",
+                                "/api/league/telegram/session", "/api/league/telegram/days",
+                                "/api/league/telegram/games/*/review")
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(request -> PreviewPagePolicy.allowsPublicRead(request, environment))
@@ -270,6 +272,9 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers("/api/admin/marketing/qr-stats", "/api/admin/marketing/qr-summary", "/api/admin/marketing/registration-sources").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/admin/events/calendar", "/api/admin/organizers/**").hasAnyRole("OWNER", "SUPER_ADMIN", "ORGANIZER", "ADMIN", "CLUB_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/league/telegram", "/api/league/telegram").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/league/telegram/session", "/api/league/telegram/days",
+                                "/api/league/telegram/games/*/review").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
                 )
@@ -354,29 +359,30 @@ public class SecurityConfig {
                 // что после OAuth2.
                 .rememberMe(remember -> remember.rememberMeServices(rememberMeServices))
                 .headers(headers -> headers
-                        // Запрет встраивания в iframe (защита от clickjacking)
-                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
-                        // Запрет определения типа контента браузером
+                        // Только Telegram Web может встроить отдельную страницу Mini App.
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)
                         .contentTypeOptions(content -> {})
-                        // HSTS — только HTTPS (включить когда будет SSL)
-                         .httpStrictTransportSecurity(hsts -> hsts
-                             .includeSubDomains(true)
-                             .maxAgeInSeconds(31536000))
-                        // Content Security Policy
-                        .contentSecurityPolicy(csp -> csp
-                                .policyDirectives(
-                                        "default-src 'self'; " +
-                                                "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com https://www.google.com https://www.gstatic.com https://cdn.jsdelivr.net https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms" +
-                                                (metaSettings.browserEnabled() ? " https://connect.facebook.net; " : "; ") +
-                                                "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
-                                                "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
-                                                "img-src 'self' data: https:; " +
-                                                "connect-src 'self' https://www.google.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://www.clarity.ms https://*.clarity.ms" +
-                                                (metaSettings.browserEnabled() ? " https://www.facebook.com https://connect.facebook.net; " : "; ") +
-                                                "frame-src https://www.google.com; " +
-                                                "frame-ancestors 'none';"
-                                )
-                        )
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31536000))
+                        .addHeaderWriter((request, response) -> {
+                            boolean leagueMiniApp = request.getRequestURI().equals(request.getContextPath() + "/league/telegram");
+                            String telegramScript = leagueMiniApp ? " https://telegram.org" : "";
+                            String ancestors = leagueMiniApp ? "https://web.telegram.org" : "'none'";
+                            if (!leagueMiniApp) response.setHeader("X-Frame-Options", "DENY");
+                            response.setHeader("Content-Security-Policy", "default-src 'self'; "
+                                    + "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com "
+                                    + "https://www.google.com https://www.gstatic.com https://cdn.jsdelivr.net "
+                                    + "https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms"
+                                    + telegramScript + (metaSettings.browserEnabled() ? " https://connect.facebook.net; " : "; ")
+                                    + "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com https://cdn.jsdelivr.net; "
+                                    + "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
+                                    + "img-src 'self' data: https:; "
+                                    + "connect-src 'self' https://www.google.com https://www.googletagmanager.com "
+                                    + "https://www.google-analytics.com https://*.google-analytics.com https://*.clarity.ms"
+                                    + (metaSettings.browserEnabled() ? " https://www.facebook.com https://connect.facebook.net; " : "; ")
+                                    + "frame-src https://www.google.com; frame-ancestors " + ancestors + ";");
+                        })
                 )
                 .build();
     }

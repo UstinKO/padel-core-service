@@ -135,6 +135,12 @@ logging:
 
 # ------ APP CUSTOM PROPERTIES ------
 app:
+  league:
+    telegram:
+      enabled: ${TELEGRAM_LEAGUE_ENABLED:false}
+      mini-app-link: ${TELEGRAM_LEAGUE_MINI_APP_LINK:}
+      chat-id: ${TELEGRAM_LEAGUE_CHAT_ID:}
+      language: ${TELEGRAM_LEAGUE_LANGUAGE:ru}
   players:
     latin-names:
       enabled: ${PLAYER_LATIN_NAMES_ENABLED:false}

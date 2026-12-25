@@ -1,0 +1,157 @@
+package com.padle.core.padelcoreservice.controller.league;
+
+import com.padle.core.application.league.LeagueStore.Score;
+import com.padle.core.application.tournament.Nivel;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
+import com.padle.core.padelcoreservice.league.LeagueTelegramAnnouncements;
+import com.padle.core.padelcoreservice.league.LeagueTelegramIdentity;
+import com.padle.core.persistence.identity.PlayerPadel;
+import com.padle.core.persistence.identity.PlayerRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "recaptcha.enabled=false", "app.auth.google-enabled=false", "telegram.players.enabled=false",
+        "telegram.players.bot-token=league-test-fixture", "app.league.telegram.enabled=true",
+        "app.league.telegram.chat-id=-1001234567890", "app.league.telegram.mini-app-link=https://t.me/ExamplePadelBot/league"
+})
+@AutoConfigureMockMvc
+@Transactional
+class LeagueTelegramIntegrationTest {
+    private static final String FIXTURE_TOKEN = "league-test-fixture";
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlayerRepository accounts;
+    @Autowired ObjectMapper json;
+    @Autowired LeagueTelegramAnnouncements announcements;
+    @Autowired @Qualifier("telegramRestTemplate") RestTemplate telegram;
+
+    @Test
+    void verifiesTelegramIdentityAndPublishesOnlyForAMatchParticipant() throws Exception {
+        var author = linkedAccount(10101);
+        var otherMember = linkedAccount(20202);
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-fixture')");
+        jdbc.update("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)
+                VALUES ('D1', 'A', 1, 500, false, ?), ('D2', 'B', 2, 500, false, null),
+                       ('D3', 'C', 3, 500, false, null), ('D4', 'D', 3, 500, false, null),
+                       ('D5', 'E', 2, 500, false, ?)
+                """, author.getId(), otherMember.getId());
+
+        mvc.perform(get("/league/telegram")).andExpect(status().isOk()).andExpect(view().name("league"))
+                .andExpect(header().doesNotExist("X-Frame-Options"))
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors https://web.telegram.org")));
+        mvc.perform(get("/login")).andExpect(header().string("X-Frame-Options", "DENY"));
+        mvc.perform(get("/api/league/telegram")).andExpect(status().isUnauthorized());
+        String signed = signedLaunch(10101, Instant.now());
+        mvc.perform(post("/api/league/telegram/session").contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("initData", signed.replace("10101", "30303")))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/league/telegram/session").contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("initData", signedLaunch(10101, Instant.now().minusSeconds(400))))))
+                .andExpect(status().isUnauthorized());
+
+        String spectator = session(30303);
+        String other = session(20202);
+        String participant = session(10101);
+        mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, spectator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.canEnterScores").value(false))
+                .andExpect(jsonPath("$.players[0].rating").value(500));
+        mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, participant))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.canEnterScores").value(true));
+        mvc.perform(get("/api/league").header("Authorization", "Bearer " + participant))
+                .andExpect(status().isUnauthorized());
+
+        var day = UUID.randomUUID();
+        var players = List.of("D1", "D2", "D3", "D4");
+        String publication = json.writeValueAsString(new Publication(day, null,
+                List.of(new Score(players, 6, 2), new Score(players, 6, 3))));
+        for (String denied : List.of(spectator, other)) {
+            mvc.perform(post("/api/league/telegram/days").header(LeagueTelegramIdentity.HEADER, denied)
+                            .contentType(APPLICATION_JSON).content(publication))
+                    .andExpect(status().isForbidden());
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/league/telegram/days").header(LeagueTelegramIdentity.HEADER, participant)
+                            .contentType(APPLICATION_JSON).content(publication))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].closing[0]").value(515));
+        }
+        mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, spectator))
+                .andExpect(jsonPath("$.history[0].score.a").value(6))
+                .andExpect(jsonPath("$.history[0].canConfirm").value(false));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_telegram", Integer.class)).isEqualTo(1);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(telegram).build();
+        server.expect(requestTo("https://api.telegram.org/botleague-test-fixture/sendMessage"))
+                .andExpect(request -> {
+                    var message = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
+                    assertThat(message.path("chat_id").asLong()).isEqualTo(-1001234567890L);
+                    assertThat(message.path("text").asText())
+                            .contains("A (+15) + B (+15)  6:2  C (-15) + D (-15)",
+                                    "Изменения за игровой день", "A  500 → 527 (+27)");
+                    assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("url").asText())
+                            .isEqualTo("https://t.me/ExamplePadelBot/league");
+                })
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":1001}}", APPLICATION_JSON));
+        announcements.deliverNext();
+        announcements.deliverNext();
+        server.verify();
+        assertThat(jdbc.queryForObject("SELECT state FROM community_league_telegram", String.class)).isEqualTo("SENT");
+    }
+
+    private String session(long userId) throws Exception {
+        var response = mvc.perform(post("/api/league/telegram/session").contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("initData", signedLaunch(userId, Instant.now())))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).path("token").asText();
+    }
+
+    private PlayerPadel linkedAccount(long telegramId) {
+        var account = accounts.saveAndFlush(PlayerPadel.builder().nombre("Fixture").apellido("League")
+                .email(UUID.randomUUID() + "@example.test").passwordHash("fixture").activo(true)
+                .emailConfirmado(true).preferredLocale("ru").nivelJugador(Nivel.C7).build());
+        jdbc.update("INSERT INTO player_telegram_connections (player_id, user_id, chat_id) VALUES (?, ?, ?)",
+                account.getId(), telegramId, telegramId);
+        return account;
+    }
+
+    private static String signedLaunch(long userId, Instant now) throws Exception {
+        String user = "{\"id\":" + userId + ",\"first_name\":\"Fixture\"}";
+        String date = Long.toString(now.getEpochSecond());
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("WebAppData".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] key = mac.doFinal(FIXTURE_TOKEN.getBytes(StandardCharsets.UTF_8));
+        mac.init(new SecretKeySpec(key, "HmacSHA256"));
+        String signature = HexFormat.of().formatHex(mac.doFinal(("auth_date=" + date + "\nuser=" + user)
+                .getBytes(StandardCharsets.UTF_8)));
+        return "user=" + URLEncoder.encode(user, StandardCharsets.UTF_8) + "&auth_date=" + date + "&hash=" + signature;
+    }
+}

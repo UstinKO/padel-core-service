@@ -7,6 +7,7 @@ import com.padle.core.application.league.LeagueStore.Game;
 import com.padle.core.application.league.LeagueStore.Player;
 import com.padle.core.application.league.LeagueStore.Review;
 import com.padle.core.application.league.LeagueStore.Score;
+import com.padle.core.padelcoreservice.league.LeagueTelegramAnnouncements;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +29,11 @@ import java.util.stream.Stream;
 public class LeagueService {
     private static final int HISTORY_PAGE = 24;
     private final LeagueStore store;
+    private final LeagueTelegramAnnouncements announcements;
 
-    public LeagueService(LeagueStore store) {
+    public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements) {
         this.store = store;
+        this.announcements = announcements;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -95,8 +98,10 @@ public class LeagueService {
                     request.scores().get(index));
         }
         replay(players);
-        return receipt(store.liveGames().stream().filter(game -> request.id().equals(game.dayId())).toList(),
+        var published = receipt(store.liveGames().stream().filter(game -> request.id().equals(game.dayId())).toList(),
                 players, actor);
+        announcements.enqueue(request.id(), published, players);
+        return published;
     }
 
     private List<HistoryGame> receipt(List<Game> games, List<Player> players, Actor actor) {

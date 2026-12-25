@@ -30,10 +30,14 @@ public class LeagueController {
     public ResponseEntity<View> view(Authentication user, @RequestParam(defaultValue = "0") int offset,
                                      @RequestParam(required = false) Instant from,
                                      @RequestParam(required = false) Instant until) {
+        return view(league, actor(user), offset, from, until);
+    }
+
+    static ResponseEntity<View> view(LeagueService league, Actor actor, int offset, Instant from, Instant until) {
         if (offset < 0 || (from != null && until != null && !from.isBefore(until))) {
             throw new Rejected("date");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.view(actor(user), offset, from, until));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.view(actor, offset, from, until));
     }
 
     @PostMapping("/api/league/days")
@@ -61,8 +65,13 @@ public class LeagueController {
 
     @ExceptionHandler(Rejected.class)
     public ResponseEntity<Map<String, String>> reject(Rejected exception) {
+        return rejection(exception);
+    }
+
+    static ResponseEntity<Map<String, String>> rejection(Rejected exception) {
         String code = exception.getMessage();
         int status = switch (code) {
+            case "telegramSession" -> 401;
             case "forbidden" -> 403;
             case "missing" -> 404;
             case "unavailable", "version" -> 409;
