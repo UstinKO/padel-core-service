@@ -50,26 +50,19 @@ BOM Spring Boot 4.1.4 задаёт совместимые версии Spring Fr
 
 ## 2. Слои приложения
 
-Исходники, ресурсы и тесты каждого модуля находятся в его собственном `src/`. В `padel-bootstrap/src/main/java` размещены точка запуска, связывание Spring, безопасность и сессии, в `padel-bootstrap/src/test/java` — сквозные проверки приложения. MVC, шаблоны и общие браузерные ресурсы принадлежат `padel-web`. [Карта размещения исходников](../.agents/PROJECT.md#размещение-исходников), [владельцы bootstrap](modular-monolith/bootstrap-ownership.md)
+Семь модулей используют собственные каталоги `src/`. Для новой функции выбирай владельца по назначению кода и проверяй прямые зависимости в его POM. Пакеты `com.padle.core.padelcoreservice.*` сохранились в нескольких модулях. [Карта модулей](modular-monolith/target-architecture.md) · [Рабочие пути](../.agents/PROJECT.md#размещение-исходников)
 
-### Слой Controller
+### HTTP-входы
 
-Два типа контроллеров живут рядом:
+В `padel-web` находятся пользовательские и административные MVC-контроллеры, REST-контроллеры, формы и представления. `AdminController` возвращает имя Thymeleaf-шаблона или перенаправление. `TournamentController` отдаёт данные через REST. При вводе результата плей-офф HTTP-контроллер проверяет, может ли организатор управлять указанным матчем, и вызывает команду сохранения счёта. [Административные страницы](../padel-web/src/main/java/com/padle/core/web/admin/AdminController.java) · [REST турниров](../padel-web/src/main/java/com/padle/core/padelcoreservice/controller/TournamentController.java) · [Ввод результата](../padel-web/src/main/java/com/padle/core/web/conduct/playoff/TeamPlayoffViewController.java)
 
-| Тип | Аннотация | Возвращает | Пример |
-|-----|-----------|-----------|--------|
-| MVC (Thymeleaf) | `@Controller` | `String` (имя шаблона) или `redirect:` | `AdminController`, `TorneosController` |
-| REST API | `@RestController` | `ResponseEntity<T>` / JSON | `TournamentController`, `AmericanoApiController` |
-
-**Правило:** контроллеры не содержат бизнес-логики — только маппинг запрос → сервис → ответ.
-
-`config/PageModelAdvice` через `@ControllerAdvice` и `@ModelAttribute` добавляет общий атрибут `siteBaseUrl: String` в модели публичных страниц, кабинета игрока и админки. В Thymeleaf он доступен как `${siteBaseUrl}`. Значение берётся из `app.base-url` с удалением всех завершающих `/`; схема, порт и префикс пути сохраняются. Заголовки запроса на значение не влияют. Обработчики с `@ResponseBody` на методе или классе, включая `@RestController` и составные аннотации, исключаются. Письма используют отдельный Thymeleaf context. MVC-тесты подтверждают сохранение `Location` с существующими query-параметрами для `redirect:` и `RedirectView` без явного `RedirectAttributes`; глобальные настройки редиректов не менялись.
+Глобальный `PageModelAdvice` подключён в `padel-bootstrap`. Для серверных HTML-страниц он добавляет `siteBaseUrl` из `app.base-url` и убирает завершающие косые черты. Письма формируют ссылки в собственном контексте Thymeleaf. При перенаправлении сохраняются query-параметры адреса. Bootstrap также собирает безопасность, сессии, WebSocket-брокер и служебные входы. [Код PageModelAdvice](../padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/config/PageModelAdvice.java) · [Проверка редиректа](../padel-bootstrap/src/test/java/com/padle/core/padelcoreservice/config/PageModelAdviceMvcTest.java) · [Реестр служебных входов](modular-monolith/bootstrap-ownership.md)
 
 ### Прикладные операции и хранение
 
-`padel-application` содержит выделенные команды и запросы, `padel-tournament-engines` выполняет расчёты, `padel-persistence` реализует порты на JPA и JDBC. Bootstrap связывает прежние фасады, например `TournamentService` и `DoubleTournamentRegistrationService`, с выделенными командами. `TestTournamentController` использует прикладной `TestTournamentRoster`. SQL выполняют JDBC-адаптеры хранения. [Порты тестовых турниров](modular-monolith/phase-6/remaining-storage.md#тестовое-управление-турнирами)
+Сценарии и порты хранения принадлежат `padel-application`, алгоритмы подбора пар и посева — `padel-tournament-engines`. `padel-persistence` преобразует прикладные модели в JPA-данные или SQL-параметры. Например, `TeamPlayoffWrites` объявляет операции записи матча, а `JpaTeamPlayoffWrites` сохраняет результат через репозиторий. [Порт записи](../padel-application/src/main/java/com/padle/core/application/conduct/playoff/TeamPlayoffWrites.java) · [Реализация JPA](../padel-persistence/src/main/java/com/padle/core/persistence/conduct/americano/JpaTeamPlayoffWrites.java)
 
-Граница транзакции задаётся полным прикладным действием. Читающие операции могут объявлять `readOnly`, изменяющие явно задают нужное поведение при откате и конкурентном доступе. MapStruct связывает JPA-снимки и прикладные модели в `padel-persistence`, HTTP-модели принадлежат модулю входа.
+Два фасада регистрации сохранили общий Java-пакет. `TournamentService` расположен в `padel-web` и собирает модели для HTTP-клиентов. `DoubleTournamentRegistrationService` расположен в `padel-bootstrap` и связывает сценарий парной записи с действующими адаптерами. Правила формирования пары реализует `PairTournamentRegistration` в `padel-application`. [Фасад турниров](../padel-web/src/main/java/com/padle/core/padelcoreservice/service/TournamentService.java) · [Связывание парной регистрации](../padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/service/DoubleTournamentRegistrationService.java) · [Сценарий парной записи](../padel-application/src/main/java/com/padle/core/application/registration/PairTournamentRegistration.java)
 
 ---
 
@@ -159,7 +152,9 @@ hikari:
 
 ### Транзакционность
 
-Для записи хранилища и журнал используют общий `DataSource` в той же транзакции, если этого требует сценарий. Состояние отправки и повторов фиксируется отдельно в соответствующих очередях. `open-in-view: false` требует получить данные для представления до выхода из границы транзакции.
+При сохранении счёта плей-офф `ConductChangeAspect` перехватывает команду `@ConductChange` и открывает транзакцию через `TransactionTemplate` либо присоединяется к текущей. `ConductHistoryCommands` блокирует турнир, проверяет переданную версию и ключ повтора, снимает состояние до и после команды. При откате отменяются и изменение счёта, и запись истории. В конфигурации приложения `open-in-view: false`, поэтому данные для ответа загружаются внутри читающего сценария. [Аспект транзакции](../padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/service/conduct/ConductChangeAspect.java) · [История проведения](../padel-application/src/main/java/com/padle/core/application/conduct/history/ConductHistoryCommands.java) · [Сквозные проверки истории](../padel-bootstrap/src/test/java/com/padle/core/padelcoreservice/service/conduct/TournamentConductHistoryIntegrationTest.java)
+
+Для активной транзакции `WebSocketService` регистрирует отправку STOMP через `AfterCommit`. Если БД зафиксировала изменение, а отправка дала ошибку, процесс пишет её в лог. При следующем обращении клиент может прочитать сохранённое состояние по HTTP. [Публикация в топик турнира](../padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/service/WebSocketService.java) · [Выполнение после фиксации](../padel-bootstrap/src/main/java/com/padle/core/padelcoreservice/util/AfterCommit.java)
 
 ---
 
@@ -371,7 +366,7 @@ HTML-письма используют Thymeleaf-шаблоны в `padel-integr
 - Письмо не отправляется
 - `EmailMetricsService.recordEmailRejected()` инкрементирует счётчик
 
-Резерв продвигается при выполнении действующих условий освобождения места. Парный состав и очередь изменяются под блокировкой турнира. `EmailService` формирует уведомления, а порт `EmailDelivery` связывает сценарии с SMTP-адаптером и шаблонами `padel-integrations`. [Граница email](../specs/done/LFPT-1932-email-integrations.md)
+Парный состав и очередь резерва меняются под блокировкой турнира. В `padel-integrations` почтовый фасад `EmailService` готовит уведомления, а `SmtpEmailDelivery` реализует прикладной порт доставки через SMTP. [Порт EmailDelivery](../padel-application/src/main/java/com/padle/core/application/notification/EmailDelivery.java) · [SMTP-адаптер](../padel-integrations/src/main/java/com/padle/core/integrations/email/SmtpEmailDelivery.java)
 
 ---
 
