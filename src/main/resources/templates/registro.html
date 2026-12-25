@@ -87,7 +87,7 @@
                                 <input type="text" id="nombre" name="nombre"
                                        class="form-control"
                                        placeholder=" "
-                                       required th:field="*{nombre}" aria-describedby="nombreError" th:attr="aria-invalid=${#fields.hasErrors('nombre')}" minlength="3" maxlength="100" autocomplete="given-name">
+                                       required th:field="*{nombre}" aria-describedby="nombreError" th:attr="aria-invalid=${#fields.hasErrors('nombre')}" minlength="3" maxlength="100" autocomplete="given-name" data-player-name="nombre">
                                 <label for="nombre"><span th:text="#{registro.field.nombre}"></span></label>
                             </div>
                             <small class="registration-field-error" id="nombreError"
@@ -98,7 +98,7 @@
                                 <input type="text" id="apellido" name="apellido"
                                        class="form-control"
                                        placeholder=" "
-                                       required th:field="*{apellido}" aria-describedby="apellidoError" th:attr="aria-invalid=${#fields.hasErrors('apellido')}" minlength="3" maxlength="100" autocomplete="family-name">
+                                       required th:field="*{apellido}" aria-describedby="apellidoError" th:attr="aria-invalid=${#fields.hasErrors('apellido')}" minlength="3" maxlength="100" autocomplete="family-name" data-player-name="apellido">
                                 <label for="apellido"><span th:text="#{registro.field.apellido}"></span></label>
                             </div>
                             <small class="registration-field-error" id="apellidoError"
@@ -260,5 +260,6 @@
 <script th:if="${recaptchaEnabled}" th:src="@{https://www.google.com/recaptcha/api.js(hl=${#locale.language})}" async defer></script>
 
 
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>

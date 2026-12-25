@@ -385,9 +385,11 @@
       "CSRF_INVALID": "La sesión de seguridad ha expirado. Actualiza la página.",
       "ACCESS_DENIED": "No tienes acceso a esta operación.",
       "RATE_LIMITED": "Demasiadas solicitudes. Espera antes de reintentar.",
-      "ACCOUNT_UNAVAILABLE": "El servicio no está disponible. Inténtalo más tarde."
+      "ACCOUNT_UNAVAILABLE": "El servicio no está disponible. Inténtalo más tarde.",
+      "NAME_LATIN": "Escribí el nombre y apellido con letras latinas. Se permiten tildes, espacios, guiones y apóstrofos."
     },
-    "cabinet": "Mi cuenta"
+    "cabinet": "Mi cuenta",
+    "nameHint": "Escribí el nombre y apellido con letras latinas. Se permiten tildes, espacios, guiones y apóstrofos."
   },
   "legal": {
     "terminos": "Términos y Condiciones",

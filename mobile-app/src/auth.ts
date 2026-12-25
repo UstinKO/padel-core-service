@@ -22,11 +22,13 @@ export class AuthError extends Error {
   constructor(code: string) { super(code); this.name = 'AuthError'; this.code = code; }
 }
 export class PlayerRequestError extends AuthError {
+  fieldErrors: { field: string; code: string; message: string }[];
   detail: string; needContact: boolean; needLevel: boolean;
   constructor(value: unknown) {
     super('REJECTED');
     const data = record(value) ? value : {};
-    this.detail = typeof data.message === 'string' ? data.message.slice(0, 600) : '';
+    this.detail = typeof data.message === 'string' ? data.message.slice(0, 600) : typeof data.detail === 'string' ? data.detail.slice(0, 600) : '';
+    this.fieldErrors = Array.isArray(data.fieldErrors) ? data.fieldErrors.filter((field): field is { field: string; code: string; message: string } => record(field) && text(field.field) && text(field.code) && text(field.message)) : [];
     this.needContact = data.needContact === true;
     this.needLevel = data.needLevel === true;
   }
@@ -134,9 +136,9 @@ export function createAuthClient({ baseUrl = 'https://1-padel.com', fetchImpl = 
       // Без действующего токена сервер не отвечает 401, а редиректит /api/** на /login.
       if (response.type === 'opaqueredirect' || response.status === 0 || response.status >= 300 && response.status < 400) throw new AuthError('SESSION_EXPIRED');
       if (response.status === 429) throw new AuthError('RATE_LIMIT');
-      const isJson = response.headers.get('content-type')?.includes('application/json');
+      const isJson = /application\/(?:problem\+)?json/i.test(response.headers.get('content-type') ?? '');
       if (!response.ok) {
-        if (options.business && response.status === 400 && isJson) throw new PlayerRequestError(await response.json());
+        if (options.business && [400, 422].includes(response.status) && isJson) throw new PlayerRequestError(await response.json());
         if (options.business && response.status === 403) throw new AuthError('FORBIDDEN');
         if (response.status === 400) {
           const message = isJson ? '' : await response.text().catch(() => '');

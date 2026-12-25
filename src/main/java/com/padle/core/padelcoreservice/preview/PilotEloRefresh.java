@@ -150,7 +150,11 @@ public class PilotEloRefresh {
     @Transactional
     public ImportResult importHistoricalEvent(byte[] data, boolean apply, String actor) {
         if (data.length == 0 || data.length > 1_000_000) throw new IllegalArgumentException("Invalid file size");
-        var event = mapper.treeToValue(mapper.readTree(data).required("event"), PreviewEloReplay.Event.class);
+        var eventNode = mapper.readTree(data).required("event");
+        if (!eventNode.isObject()) {
+            throw new IllegalArgumentException("Некорректный архивный турнир");
+        }
+        var event = mapper.treeToValue(eventNode, PreviewEloReplay.Event.class);
         if (event.key() == null || !event.key().matches("[A-Za-z0-9][A-Za-z0-9:_-]{0,159}")
                 || event.key().startsWith("S-") || event.day() == null || event.day().isAfter(source.liveAfter())
                 || event.level() < 3 || event.level() > 10 || event.format() == null || !Set.of("king", "americano", "pair").contains(event.format())
@@ -176,7 +180,7 @@ public class PilotEloRefresh {
         }
         for (var game : canonical.games()) {
             if (game.key() == null || game.key().isBlank() || game.key().length() > 200
-                    || !keys.add(game.key()) || !fingerprints.add(fingerprint(game)) || game.left() + game.right() == 0) {
+                    || !keys.add(game.key()) || !fingerprints.add(fingerprint(game)) || (game.left() == 0 && game.right() == 0)) {
                 throw new IllegalArgumentException("Duplicate or invalid match");
             }
         }
