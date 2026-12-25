@@ -243,6 +243,24 @@
                 <span th:text="#{admin.common.btn.rating_history_export}">Descargar archivo del rating (ZIP)</span>
             </a>
 
+            <details th:if="${isSuperAdmin}" class="btn btn-outline" id="rating-import">
+                <summary th:text="#{admin.rating.import.title}"></summary>
+                <form id="rating-import-form" th:action="@{/admin/import/rating-history}" method="post" enctype="multipart/form-data">
+                    <p th:text="#{admin.rating.import.help}"></p>
+                    <input type="file" name="file" accept="application/json,.json" required>
+                    <button type="submit" class="btn btn-primary" value="false" th:text="#{admin.rating.import.preview}"></button>
+                    <button type="submit" class="btn btn-primary" value="true" disabled th:text="#{admin.rating.import.apply}"></button>
+                    <p role="status" id="rating-import-status" th:data-success="#{admin.rating.import.success}" th:data-error="#{admin.rating.import.error}"></p>
+                    <a id="rating-import-report" hidden download="rating-import-report.json" th:text="#{admin.rating.import.report}"></a>
+                    <div style="overflow-x:auto;max-height:24rem;">
+                        <table id="rating-import-table" class="table" hidden>
+                            <thead><tr><th>ID</th><th th:text="#{admin.rating.import.player}"></th><th>Elo</th>
+                                <th th:text="#{admin.rating.import.category}"></th><th th:text="#{admin.rating.import.place}"></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </form>
+            </details>
             <!-- КНОПКА ПЕРЕХОДА НА ТЕСТОВУЮ СТРАНИЦУ -->
             <div th:if="${isSuperAdmin}" style="margin-left: 1rem; display: inline-block;">
                 <a href="/test/tournaments" class="btn btn-outline">
@@ -267,6 +285,7 @@
 
 <!-- Admin JavaScript -->
 <script th:src="@{/js/csrf.js}"></script>
+<script th:src="@{/js/rating-history-import.js}"></script>
 <script th:src="@{/js/admin.js}"></script>
 </body>
 </html>

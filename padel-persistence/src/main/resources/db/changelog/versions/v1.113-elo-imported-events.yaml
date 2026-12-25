@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.113-elo-imported-events
+      author: padel-core
+      changes:
+        - sql:
+            sql: CREATE TABLE elo_imported_events (event_key VARCHAR(160) PRIMARY KEY, event_json TEXT NOT NULL, imported_by VARCHAR(255) NOT NULL, imported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)
+      rollback:
+        - dropTable:
+            tableName: elo_imported_events
