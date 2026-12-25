@@ -96,7 +96,8 @@
         </form>
     </dialog>
     <div id="words" hidden
-         th:attr="data-select=#{league.select},data-empty=#{league.empty},data-no-history=#{league.noHistory},
+         th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},
+         data-no-history=#{league.noHistory},
          data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
          data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},

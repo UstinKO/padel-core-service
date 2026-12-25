@@ -66,6 +66,12 @@ class LeagueIntegrationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$[0].closing[0]").value(515));
         }
 
+        mvc.perform(get("/api/league").with(playerUser(observer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEnterScores").value(false))
+                .andExpect(jsonPath("$.players[0].rating").value(515))
+                .andExpect(jsonPath("$.history[0].score.a").value(6))
+                .andExpect(jsonPath("$.history[0].canReport").value(false));
         mvc.perform(post("/api/league/games/{id}/review", firstGame).with(playerUser(observer)).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(json.writeValueAsString(new Response(1, Decision.REPORTED, "Счёт записан наоборот"))))
@@ -79,6 +85,7 @@ class LeagueIntegrationTest {
                         .content(json.writeValueAsString(new Response(1, Decision.REPORTED, "Счёт записан наоборот"))))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/league").with(playerUser(author)))
+                .andExpect(jsonPath("$.canEnterScores").value(true))
                 .andExpect(jsonPath("$.players[0].rating").value(515))
                 .andExpect(jsonPath("$.history[0].status").value("reported"))
                 .andExpect(jsonPath("$.history[0].reviews[0]").doesNotExist());

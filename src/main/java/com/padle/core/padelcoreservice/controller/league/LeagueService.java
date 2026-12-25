@@ -53,8 +53,10 @@ public class LeagueService {
                 .skip(offset).limit(HISTORY_PAGE + 1L)
                 .map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor))
                 .toList();
-        return new View(store.cutoff(false).orElse(null), roster,
-                history.stream().limit(HISTORY_PAGE).toList(), history.size() > HISTORY_PAGE, actor.admin());
+        boolean canEnterScores = actor.admin() || (actor.id() != null && players.stream()
+                .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
+        return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
+                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores);
     }
 
     @Transactional
@@ -74,7 +76,7 @@ public class LeagueService {
         require(playedAt.isAfter(cutoff) && !playedAt.isAfter(now), "date");
         var players = store.players();
         Map<String, Long> activePlayers = new HashMap<>();
-        players.stream().filter(player -> !player.archived() && player.league() != null)
+        players.stream().filter(LeagueService::isActiveDoublesPlayer)
                 .forEach(player -> activePlayers.put(player.ref(), player.accountId()));
         var first = request.scores().get(0);
         require(first != null && validPlayers(first, activePlayers), "players");
@@ -210,6 +212,10 @@ public class LeagueService {
                 && new HashSet<>(score.players()).size() == 4 && available.keySet().containsAll(score.players());
     }
 
+    private static boolean isActiveDoublesPlayer(Player player) {
+        return !player.archived() && player.league() != null;
+    }
+
     private static void validateScore(Integer a, Integer b) {
         require(a != null && b != null && a >= 0 && a <= 99 && b >= 0 && b <= 99 && a + b > 0, "score");
     }
@@ -235,7 +241,8 @@ public class LeagueService {
                               List<Integer> closing, int version, String status, int confirmed, int required,
                               boolean canConfirm, boolean canReport, Decision response, boolean canCorrect,
                               List<Review> reviews) {}
-    public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin) {}
+    public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin,
+                       boolean canEnterScores) {}
 
     public static final class Rejected extends RuntimeException {
         public Rejected(String code) {

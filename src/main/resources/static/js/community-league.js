@@ -71,6 +71,7 @@ async function load(append = false) {
     if (turn !== generation) return;
     data = page;
     players = new Map(page.players.map(player => [player.ref, player]));
+    if (!page.canEnterScores) selected.clear();
     renderRanking();
     if (!append) {
         offset = 0;
@@ -98,19 +99,25 @@ function showPanel(panel) {
 
 function renderRanking() {
     if (!data) return;
+    const doubles = league !== 'singles';
+    const canPick = doubles && Boolean(data.cutoff) && data.canEnterScores;
     const roster = data.players.filter(player => !player.archived &&
-        (league === 'singles' ? player.league == null : String(player.league) === league))
+        (doubles ? String(player.league) === league : player.league == null))
         .sort((a, b) => b.rating - a.rating);
     const list = byId('players');
     list.replaceChildren();
-    byId('selection').textContent = selected.size ? selected.size + ' / 4' :
-        league === 'singles' ? '' : data.cutoff ? words.select : words.unavailable;
+    let hint = '';
+    if (doubles) {
+        hint = words.unavailable;
+        if (data.cutoff) hint = canPick ? words.select : words.readOnly;
+    }
+    byId('selection').textContent = selected.size ? selected.size + ' / 4' : hint;
     byId('reset').hidden = selected.size === 0;
     for (const [index, player] of roster.entries()) {
         const row = node('li');
-        const pick = league === 'singles' ? node('div') : button('', () => togglePlayer(player.ref));
+        const pick = canPick ? button('', () => togglePlayer(player.ref)) : node('div');
         pick.className = 'player';
-        if (league !== 'singles') pick.setAttribute('aria-pressed', String(selected.has(player.ref)));
+        if (canPick) pick.setAttribute('aria-pressed', String(selected.has(player.ref)));
         const label = node('span', player.label);
         if (player.self) label.append(node('small', ' · ' + words.self));
         pick.append(node('span', index + 1), label, node('span', player.rating));
