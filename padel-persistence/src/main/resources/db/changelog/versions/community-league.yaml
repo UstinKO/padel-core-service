@@ -1,0 +1,74 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_league_snapshot (
+                singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+                cutoff TIMESTAMPTZ NOT NULL,
+                source_sha256 TEXT NOT NULL UNIQUE
+              );
+              CREATE TABLE community_league_player (
+                ref TEXT PRIMARY KEY CHECK (ref ~ '^[DS][0-9]+$'),
+                label TEXT NOT NULL,
+                league SMALLINT CHECK (league BETWEEN 1 AND 3),
+                baseline INTEGER NOT NULL,
+                archived BOOLEAN NOT NULL,
+                account_id BIGINT REFERENCES player_padel_db(id) ON DELETE SET NULL,
+                CHECK ((left(ref, 1) = 'D') = (league IS NOT NULL))
+              );
+              CREATE UNIQUE INDEX community_league_account_format
+                ON community_league_player (account_id, left(ref, 1)) WHERE account_id IS NOT NULL;
+              CREATE TABLE community_league_archive (
+                section TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                payload JSONB NOT NULL,
+                PRIMARY KEY (section, position)
+              );
+              CREATE TABLE community_league_day (
+                id UUID PRIMARY KEY,
+                publisher BIGINT REFERENCES player_padel_db(id) ON DELETE SET NULL,
+                publisher_key TEXT NOT NULL,
+                played_at TIMESTAMPTZ NOT NULL,
+                publication_order BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+              );
+              CREATE TABLE community_league_game (
+                id TEXT PRIMARY KEY,
+                day_id UUID REFERENCES community_league_day(id),
+                archive_day TEXT,
+                position INTEGER NOT NULL,
+                played_at TIMESTAMPTZ NOT NULL,
+                players TEXT[] NOT NULL,
+                score_a INTEGER NOT NULL CHECK (score_a >= 0),
+                score_b INTEGER NOT NULL CHECK (score_b >= 0),
+                opening INTEGER[],
+                closing INTEGER[],
+                version INTEGER NOT NULL DEFAULT 1,
+                voided BOOLEAN NOT NULL DEFAULT FALSE,
+                UNIQUE (day_id, position),
+                CHECK (cardinality(players) IN (2, 4)),
+                CHECK (day_id IS NOT NULL OR (opening IS NOT NULL AND closing IS NOT NULL))
+              );
+              CREATE INDEX community_league_game_chronology ON community_league_game (played_at, position);
+              CREATE TABLE community_league_review (
+                game_id TEXT NOT NULL REFERENCES community_league_game(id),
+                version INTEGER NOT NULL,
+                player_ref TEXT NOT NULL REFERENCES community_league_player(ref),
+                decision TEXT NOT NULL CHECK (decision IN ('CONFIRMED', 'REPORTED')),
+                reason TEXT NOT NULL,
+                recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (game_id, version, player_ref)
+              );
+              CREATE TABLE community_league_correction (
+                game_id TEXT NOT NULL REFERENCES community_league_game(id),
+                version INTEGER NOT NULL,
+                previous_a INTEGER NOT NULL,
+                previous_b INTEGER NOT NULL,
+                previous_voided BOOLEAN NOT NULL,
+                moderator TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (game_id, version)
+              );
