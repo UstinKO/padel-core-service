@@ -112,6 +112,56 @@ class LeagueIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(2);
     }
 
+    @Test
+    void superAdminCanGrantAndRevokePublicationForOtherPlayers() throws Exception {
+        var delegate = account();
+        var admin = user("moderator").roles("SUPER_ADMIN");
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
+        jdbc.update("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived)
+                VALUES ('D1', 'A', 1, 500, false), ('D2', 'B', 2, 500, false),
+                       ('D3', 'C', 3, 500, false), ('D4', 'D', 3, 500, false)
+                """);
+        String grant = "{\"enabled\":true}";
+        var score = new Score(List.of("D1", "D2", "D3", "D4"), 6, 2);
+        var day = UUID.randomUUID();
+
+        mvc.perform(get("/api/league/scorekeepers").with(playerUser(delegate))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/league/scorekeepers/{id}", delegate.getId()).with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON).content(grant)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/league/scorekeepers/search").with(admin).param("query", delegate.getEmail()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(delegate.getId()));
+        mvc.perform(post("/api/league/scorekeepers/{id}", delegate.getId()).with(admin).with(csrf())
+                        .contentType(APPLICATION_JSON).content(grant)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/league/scorekeepers").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].email").value(delegate.getEmail()));
+        mvc.perform(get("/api/league").with(playerUser(delegate)))
+                .andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.canPublishForOthers").value(true))
+                .andExpect(jsonPath("$.canEnterScores").value(true));
+
+        mvc.perform(post("/api/league/days").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(new Publication(day, null, List.of(score)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].closing[0]").value(515));
+        mvc.perform(post("/api/league/games/{id}/correction", day + "-1").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(new Correction(1, 2, 6, false, "Корректировка"))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/league/scorekeepers/{id}", delegate.getId()).with(admin).with(csrf())
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/league").with(playerUser(delegate)))
+                .andExpect(jsonPath("$.canPublishForOthers").value(false))
+                .andExpect(jsonPath("$.canEnterScores").value(false));
+        mvc.perform(post("/api/league/days").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(new Publication(UUID.randomUUID(), null, List.of(score)))))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(1);
+    }
+
     private PlayerPadel account() {
         return accounts.saveAndFlush(PlayerPadel.builder().nombre("League").apellido("Fixture")
                 .email(UUID.randomUUID() + "@example.test").passwordHash("fixture")

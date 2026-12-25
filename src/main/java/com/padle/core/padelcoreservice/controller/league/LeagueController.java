@@ -6,6 +6,7 @@ import com.padle.core.padelcoreservice.controller.league.LeagueService.HistoryGa
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Response;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.ScorekeeperAccount;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.View;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
@@ -63,6 +64,27 @@ public class LeagueController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/api/league/scorekeepers")
+    public ResponseEntity<List<ScorekeeperAccount>> scorekeepers(Authentication user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.scorekeepers(actor(user)));
+    }
+
+    @GetMapping("/api/league/scorekeepers/search")
+    public ResponseEntity<List<ScorekeeperAccount>> scorekeeperCandidates(Authentication user, @RequestParam String query) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(league.scorekeeperCandidates(actor(user), query));
+    }
+
+    @PostMapping("/api/league/scorekeepers/{accountId}")
+    public ResponseEntity<Void> setScorekeeper(Authentication user, @PathVariable long accountId,
+                                               @RequestBody ScorekeeperAccess access) {
+        if (access.enabled() == null) {
+            throw new Rejected("account");
+        }
+        league.setScorekeeper(actor(user), accountId, access.enabled());
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(Rejected.class)
     public ResponseEntity<Map<String, String>> reject(Rejected exception) {
         return rejection(exception);
@@ -87,4 +109,5 @@ public class LeagueController {
     }
 
     public record AccountLink(long accountId) {}
+    public record ScorekeeperAccess(Boolean enabled) {}
 }

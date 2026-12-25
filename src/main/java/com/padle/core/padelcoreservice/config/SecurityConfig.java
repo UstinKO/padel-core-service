@@ -275,6 +275,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/league/telegram", "/api/league/telegram").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/league/telegram/session", "/api/league/telegram/days",
                                 "/api/league/telegram/games/*/review").permitAll()
+                        .requestMatchers("/api/league/scorekeepers", "/api/league/scorekeepers/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
                 )

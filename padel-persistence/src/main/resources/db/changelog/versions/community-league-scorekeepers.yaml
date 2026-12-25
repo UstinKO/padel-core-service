@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-scorekeepers-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_league_scorekeeper (
+                account_id BIGINT PRIMARY KEY REFERENCES player_padel_db(id) ON DELETE CASCADE,
+                granted_by TEXT NOT NULL,
+                granted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

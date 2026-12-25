@@ -18,6 +18,10 @@ public interface LeagueStore {
     void correct(Game game, int scoreA, int scoreB, boolean voided, String moderator, String reason);
     boolean accountExists(long accountId);
     void link(String ref, long accountId);
+    boolean isScorekeeper(long accountId);
+    List<Long> scorekeepers();
+    void grantScorekeeper(long accountId, String grantedBy);
+    void revokeScorekeeper(long accountId);
 
     record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId) {}
     record Score(List<String> players, Integer a, Integer b) {}

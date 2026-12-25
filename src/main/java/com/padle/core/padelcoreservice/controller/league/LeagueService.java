@@ -1,5 +1,8 @@
 package com.padle.core.padelcoreservice.controller.league;
 
+import com.padle.core.application.identity.PlayerDirectory;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.league.LeagueScore;
 import com.padle.core.application.league.LeagueStore;
 import com.padle.core.application.league.LeagueStore.Decision;
@@ -21,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -30,10 +34,15 @@ public class LeagueService {
     private static final int HISTORY_PAGE = 24;
     private final LeagueStore store;
     private final LeagueTelegramAnnouncements announcements;
+    private final PlayerDirectory directory;
+    private final PlayerProfiles profiles;
 
-    public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements) {
+    public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements,
+                         PlayerDirectory directory, PlayerProfiles profiles) {
         this.store = store;
         this.announcements = announcements;
+        this.directory = directory;
+        this.profiles = profiles;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -56,10 +65,11 @@ public class LeagueService {
                 .skip(offset).limit(HISTORY_PAGE + 1L)
                 .map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor))
                 .toList();
-        boolean canEnterScores = actor.admin() || (actor.id() != null && players.stream()
+        boolean canPublishForOthers = canPublishForOthers(actor);
+        boolean canEnterScores = canPublishForOthers || (actor.id() != null && players.stream()
                 .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
         return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
-                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores);
+                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, canPublishForOthers);
     }
 
     @Transactional
@@ -84,7 +94,7 @@ public class LeagueService {
         var first = request.scores().get(0);
         require(first != null && validPlayers(first, activePlayers), "players");
         var participants = new HashSet<>(first.players());
-        require(actor.admin() || participants.stream().anyMatch(ref -> actor.id().equals(activePlayers.get(ref))),
+        require(canPublishForOthers(actor) || participants.stream().anyMatch(ref -> actor.id().equals(activePlayers.get(ref))),
                 "forbidden");
         for (var score : request.scores()) {
             require(score != null && validPlayers(score, activePlayers)
@@ -149,6 +159,51 @@ public class LeagueService {
         require(players.stream().noneMatch(player -> player.ref().charAt(0) == ref.charAt(0)
                 && !player.ref().equals(ref) && Objects.equals(player.accountId(), accountId)), "account");
         store.link(ref, accountId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScorekeeperAccount> scorekeepers(Actor actor) {
+        require(actor.admin(), "forbidden");
+        return store.scorekeepers().stream().map(profiles::findById).flatMap(Optional::stream)
+                .map(LeagueService::scorekeeperAccount).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScorekeeperAccount> scorekeeperCandidates(Actor actor, String query) {
+        require(actor.admin(), "forbidden");
+        require(query.length() <= 100, "account");
+        String term = query.strip();
+        if (term.length() < 2) {
+            return List.of();
+        }
+        var assigned = new HashSet<>(store.scorekeepers());
+        return directory.activePlayers(term, 20).stream().filter(LeagueService::canBecomeScorekeeper)
+                .filter(profile -> !assigned.contains(profile.id())).map(LeagueService::scorekeeperAccount).toList();
+    }
+
+    @Transactional
+    public void setScorekeeper(Actor actor, long accountId, boolean enabled) {
+        require(actor.admin(), "forbidden");
+        // При наличии рейтинга изменение права сериализуется с публикацией.
+        store.cutoff(true);
+        if (enabled) {
+            require(profiles.findById(accountId).filter(LeagueService::canBecomeScorekeeper).isPresent(), "account");
+            store.grantScorekeeper(accountId, actor.name());
+        } else {
+            store.revokeScorekeeper(accountId);
+        }
+    }
+
+    private boolean canPublishForOthers(Actor actor) {
+        return actor.admin() || (actor.id() != null && store.isScorekeeper(actor.id()));
+    }
+
+    private static boolean canBecomeScorekeeper(Profile profile) {
+        return profile.activo() && profile.emailConfirmado() && !profile.isGuestAccount();
+    }
+
+    private static ScorekeeperAccount scorekeeperAccount(Profile profile) {
+        return new ScorekeeperAccount(profile.id(), profile.getNombreCompleto(), profile.email());
     }
 
     private Instant lock() {
@@ -247,7 +302,8 @@ public class LeagueService {
                               boolean canConfirm, boolean canReport, Decision response, boolean canCorrect,
                               List<Review> reviews) {}
     public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin,
-                       boolean canEnterScores) {}
+                       boolean canEnterScores, boolean canPublishForOthers) {}
+    public record ScorekeeperAccount(long id, String name, String email) {}
 
     public static final class Rejected extends RuntimeException {
         public Rejected(String code) {

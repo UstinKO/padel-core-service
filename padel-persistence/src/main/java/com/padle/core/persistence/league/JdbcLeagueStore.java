@@ -122,6 +122,35 @@ public class JdbcLeagueStore implements LeagueStore {
         jdbc.update("UPDATE community_league_player SET account_id = ? WHERE ref = ?", accountId, ref);
     }
 
+    @Override
+    public boolean isScorekeeper(long accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM community_league_scorekeeper s JOIN player_padel_db p ON p.id = s.account_id
+                    WHERE s.account_id = ? AND p.activo AND p.email_confirmado
+                )
+                """, Boolean.class, accountId));
+    }
+
+    @Override
+    public List<Long> scorekeepers() {
+        return jdbc.queryForList("SELECT account_id FROM community_league_scorekeeper ORDER BY granted_at, account_id",
+                Long.class);
+    }
+
+    @Override
+    public void grantScorekeeper(long accountId, String grantedBy) {
+        jdbc.update("""
+                INSERT INTO community_league_scorekeeper (account_id, granted_by) VALUES (?, ?)
+                ON CONFLICT (account_id) DO NOTHING
+                """, accountId, grantedBy);
+    }
+
+    @Override
+    public void revokeScorekeeper(long accountId) {
+        jdbc.update("DELETE FROM community_league_scorekeeper WHERE account_id = ?", accountId);
+    }
+
     private static Game game(ResultSet rs) throws SQLException {
         var score = new Score(values(rs, "players", String[].class),
                 rs.getInt("score_a"), rs.getInt("score_b"));

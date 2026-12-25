@@ -357,3 +357,6 @@ databaseChangeLog:
   - include:
       file: versions/community-league-telegram.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-scorekeepers.yaml
+      relativeToChangelogFile: true
