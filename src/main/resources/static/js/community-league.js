@@ -89,6 +89,7 @@ async function load(append = false) {
     byId('games').append(...page.history.map(gameCard));
     byId('more').hidden = !page.more;
     document.querySelector('[data-panel="admin"]').hidden = !page.admin;
+    document.querySelector('[data-panel="scorekeepers"]').hidden = !page.admin;
     if (page.admin) renderLinks();
 }
 
@@ -102,6 +103,7 @@ function showPanel(panel) {
         tab.setAttribute('aria-pressed', String(current));
         byId(tab.dataset.panel).hidden = !current;
     }
+    if (panel === 'scorekeepers') showScorekeeperGrants().catch(scorekeeperError);
 }
 
 function renderRanking() {
@@ -216,7 +218,7 @@ form.addEventListener('submit', event => {
     event.preventDefault();
     const error = byId('entry-error');
     error.textContent = '';
-    if (!data.admin && ![...selected].some(ref => players.get(ref)?.self)) {
+    if (!data.canPublishForOthers && ![...selected].some(ref => players.get(ref)?.self)) {
         error.textContent = words.forbidden;
         return;
     }
@@ -402,6 +404,51 @@ function renderLinks() {
     byId('links').replaceChildren(...rows);
 }
 
+const scorekeeperSearch = byId('scorekeeper-search');
+const scorekeeperStatus = byId('scorekeeper-status');
+
+function scorekeeperError(error) {
+    scorekeeperStatus.textContent = error.message || words.load;
+}
+
+function scorekeeperList(accounts, enable) {
+    if (!accounts.length) {
+        return [node('p', enable ? words.scorekeeperNoResults : words.scorekeeperEmpty, 'empty')];
+    }
+    return accounts.map(account => {
+        const row = node('div', null, 'scorekeeper-row');
+        const profile = node('div');
+        profile.append(node('strong', account.name), node('small', account.email));
+        const action = button(enable ? words.scorekeeperGrant : words.scorekeeperRevoke, async () => {
+            action.disabled = true;
+            scorekeeperStatus.textContent = '';
+            try {
+                await request('/scorekeepers/' + encodeURIComponent(account.id), { enabled: enable });
+                await showScorekeeperGrants();
+                if (enable) row.remove();
+                scorekeeperStatus.textContent = words.done;
+            } catch (error) {
+                scorekeeperError(error);
+            } finally {
+                action.disabled = false;
+            }
+        });
+        row.append(profile, action);
+        return row;
+    });
+}
+
+async function showScorekeeperGrants() {
+    const accounts = await request('/scorekeepers');
+    byId('scorekeeper-grants').replaceChildren(...scorekeeperList(accounts, false));
+}
+
+scorekeeperSearch.addEventListener('submit', event => saving(event, 'scorekeeper-status', async () => {
+    const query = scorekeeperSearch.elements.query.value.trim();
+    const accounts = await request('/scorekeepers/search?' + new URLSearchParams({ query }));
+    byId('scorekeeper-candidates').replaceChildren(...scorekeeperList(accounts, true));
+}));
+
 for (const tab of document.querySelectorAll('[data-panel]')) {
     tab.addEventListener('click', () => showPanel(tab.dataset.panel));
 }
@@ -446,6 +493,9 @@ async function start() {
         telegramSession = session.token;
     }
     await load();
+    if (data?.admin && new URLSearchParams(location.search).get('tab') === 'scorekeepers') {
+        showPanel('scorekeepers');
+    }
 }
 
 start().catch(reportError);

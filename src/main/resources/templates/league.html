@@ -25,6 +25,8 @@
         <button type="button" data-panel="ranking" aria-pressed="true" th:text="#{league.rating}">Ranking</button>
         <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
         <button type="button" data-panel="admin" aria-pressed="false" hidden th:text="#{league.profiles}">Perfiles</button>
+        <button type="button" data-panel="scorekeepers" aria-pressed="false" hidden
+                th:text="#{league.scorekeepers}">Administradores</button>
     </nav>
     <p id="feedback" role="status" aria-live="polite"></p>
     <section id="ranking">
@@ -56,6 +58,21 @@
         <button type="button" id="more" hidden th:text="#{league.more}">Ver más</button>
     </section>
     <section id="admin" hidden><div id="links"></div></section>
+    <section id="scorekeepers" hidden>
+        <h2 th:text="#{league.scorekeepers}">Administradores</h2>
+        <p th:text="#{league.scorekeepersHelp}">Pueden cargar los resultados de otros jugadores.</p>
+        <form id="scorekeeper-search" class="league-controls">
+            <label>
+                <span th:text="#{league.scorekeepersQuery}">Nombre o correo electrónico</span>
+                <input name="query" type="search" minlength="2" maxlength="100" required>
+            </label>
+            <button type="submit" th:text="#{league.scorekeepersFind}">Buscar</button>
+        </form>
+        <div id="scorekeeper-candidates"></div>
+        <p id="scorekeeper-status" role="status" aria-live="polite"></p>
+        <h3 th:text="#{league.scorekeepersGranted}">Con acceso</h3>
+        <div id="scorekeeper-grants"></div>
+    </section>
     <dialog id="entry">
         <form id="entry-form">
             <header class="dialog-header"><h2 tabindex="-1" th:text="#{league.new}">Cargar resultados</h2>
@@ -109,7 +126,9 @@
          data-reported=#{league.state.reported},data-confirmed=#{league.state.confirmed},
          data-published=#{league.state.published},data-archive=#{league.state.archive},data-voided=#{league.state.voided},
          data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},
-         data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB}"></div>
+         data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB},
+         data-scorekeeper-grant=#{league.scorekeepersGrant},data-scorekeeper-revoke=#{league.scorekeepersRevoke},
+         data-scorekeeper-empty=#{league.scorekeepersEmpty},data-scorekeeper-no-results=#{league.scorekeepersNoResults}"></div>
 </main>
 <th:block th:unless="${leagueTelegram}">
     <footer th:replace="~{fragments/public-footer :: footer}"></footer>
