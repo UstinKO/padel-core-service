@@ -10,11 +10,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/community-league.css}">
+    <script th:if="${leagueTelegram}" src="https://telegram.org/js/telegram-web-app.js"></script>
     <script type="module" th:src="@{/js/community-league.js}"></script>
 </head>
 <body class="league-page">
-<header th:replace="~{fragments/public-header :: header(activePage='league')}"></header>
-<main id="league">
+<th:block th:unless="${leagueTelegram}">
+    <header th:replace="~{fragments/public-header :: header(activePage='league')}"></header>
+</th:block>
+<main id="league" th:attr="data-telegram=${leagueTelegram}">
     <header class="league-header">
         <h1 th:text="#{league.title}">Liga</h1>
     </header>
@@ -98,7 +101,7 @@
     <div id="words" hidden
          th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},
          data-no-history=#{league.noHistory},
-         data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
+         data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
          data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},
          data-reason=#{league.error.reason},data-confirm=#{league.confirm},data-report=#{league.report},
@@ -108,6 +111,8 @@
          data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},
          data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB}"></div>
 </main>
-<footer th:replace="~{fragments/public-footer :: footer}"></footer>
+<th:block th:unless="${leagueTelegram}">
+    <footer th:replace="~{fragments/public-footer :: footer}"></footer>
+</th:block>
 </body>
 </html>

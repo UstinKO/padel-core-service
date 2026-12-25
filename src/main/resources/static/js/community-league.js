@@ -1,5 +1,8 @@
 const byId = id => document.getElementById(id);
 const menu = byId('navbarToggler');
+const telegramMode = byId('league').dataset.telegram === 'true';
+const apiPath = telegramMode ? '/api/league/telegram' : '/api/league';
+let telegramSession;
 const words = byId('words').dataset;
 const entry = byId('entry');
 const confirmation = byId('confirmation');
@@ -34,17 +37,21 @@ function button(text, action) {
 }
 
 async function request(path = '', body) {
-    const options = { cache: 'no-store' };
+    const options = { cache: 'no-store', headers: {} };
+    if (telegramMode) {
+        options.credentials = 'omit';
+        if (telegramSession) options.headers['X-League-Telegram-Session'] = telegramSession;
+    }
     if (body) {
         options.method = 'POST';
-        options.headers = {
-            'Content-Type': 'application/json',
-            [document.querySelector('meta[name="_csrf_header"]').content]:
-                document.querySelector('meta[name="_csrf"]').content
-        };
+        options.headers['Content-Type'] = 'application/json';
+        if (!telegramMode) {
+            options.headers[document.querySelector('meta[name="_csrf_header"]').content] =
+                document.querySelector('meta[name="_csrf"]').content;
+        }
         options.body = JSON.stringify(body);
     }
-    const response = await fetch('/api/league' + path, options);
+    const response = await fetch(apiPath + path, options);
     if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw Error(words[error.code] || (response.status === 403 ? words.forbidden : words.load));
@@ -425,9 +432,20 @@ byId('close-moderation').addEventListener('click', () => moderation.close());
 period.addEventListener('submit', event => { event.preventDefault(); load().catch(reportError); });
 byId('all-time').addEventListener('click', () => { period.reset(); load().catch(reportError); });
 byId('more').addEventListener('click', () => load(true).catch(reportError));
-menu.addEventListener('click', () => {
+menu?.addEventListener('click', () => {
     const open = byId('navbarNav').classList.toggle('show');
     menu.classList.toggle('active', open);
     menu.setAttribute('aria-expanded', String(open));
 });
-load().catch(reportError);
+async function start() {
+    if (telegramMode) {
+        const app = window.Telegram?.WebApp;
+        if (!app?.initData) throw Error(words.telegramSession);
+        app.ready();
+        const session = await request('/session', { initData: app.initData });
+        telegramSession = session.token;
+    }
+    await load();
+}
+
+start().catch(reportError);
