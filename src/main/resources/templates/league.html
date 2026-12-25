@@ -1,0 +1,101 @@
+<!doctype html>
+<html th:lang="${#locale.language}" lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{league.title}">Liga</title>
+    <link rel="stylesheet" th:href="@{/css/community-league.css}">
+    <script type="module" th:src="@{/js/community-league.js}"></script>
+</head>
+<body>
+<main id="league">
+    <header class="league-header">
+        <a href="/ranking" aria-label="1-PADEL">1-PADEL</a>
+        <h1 th:text="#{league.title}">Liga</h1>
+    </header>
+    <nav class="league-tabs">
+        <button type="button" data-panel="ranking" aria-pressed="true" th:text="#{league.rating}">Ranking</button>
+        <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
+        <button type="button" data-panel="admin" aria-pressed="false" hidden th:text="#{league.profiles}">Perfiles</button>
+    </nav>
+    <p id="feedback" role="status" aria-live="polite"></p>
+    <section id="ranking">
+        <div id="divisions" class="league-tabs">
+            <button type="button" data-league="1" aria-pressed="true">Liga 1</button>
+            <button type="button" data-league="2" aria-pressed="false">Liga 2</button>
+            <button type="button" data-league="3" aria-pressed="false">Liga 3</button>
+            <button type="button" data-league="singles" aria-pressed="false" th:text="#{league.singles}">Singles</button>
+        </div>
+        <div class="selection"><p id="selection" aria-live="polite"></p><button type="button" id="reset" hidden th:text="#{league.reset}">Borrar selección</button></div>
+        <ol id="players" class="players"></ol>
+    </section>
+    <section id="history" hidden>
+        <form id="period" class="league-controls">
+            <label><span th:text="#{league.from}">Desde</span><input name="from" type="date"></label>
+            <label><span th:text="#{league.to}">Hasta</span><input name="until" type="date"></label>
+            <button th:text="#{league.filter}">Filtrar</button>
+            <button type="button" id="all-time" th:text="#{league.all}">Todo</button>
+        </form>
+        <div id="receipt" hidden></div>
+        <div id="games"></div>
+        <button type="button" id="more" hidden th:text="#{league.more}">Ver más</button>
+    </section>
+    <section id="admin" hidden><div id="links"></div></section>
+    <dialog id="entry">
+        <form id="entry-form">
+            <header class="dialog-header"><h2 tabindex="-1" th:text="#{league.new}">Cargar resultados</h2>
+                <button type="button" id="close-entry" th:text="#{league.close}">Cerrar</button></header>
+            <p id="teams"></p>
+            <label class="check-label"><input type="checkbox" id="fixed"><span th:text="#{league.fixed}">Parejas fijas</span></label>
+            <div id="scores"></div>
+            <div class="league-controls">
+                <button type="button" id="add" th:text="#{league.add}">Agregar set</button>
+                <button type="submit" class="action" th:text="#{league.review}">Revisar</button>
+            </div>
+            <p id="entry-error" role="alert"></p>
+        </form>
+    </dialog>
+    <dialog id="confirmation">
+        <form id="confirmation-form">
+            <h2 tabindex="-1" th:text="#{league.review}">Revisar</h2>
+            <div id="preview"></div>
+            <p th:text="#{league.publishExplanation}">El ranking se actualiza al publicar.</p>
+            <p id="confirmation-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="back" th:text="#{league.back}">Volver</button>
+                <button class="action" th:text="#{league.publish}">Publicar</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="moderation">
+        <form id="moderation-form">
+            <h2 tabindex="-1" id="moderation-title"></h2>
+            <div id="moderation-score" class="league-controls" hidden>
+                <label>A<input name="a" type="number" min="0" max="99" required></label>
+                <label>B<input name="b" type="number" min="0" max="99" required></label>
+                <label class="check-label"><input type="checkbox" name="voided"><span th:text="#{league.void}">Anular</span></label>
+            </div>
+            <label><span th:text="#{league.reason}">Motivo</span><textarea name="reason" maxlength="500" required></textarea></label>
+            <p id="moderation-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="close-moderation" th:text="#{league.close}">Cerrar</button>
+                <button class="action" th:text="#{league.save}">Guardar</button>
+            </div>
+        </form>
+    </dialog>
+    <div id="words" hidden
+         th:attr="data-select=#{league.select},data-empty=#{league.empty},data-no-history=#{league.noHistory},
+         data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
+         data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
+         data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},
+         data-reason=#{league.error.reason},data-confirm=#{league.confirm},data-report=#{league.report},
+         data-correct=#{league.correct},data-remove=#{league.remove},data-receipt=#{league.receipt},
+         data-reported=#{league.state.reported},data-confirmed=#{league.state.confirmed},
+         data-published=#{league.state.published},data-archive=#{league.state.archive},data-voided=#{league.state.voided},
+         data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},
+         data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB}"></div>
+</main>
+</body>
+</html>
