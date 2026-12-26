@@ -44,6 +44,7 @@ class PlayerTelegramConfirmationTest {
     private final UUID requestId = UUID.randomUUID();
     private final long start = 1_900_000_000L;
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final PlayerTelegramReceipts receipts = mock(PlayerTelegramReceipts.class);
     private final PlayerTelegramDeliveryStore deliveryStore = mock(PlayerTelegramDeliveryStore.class);
     private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
     private final ReceiptStorage players = mock(ReceiptStorage.class);
@@ -74,7 +75,6 @@ class PlayerTelegramConfirmationTest {
 
     private PlayerTelegramBotActions poller() {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
-        var receipts = mock(PlayerTelegramReceipts.class);
         var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts, "https://padel.example");
         return new PlayerTelegramBotActions(api, connections, mock(PlayerTelegramBotActions.Links.class), players, messages,
                 delivery, participation::confirmTelegram, mock(java.util.function.LongConsumer.class), access, requests, confirmation::show, receipts,
@@ -93,13 +93,25 @@ class PlayerTelegramConfirmationTest {
     }
 
     @Test void confirmsWithPersistentMessageAndOnlyTwoSiteLinksInOriginal() {
+        var actions = List.of(List.of(Button.action("Отправить чек", "r:abc:0")),
+                List.of(Button.action("Оплачу наличными", "cash:abc:0")));
+        when(receipts.confirmationActions(10L, 42L, player.locale())).thenReturn(actions);
         poller.handle(callback("first", 123L, start));
         verify(participation).confirmTelegram(requestId, player.id(), start);
-        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
+        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", actions);
         verify(api).editKeyboard(123L, 8L, List.of(List.of(
                 Button.link("Открыть мероприятие", "https://padel.example/torneo/10"),
                 Button.link("Не смогу", "https://padel.example/players/dashboard"))));
         verify(api).acknowledge("first", messages.text("confirmed", Locale.forLanguageTag("ru")));
+    }
+
+    @Test void delegatedConfirmationCannotOfferReceiptsForAnotherRegistration() {
+        when(participation.confirmTelegram(requestId, player.id(), start)).thenReturn(
+                new Review(requestId, 10L, "Fixture event", "Guest", ParticipationStatus.CONFIRMED,
+                        true, false, false, false, false));
+        poller.handle(callback("delegated", 123L, start));
+        verify(receipts, never()).confirmationActions(anyLong(), anyLong(), any());
+        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
     }
 
     @Test void anotherCallbackAndRestartRepairKeyboardWithoutDuplicatingTheReceipt() {

@@ -10,7 +10,6 @@ import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.TelegramText;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Stream;
 
 public class PlayerTelegramConfirmation implements PlayerTelegramBotActions.Confirmation {
     private final PlayerTelegramDelivery delivery;
@@ -36,14 +35,13 @@ public class PlayerTelegramConfirmation implements PlayerTelegramBotActions.Conf
         String key = "confirmed:" + review.requestId() + ":" + expectedStart + ":" + playerId;
         try {
             delivery.sendOnce(key, review.tournamentId(), null, original.chat().id(),
-                    messages.text("confirmationMessage", locale, messages.eventName(review.tournamentName(), locale)), List.of());
+                    messages.text("confirmationMessage", locale, messages.eventName(review.tournamentName(), locale)),
+                    review.delegated() ? List.of() : receipts.confirmationActions(review.tournamentId(), playerId, locale));
         } finally {
             var links = List.of(List.of(
                     Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()),
                     Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard")));
-            var upload = receipts.confirmationButtons(review.tournamentId(), playerId, locale);
-            api.editKeyboard(original.chat().id(), original.messageId(),
-                    Stream.concat(links.stream(), upload.stream()).toList());
+            api.editKeyboard(original.chat().id(), original.messageId(), links);
         }
     }
 }

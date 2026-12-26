@@ -8,4 +8,5 @@ import java.util.Locale;
 public interface TelegramReceiptButtons {
     List<List<Button>> buttons(RegistrationRef registration, long playerId, Locale locale);
     List<List<Button>> confirmationButtons(long tournamentId, long playerId, Locale locale);
+    List<List<Button>> confirmationActions(long tournamentId, long playerId, Locale locale);
 }

@@ -333,7 +333,8 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         }
         send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
                 callback.from().id(), messages.text("confirmationMessage", player.locale(),
-                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+                        messages.eventName(entry.event().name(), player.locale())),
+                receipts.confirmationActions(entry.event().id(), player.id(), player.locale()));
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
     }
 
