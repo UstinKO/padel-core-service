@@ -456,6 +456,39 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(buttons()).anyMatch(button -> button.callbackData() != null && button.callbackData().startsWith("r:"));
     }
 
+    @Test void selectedPairReceivesOneReceiptWithoutASecondChoice() {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        long event = row.getTournament().getId();
+        when(receiptProperties.pilotEnabled()).thenReturn(false);
+        connect(row.getPlayer());
+        coordinator.prepare(event);
+        click("m:events:0");
+        click(buttonStarting("m:v:").callbackData());
+        click(buttonStarting("m:c:").callbackData());
+        assertThat(buttonStarting("cash:").text()).isEqualTo("Оплачу наличными");
+        click(buttonStarting("r:").callbackData());
+        assertThat(last().text()).contains("Я прикреплю", row.getTournament().getNombre());
+
+        var file = new Document("fixture-file", "application/pdf", 50L);
+        var update = new Update(IDS.incrementAndGet(), new Message(IDS.incrementAndGet(), new User(userId),
+                new Chat(userId, "private"), null, List.of(), file), null);
+        poller.handle(update);
+        assertThat(last().text()).contains("передан организатору на проверку");
+        assertThat(buttons()).noneMatch(b -> b.callbackData() != null && b.callbackData().startsWith("q:"));
+        assertThat(receiptStore.list(event)).singleElement().satisfies(receipt -> {
+            assertThat(receipt.registrationId()).isEqualTo(row.getId());
+            assertThat(receipt.state()).isEqualTo(State.PENDING);
+        });
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+
+        poller.handle(update);
+        poller.handle(new Update(IDS.incrementAndGet(), new Message(IDS.incrementAndGet(), new User(userId),
+                new Chat(userId, "private"), null, List.of(), file), null));
+        assertThat(buttonStarting("q:").text()).contains(row.getTournament().getNombre());
+        assertThat(receiptStore.list(event)).hasSize(1);
+        verify(files, times(1)).download("fixture-file");
+    }
+
     @Test void aReceiptRequiresExplicitEventSelectionAndNeverCreatesAPayment() {
         var row = row("en");
         when(receiptProperties.pilotPlayerId()).thenReturn(row.getPlayer().getId());

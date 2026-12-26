@@ -61,8 +61,8 @@ class PersonalTelegramConfiguration {
     PlayerTelegramReceipts playerTelegramReceipts(ReceiptRegistrations registrations, ReceiptStore receipts,
             ReceiptIntake intake, PlayerTelegramConnections connections, ReceiptStorage storage, PlayerTelegramFiles files,
             PlayerTelegramApi api, PlayerTelegramDelivery delivery, TelegramText messages, PlayerTelegramMenuProperties menu,
-            PlayerTelegramAccess access) {
+            PlayerTelegramAccess access, PlayerTelegramOrganizerContact organizerContact) {
         return new PlayerTelegramReceipts(registrations, receipts, intake, connections, storage, files, api, delivery,
-                messages, menu::allows, access);
+                messages, menu::allows, access, organizerContact);
     }
 }

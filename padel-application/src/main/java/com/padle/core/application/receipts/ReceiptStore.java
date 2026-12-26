@@ -1,7 +1,9 @@
 package com.padle.core.application.receipts;
 
 import com.padle.core.application.receipts.ReceiptData.*;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
@@ -9,8 +11,14 @@ import lombok.RequiredArgsConstructor;
 public class ReceiptStore {
     private final ReceiptStorage storage;
 
-    public Upload pending(long update, long player, long chat, String fileId) {
-        return storage.pending(update, player, chat, fileId);
+    public void selectTarget(long player, long chat, OffsetDateTime linkedAt, Target target) {
+        storage.selectTarget(player, chat, linkedAt, target);
+    }
+    public void clearTarget(long player, long chat) {
+        storage.clearTarget(player, chat);
+    }
+    public Upload pending(long update, long player, long chat, String fileId, Optional<OffsetDateTime> linkedAt) {
+        return storage.pending(update, player, chat, fileId, linkedAt);
     }
     public Upload upload(UUID id, long player, long chat, boolean lock) {
         return storage.upload(id, player, chat, lock).orElseThrow(ReceiptRegistrations::unavailable);

@@ -4,6 +4,9 @@ import com.padle.core.application.telegram.PlayerTelegramBotActions;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramOrganizerContact;
+import com.padle.core.application.telegram.PlayerTelegramConnections.Generation;
+import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Message;
@@ -12,6 +15,7 @@ import com.padle.core.application.receipts.ReceiptData.Receipt;
 import com.padle.core.application.receipts.ReceiptData.Registration;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.receipts.ReceiptData.State;
+import com.padle.core.application.receipts.ReceiptData.Target;
 import com.padle.core.application.receipts.ReceiptData.Upload;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.identity.AccountOperationRejected;
@@ -36,6 +40,7 @@ import java.time.format.DateTimeFormatter;
 
 public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTelegramBotActions.Receipts {
     private static final int PAGE_SIZE = 8;
+    private static final DateTimeFormatter EVENT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private final ReceiptRegistrations registrations;
     private final ReceiptStore receipts;
     private final ReceiptIntake intake;
@@ -47,11 +52,13 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
     private final TelegramText messages;
     private final LongPredicate menu;
     private final PlayerTelegramAccess access;
+    private final PlayerTelegramOrganizerContact organizerContact;
 
     public PlayerTelegramReceipts(ReceiptRegistrations registrations, ReceiptStore receipts,
             ReceiptIntake intake, PlayerTelegramConnections connections, ReceiptStorage storage,
             PlayerTelegramFiles files, PlayerTelegramApi api, PlayerTelegramDelivery delivery,
-            TelegramText messages, LongPredicate menu, PlayerTelegramAccess access) {
+            TelegramText messages, LongPredicate menu, PlayerTelegramAccess access,
+            PlayerTelegramOrganizerContact organizerContact) {
         this.registrations = registrations;
         this.receipts = receipts;
         this.intake = intake;
@@ -63,6 +70,7 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
         this.messages = messages;
         this.menu = menu;
         this.access = access;
+        this.organizerContact = organizerContact;
     }
 
     public List<List<Button>> confirmationButtons(long tournamentId, long recipientId, Locale locale) {
@@ -70,20 +78,33 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
                 .map(row -> buttons(row, recipientId, locale)).orElseGet(List::of);
     }
 
+    @Override
+    public List<List<Button>> confirmationActions(long tournamentId, long playerId, Locale locale) {
+        var payment = storage.registrationForPlayer(tournamentId, playerId)
+                .filter(row -> registrations.canUpload(row, playerId))
+                .stream()
+                .flatMap(row -> Stream.of(List.of(action("receipt.button", "r", row, locale)),
+                        List.of(action("receipt.cash", "cash", row, locale))));
+        return Stream.concat(payment, navigation(playerId, locale).stream()).toList();
+    }
+
     public List<List<Button>> buttons(RegistrationRef row, long recipientId, Locale locale) {
         if (row.playerId() != recipientId || !registrations.canUpload(row, recipientId)) {
             return List.of();
         }
-        return List.of(List.of(Button.action(messages.text("receipt.button", locale), "r:" + number(row.id())
-                + ":" + number(row.version()))));
+        return List.of(List.of(action("receipt.button", "r", row, locale)));
+    }
+
+    private Button action(String label, String prefix, RegistrationRef row, Locale locale) {
+        return Button.action(messages.text(label, locale), prefix + ":" + number(row.id()) + ":" + number(row.version()));
     }
 
     public boolean callback(Callback callback) {
         var data = Optional.ofNullable(callback.data()).orElse("");
-        if (!data.startsWith("r:") && !data.startsWith("q:") && !data.startsWith("p:")) {
+        if (!data.startsWith("r:") && !data.startsWith("q:") && !data.startsWith("p:") && !data.startsWith("cash:")) {
             return false;
         }
-        var player = player(callback.from().id());
+        var player = player(callback.from().id(), callback.message().chat());
         if (player.isEmpty() || !registrations.enabled()) {
             api.acknowledge(callback.id(), messages.text("receipt.unavailable", locale(player)));
             return true;
@@ -103,8 +124,9 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
 
     private void handle(Callback callback, Player player, String[] parts) {
         if (parts[0].equals("r") && parts.length == 3) {
-            var row = registrations.requireUpload(parse(parts[1]), player.id(), parse(parts[2]));
-            reply("receipt-prompt:" + callback.id(), player, "receipt.prompt", messages.eventName(row.eventName(), player.locale()));
+            selectTarget(callback, player, parse(parts[1]), parse(parts[2]));
+        } else if (parts[0].equals("cash") && parts.length == 3) {
+            cash(callback, player, parse(parts[1]), parse(parts[2]));
         } else if (parts[0].equals("p") && parts.length == 4) {
             var upload = requireUpload(parts[1], player, callback.from().id());
             choices(upload, player, Integer.parseInt(parts[2]), "receipt-page:" + callback.id());
@@ -115,33 +137,49 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
         }
     }
 
-    private void attach(Callback callback, Player player, String[] parts) {
-        var upload = requireUpload(parts[1], player, callback.from().id());
-        var row = registrations.require(parse(parts[2]), player.id(), parse(parts[3]));
-        // Повторное нажатие читает сохранённый результат без повторного скачивания файла.
-        if (upload.receiptId() != null) {
-            var existing = receipts.require(row.tournamentId(), upload.receiptId(), false);
-            if (existing.registrationId() != row.id() || existing.registrationVersion() != row.version()) {
-                throw ReceiptRegistrations.unavailable();
-            }
-            received(callback, player, upload.id(), existing);
-            return;
-        }
-        registrations.requireUpload(row.id(), player.id(), row.version());
-        var file = files.download(upload.fileId());
-        var receipt = intake.attach(upload.id(), player.id(), callback.from().id(), row.id(),
-                row.version(), file);
-        received(callback, player, upload.id(), receipt);
+    private void selectTarget(Callback callback, Player player, long registration, long version) {
+        long chat = callback.from().id();
+        var generation = generation(chat, player.id()).orElseThrow(ReceiptRegistrations::unavailable);
+        var row = intake.selectTarget(player.id(), chat, generation.linkedAt(), registration, version);
+        reply("receipt-prompt:" + callback.id(), player, "receipt.prompt",
+                messages.eventName(row.eventName(), player.locale()), row.start().format(EVENT_DATE));
     }
 
-    private void received(Callback callback, Player player, UUID upload, Receipt receipt) {
-        reply("receipt-received:" + upload, player,
-                receipt.state() == State.PENDING ? "receipt.received" : "receipt.alreadyReviewed", receipt.eventName());
+    private void cash(Callback callback, Player player, long registration, long version) {
+        var row = intake.chooseCash(player.id(), callback.from().id(), registration, version);
+        reply("receipt-cash:" + callback.id(), player, "receipt.cashReply",
+                messages.eventName(row.eventName(), player.locale()));
+        api.editKeyboard(callback.from().id(), callback.message().messageId(), navigation(player.id(), player.locale()));
+    }
+
+    private void attach(Callback callback, Player player, String[] parts) {
+        var upload = requireUpload(parts[1], player, callback.from().id());
+        var receipt = attach(upload, player, new Target(parse(parts[2]), parse(parts[3])));
+        received(player, upload, receipt);
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), List.of());
     }
 
+    private Receipt attach(Upload upload, Player player, Target target) {
+        if (upload.receiptId() != null) {
+            var row = registrations.require(target.registrationId(), player.id(), target.version());
+            var existing = receipts.require(row.tournamentId(), upload.receiptId(), false);
+            if (existing.registrationId() != target.registrationId() || existing.registrationVersion() != target.version()) {
+                throw ReceiptRegistrations.unavailable();
+            }
+            return existing;
+        }
+        registrations.requireUpload(target.registrationId(), player.id(), target.version());
+        var file = files.download(upload.fileId());
+        return intake.attach(upload.id(), player.id(), upload.chatId(), target.registrationId(), target.version(), file);
+    }
+
+    private void received(Player player, Upload upload, Receipt receipt) {
+        reply("receipt-received:" + upload.id(), player,
+                receipt.state() == State.PENDING ? "receipt.received" : "receipt.alreadyReviewed", receipt.eventName());
+    }
+
     public void message(long update, Message message) {
-        var player = player(message.from().id());
+        var player = player(message.from().id(), message.chat());
         if (player.isEmpty() || !registrations.enabled()) {
             return;
         }
@@ -154,12 +192,30 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
             return;
         }
         try {
-            var file = attachment(message);
-            var upload = intake.receive(update, sender.id(), message.chat().id(), file);
-            choices(upload, sender, 0, "receipt-choice:" + update);
+            long chat = message.chat().id();
+            var upload = intake.receive(update, sender.id(), chat, attachment(message),
+                    generation(chat, sender.id()).map(Generation::linkedAt));
+            receiveFile(update, sender, upload);
         } catch (AccountOperationRejected error) {
-            reply("receipt-invalid:" + update, sender,
-                    errorMessage(error.getMessage()));
+            reply("receipt-invalid:" + update, sender, errorMessage(error.getMessage()));
+        }
+    }
+
+    private void receiveFile(long update, Player player, Upload upload) {
+        if (upload.target().isPresent()) {
+            try {
+                received(player, upload, attach(upload, player, upload.target().orElseThrow()));
+                return;
+            } catch (AccountOperationRejected error) {
+                if (!List.of("RECEIPT_UNAVAILABLE", "RECEIPT_WINDOW_CLOSED").contains(error.getMessage())) {
+                    throw error;
+                }
+            } catch (RestClientException unavailable) {
+                // Файл можно отправить на повторную загрузку через обычный выбор.
+            }
+        }
+        if (upload.receiptId() == null) {
+            choices(upload, player, 0, "receipt-choice:" + update);
         }
     }
 
@@ -201,12 +257,11 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
                         "p:" + compact(upload.id()) + ":" + i + ":page")).toList();
         var keyboard = navigation.isEmpty() ? choices : Stream.concat(choices.stream(), Stream.of(navigation)).toList();
         delivery.sendOnce(key, null, null, upload.chatId(), messages.text("receipt.choose", player.locale()),
-                Stream.concat(keyboard.stream(), navigation(player).stream()).toList());
+                Stream.concat(keyboard.stream(), navigation(player.id(), player.locale()).stream()).toList());
     }
 
     private Button choice(Upload upload, Registration row, Locale locale) {
-        String label = messages.eventName(row.eventName(), locale) + " · " + row.start()
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        String label = messages.eventName(row.eventName(), locale) + " · " + row.start().format(EVENT_DATE);
         return Button.action(label, "q:" + compact(upload.id()) + ":" + number(row.id()) + ":" + number(row.version()));
     }
 
@@ -219,8 +274,14 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
         return upload;
     }
 
-    private Optional<Player> player(long user) {
-        return connections.byUser(user).flatMap(c -> storage.player(c.playerId()))
+    private Optional<Generation> generation(long chat, long player) {
+        return connections.generation(chat).filter(link -> link.playerId() == player && link.userId() == chat);
+    }
+
+    private Optional<Player> player(long user, Chat chat) {
+        if (chat.id() != user || !"private".equals(chat.type())) return Optional.empty();
+        return connections.byUser(user).filter(c -> c.enabled() && c.chatId() == user)
+                .flatMap(c -> storage.player(c.playerId()))
                 .filter(Player::active).filter(p -> !p.guest());
     }
 
@@ -230,14 +291,16 @@ public class PlayerTelegramReceipts implements TelegramReceiptButtons, PlayerTel
 
     private void reply(String key, Player player, String text, Object... args) {
         connections.connection(player.id()).filter(Connection::enabled).ifPresent(c -> delivery.sendOnce(
-                key, null, null, c.chatId(), messages.text(text, player.locale(), args), navigation(player)));
+                key, null, null, c.chatId(), messages.text(text, player.locale(), args), navigation(player.id(), player.locale())));
     }
 
-    private List<List<Button>> navigation(Player player) {
-        if (!menu.test(player.id()) || !access.allowsPlayer(player.id())) return List.of();
-        return List.of(List.of(
-                Button.action(messages.text("menu.events", player.locale()), "m:events:0"),
-                Button.action(messages.text("menu.home", player.locale()), "m:home")));
+    private List<List<Button>> navigation(long playerId, Locale locale) {
+        if (!menu.test(playerId) || !access.allowsPlayer(playerId)) return List.of();
+        var back = List.of(Button.action(messages.text("menu.events", locale), "m:events:0"),
+                Button.action(messages.text("menu.home", locale), "m:home"));
+        var contact = organizerContact.url().stream()
+                .map(url -> List.of(Button.link(messages.text("menu.contact", locale), url)));
+        return Stream.concat(Stream.of(back), contact).toList();
     }
 
     private static String number(long value) { return Long.toString(value, 36); }

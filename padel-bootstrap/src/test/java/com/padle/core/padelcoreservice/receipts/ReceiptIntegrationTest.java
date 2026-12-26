@@ -34,9 +34,11 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,6 +165,25 @@ class ReceiptIntegrationTest {
                 new Confirmation(new BigDecimal("1000"), "ARS", PaymentMethod.BANK_TRANSFER));
         assertThat(accepted.state()).isEqualTo(State.ACCEPTED);
         assertThat(payments.findByRegistrationId(row.getId())).hasSize(1);
+    }
+
+    @Test void receiptTargetBelongsToTheCurrentConnectionAndIsConsumedOnlyForANewUpload() {
+        var row = row(owner());
+        var linkedAt = OffsetDateTime.now().minusMinutes(1);
+        long player = row.getPlayer().getId();
+        long chat = 34568;
+        var expected = new Target(row.getId(), row.getCancellationVersion());
+
+        intake.selectTarget(player, chat, linkedAt, expected.registrationId(), expected.version());
+        assertThat(intake.receive(11951, player, chat, "file-old-session",
+                Optional.of(linkedAt.minusHours(1))).target()).isEmpty();
+        assertThat(intake.receive(11952, player, chat, "file-targeted", Optional.of(linkedAt)).target()).contains(expected);
+
+        intake.selectTarget(player, chat, linkedAt, expected.registrationId(), expected.version());
+        assertThat(intake.receive(11951, player, chat, "file-old-session", Optional.of(linkedAt)).target()).isEmpty();
+        assertThat(intake.receive(11952, player, chat, "file-targeted", Optional.of(linkedAt)).target()).contains(expected);
+        assertThat(intake.receive(11953, player, chat, "file-targeted-new", Optional.of(linkedAt)).target()).contains(expected);
+        assertThat(intake.receive(11954, player, chat, "file-no-target", Optional.of(linkedAt)).target()).isEmpty();
     }
 
     @Test void receivingAndDeduplicatingAFileNeverConfirmsPayment() {

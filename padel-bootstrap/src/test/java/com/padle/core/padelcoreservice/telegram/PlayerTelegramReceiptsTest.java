@@ -16,6 +16,7 @@ import com.padle.core.application.telegram.PlayerTelegramApi.Message;
 import com.padle.core.application.telegram.PlayerTelegramApi.User;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
+import com.padle.core.application.telegram.PlayerTelegramOrganizerContact;
 import com.padle.core.integrations.telegram.PlayerTelegramFiles;
 import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
@@ -56,7 +57,7 @@ class PlayerTelegramReceiptsTest {
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
-                new PlayerTelegramMessages(source), menu::allows, access);
+                new PlayerTelegramMessages(source), menu::allows, access, mock(PlayerTelegramOrganizerContact.class));
         when(registrations.enabled()).thenReturn(true);
         when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42,123,123,true)));
@@ -84,7 +85,7 @@ class PlayerTelegramReceiptsTest {
     @Test void evenAnUnsolicitedFileWithOneEventRequiresAnExplicitChoiceBeforeDownload() {
         var row = row(100,"Событие А");
         when(registrations.choices(42)).thenReturn(List.of(choiceRow(row)));
-        when(intake.receive(7,42,123,"fixture-file")).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
+        when(intake.receive(7,42,123,"fixture-file",Optional.empty())).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
         handler.message(7,new Message(1,new User(123),new Chat(123,"private"),null,List.of(),
                 new Document("fixture-file","application/pdf",100L)));
         verifyNoInteractions(files);
