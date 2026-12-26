@@ -354,3 +354,6 @@ databaseChangeLog:
   - include:
       file: versions/v1.113-elo-imported-events.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.114-telegram-receipt-targets.yaml
+      relativeToChangelogFile: true

@@ -91,27 +91,27 @@ class PlayerTelegramReceiptsTest {
 
     @Test void cashChoiceOnlyRepliesWithoutChangingPaymentsOrCreatingAReceipt() {
         var row = choiceRow(row(100, "Событие А"));
-        when(registrations.requireUpload(100, 42, 0)).thenReturn(row);
+        when(intake.chooseCash(42, 123, 100, 0)).thenReturn(row);
         var callback = new Callback("cash", new User(123),
                 new Message(5, new User(99), new Chat(123, "private"), "confirmed"), "cash:2s:0");
         handler.callback(callback);
         verify(delivery).sendOnce(eq("receipt-cash:cash"), isNull(), isNull(), eq(123L),
                 contains("наличными на месте"), anyList());
-        verifyNoInteractions(intake, files, receipts);
+        verifyNoInteractions(files, receipts);
     }
 
     @Test void staleCashChoiceDoesNotAcknowledgePaymentIntent() {
-        when(registrations.requireUpload(100, 42, 0)).thenThrow(ReceiptRegistrations.unavailable());
+        when(intake.chooseCash(42, 123, 100, 0)).thenThrow(ReceiptRegistrations.unavailable());
         handler.callback(new Callback("stale-cash", new User(123),
                 new Message(5, new User(99), new Chat(123, "private"), "confirmed"), "cash:2s:0"));
         verify(delivery).sendOnce(startsWith("receipt-error:"), isNull(), isNull(), eq(123L), anyString(), anyList());
-        verifyNoInteractions(intake, files, receipts);
+        verifyNoInteractions(files, receipts);
     }
 
     @Test void evenAnUnsolicitedFileWithOneEventRequiresAnExplicitChoiceBeforeDownload() {
         var row = row(100,"Событие А");
         when(registrations.choices(42)).thenReturn(List.of(choiceRow(row)));
-        when(intake.receive(7,42,123,"fixture-file")).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
+        when(intake.receive(7,42,123,"fixture-file",Optional.empty())).thenReturn(new Upload(uploadId,42,123,"fixture-file",null,false));
         handler.message(7,new Message(1,new User(123),new Chat(123,"private"),null,List.of(),
                 new Document("fixture-file","application/pdf",100L)));
         verifyNoInteractions(files);
