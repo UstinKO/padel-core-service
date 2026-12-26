@@ -45,7 +45,9 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import static com.padle.core.padelcoreservice.support.PlayerFixtures.playerUser;
 import static org.assertj.core.api.Assertions.*;
@@ -87,6 +89,25 @@ class ReceiptIntegrationTest {
     @BeforeEach void generalReceiptScopeForExistingScenarios() {
         when(receiptProperties.enabled()).thenReturn(true);
         when(receiptProperties.pilotEnabled()).thenReturn(false);
+    }
+
+    @Test void receiptTargetBelongsToTheCurrentConnectionAndIsConsumedOnlyForANewUpload() {
+        var row = row(owner());
+        var linkedAt = OffsetDateTime.now().minusMinutes(1);
+        long player = row.getPlayer().getId();
+        long chat = 34568;
+        var expected = new Target(row.getId(), row.getCancellationVersion());
+
+        intake.selectTarget(player, chat, linkedAt, expected.registrationId(), expected.version());
+        assertThat(intake.receive(11951, player, chat, "file-old-session",
+                Optional.of(linkedAt.minusHours(1))).target()).isEmpty();
+        assertThat(intake.receive(11952, player, chat, "file-targeted", Optional.of(linkedAt)).target()).contains(expected);
+
+        intake.selectTarget(player, chat, linkedAt, expected.registrationId(), expected.version());
+        assertThat(intake.receive(11951, player, chat, "file-old-session", Optional.of(linkedAt)).target()).isEmpty();
+        assertThat(intake.receive(11952, player, chat, "file-targeted", Optional.of(linkedAt)).target()).contains(expected);
+        assertThat(intake.receive(11953, player, chat, "file-targeted-new", Optional.of(linkedAt)).target()).contains(expected);
+        assertThat(intake.receive(11954, player, chat, "file-no-target", Optional.of(linkedAt)).target()).isEmpty();
     }
 
     @Test void independentPilotProtectsButtonsUploadsAndAttachingAfterScopeChanges() {
