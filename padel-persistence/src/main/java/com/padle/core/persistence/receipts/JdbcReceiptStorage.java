@@ -36,15 +36,55 @@ public class JdbcReceiptStorage implements ReceiptStorage {
             """;
 
     @Override
-    public Upload pending(long update, long player, long chat, String fileId) {
-        jdbc.sql("DELETE FROM telegram_receipt_uploads WHERE expires_at < CURRENT_TIMESTAMP AND receipt_id IS NULL").update();
+    public void selectTarget(long player, long chat, OffsetDateTime linkedAt, Target target) {
         jdbc.sql("""
+                INSERT INTO telegram_receipt_targets(player_id, chat_id, linked_at, registration_id,
+                  registration_version, expires_at)
+                VALUES (:player, :chat, :linked, :registration, :version, CURRENT_TIMESTAMP + INTERVAL '20 minutes')
+                ON CONFLICT (player_id, chat_id) DO UPDATE SET linked_at=EXCLUDED.linked_at,
+                  registration_id=EXCLUDED.registration_id, registration_version=EXCLUDED.registration_version,
+                  expires_at=EXCLUDED.expires_at
+                """).param("player", player).param("chat", chat).param("linked", linkedAt)
+                .param("registration", target.registrationId()).param("version", target.version()).update();
+    }
+
+    @Override
+    public void clearTarget(long player, long chat) {
+        jdbc.sql("DELETE FROM telegram_receipt_targets WHERE player_id=:player AND chat_id=:chat")
+                .param("player", player).param("chat", chat).update();
+    }
+
+    @Override
+    public Upload pending(long update, long player, long chat, String fileId, Optional<OffsetDateTime> linkedAt) {
+        jdbc.sql("DELETE FROM telegram_receipt_uploads WHERE expires_at < CURRENT_TIMESTAMP AND receipt_id IS NULL").update();
+        var id = UUID.randomUUID();
+        int inserted = jdbc.sql("""
                 INSERT INTO telegram_receipt_uploads(id, source_update, player_id, chat_id, file_id)
                 VALUES (:id,:update,:player,:chat,:file) ON CONFLICT (source_update) DO NOTHING
-                """).param("id", UUID.randomUUID()).param("update", update).param("player", player)
+                """).param("id", id).param("update", update).param("player", player)
                 .param("chat", chat).param("file", fileId).update();
-        return jdbc.sql("SELECT *, expires_at < CURRENT_TIMESTAMP expired FROM telegram_receipt_uploads WHERE source_update=:update AND player_id=:player")
-                .param("update", update).param("player", player).query(JdbcReceiptStorage::upload).single();
+        if (inserted == 1) {
+            linkedAt.flatMap(linked -> takeTarget(player, chat, linked)).ifPresent(target -> jdbc.sql("""
+                    UPDATE telegram_receipt_uploads SET target_registration_id=:registration,
+                      target_registration_version=:version WHERE id=:id
+                    """).param("registration", target.registrationId()).param("version", target.version())
+                    .param("id", id).update());
+        }
+        return jdbc.sql("""
+                SELECT *, expires_at < CURRENT_TIMESTAMP expired FROM telegram_receipt_uploads
+                WHERE source_update=:update AND player_id=:player AND chat_id=:chat
+                """).param("update", update).param("player", player).param("chat", chat)
+                .query(JdbcReceiptStorage::upload).single();
+    }
+
+    private Optional<Target> takeTarget(long player, long chat, OffsetDateTime linkedAt) {
+        return jdbc.sql("""
+                DELETE FROM telegram_receipt_targets
+                WHERE player_id=:player AND chat_id=:chat AND linked_at=:linked AND expires_at >= CURRENT_TIMESTAMP
+                RETURNING registration_id, registration_version
+                """).param("player", player).param("chat", chat).param("linked", linkedAt)
+                .query((row, index) -> new Target(row.getLong("registration_id"), row.getLong("registration_version")))
+                .optional();
     }
 
     @Override
@@ -100,8 +140,11 @@ public class JdbcReceiptStorage implements ReceiptStorage {
     }
 
     private static Upload upload(ResultSet r, int n) throws SQLException {
+        var registration = r.getObject("target_registration_id", Long.class);
+        var target = registration == null ? Optional.<Target>empty()
+                : Optional.of(new Target(registration, r.getLong("target_registration_version")));
         return new Upload(r.getObject("id", UUID.class), r.getLong("player_id"), r.getLong("chat_id"),
-                r.getString("file_id"), r.getObject("receipt_id", UUID.class), r.getBoolean("expired"));
+                r.getString("file_id"), r.getObject("receipt_id", UUID.class), r.getBoolean("expired"), target);
     }
 
     private static Receipt receipt(ResultSet r, int n) throws SQLException {

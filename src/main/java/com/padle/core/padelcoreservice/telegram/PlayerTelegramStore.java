@@ -42,6 +42,9 @@ public class PlayerTelegramStore {
         return connections.connections(ids).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
                 e -> convert(e.getValue())));
     }
+    public Optional<PlayerTelegramConnections.Generation> generation(long userId) {
+        return connections.generation(userId);
+    }
     public Optional<String> menuSession(long userId) {
         return connections.generation(userId).map(row -> PlayerTelegramLinks.hash(
                 row.playerId() + ":" + row.userId() + ":" + row.linkedAt()).substring(0, 12));
