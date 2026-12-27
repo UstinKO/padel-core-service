@@ -9,63 +9,50 @@ try {
   const context=await browser.newContext({locale:lang,viewport:{width,height:950}});
   await context.route('**/*',route=>new URL(route.request().url()).origin===f.baseUrl?route.continue():route.abort());
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const writes=[];
+  page.on('request',request=>{if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.url());});
   await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
   assert.equal(await page.locator('h1').innerText(),{ru:'Новогодняя\nCancha Abierta',es:'Fin de año\nCancha Abierta',en:'Year-end\nCancha Abierta'}[lang]);
-  if(lang!=='ru')assert.doesNotMatch(await page.locator('#evening').innerText(),/[А-Яа-яЁё]/u);
-  assert.equal(await page.locator('.asado-portion-prices b').allTextContents().then(values=>values.join('|')),'20 000 ARS|33 000 ARS');
-  await page.locator('#award-account[aria-busy="false"]').waitFor();
-  assert.equal(await page.locator('#award-account-name').isVisible(),false);
-  assert.ok((await page.locator('#award-account-link').getAttribute('href')).startsWith('/login?destination='));
-  assert.equal(await page.locator('[data-login]:visible').count(),5);
-  assert.equal(await page.locator('[data-search]:visible').count(),0);
-  assert.match(await page.locator('[data-ballot=DREAM_PARTNER] [data-options]').innerText(),/Nikita Khvostikov/);
-  assert.equal(await page.locator('[data-options] input[type=radio]').count(),0);
+  assert.equal(await page.locator('[data-award]').count(),21);
+  assert.equal(await page.locator('.season-statistics').count(),10);
+  assert.equal(await page.locator('[data-save],[data-search],.winner-votes,#ideas,#evening,#partners').count(),0);
+  assert.equal(await page.locator('[data-ballot=STABILITY] .winner-result strong').innerText(),lang==='ru'?'Максим Гончаров':'Maxim Goncharov');
+  const opening=page.locator('#nominees .award-card').nth(2);
+  assert.deepEqual(await opening.locator('tbody tr').first().locator('td').allTextContents(),['3','3',lang==='ru'?'Начинающие · C9 · C8':lang==='es'?'Principiantes · C9 · C8':'Beginners · C9 · C8']);
+  assert.equal(await page.locator('#nominees .award-card').last().locator('table').count(),0);
+  assert.equal(await page.locator('.holiday-tree').count(),1);
+  if(lang!=='ru')assert.doesNotMatch(await page.locator('main').innerText(),/[А-Яа-яЁё]/u);
+  await page.locator('#open-ceremony').focus();await page.keyboard.press('Enter');
+  await page.locator('#ceremony[open]').waitFor();
+  assert.equal(await page.locator('#ceremony-counter').innerText(),'1 / 21');
+  assert.equal(await page.locator('#ceremony-prev').isDisabled(),true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('#ceremony-counter').innerText(),'2 / 21');
+  for(let i=0;i<19;i++)await page.locator('#ceremony-next').click();
+  assert.equal(await page.locator('#ceremony-counter').innerText(),'21 / 21');
+  assert.equal(await page.locator('#ceremony-next').isDisabled(),true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#ceremony[open]').count(),0);
+  assert.equal(await page.locator('#open-ceremony').evaluate(element=>element===document.activeElement),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
   assert.equal((await page.request.get(f.baseUrl+'/api/players/me/awards')).status(),401);
   assert.equal((await page.request.get(f.baseUrl+'/api/admin/community/awards/results')).status(),401);
-  assert.equal((await page.request.get(f.baseUrl+'/api/admin/community/awards/results/STABILITY/votes')).status(),401);
-  await page.locator('[data-ballot=DREAM_PARTNER] [data-login]').click();await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
+  await page.goto(f.baseUrl+'/login?destination=%2Fcommunity%2Fasado&lang='+lang);
+  await page.locator('#username').fill(f.playerEmail);await page.locator('#password').fill(f.password);
   const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
-  await Promise.all([page.waitForURL(u=>u.pathname==='/community/awards/2026'),page.locator('form.auth-form button[type=submit]').click()]);
-  const box=page.locator('[data-ballot=DREAM_PARTNER]');
-  await page.locator('[data-search]:visible').first().waitFor();
-  assert.equal(await page.locator('[data-login]:visible').count(),0);
-  const session=await (await page.request.get(f.baseUrl+'/api/auth/session')).json();
-  assert.equal(await page.locator('#award-account-name').innerText(),session.fullName);
-  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/players/dashboard');
-  assert.equal(new URL(page.url()).searchParams.get('lang'),lang);
-  await box.locator('[data-search]').fill('Awards Target');await box.locator('input[type=radio][value="'+f.targetId+'"]').check();
-  await box.locator('[data-save]').click();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
-  await page.reload();await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Target'));
-  await box.locator('[data-search]').fill('Awards Other');await box.locator('input[type=radio][value="'+f.otherId+'"]').check();await box.locator('[data-save]').click();
-  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Other'));
-  await box.locator('[data-search]').fill('');
-  await box.locator('input[type=radio][value="guest:nikita-khvostikov"]').check();
-  await box.locator('[data-save]').click();
-  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Khvostikov'));
-  await page.reload();
-  await page.waitForFunction(()=>document.querySelector('[data-ballot=DREAM_PARTNER] [data-saved]').textContent.includes('Khvostikov'));
-  assert.equal(await box.locator('input[type=radio][value="guest:nikita-khvostikov"]:checked').count(),1);
-  for(const category of ['STABILITY','WOMEN_PLAYER_YEAR']) {
-   const ballot=page.locator('[data-ballot='+category+']');
-   assert.equal(await ballot.locator('[data-search]').isDisabled(),false);
-   await ballot.locator('[data-search]').fill('Awards Target');
-   await ballot.locator('input[type=radio][value="'+f.targetId+'"]').check();
-   await ballot.locator('[data-save]').click();
-   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
-   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-search]').value==='',category);
-   assert.equal(await ballot.locator('input[type=radio][value="'+f.targetId+'"]:checked').count(),1);
-   await page.reload();
-   await page.waitForFunction(c=>document.querySelector('[data-ballot='+c+'] [data-saved]').textContent.includes('Target'),category);
-   assert.equal(await ballot.locator('input[type=radio][value="'+f.targetId+'"]:checked').count(),1);
+  await Promise.all([page.waitForURL(url=>url.pathname==='/community/asado'),page.locator('form.auth-form button[type=submit]').click()]);
+  const csrf=decodeURIComponent((await context.cookies()).find(cookie=>cookie.name==='XSRF-TOKEN').value);
+  const own=await (await page.request.get(f.baseUrl+'/api/players/me/awards')).json();
+  for(const category of ['STABILITY','DREAM_PARTNER','WOMEN_PLAYER_YEAR']) {
+   const version=own.votes.find(vote=>vote.category===category)?.version??0;
+   const candidate=category==='DREAM_PARTNER'?{candidateId:null,guestCandidateKey:'nikita-khvostikov'}:{candidateId:f.targetId};
+   const saved=await page.request.put(f.baseUrl+'/api/players/me/awards/'+category,{headers:{'X-XSRF-TOKEN':csrf},data:{...candidate,version}});
+   assert.equal(saved.status(),200);
   }
-  const response=await page.request.get(f.baseUrl+'/api/players/me/awards');const data=await response.json();
   assert.equal((await page.request.get(f.baseUrl+'/api/admin/community/awards/results')).status(),403);
-  assert.equal((await page.request.get(f.baseUrl+'/api/admin/community/awards/results/STABILITY/votes')).status(),403);
-  assert.equal(data.votes.filter(v=>v.category==='DREAM_PARTNER').length,1);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').candidateId,null);assert.equal(data.votes.find(v=>v.category==='DREAM_PARTNER').guestCandidateKey,'nikita-khvostikov');
-  assert.equal(Object.hasOwn(data,'totals'),false);assert.equal(Object.hasOwn(data,'winners'),false);
-  await page.locator('#award-idea-text').fill('<img src=x onerror=alert(1)> Private award idea');
-  await page.locator('#award-idea button').click();await page.waitForFunction(()=>document.querySelector('[data-idea-status]').textContent.length>0);
-  assert.equal(await page.locator('#award-idea-text').inputValue(),'');
+  checks.push({lang,width,publishedArchive:true,organizerChoice:true,noPublicVoteCounts:true,ceremony:true,readOnly:true});
   await page.goto(f.baseUrl+'/community/asado?lang='+lang);
   await page.waitForFunction(()=>!document.querySelector('#asado-fields').disabled);
   await page.locator('#asado-telegram').fill('@asado_browser');
@@ -94,32 +81,7 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   await page.screenshot({path:`target/community-awards-qa/asado-${lang}-${width}.png`,fullPage:true});
 
-  await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
-  await page.locator('[data-search]:visible').first().waitFor();
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
-  assert.deepEqual(errors,[]);await page.screenshot({path:`target/community-awards-qa/${lang}-${width}.png`,fullPage:true});
-  const fullName='<img src=x onerror=alert(1)> '+ 'VeryLongPlayerName'.repeat(12);
-  await page.route('**/api/auth/session',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...session,fullName})}));
-  await page.reload();await page.locator('[data-search]:visible').first().waitFor();
-  assert.equal(await page.locator('#award-account-name').innerText(),fullName);
-  assert.equal(await page.locator('#award-account img').count(),0);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
-  const denied='**/api/players/me/awards/*/candidates?**';
-  await page.route(denied,route=>route.fulfill({status:403,contentType:'application/json',body:'{}'}));
-  await box.locator('[data-search]').fill('Denied lookup');
-  await page.waitForFunction(()=>document.querySelector('[data-search-box]').hidden);
-  assert.equal(await page.locator('#award-account-name').innerText(),fullName);
-  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/players/dashboard');
-  assert.equal(await page.locator('[data-login]:visible').count(),0);
-  assert.equal(await page.locator('[data-save]:enabled').count(),0);
-  await page.unroute(denied);
-  await page.route('**/api/players/me/awards',route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}));
-  await page.reload();await page.locator('#voting-login:visible').waitFor();
-  assert.equal(await page.locator('#award-account-name').isVisible(),false);
-  assert.ok((await page.locator('#award-account-link').getAttribute('href')).startsWith('/login?destination='));
-  assert.equal(await page.locator('[data-login]:visible').count(),5);
-  assert.equal(await page.locator('[data-save]:enabled').count(),0);
-  checks.push({lang,width,persistentVote:true,privateResults:true,accountName:true,longNameEscaped:true,forbiddenKeepsAccount:true,expiredSession:true});await context.close();
+  assert.deepEqual(errors,[]);await context.close();
  }
  for (const [lang,width] of [['ru',1440],['es',390],['en',320]]) {
   const context=await browser.newContext({locale:lang,viewport:{width,height:950}});
@@ -129,22 +91,7 @@ try {
   await page.locator('#username').fill(f.adminEmail);await page.locator('#password').fill(f.password);
   const banner=page.locator('#cookieConsentBanner');if(await banner.isVisible())await banner.locator('.cookie-btn-reject').click();
   await Promise.all([page.waitForURL(url=>url.pathname==='/admin'),page.locator('form.auth-form button[type=submit]').click()]);
-  await page.goto(f.baseUrl+'/community/awards/2026?lang='+lang);
-  await page.locator('#award-account[aria-busy="false"]').waitFor();
-  const adminSession=await (await page.request.get(f.baseUrl+'/api/auth/session')).json();
-  assert.equal(await page.locator('#award-account-name').innerText(),adminSession.fullName);
-  assert.equal(await page.locator('#award-account-link').getAttribute('href'),'/admin');
-  assert.equal(await page.locator('[data-login]:visible').count(),0);
-  assert.equal(await page.locator('[data-save]:enabled').count(),0);
-  assert.equal(await page.locator('#voting-status').innerText(),{
-   ru:'Вы вошли как организатор. Для голосования нужен аккаунт игрока.',
-   es:'Ingresaste como organizador. Para votar necesitás una cuenta de jugador.',
-   en:'You are signed in as an organizer. Voting requires a player account.'
-  }[lang]);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
-  await page.locator('#award-account-link').focus();await page.keyboard.press('Enter');
-  await page.waitForURL(url=>url.pathname==='/admin');
-  await page.locator('a[href="/admin/community/awards"]').click();
+  await page.goto(f.baseUrl+'/admin/community/awards?lang='+lang);
   await page.locator('#award-results[aria-busy="false"]').waitFor();
   assert.equal(await page.locator('[data-result-category]').count(),5);
   const stability=page.locator('[data-result-category=STABILITY]');
@@ -267,3 +214,4 @@ try {
  }
  await writeFile('target/community-awards-qa/browser.json',JSON.stringify(checks));
 } finally {await browser.close();}
+
