@@ -141,6 +141,16 @@ app:
       mini-app-link: ${TELEGRAM_LEAGUE_MINI_APP_LINK:}
       chat-id: ${TELEGRAM_LEAGUE_CHAT_ID:}
       language: ${TELEGRAM_LEAGUE_LANGUAGE:ru}
+      destinations:
+        1:
+          chat-id: ${TELEGRAM_LEAGUE_1_CHAT_ID:}
+          thread-id: ${TELEGRAM_LEAGUE_1_THREAD_ID:}
+        2:
+          chat-id: ${TELEGRAM_LEAGUE_2_CHAT_ID:}
+          thread-id: ${TELEGRAM_LEAGUE_2_THREAD_ID:}
+        3:
+          chat-id: ${TELEGRAM_LEAGUE_3_CHAT_ID:}
+          thread-id: ${TELEGRAM_LEAGUE_3_THREAD_ID:}
   players:
     latin-names:
       enabled: ${PLAYER_LATIN_NAMES_ENABLED:false}

@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-telegram-routing-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE community_league_telegram
+                ADD COLUMN thread_id integer CHECK (thread_id > 0),
+                ADD COLUMN league integer CHECK (league BETWEEN 1 AND 3),
+                ADD COLUMN rich_html text;

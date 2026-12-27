@@ -42,7 +42,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "recaptcha.enabled=false", "app.auth.google-enabled=false", "telegram.players.enabled=false",
         "telegram.players.bot-token=league-test-fixture", "app.league.telegram.enabled=true",
-        "app.league.telegram.chat-id=-1001234567890", "app.league.telegram.mini-app-link=https://t.me/ExamplePadelBot/league"
+        "app.league.telegram.chat-id=-1009876543210", "app.league.telegram.mini-app-link=https://t.me/ExamplePadelBot/league",
+        "app.league.telegram.destinations.1.chat-id=-1001234567890", "app.league.telegram.destinations.1.thread-id=17",
+        "app.league.telegram.destinations.2.chat-id=-1009876543211",
+        "app.league.telegram.destinations.3.chat-id=-1001234567890", "app.league.telegram.destinations.3.thread-id=33"
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -62,7 +65,7 @@ class LeagueTelegramIntegrationTest {
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-fixture')");
         jdbc.update("""
                 INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)
-                VALUES ('D1', 'A', 1, 500, false, ?), ('D2', 'B', 2, 500, false, null),
+                VALUES ('D1', 'A', 1, 500, false, ?), ('D2', '@b_example', 1, 500, false, null),
                        ('D3', 'C', 3, 500, false, null), ('D4', 'D', 3, 500, false, null),
                        ('D5', 'E', 2, 500, false, ?)
                 """, author.getId(), otherMember.getId());
@@ -93,13 +96,16 @@ class LeagueTelegramIntegrationTest {
 
         var day = UUID.randomUUID();
         var players = List.of("D1", "D2", "D3", "D4");
-        String publication = json.writeValueAsString(new Publication(day, null,
-                List.of(new Score(players, 6, 2), new Score(players, 6, 3))));
+        var scores = List.of(new Score(players, 6, 2), new Score(players, 6, 3));
+        String publication = json.writeValueAsString(new Publication(day, null, scores, 3));
         for (String denied : List.of(spectator, other)) {
             mvc.perform(post("/api/league/telegram/days").header(LeagueTelegramIdentity.HEADER, denied)
                             .contentType(APPLICATION_JSON).content(publication))
                     .andExpect(status().isForbidden());
         }
+        mvc.perform(post("/api/league/telegram/days").header(LeagueTelegramIdentity.HEADER, participant)
+                        .contentType(APPLICATION_JSON).content(json.writeValueAsString(new Publication(day, null, scores, 2))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("publicationLeague"));
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post("/api/league/telegram/days").header(LeagueTelegramIdentity.HEADER, participant)
                             .contentType(APPLICATION_JSON).content(publication))
@@ -110,15 +116,19 @@ class LeagueTelegramIntegrationTest {
                 .andExpect(jsonPath("$.history[0].canConfirm").value(false));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_telegram", Integer.class)).isEqualTo(1);
         MockRestServiceServer server = MockRestServiceServer.bindTo(telegram).build();
-        server.expect(requestTo("https://api.telegram.org/botleague-test-fixture/sendMessage"))
+        server.expect(requestTo("https://api.telegram.org/botleague-test-fixture/sendRichMessage"))
                 .andExpect(request -> {
                     var message = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
                     assertThat(message.path("chat_id").asLong()).isEqualTo(-1001234567890L);
-                    assertThat(message.path("text").asText())
-                            .contains("A (+15) + B (+15)  6:2  C (-15) + D (-15)",
-                                    "Изменения за игровой день", "A  500 → 527 (+27)");
+                    assertThat(message.path("message_thread_id").asInt()).isEqualTo(33);
+                    assertThat(message.path("rich_message").path("html").asText())
+                            .contains("<h2>Лига 3", "<table striped compact>", "<b>6:2</b>", "<b>−15</b>",
+                                    "https://t.me/b_example", "Итог игрового дня", "<b>527</b>", "<b>+27</b>")
+                            .doesNotContain("1-PADEL");
                     assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("url").asText())
-                            .isEqualTo("https://t.me/ExamplePadelBot/league");
+                            .isEqualTo("https://t.me/ExamplePadelBot/league?startapp=liga_3");
+                    assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("text").asText())
+                            .isEqualTo("Внести результаты");
                 })
                 .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":1001}}", APPLICATION_JSON));
         announcements.deliverNext();

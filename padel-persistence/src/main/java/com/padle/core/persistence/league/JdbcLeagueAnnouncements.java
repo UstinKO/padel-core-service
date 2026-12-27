@@ -4,7 +4,6 @@ import com.padle.core.application.league.LeagueAnnouncements;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,24 +16,25 @@ public class JdbcLeagueAnnouncements implements LeagueAnnouncements {
     }
 
     @Override
-    public void enqueue(UUID dayId, long chatId, List<String> messages) {
-        for (int index = 0; index < messages.size(); index++) {
-            jdbc.update("""
-                    INSERT INTO community_league_telegram (day_id, position, chat_id, message) VALUES (?, ?, ?, ?)
-                    """, dayId, index + 1, chatId, messages.get(index));
-        }
+    public void enqueue(UUID dayId, Destination destination, Integer league, String text, String richHtml) {
+        jdbc.update("""
+                INSERT INTO community_league_telegram (day_id, position, chat_id, message, thread_id, league, rich_html)
+                VALUES (?, 1, ?, ?, ?, ?, ?)
+                """, dayId, destination.chatId(), text, destination.threadId(), league, richHtml);
     }
 
     @Override
-    public Optional<Dispatch> claim(long chatId) {
+    public Optional<Dispatch> claim(Destination destination) {
         return jdbc.query("""
                 WITH next AS (
                     SELECT id FROM community_league_telegram WHERE chat_id = ? AND state = 'PENDING'
+                    AND thread_id IS NOT DISTINCT FROM CAST(? AS integer)
                     ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1
                 )
                 UPDATE community_league_telegram AS item SET state = 'SENDING', attempted_at = now()
-                FROM next WHERE item.id = next.id RETURNING item.id, item.message
-                """, (rs, row) -> new Dispatch(rs.getLong("id"), rs.getString("message")), chatId)
+                FROM next WHERE item.id = next.id RETURNING item.id, item.message, item.rich_html, item.league
+                """, (rs, row) -> new Dispatch(rs.getLong("id"), rs.getString("message"), rs.getString("rich_html"),
+                        rs.getObject("league", Integer.class)), destination.chatId(), destination.threadId())
                 .stream().findFirst();
     }
 

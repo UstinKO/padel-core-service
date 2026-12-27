@@ -96,6 +96,14 @@ public class LeagueService {
         var participants = new HashSet<>(first.players());
         require(canPublishForOthers(actor) || participants.stream().anyMatch(ref -> actor.id().equals(activePlayers.get(ref))),
                 "forbidden");
+        var leagues = players.stream().filter(player -> participants.contains(player.ref())).map(Player::league)
+                .collect(Collectors.toSet());
+        Integer publicationLeague = request.league();
+        if (publicationLeague != null) {
+            require(leagues.contains(publicationLeague), "publicationLeague");
+        } else if (leagues.size() == 1) {
+            publicationLeague = leagues.iterator().next();
+        }
         for (var score : request.scores()) {
             require(score != null && validPlayers(score, activePlayers)
                     && participants.equals(new HashSet<>(score.players())), "players");
@@ -110,7 +118,7 @@ public class LeagueService {
         replay(players);
         var published = receipt(store.liveGames().stream().filter(game -> request.id().equals(game.dayId())).toList(),
                 players, actor);
-        announcements.enqueue(request.id(), published, players);
+        announcements.enqueue(request.id(), publicationLeague, published, players);
         return published;
     }
 
@@ -292,7 +300,11 @@ public class LeagueService {
     }
 
     public record Actor(Long id, String name, boolean admin) {}
-    public record Publication(UUID id, Instant playedAt, List<Score> scores) {}
+    public record Publication(UUID id, Instant playedAt, List<Score> scores, Integer league) {
+        public Publication(UUID id, Instant playedAt, List<Score> scores) {
+            this(id, playedAt, scores, null);
+        }
+    }
     public record Response(int version, Decision decision, String reason) {}
     public record Correction(int version, Integer a, Integer b, boolean voided, String reason) {}
     public record Standing(String ref, String label, Integer league, int rating, boolean archived, boolean self,

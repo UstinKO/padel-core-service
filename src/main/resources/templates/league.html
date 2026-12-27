@@ -73,16 +73,19 @@
         <h3 th:text="#{league.scorekeepersGranted}">Con acceso</h3>
         <div id="scorekeeper-grants"></div>
     </section>
-    <dialog id="entry">
+    <dialog id="entry" aria-labelledby="entry-title">
         <form id="entry-form">
-            <header class="dialog-header"><h2 tabindex="-1" th:text="#{league.new}">Cargar resultados</h2>
-                <button type="button" id="close-entry" th:text="#{league.close}">Cerrar</button></header>
-            <p id="teams"></p>
+            <header class="dialog-header"><h2 id="entry-title" tabindex="-1" th:text="#{league.new}">Cargar resultados</h2>
+                <button type="button" id="close-entry" th:aria-label="#{league.close}">×</button></header>
             <label class="check-label"><input type="checkbox" id="fixed"><span th:text="#{league.fixed}">Parejas fijas</span></label>
+            <label id="fixed-pair-label" hidden>
+                <span th:text="#{league.choosePairs}">Elegí las parejas</span>
+                <select id="fixed-pair"></select>
+            </label>
             <div id="scores"></div>
-            <div class="league-controls">
+            <div class="league-controls entry-actions">
                 <button type="button" id="add" th:text="#{league.add}">Agregar set</button>
-                <button type="submit" class="action" th:text="#{league.review}">Revisar</button>
+                <button type="submit" class="action" th:text="#{league.reviewAction}">Revisar</button>
             </div>
             <p id="entry-error" role="alert"></p>
         </form>
@@ -91,6 +94,10 @@
         <form id="confirmation-form">
             <h2 tabindex="-1" th:text="#{league.review}">Revisar</h2>
             <div id="preview"></div>
+            <label id="publication-league-label" hidden>
+                <span th:text="#{league.publicationLeague}">Liga de publicación</span>
+                <select id="publication-league"></select>
+            </label>
             <p th:text="#{league.publishExplanation}">El ranking se actualiza al publicar.</p>
             <p id="confirmation-error" role="alert"></p>
             <div class="league-controls">
@@ -116,10 +123,11 @@
         </form>
     </dialog>
     <div id="words" hidden
-         th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},
+         th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
          data-no-history=#{league.noHistory},
          data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
+         data-publication-league=#{league.error.publicationLeague},
          data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},
          data-reason=#{league.error.reason},data-confirm=#{league.confirm},data-report=#{league.report},
          data-correct=#{league.correct},data-remove=#{league.remove},data-receipt=#{league.receipt},
@@ -127,6 +135,7 @@
          data-published=#{league.state.published},data-archive=#{league.state.archive},data-voided=#{league.state.voided},
          data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},
          data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB},
+         data-set=#{league.set},data-change-pairs=#{league.changePairs},
          data-scorekeeper-grant=#{league.scorekeepersGrant},data-scorekeeper-revoke=#{league.scorekeepersRevoke},
          data-scorekeeper-empty=#{league.scorekeepersEmpty},data-scorekeeper-no-results=#{league.scorekeepersNoResults}"></div>
 </main>

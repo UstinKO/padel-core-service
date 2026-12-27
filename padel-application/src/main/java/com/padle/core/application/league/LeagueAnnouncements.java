@@ -1,13 +1,13 @@
 package com.padle.core.application.league;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface LeagueAnnouncements {
-    void enqueue(UUID dayId, long chatId, List<String> messages);
-    Optional<Dispatch> claim(long chatId);
+    void enqueue(UUID dayId, Destination destination, Integer league, String text, String richHtml);
+    Optional<Dispatch> claim(Destination destination);
     void finish(long id, String state, Long messageId);
 
-    record Dispatch(long id, String text) {}
+    record Destination(long chatId, Integer threadId) {}
+    record Dispatch(long id, String text, String richHtml, Integer league) {}
 }

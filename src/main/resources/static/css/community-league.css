@@ -71,7 +71,7 @@
 
 .selection, .dialog-header { justify-content: space-between; }
 .selection { min-height: 3.5rem; padding-block: .6rem; }
-.selection p, #teams, .game-header, .empty { color: var(--color-text-light); }
+.selection p, .game-header, .empty { color: var(--color-text-light); }
 .empty { padding: var(--league-row-padding); }
 
 .standings, .game, .league-summary {
@@ -148,18 +148,70 @@
 }
 #league dialog::backdrop { background: rgb(33 37 41 / 45%); }
 #league dialog form > * + * { margin-top: .85rem; }
+#entry-title {
+    font-size: clamp(1.15rem, 5vw, 1.65rem);
+    line-height: 1.15;
+    outline: none;
+}
+#entry .dialog-header { flex-wrap: nowrap; }
+#league #close-entry {
+    width: 2.75rem;
+    padding: 0;
+    flex: none;
+    font-size: 1.5rem;
+}
+#scores { border-block: 1px solid var(--color-border); }
 .score-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    align-items: end;
-    gap: .55rem;
-    margin-bottom: .8rem;
-    padding: .8rem;
-    border-radius: var(--border-radius-md);
-    background: var(--color-bg-light);
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .25rem clamp(.35rem, 1.5vw, .8rem);
+    padding: .55rem clamp(.42rem, 2vw, .8rem);
 }
-.score-row select, .score-row strong { grid-column: 1 / -1; min-width: 0; }
-.score-row input, #moderation-score input[type=number] { width: 100%; }
+.score-row + .score-row { border-top: 1px solid var(--color-border); }
+.score-team {
+    display: grid;
+    gap: .18rem;
+    font-size: clamp(.78rem, 3.4vw, 1rem);
+    line-height: 1.25;
+    font-weight: 650;
+}
+.score-team:nth-child(3) { text-align: right; }
+.score-fields {
+    display: flex;
+    align-items: center;
+    gap: .15rem;
+    color: var(--league-accent-text);
+    font-weight: 750;
+}
+#league .score-field {
+    appearance: textfield;
+    width: 2.75rem;
+    min-width: 0;
+    padding: 0;
+    background: var(--color-bg-light);
+    text-align: center;
+    font-size: 1.125rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+.score-field::-webkit-inner-spin-button, .score-field::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.extra-set-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: .35rem;
+    padding-block-start: .25rem;
+}
+#league .extra-set-actions > * {
+    padding: .35rem .65rem;
+    font-size: var(--font-size-sm);
+}
+#league .change-pairs { flex: 1; min-width: 0; max-width: 15rem; }
+#league #fixed-pair-label { display: flex; }
+#fixed-pair { width: 100%; }
+#league .entry-actions > * { flex: 1 1 auto; }
+#moderation-score input[type=number] { width: 100%; }
 #moderation textarea { width: 100%; min-height: 7rem; }
 #league #moderation label:has(textarea) { display: flex; }
 .league-summary div { display: flex; justify-content: space-between; gap: .5rem; padding-top: .45rem; }

@@ -9,16 +9,24 @@ const confirmation = byId('confirmation');
 const moderation = byId('moderation');
 const period = byId('period');
 const form = byId('entry-form');
+const fixed = byId('fixed');
+const fixedPair = byId('fixed-pair');
+const add = byId('add');
+const publicationLeague = byId('publication-league');
 const language = document.documentElement.lang;
 const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
 const combinations = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
 const selected = new Set();
 let league = '1';
+let entryLeague;
 let data;
 let players = new Map();
 let offset = 0;
 let generation = 0;
 let draft = [];
+let rotatingDraft = [];
+let fixedDraft = [];
+let lastPairing = 0;
 let submission;
 let moderationAction;
 
@@ -138,12 +146,19 @@ function renderRanking() {
 
 function togglePlayer(ref) {
     if (selected.has(ref)) selected.delete(ref);
-    else if (selected.size < 4) selected.add(ref);
+    else if (selected.size < 4) {
+        if (selected.size === 0) entryLeague = players.get(ref).league;
+        selected.add(ref);
+    }
     renderRanking();
     if (selected.size !== 4) return;
-    draft = combinations.map((_, index) => ({ index, a: '', b: '' }));
-    byId('teams').textContent = Array.from(selected, name).join(' · ');
-    byId('fixed').checked = false;
+    rotatingDraft = combinations.map((_, index) => ({ index, a: '', b: '' }));
+    fixedDraft = [{ index: 0, a: '', b: '' }];
+    draft = rotatingDraft;
+    lastPairing = 0;
+    fixed.checked = false;
+    fixedPair.replaceChildren(...pairingOptions());
+    publicationLeague.replaceChildren();
     byId('entry-error').textContent = '';
     renderScores();
     entry.showModal();
@@ -161,57 +176,86 @@ function sides(index) {
 
 function pairing(index) {
     const refs = sides(index);
-    return refs.slice(0, 2).map(name).join(' + ') + '  /  ' + refs.slice(2).map(name).join(' + ');
+    return refs.slice(0, 2).map(name).join(' + ') + ' / ' + refs.slice(2).map(name).join(' + ');
+}
+
+function pairingOptions() {
+    return combinations.map((_, index) => new Option(pairing(index), index));
 }
 
 function scoreField(label, value, change) {
-    const field = node('label', label);
-    const input = node('input');
-    input.type = 'number';
-    input.inputMode = 'numeric';
-    input.min = '0';
-    input.max = '99';
-    input.value = value;
-    input.addEventListener('input', () => change(input.value));
-    field.append(input);
+    const field = node('input', null, 'score-field');
+    field.type = 'number';
+    field.inputMode = 'numeric';
+    field.min = '0';
+    field.max = '99';
+    field.placeholder = '–';
+    field.setAttribute('aria-label', label);
+    field.value = value;
+    field.addEventListener('input', () => change(field.value));
     return field;
 }
 
+function scoreTeam(refs) {
+    const team = node('div', null, 'team score-team');
+    team.append(...refs.map(ref => node('span', name(ref))));
+    return team;
+}
+
+function addSet() {
+    const index = fixed.checked ? Number(fixedPair.value) : lastPairing;
+    draft.push({ index, a: '', b: '', extra: true });
+    renderScores();
+    byId('scores').lastElementChild.querySelector('.score-field').focus();
+}
+
 function renderScores() {
-    const fixed = byId('fixed').checked;
     const container = byId('scores');
+    byId('fixed-pair-label').hidden = !fixed.checked;
     container.replaceChildren();
     for (const [position, score] of draft.entries()) {
         const row = node('div', null, 'score-row');
-        if (!fixed || position === 0) {
-            const select = node('select');
-            select.setAttribute('aria-label', pairing(score.index));
-            for (let index = 0; index < combinations.length; index++) {
-                const option = node('option', pairing(index));
-                option.value = index;
-                select.append(option);
-            }
-            select.value = score.index;
-            select.addEventListener('change', () => {
-                score.index = Number(select.value);
-                if (fixed) renderScores();
-                else select.setAttribute('aria-label', pairing(score.index));
-            });
-            row.append(select);
-        } else {
-            row.append(node('strong', pairing(draft[0].index)));
-        }
-        row.append(scoreField(words.teamA, score.a, value => { score.a = value; }),
-            scoreField(words.teamB, score.b, value => { score.b = value; }));
-        const remove = button(words.remove, () => {
-            draft.splice(position, 1);
-            renderScores();
+        const refs = sides(fixed.checked ? Number(fixedPair.value) : score.index);
+        const controls = node('div', null, 'score-fields');
+        const separator = node('span', ':');
+        separator.setAttribute('aria-hidden', 'true');
+        const label = ` · ${words.set} ${position + 1}`;
+        controls.append(scoreField(words.teamA + label, score.a, value => { score.a = value; }), separator,
+            scoreField(words.teamB + label, score.b, value => { score.b = value; }));
+        controls.addEventListener('input', () => {
+            if (!fixed.checked) lastPairing = score.index;
         });
-        remove.disabled = draft.length === 1;
-        row.append(remove);
+        row.append(scoreTeam(refs.slice(0, 2)), controls, scoreTeam(refs.slice(2)));
+        if (score.extra) {
+            const actions = node('div', null, 'extra-set-actions');
+            if (!fixed.checked) {
+                const changePairs = node('select', null, 'change-pairs');
+                changePairs.setAttribute('aria-label', words.changePairs + label);
+                const placeholder = new Option(words.changePairs, '');
+                placeholder.disabled = true;
+                changePairs.append(placeholder, ...pairingOptions());
+                changePairs.value = '';
+                changePairs.addEventListener('change', () => {
+                    score.index = Number(changePairs.value);
+                    lastPairing = score.index;
+                    renderScores();
+                    container.children[position].querySelector('.score-field').focus();
+                });
+                actions.append(changePairs);
+            }
+            const remove = button(words.remove, () => {
+                draft.splice(position, 1);
+                renderScores();
+                add.focus();
+            });
+            remove.className = 'remove-set';
+            remove.setAttribute('aria-label', words.remove + label);
+            actions.append(remove);
+            row.append(actions);
+        }
         container.append(row);
     }
-    byId('add').disabled = draft.length >= 30;
+    add.disabled = draft.length >= 30;
 }
 
 form.addEventListener('submit', event => {
@@ -228,8 +272,14 @@ form.addEventListener('submit', event => {
         return;
     }
     const scores = scored.map(score => ({
-        players: sides(byId('fixed').checked ? draft[0].index : score.index), a: Number(score.a), b: Number(score.b)
+        players: sides(fixed.checked ? Number(fixedPair.value) : score.index), a: Number(score.a), b: Number(score.b)
     }));
+    const leagues = [...new Set([...selected].map(ref => players.get(ref).league))].sort();
+    const lastChoice = Number(publicationLeague.value);
+    const preferred = leagues.includes(lastChoice) ? lastChoice : entryLeague;
+    publicationLeague.replaceChildren(...leagues.map(number => new Option(`${words.title} ${number}`, number)));
+    publicationLeague.value = leagues.includes(preferred) ? preferred : leagues[0];
+    byId('publication-league-label').hidden = leagues.length < 2;
     if (!submission || JSON.stringify(submission.scores) !== JSON.stringify(scores)) {
         submission = { id: crypto.randomUUID(), scores };
     }
@@ -256,7 +306,7 @@ async function saving(event, errorId, save) {
 }
 
 byId('confirmation-form').addEventListener('submit', event => saving(event, 'confirmation-error', async () => {
-    const games = await request('/days', submission);
+    const games = await request('/days', { ...submission, league: Number(publicationLeague.value) });
     confirmation.close();
     submission = undefined;
     selected.clear();
@@ -468,8 +518,12 @@ entry.addEventListener('close', () => {
     selected.delete([...selected].at(-1));
     renderRanking();
 });
-byId('fixed').addEventListener('change', renderScores);
-byId('add').addEventListener('click', () => { draft.push({ index: 0, a: '', b: '' }); renderScores(); });
+fixed.addEventListener('change', () => {
+    draft = fixed.checked ? fixedDraft : rotatingDraft;
+    renderScores();
+});
+fixedPair.addEventListener('change', renderScores);
+add.addEventListener('click', addSet);
 byId('back').addEventListener('click', () => { confirmation.close(); entry.showModal(); });
 confirmation.addEventListener('cancel', event => {
     event.preventDefault();
@@ -491,6 +545,8 @@ async function start() {
         app.ready();
         const session = await request('/session', { initData: app.initData });
         telegramSession = session.token;
+        const linkedLeague = /^liga_([1-3])$/.exec(new URLSearchParams(app.initData).get('start_param'));
+        if (linkedLeague) document.querySelector(`[data-league="${linkedLeague[1]}"]`).click();
     }
     await load();
     if (data?.admin && new URLSearchParams(location.search).get('tab') === 'scorekeepers') {
