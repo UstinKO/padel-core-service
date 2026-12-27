@@ -101,6 +101,22 @@ public class JdbcEloMatchHistory implements EloMatchHistory {
                 """).query(Long.class).list());
     }
 
+    @Override
+    public List<String> importedEvents() {
+        return jdbc.sql("SELECT event_json FROM elo_imported_events ORDER BY event_key").query(String.class).list();
+    }
+
+    @Override
+    public void lockImports() {
+        jdbc.sql("LOCK TABLE elo_imported_events IN SHARE ROW EXCLUSIVE MODE").update();
+    }
+
+    @Override
+    public void saveImportedEvent(String key, String json, String actor) {
+        jdbc.sql("INSERT INTO elo_imported_events(event_key,event_json,imported_by) VALUES (:key,:json,:actor)")
+                .param("key", key).param("json", json).param("actor", actor).update();
+    }
+
     private static Optional<Match> match(ResultSet row) throws SQLException {
         var ids = Stream.of(row.getObject("a", Long.class), row.getObject("b", Long.class),
                         row.getObject("c", Long.class), row.getObject("d", Long.class))

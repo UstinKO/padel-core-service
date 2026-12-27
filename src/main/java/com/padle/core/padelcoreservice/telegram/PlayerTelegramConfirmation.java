@@ -30,7 +30,7 @@ public class PlayerTelegramConfirmation {
         try {
             delivery.sendOnce(key, review.tournamentId(), null, original.chat().id(),
                     messages.text("confirmationMessage", locale, messages.eventName(review.tournamentName(), locale)),
-                    receipts.confirmationActions(review.tournamentId(), playerId, locale));
+                    review.delegated() ? List.of() : receipts.confirmationActions(review.tournamentId(), playerId, locale));
         } finally {
             var links = List.of(List.of(
                     Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()),

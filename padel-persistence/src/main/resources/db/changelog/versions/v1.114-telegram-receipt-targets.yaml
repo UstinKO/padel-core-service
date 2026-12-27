@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.114-telegram-receipt-targets
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE telegram_receipt_targets (
+                player_id BIGINT NOT NULL REFERENCES player_padel_db(id) ON DELETE CASCADE,
+                chat_id BIGINT NOT NULL CHECK (chat_id > 0),
+                linked_at TIMESTAMPTZ NOT NULL,
+                registration_id BIGINT NOT NULL,
+                registration_version BIGINT NOT NULL,
+                expires_at TIMESTAMPTZ NOT NULL,
+                PRIMARY KEY (player_id, chat_id)
+              );
+              ALTER TABLE telegram_receipt_uploads
+                ADD COLUMN target_registration_id BIGINT,
+                ADD COLUMN target_registration_version BIGINT,
+                ADD CONSTRAINT ck_receipt_target_pair CHECK (
+                  (target_registration_id IS NULL) = (target_registration_version IS NULL)
+                );
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE telegram_receipt_uploads
+                DROP CONSTRAINT ck_receipt_target_pair,
+                DROP COLUMN target_registration_id,
+                DROP COLUMN target_registration_version;
+              DROP TABLE telegram_receipt_targets;

@@ -21,4 +21,10 @@ public interface EloMatchHistory {
     Set<Long> testTournamentIds();
 
     Set<Long> mixedPairTournamentIds();
+
+    List<String> importedEvents();
+
+    void lockImports();
+
+    void saveImportedEvent(String key, String json, String actor);
 }

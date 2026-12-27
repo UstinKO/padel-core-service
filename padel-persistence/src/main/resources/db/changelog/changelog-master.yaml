@@ -352,6 +352,13 @@ databaseChangeLog:
       file: versions/v1.112-tournament-participant-visibility.yaml
       relativeToChangelogFile: true
   - include:
+      file: versions/v1.113-elo-imported-events.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.114-telegram-receipt-targets.yaml
+      relativeToChangelogFile: true
+
+  - include:
       file: versions/community-league.yaml
       relativeToChangelogFile: true
   - include:

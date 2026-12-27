@@ -92,6 +92,15 @@ class PlayerTelegramConfirmationTest {
                 "c:" + requestId + ":" + Long.toString(expectedStart, 36)));
     }
 
+    @Test void delegatedConfirmationCannotOfferReceiptsForAnotherRegistration() {
+        when(participation.confirmTelegram(requestId, player.id(), start)).thenReturn(
+                new Review(requestId, 10L, "Fixture event", "Guest", ParticipationStatus.CONFIRMED,
+                        true, false, false, false, false));
+        poller.handle(callback("delegated", 123L, start));
+        verify(receipts, never()).confirmationActions(anyLong(), anyLong(), any());
+        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
+    }
+
     @Test void confirmsWithPersistentMessageAndOnlyTwoSiteLinksInOriginal() {
         poller.handle(callback("first", 123L, start));
         verify(participation).confirmTelegram(requestId, player.id(), start);
