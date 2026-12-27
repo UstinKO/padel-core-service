@@ -15,7 +15,7 @@ API лиги доступен после входа.
 
 ## Telegram Mini App
 
-При включённом `TELEGRAM_LEAGUE_ENABLED` бот показывает ссылку `TELEGRAM_LEAGUE_MINI_APP_LINK` в меню, при подключении профиля и по команде `/league`. Ссылка на именованное Mini App регистрируется в BotFather с HTTPS-адресом `/league/telegram`.
+При включённом `TELEGRAM_LEAGUE_ENABLED` бот показывает ссылку `TELEGRAM_LEAGUE_MINI_APP_LINK` в меню, при подключении профиля и по команде `/league`. Команда открывает лигу из личного чата с ботом и доступна без привязки профиля, в том числе в пилотном режиме турниров. Ссылка на именованное Mini App регистрируется в BotFather с HTTPS-адресом `/league/telegram`.
 
 | Метод и адрес | Назначение |
 | --- | --- |

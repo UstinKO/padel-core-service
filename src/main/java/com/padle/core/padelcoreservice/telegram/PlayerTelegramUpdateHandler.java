@@ -55,19 +55,21 @@ public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.Update
 
     private void command(long updateId, Message message) {
         String text = Optional.ofNullable(message.text()).orElse("").strip();
-        if (access.pilot() && !text.equals("/stop") && !text.startsWith("/start ") && store.byUser(message.from().id())
-                .filter(c -> access.allowsPlayer(c.playerId())).isEmpty()) {
-            return;
-        }
         if (text.equals("/league")) {
             var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
                     .map(p -> p.locale()).orElseGet(() -> PlayerTelegramOnboarding.language(message.from().languageCode()));
             var buttons = leagueEntry.buttons(locale).toList();
             if (!buttons.isEmpty()) {
-                delivery.sendOnce("league-menu:" + updateId, null, null, message.chat().id(),
+                delivery.replyToPublicCommand("league-menu:" + updateId, message.chat().id(),
                         messages.text("menu.league", locale), buttons);
             }
-        } else if (text.equals("/stop")) {
+            return;
+        }
+        if (access.pilot() && !text.equals("/stop") && !text.startsWith("/start ") && store.byUser(message.from().id())
+                .filter(c -> access.allowsPlayer(c.playerId())).isEmpty()) {
+            return;
+        }
+        if (text.equals("/stop")) {
             onboarding.revoke(message.from().id());
             var connection = store.byUser(message.from().id());
             var locale = connection.flatMap(c -> players.player(c.playerId()))
