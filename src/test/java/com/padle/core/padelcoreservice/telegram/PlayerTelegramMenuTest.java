@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
+import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.telegram.PlayerTelegramApi;
@@ -78,7 +80,8 @@ class PlayerTelegramMenuTest {
                         null, null, false, "fixture", false, null, null)), events, participation, mock(PairTermsService.class), mock(DoubleTournamentRegistrationService.class),
                 receiptScope, mock(PlayerTelegramReceipts.class),
                 messages, delivery, api, new PlayerTelegramMenuProperties(true, true, 42L), contact,
-                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class));
+                mock(PlayerTelegramBookings.class), mock(PlayerTelegramTariffs.class), mock(PlayerTelegramEventPayments.class), new LeagueTelegramEntry(
+                        new LeagueTelegramProperties(false, null, null, null), messages));
         ReflectionTestUtils.setField(menu, "baseUrl", "https://padel.example");
         when(store.byUser(123L)).thenReturn(Optional.of(new Connection(42L, 123L, 123L, true)));
         when(store.menuSession(123L)).thenReturn(Optional.of("session12345"));

@@ -1,5 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
+import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
@@ -26,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -70,12 +73,34 @@ class PlayerTelegramConfirmationTest {
     }
 
     private PlayerTelegramUpdateHandler poller() {
+        return poller(new LeagueTelegramProperties(false, null, null, null));
+    }
+
+    private PlayerTelegramUpdateHandler poller(LeagueTelegramProperties leagueProperties) {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
         var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts);
         ReflectionTestUtils.setField(confirmation, "baseUrl", "https://padel.example");
         return new PlayerTelegramUpdateHandler(api, store, mock(PlayerTelegramLinks.class), players, messages,
                 delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,
-                mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class));
+                mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class),
+                new LeagueTelegramEntry(leagueProperties, messages));
+    }
+
+    @Test void unlinkedViewerCanOpenLeagueEvenWhenTournamentBotIsInPilotMode() {
+        var link = URI.create("https://t.me/padel_test_bot/league");
+        var handler = poller(new LeagueTelegramProperties(true, link, null, null));
+        var viewer = new User(234L, "ru");
+        var chat = new Chat(viewer.id(), "private");
+        when(deliveryStore.claim("league-menu:16", null, null, chat.id())).thenReturn(true, false);
+        var command = new Update(16L, new Message(9L, viewer, chat, "/league"), null);
+
+        handler.handle(command);
+        handler.handle(command);
+        handler.handle(new Update(17L, new Message(10L, viewer, chat, "/events"), null));
+
+        var title = messages.text("menu.league", Locale.forLanguageTag("ru"));
+        verify(api).send(chat.id(), title, List.of(List.of(Button.link(title, link.toString()))));
+        verify(api, times(1)).send(eq(chat.id()), anyString(), anyList());
     }
 
     private Review review(ParticipationStatus status, boolean outdated) {

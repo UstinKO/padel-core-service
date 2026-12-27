@@ -243,6 +243,7 @@
     "CALENDAR": "Agregar al calendario"
   },
   "playerEvents": {
+    "league": "Liga",
     "legacy": "Versión anterior de mi cuenta",
     "title": "Mis eventos",
     "upcoming": "Próximos",

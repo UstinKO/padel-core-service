@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.telegram;
 
+import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptStorage;
@@ -38,6 +39,7 @@ public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.Update
     private final PlayerTelegramReceipts receipts;
     private final PlayerTelegramOnboarding onboarding;
     private final PlayerTelegramMenu menu;
+    private final LeagueTelegramEntry leagueEntry;
 
     @Override
     public void handle(Update update) {
@@ -53,6 +55,16 @@ public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.Update
 
     private void command(long updateId, Message message) {
         String text = Optional.ofNullable(message.text()).orElse("").strip();
+        if (text.equals("/league")) {
+            var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
+                    .map(p -> p.locale()).orElseGet(() -> PlayerTelegramOnboarding.language(message.from().languageCode()));
+            var buttons = leagueEntry.buttons(locale).toList();
+            if (!buttons.isEmpty()) {
+                delivery.replyToPublicCommand("league-menu:" + updateId, message.chat().id(),
+                        messages.text("menu.league", locale), buttons);
+            }
+            return;
+        }
         if (access.pilot() && !text.equals("/stop") && !text.startsWith("/start ") && store.byUser(message.from().id())
                 .filter(c -> access.allowsPlayer(c.playerId())).isEmpty()) {
             return;
@@ -96,7 +108,8 @@ public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.Update
     }
 
     private void reply(long updateId, Message message, String key, Locale locale) {
-        delivery.sendOnce("reply:" + updateId, null, null, message.chat().id(), messages.text(key, locale), List.of());
+        delivery.sendOnce("reply:" + updateId, null, null, message.chat().id(), messages.text(key, locale),
+                key.equals("help") || key.equals("linked") ? leagueEntry.buttons(locale).toList() : List.of());
     }
 
     private void confirm(Callback callback) {

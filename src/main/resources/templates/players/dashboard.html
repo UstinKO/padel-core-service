@@ -125,6 +125,10 @@
             </div>
         </div>
 
+        <p class="dashboard-league-link">
+            <a class="btn btn-primary" th:href="@{/league(lang=${#locale.language})}" th:text="#{league.title}">Liga</a>
+        </p>
+
         <th:block th:if="${previewEloByPlayer != null}"
                   th:with="eloRow=${previewEloByPlayer.get(player.id)}">
             <section th:if="${eloRow != null}" id="player-elo" class="elo-preview elo-preview-card"

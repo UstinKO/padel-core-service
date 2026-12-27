@@ -357,3 +357,16 @@ databaseChangeLog:
   - include:
       file: versions/v1.114-telegram-receipt-targets.yaml
       relativeToChangelogFile: true
+
+  - include:
+      file: versions/community-league.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-telegram.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-telegram-routing.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-scorekeepers.yaml
+      relativeToChangelogFile: true
