@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.controller.league;
 
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.Cancellation;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Correction;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.HistoryGame;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
@@ -55,6 +56,12 @@ public class LeagueController {
     @PostMapping("/api/league/games/{id}/correction")
     public ResponseEntity<Void> correct(Authentication user, @PathVariable String id, @RequestBody Correction correction) {
         league.correct(actor(user), id, correction);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/league/games/{id}/void")
+    public ResponseEntity<Void> voidResult(Authentication user, @PathVariable String id, @RequestBody Cancellation request) {
+        league.voidResult(actor(user), id, request);
         return ResponseEntity.noContent().build();
     }
 

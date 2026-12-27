@@ -109,6 +109,8 @@
     <dialog id="moderation">
         <form id="moderation-form">
             <h2 tabindex="-1" id="moderation-title"></h2>
+            <div id="moderation-match" hidden></div>
+            <p id="moderation-void-help" th:text="#{league.voidHelp}" hidden></p>
             <div id="moderation-score" class="league-controls" hidden>
                 <label>A<input name="a" type="number" min="0" max="99" required></label>
                 <label>B<input name="b" type="number" min="0" max="99" required></label>
@@ -118,7 +120,7 @@
             <p id="moderation-error" role="alert"></p>
             <div class="league-controls">
                 <button type="button" id="close-moderation" th:text="#{league.close}">Cerrar</button>
-                <button class="action" th:text="#{league.save}">Guardar</button>
+                <button id="moderation-submit" class="action" th:text="#{league.save}">Guardar</button>
             </div>
         </form>
     </dialog>
@@ -131,6 +133,7 @@
          data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},
          data-reason=#{league.error.reason},data-confirm=#{league.confirm},data-report=#{league.report},
          data-correct=#{league.correct},data-remove=#{league.remove},data-receipt=#{league.receipt},
+         data-void=#{league.void},data-void-done=#{league.voidDone},data-save=#{league.save},
          data-reported=#{league.state.reported},data-confirmed=#{league.state.confirmed},
          data-published=#{league.state.published},data-archive=#{league.state.archive},data-voided=#{league.state.voided},
          data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},

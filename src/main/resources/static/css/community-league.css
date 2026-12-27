@@ -220,6 +220,7 @@
 .link-row > span { flex: 1; min-width: min(10rem, 100%); overflow-wrap: anywhere; }
 #feedback:empty, #league [role=alert]:empty { display: none; }
 #league [role=alert] { color: var(--league-negative); }
+#league .cancel-result { color: var(--league-negative); }
 
 @media (max-width: 400px) {
     #league { --league-columns: 2.25rem minmax(0, 1fr) max-content; }

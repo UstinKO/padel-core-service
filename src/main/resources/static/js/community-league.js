@@ -385,8 +385,13 @@ function gameCard(game) {
         confirm.disabled = game.response === 'CONFIRMED';
         actions.append(confirm);
     }
-    if (game.canReport) actions.append(button(words.report, () => openModeration(game, false)));
-    if (game.canCorrect) actions.append(button(words.correct, () => openModeration(game, true)));
+    if (game.canReport) actions.append(button(words.report, () => openModeration(game, 'review')));
+    if (game.canCorrect) actions.append(button(words.correct, () => openModeration(game, 'correction')));
+    if (game.canVoid) {
+        const cancel = button(words.void, () => openModeration(game, 'void'));
+        cancel.className = 'cancel-result';
+        actions.append(cancel);
+    }
     if (actions.childElementCount) card.append(actions);
     for (const review of game.reviews) {
         if (review.reason) card.append(node('p', name(review.playerRef) + ' · ' + review.reason));
@@ -394,34 +399,42 @@ function gameCard(game) {
     return card;
 }
 
-function openModeration(game, correct) {
+function openModeration(game, mode) {
     const fields = byId('moderation-form').elements;
-    moderationAction = { game, correct };
-    byId('moderation-title').textContent = correct ? words.correct : words.report;
+    const cancel = mode === 'void';
+    const correct = mode === 'correction';
+    moderationAction = { game, mode };
+    byId('moderation-title').textContent = { review: words.report, correction: words.correct, void: words.void }[mode];
+    byId('moderation-submit').textContent = cancel ? words.void : words.save;
     byId('moderation-error').textContent = '';
+    byId('moderation-match').replaceChildren(...(cancel ? [match(game.score)] : []));
+    byId('moderation-match').hidden = !cancel;
+    byId('moderation-void-help').hidden = !cancel;
     byId('moderation-score').hidden = !correct;
+    for (const field of [fields.a, fields.b, fields.voided]) field.disabled = !correct;
     fields.a.value = game.score.a;
     fields.b.value = game.score.b;
     fields.voided.checked = game.status === 'voided';
     fields.reason.value = '';
     moderation.showModal();
+    byId('moderation-title').focus();
 }
 
-async function refreshMatch() {
+async function refreshMatch(feedback = words.done) {
     byId('receipt').hidden = true;
-    byId('feedback').textContent = words.done;
+    byId('feedback').textContent = feedback;
     await load();
 }
 
 byId('moderation-form').addEventListener('submit', event => saving(event, 'moderation-error', async () => {
-    const { game, correct } = moderationAction;
+    const { game, mode } = moderationAction;
     const fields = event.currentTarget.elements;
     const input = { version: game.version, reason: fields.reason.value };
-    if (correct) Object.assign(input, { a: Number(fields.a.value), b: Number(fields.b.value), voided: fields.voided.checked });
-    else input.decision = 'REPORTED';
-    await request('/games/' + encodeURIComponent(game.id) + (correct ? '/correction' : '/review'), input);
+    if (mode === 'correction') Object.assign(input, { a: Number(fields.a.value), b: Number(fields.b.value), voided: fields.voided.checked });
+    if (mode === 'review') input.decision = 'REPORTED';
+    await request('/games/' + encodeURIComponent(game.id) + '/' + mode, input);
     moderation.close();
-    await refreshMatch().catch(reportError);
+    await refreshMatch(mode === 'void' ? words.voidDone : words.done).catch(reportError);
 }));
 
 function renderLinks() {

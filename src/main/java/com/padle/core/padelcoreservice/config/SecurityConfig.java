@@ -124,7 +124,7 @@ public class SecurityConfig {
                         // @MessageMapping), все мутации идут через отдельные CSRF-защищённые /api/**.
                         .ignoringRequestMatchers("/api/auth/login", "/api/auth/refresh", "/ws/**",
                                 "/api/league/telegram/session", "/api/league/telegram/days",
-                                "/api/league/telegram/games/*/review")
+                                "/api/league/telegram/games/*/review", "/api/league/telegram/games/*/void")
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(request -> PreviewPagePolicy.allowsPublicRead(request, environment))
@@ -274,7 +274,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/events/calendar", "/api/admin/organizers/**").hasAnyRole("OWNER", "SUPER_ADMIN", "ORGANIZER", "ADMIN", "CLUB_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/league/telegram", "/api/league/telegram").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/league/telegram/session", "/api/league/telegram/days",
-                                "/api/league/telegram/games/*/review").permitAll()
+                                "/api/league/telegram/games/*/review", "/api/league/telegram/games/*/void").permitAll()
                         .requestMatchers("/api/league/scorekeepers", "/api/league/scorekeepers/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()

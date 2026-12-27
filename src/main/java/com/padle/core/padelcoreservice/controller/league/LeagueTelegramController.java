@@ -3,6 +3,7 @@ package com.padle.core.padelcoreservice.controller.league;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.Cancellation;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.HistoryGame;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
@@ -68,6 +69,12 @@ public class LeagueTelegramController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/api/league/telegram/games/{id}/void")
+    public ResponseEntity<Void> voidResult(HttpServletRequest request, @PathVariable String id, @RequestBody Cancellation cancellation) {
+        league.voidResult(actor(request), id, cancellation);
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(Rejected.class)
     public ResponseEntity<Map<String, String>> reject(Rejected exception) {
         return LeagueController.rejection(exception);
@@ -81,7 +88,7 @@ public class LeagueTelegramController {
                 .flatMap(connection -> profiles.findById(connection.playerId()))
                 .filter(player -> player.activo() && player.emailConfirmado() && !player.isGuestAccount())
                 .map(PlayerProfiles.Profile::id).orElse(null);
-        return new Actor(id, "telegram", false);
+        return new Actor(id, id == null ? "telegram" : "telegram:" + id, false);
     }
 
     public record Session(String token) {

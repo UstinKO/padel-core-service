@@ -113,8 +113,9 @@ class LeagueIntegrationTest {
     }
 
     @Test
-    void superAdminCanGrantAndRevokePublicationForOtherPlayers() throws Exception {
+    void leagueAdministratorCanPublishAndVoidButCannotEditScores() throws Exception {
         var delegate = account();
+        var spectator = account();
         var admin = user("moderator").roles("SUPER_ADMIN");
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
         jdbc.update("""
@@ -149,17 +150,45 @@ class LeagueIntegrationTest {
                         .content(json.writeValueAsString(new Correction(1, 2, 6, false, "Корректировка"))))
                 .andExpect(status().isForbidden());
 
+        var nextDay = UUID.randomUUID();
+        mvc.perform(post("/api/league/days").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(new Publication(nextDay, null, List.of(score)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].opening[0]").value(515))
+                .andExpect(jsonPath("$[0].canVoid").value(true));
+        String cancellation = "{\"version\":1,\"reason\":\"Тестовый результат\"}";
+        mvc.perform(post("/api/league/games/{id}/void", day + "-1").with(playerUser(spectator)).with(csrf())
+                        .contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/league/games/{id}/void", day + "-1").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON).content("{\"version\":1,\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("reason"));
+        mvc.perform(post("/api/league/games/{id}/void", day + "-1").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/league").with(playerUser(delegate)))
+                .andExpect(jsonPath("$.players[0].rating").value(515))
+                .andExpect(jsonPath("$.history[0].opening[0]").value(500))
+                .andExpect(jsonPath("$.history[1].status").value("voided"))
+                .andExpect(jsonPath("$.history[1].canVoid").value(false));
+        assertThat(jdbc.queryForObject("SELECT reason FROM community_league_correction", String.class))
+                .isEqualTo("Тестовый результат");
+
         mvc.perform(post("/api/league/scorekeepers/{id}", delegate.getId()).with(admin).with(csrf())
                         .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/league").with(playerUser(delegate)))
                 .andExpect(jsonPath("$.canPublishForOthers").value(false))
-                .andExpect(jsonPath("$.canEnterScores").value(false));
+                .andExpect(jsonPath("$.canEnterScores").value(false))
+                .andExpect(jsonPath("$.history[0].canVoid").value(false));
+        mvc.perform(post("/api/league/games/{id}/void", nextDay + "-1").with(playerUser(delegate)).with(csrf())
+                        .contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isForbidden());
         mvc.perform(post("/api/league/days").with(playerUser(delegate)).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(json.writeValueAsString(new Publication(UUID.randomUUID(), null, List.of(score)))))
                 .andExpect(status().isForbidden());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(2);
     }
 
     private PlayerPadel account() {

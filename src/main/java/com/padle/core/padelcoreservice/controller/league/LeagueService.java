@@ -59,17 +59,17 @@ public class LeagueService {
                         actor.admin() ? player.accountId() : null))
                 .toList();
         var reviews = store.reviews().stream().collect(Collectors.groupingBy(Review::gameId));
+        boolean scorekeeper = canPublishForOthers(actor);
         var history = Stream.concat(reverse(live), reverse(store.archiveGames()))
                 .filter(game -> from == null || !game.playedAt().isBefore(from))
                 .filter(game -> until == null || game.playedAt().isBefore(until))
                 .skip(offset).limit(HISTORY_PAGE + 1L)
-                .map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor))
+                .map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor, scorekeeper))
                 .toList();
-        boolean canPublishForOthers = canPublishForOthers(actor);
-        boolean canEnterScores = canPublishForOthers || (actor.id() != null && players.stream()
+        boolean canEnterScores = scorekeeper || (actor.id() != null && players.stream()
                 .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
         return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
-                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, canPublishForOthers);
+                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper);
     }
 
     @Transactional
@@ -124,7 +124,8 @@ public class LeagueService {
 
     private List<HistoryGame> receipt(List<Game> games, List<Player> players, Actor actor) {
         var reviews = store.reviews().stream().collect(Collectors.groupingBy(Review::gameId));
-        return games.stream().map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor))
+        boolean scorekeeper = canPublishForOthers(actor);
+        return games.stream().map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor, scorekeeper))
                 .toList();
     }
 
@@ -149,11 +150,25 @@ public class LeagueService {
         require(actor.admin(), "forbidden");
         lock();
         var game = liveGame(gameId, request.version());
-        String reason = note(request.reason());
         Integer scoreA = request.voided() ? game.score().a() : request.a();
         Integer scoreB = request.voided() ? game.score().b() : request.b();
+        saveCorrection(actor, game, scoreA, scoreB, request.voided(), request.reason());
+    }
+
+    @Transactional
+    public void voidResult(Actor actor, String gameId, Cancellation request) {
+        require(actor.id() != null || actor.admin(), "forbidden");
+        lock();
+        require(canPublishForOthers(actor), "forbidden");
+        var game = liveGame(gameId, request.version());
+        require(!game.voided(), "version");
+        saveCorrection(actor, game, game.score().a(), game.score().b(), true, request.reason());
+    }
+
+    private void saveCorrection(Actor actor, Game game, Integer scoreA, Integer scoreB, boolean voided, String reason) {
+        String auditReason = note(reason);
         validateScore(scoreA, scoreB);
-        store.correct(game, scoreA, scoreB, request.voided(), actor.name(), reason);
+        store.correct(game, scoreA, scoreB, voided, actor.name(), auditReason);
         replay(store.players());
     }
 
@@ -254,7 +269,7 @@ public class LeagueService {
         return reversed.stream();
     }
 
-    private static HistoryGame history(Game game, List<Player> players, List<Review> reviews, Actor actor) {
+    private static HistoryGame history(Game game, List<Player> players, List<Review> reviews, Actor actor, boolean scorekeeper) {
         boolean archive = game.dayId() == null;
         var ownRef = players.stream().filter(player -> actor.id() != null && actor.id().equals(player.accountId())
                 && game.score().players().contains(player.ref())).map(Player::ref).findFirst();
@@ -272,7 +287,7 @@ public class LeagueService {
         return new HistoryGame(game.id(), archive ? game.archiveDay() : game.dayId().toString(), game.playedAt(), game.score(), game.opening(), game.closing(),
                 game.version(), status, confirmed, required, own && !publisher && !archive && !game.voided(),
                 own && !archive && !game.voided(), response == null ? null : response.decision(),
-                actor.admin() && !archive, actor.admin() ? reviews : List.of());
+                actor.admin() && !archive, scorekeeper && !archive && !game.voided(), actor.admin() ? reviews : List.of());
     }
 
     private static boolean validPlayers(Score score, Map<String, Long> available) {
@@ -307,11 +322,12 @@ public class LeagueService {
     }
     public record Response(int version, Decision decision, String reason) {}
     public record Correction(int version, Integer a, Integer b, boolean voided, String reason) {}
+    public record Cancellation(int version, String reason) {}
     public record Standing(String ref, String label, Integer league, int rating, boolean archived, boolean self,
                            Long linkedAccount) {}
     public record HistoryGame(String id, String dayId, Instant playedAt, Score score, List<Integer> opening,
                               List<Integer> closing, int version, String status, int confirmed, int required,
-                              boolean canConfirm, boolean canReport, Decision response, boolean canCorrect,
+                              boolean canConfirm, boolean canReport, Decision response, boolean canCorrect, boolean canVoid,
                               List<Review> reviews) {}
     public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin,
                        boolean canEnterScores, boolean canPublishForOthers) {}

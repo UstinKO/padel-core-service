@@ -135,6 +135,24 @@ class LeagueTelegramIntegrationTest {
         announcements.deliverNext();
         server.verify();
         assertThat(jdbc.queryForObject("SELECT state FROM community_league_telegram", String.class)).isEqualTo("SENT");
+
+        var cancellation = "{\"version\":1,\"reason\":\"Тестовый сет\"}";
+        mvc.perform(post("/api/league/telegram/games/{id}/void", day + "-1")
+                        .contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/league/telegram/games/{id}/void", day + "-1")
+                        .header(LeagueTelegramIdentity.HEADER, participant).contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isForbidden());
+        jdbc.update("INSERT INTO community_league_scorekeeper (account_id, granted_by) VALUES (?, 'fixture')", otherMember.getId());
+        mvc.perform(post("/api/league/telegram/games/{id}/void", day + "-1")
+                        .header(LeagueTelegramIdentity.HEADER, other).contentType(APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, spectator))
+                .andExpect(jsonPath("$.players[0].rating").value(515))
+                .andExpect(jsonPath("$.history[0].opening[0]").value(500))
+                .andExpect(jsonPath("$.history[1].status").value("voided"));
+        assertThat(jdbc.queryForObject("SELECT moderator FROM community_league_correction", String.class))
+                .isEqualTo("telegram:" + otherMember.getId());
     }
 
     private String session(long userId) throws Exception {
