@@ -11,6 +11,7 @@ import com.padle.core.application.league.LeagueStore.Player;
 import com.padle.core.application.league.LeagueStore.Review;
 import com.padle.core.application.league.LeagueStore.Score;
 import com.padle.core.padelcoreservice.league.LeagueTelegramAnnouncements;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,13 +37,16 @@ public class LeagueService {
     private final LeagueTelegramAnnouncements announcements;
     private final PlayerDirectory directory;
     private final PlayerProfiles profiles;
+    private final long scoreEntryAccountId;
 
     public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements,
-                         PlayerDirectory directory, PlayerProfiles profiles) {
+                         PlayerDirectory directory, PlayerProfiles profiles,
+                         @Value("${app.league.score-entry-account-id}") long scoreEntryAccountId) {
         this.store = store;
         this.announcements = announcements;
         this.directory = directory;
         this.profiles = profiles;
+        this.scoreEntryAccountId = scoreEntryAccountId;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -66,7 +70,7 @@ public class LeagueService {
                 .skip(offset).limit(HISTORY_PAGE + 1L)
                 .map(game -> history(game, players, reviews.getOrDefault(game.id(), List.of()), actor, scorekeeper))
                 .toList();
-        boolean canEnterScores = scorekeeper || (actor.id() != null && players.stream()
+        boolean canEnterScores = scorekeeper || (allowsScoreEntry(actor) && actor.id() != null && players.stream()
                 .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
         return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
                 history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper);
@@ -74,8 +78,8 @@ public class LeagueService {
 
     @Transactional
     public List<HistoryGame> publish(Actor actor, Publication request) {
+        require(allowsScoreEntry(actor) && (actor.id() != null || actor.admin()), "forbidden");
         Instant cutoff = lock();
-        require(actor.id() != null || actor.admin(), "forbidden");
         String publisherKey = actor.id() == null ? "admin:" + actor.name() : "player:" + actor.id();
         require(request.id() != null && request.scores() != null && !request.scores().isEmpty()
                 && request.scores().size() <= 30, "score");
@@ -147,7 +151,7 @@ public class LeagueService {
 
     @Transactional
     public void correct(Actor actor, String gameId, Correction request) {
-        require(actor.admin(), "forbidden");
+        require(actor.admin() && allowsScoreEntry(actor), "forbidden");
         lock();
         var game = liveGame(gameId, request.version());
         Integer scoreA = request.voided() ? game.score().a() : request.a();
@@ -157,9 +161,8 @@ public class LeagueService {
 
     @Transactional
     public void voidResult(Actor actor, String gameId, Cancellation request) {
-        require(actor.id() != null || actor.admin(), "forbidden");
-        lock();
         require(canPublishForOthers(actor), "forbidden");
+        lock();
         var game = liveGame(gameId, request.version());
         require(!game.voided(), "version");
         saveCorrection(actor, game, game.score().a(), game.score().b(), true, request.reason());
@@ -218,7 +221,14 @@ public class LeagueService {
     }
 
     private boolean canPublishForOthers(Actor actor) {
+        if (scoreEntryAccountId != 0) {
+            return allowsScoreEntry(actor);
+        }
         return actor.admin() || (actor.id() != null && store.isScorekeeper(actor.id()));
+    }
+
+    private boolean allowsScoreEntry(Actor actor) {
+        return scoreEntryAccountId == 0 || Objects.equals(actor.id(), scoreEntryAccountId);
     }
 
     private static boolean canBecomeScorekeeper(Profile profile) {
@@ -269,7 +279,7 @@ public class LeagueService {
         return reversed.stream();
     }
 
-    private static HistoryGame history(Game game, List<Player> players, List<Review> reviews, Actor actor, boolean scorekeeper) {
+    private HistoryGame history(Game game, List<Player> players, List<Review> reviews, Actor actor, boolean scorekeeper) {
         boolean archive = game.dayId() == null;
         var ownRef = players.stream().filter(player -> actor.id() != null && actor.id().equals(player.accountId())
                 && game.score().players().contains(player.ref())).map(Player::ref).findFirst();
@@ -287,7 +297,8 @@ public class LeagueService {
         return new HistoryGame(game.id(), archive ? game.archiveDay() : game.dayId().toString(), game.playedAt(), game.score(), game.opening(), game.closing(),
                 game.version(), status, confirmed, required, own && !publisher && !archive && !game.voided(),
                 own && !archive && !game.voided(), response == null ? null : response.decision(),
-                actor.admin() && !archive, scorekeeper && !archive && !game.voided(), actor.admin() ? reviews : List.of());
+                actor.admin() && allowsScoreEntry(actor) && !archive, scorekeeper && !archive && !game.voided(),
+                actor.admin() ? reviews : List.of());
     }
 
     private static boolean validPlayers(Score score, Map<String, Long> available) {

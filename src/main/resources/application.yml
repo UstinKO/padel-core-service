@@ -136,6 +136,7 @@ logging:
 # ------ APP CUSTOM PROPERTIES ------
 app:
   league:
+    score-entry-account-id: ${LEAGUE_SCORE_ENTRY_ACCOUNT_ID:0}
     telegram:
       enabled: ${TELEGRAM_LEAGUE_ENABLED:false}
       mini-app-link: ${TELEGRAM_LEAGUE_MINI_APP_LINK:}
