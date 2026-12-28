@@ -213,7 +213,7 @@ public class LeagueOperations {
         String key=period.key()+":"+division+":";
         var firstLocal=LocalDate.ofInstant(period.firstPublication(),CLUB_TIME);
         var today=LocalDate.ofInstant(now,CLUB_TIME);
-        boolean firstDay = !today.isAfter(firstLocal.plusDays(period.kind()==Kind.WEEK ? 1 : 0));
+        boolean firstDay = today.equals(firstLocal);
         if (now.isBefore(period.firstPublication()) || (!firstDay && !store.messageExists(key+0))
                 || today.isAfter(period.after().plusDays(6)) || topic(division).isEmpty()) return;
         var through = now.isBefore(period.end()) ? period.firstPublication() : period.end();
