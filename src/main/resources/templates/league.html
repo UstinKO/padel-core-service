@@ -24,6 +24,8 @@
     <nav class="league-tabs league-sections" th:aria-label="#{league.title}">
         <button type="button" data-panel="ranking" aria-pressed="true" th:text="#{league.rating}">Ranking</button>
         <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
+        <button type="button" data-panel="roster" aria-pressed="false" hidden
+                th:text="#{league.roster.title}">Jugadores</button>
         <button type="button" data-panel="admin" aria-pressed="false" hidden th:text="#{league.profiles}">Perfiles</button>
         <button type="button" data-panel="scorekeepers" aria-pressed="false" hidden
                 th:text="#{league.scorekeepers}">Administradores</button>
@@ -56,6 +58,50 @@
         <div id="receipt" hidden></div>
         <div id="games"></div>
         <button type="button" id="more" hidden th:text="#{league.more}">Ver más</button>
+    </section>
+    <section id="roster" hidden aria-labelledby="roster-title">
+        <div class="roster-heading">
+            <h2 id="roster-title" th:text="#{league.roster.title}">Jugadores</h2>
+            <button type="button" id="roster-add" class="action" th:text="#{league.roster.add}">Agregar jugador</button>
+        </div>
+        <details id="roster-access" hidden>
+            <summary th:text="#{league.roster.access}">Acceso de asistente</summary>
+            <p th:text="#{league.roster.accessHelp}"></p>
+            <div id="roster-delegate"></div>
+            <form id="roster-access-search" class="league-controls">
+                <label>
+                    <span th:text="#{league.scorekeepersQuery}">Nombre o correo electrónico</span>
+                    <input name="query" type="search" minlength="2" maxlength="100" required>
+                </label>
+                <button type="submit" th:text="#{league.scorekeepersFind}">Buscar</button>
+            </form>
+            <div id="roster-access-results"></div>
+            <p id="roster-access-status" role="status" aria-live="polite"></p>
+        </details>
+        <div class="roster-filters">
+            <label>
+                <span th:text="#{league.roster.name}">Nombre</span>
+                <input id="roster-search" type="search" maxlength="100">
+            </label>
+            <label>
+                <span th:text="#{league.title}">Liga</span>
+                <select id="roster-filter-league">
+                    <option value="" th:text="#{league.roster.allLeagues}">Todas</option>
+                    <option value="1">Liga 1</option>
+                    <option value="2">Liga 2</option>
+                    <option value="3">Liga 3</option>
+                </select>
+            </label>
+            <label>
+                <span th:text="#{league.roster.status}">Estado</span>
+                <select id="roster-filter-status">
+                    <option value="active" th:text="#{league.roster.active}">En la liga</option>
+                    <option value="archived" th:text="#{league.roster.archived}">En el archivo</option>
+                </select>
+            </label>
+        </div>
+        <p id="roster-status" tabindex="-1" role="status" aria-live="polite"></p>
+        <ul id="roster-players" class="standings"></ul>
     </section>
     <section id="admin" hidden><div id="links"></div></section>
     <section id="scorekeepers" hidden>
@@ -124,6 +170,49 @@
             </div>
         </form>
     </dialog>
+    <dialog id="roster-editor" aria-labelledby="roster-editor-title">
+        <form id="roster-form">
+            <h2 id="roster-editor-title" tabindex="-1"></h2>
+            <label id="roster-name-label">
+                <span th:text="#{league.roster.name}">Nombre</span>
+                <input id="roster-name" name="label" type="text" maxlength="100" required>
+            </label>
+            <div class="roster-edit-fields">
+                <label>
+                    <span th:text="#{league.title}">Liga</span>
+                    <select name="division" required>
+                        <option value="" disabled th:text="#{league.roster.chooseLeague}">Elegí una liga</option>
+                        <option value="1">Liga 1</option>
+                        <option value="2">Liga 2</option>
+                        <option value="3">Liga 3</option>
+                    </select>
+                </label>
+                <label>
+                    <span id="roster-rating-label"></span>
+                    <input name="rating" type="number" min="-1000000" max="1000000" step="1" required>
+                    <small id="roster-rating-preview" aria-live="polite" hidden></small>
+                </label>
+            </div>
+            <label id="roster-state-label">
+                <span th:text="#{league.roster.status}">Estado</span>
+                <select name="state" aria-describedby="roster-archive-help">
+                    <option value="active" th:text="#{league.roster.active}">En la liga</option>
+                    <option value="archived" th:text="#{league.roster.archived}">En el archivo</option>
+                </select>
+            </label>
+            <p id="roster-archive-help" hidden th:text="#{league.roster.archiveHelp}"></p>
+            <label id="roster-reason-label" hidden>
+                <span th:text="#{league.roster.ratingReason}">Motivo del cambio</span>
+                <textarea name="reason" maxlength="500" rows="2" aria-describedby="roster-rating-help"></textarea>
+                <small id="roster-rating-help" th:text="#{league.roster.ratingHelp}"></small>
+            </label>
+            <p id="roster-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="roster-close" th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.save}">Guardar</button>
+            </div>
+        </form>
+    </dialog>
     <div id="words" hidden
          th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
          data-no-history=#{league.noHistory},
@@ -140,6 +229,12 @@
          data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB},
          data-set=#{league.set},data-change-pairs=#{league.changePairs},data-move-up=#{league.moveUp},data-move-down=#{league.moveDown},
          data-scorekeeper-grant=#{league.scorekeepersGrant},data-scorekeeper-revoke=#{league.scorekeepersRevoke},
+         data-roster-add=#{league.roster.add},data-roster-edit=#{league.roster.edit},
+         data-roster-start-rating=#{league.roster.startRating},data-roster-rating=#{league.roster.rating},
+         data-roster-empty=#{league.roster.empty},data-roster-input=#{league.roster.invalid},
+         data-roster-version=#{league.roster.stale},
+         data-roster-no-delegate=#{league.roster.noDelegate},data-roster-assign=#{league.roster.assign},
+         data-roster-replace=#{league.roster.replace},data-roster-revoke=#{league.roster.revoke},
          data-scorekeeper-empty=#{league.scorekeepersEmpty},data-scorekeeper-no-results=#{league.scorekeepersNoResults}"></div>
 </main>
 <th:block th:unless="${leagueTelegram}">

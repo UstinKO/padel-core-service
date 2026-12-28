@@ -29,6 +29,16 @@ let fixedDraft = [];
 let lastPairing = 0;
 let submission;
 let moderationAction;
+let rosterEdit;
+let rosterDelegate;
+let rosterAccessSaving = false;
+
+const rosterForm = byId('roster-form');
+const rosterDialog = byId('roster-editor');
+const rosterSearch = byId('roster-search');
+const rosterLeague = byId('roster-filter-league');
+const rosterStatus = byId('roster-filter-status');
+const rosterAccess = byId('roster-access');
 
 function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -62,7 +72,8 @@ async function request(path = '', body) {
     const response = await fetch(apiPath + path, options);
     if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw Error(words[error.code] || (response.status === 403 ? words.forbidden : words.load));
+        const message = words[error.code] || (response.status === 403 ? words.forbidden : words.load);
+        throw Object.assign(new Error(message), { code: error.code });
     }
     if (response.status !== 204) return response.json();
 }
@@ -87,6 +98,9 @@ async function load(append = false) {
     data = page;
     players = new Map(page.players.map(player => [player.ref, player]));
     if (!page.canEnterScores) selected.clear();
+    for (const ref of selected) {
+        if (!players.has(ref) || players.get(ref).archived) selected.delete(ref);
+    }
     renderRanking();
     if (!append) {
         offset = 0;
@@ -99,6 +113,14 @@ async function load(append = false) {
     document.querySelector('[data-panel="admin"]').hidden = !page.admin;
     document.querySelector('[data-panel="scorekeepers"]').hidden = !page.admin;
     if (page.admin) renderLinks();
+    const canManageRoster = !telegramMode && page.canManageRoster;
+    document.querySelector('[data-panel="roster"]').hidden = !canManageRoster;
+    rosterAccess.hidden = telegramMode || !page.canAssignRoster;
+    if (canManageRoster) {
+        renderRoster();
+    } else if (!byId('roster').hidden) {
+        showPanel('ranking');
+    }
 }
 
 function reportError(error) {
@@ -496,6 +518,156 @@ function renderLinks() {
     byId('links').replaceChildren(...rows);
 }
 
+function renderRoster() {
+    const filter = rosterSearch.value.trim().toLocaleLowerCase(language);
+    const archived = rosterStatus.value === 'archived';
+    const rows = data.players.filter(player => player.league != null && player.archived === archived
+            && (!rosterLeague.value || String(player.league) === rosterLeague.value)
+            && player.label.toLocaleLowerCase(language).includes(filter))
+        .sort((left, right) => left.league - right.league || right.rating - left.rating
+            || left.label.localeCompare(right.label, language))
+        .map(player => {
+            const row = node('li', null, 'roster-row');
+            const profile = node('div', null, 'roster-profile');
+            profile.append(node('strong', player.label),
+                node('span', rosterLeague.options[player.league].textContent));
+            const rating = node('strong', player.rating, 'roster-points');
+            rating.setAttribute('aria-label', words.rosterRating + ' ' + player.rating);
+            const edit = button(words.rosterEdit, () => openRosterEditor(player));
+            edit.setAttribute('aria-label', words.rosterEdit + ' ' + player.label);
+            row.append(profile, rating, edit);
+            return row;
+        });
+    byId('roster-players').replaceChildren(...(rows.length ? rows : [node('li', words.rosterEmpty, 'empty')]));
+}
+
+function openRosterEditor(player) {
+    if (telegramMode || !data?.canManageRoster) return;
+    rosterEdit = { player };
+    rosterForm.reset();
+    byId('roster-editor-title').textContent = player?.label ?? words.rosterAdd;
+    byId('roster-name-label').hidden = Boolean(player);
+    rosterForm.elements.label.disabled = Boolean(player);
+    rosterForm.elements.division.value = player?.league ?? rosterLeague.value;
+    rosterForm.elements.rating.value = player?.rating ?? '';
+    byId('roster-rating-label').textContent = player ? words.rosterRating : words.rosterStartRating;
+    byId('roster-state-label').hidden = !player;
+    rosterForm.elements.state.value = player?.archived ? 'archived' : 'active';
+    byId('roster-status').textContent = '';
+    byId('roster-error').textContent = '';
+    updateRosterEditor();
+    rosterDialog.showModal();
+    byId('roster-editor-title').focus();
+}
+
+function updateRosterEditor() {
+    const player = rosterEdit.player;
+    const rating = rosterForm.elements.rating.valueAsNumber;
+    const needsReason = Boolean(player) && Number.isFinite(rating) && rating !== player.rating;
+    byId('roster-reason-label').hidden = !needsReason;
+    rosterForm.elements.reason.required = needsReason;
+    const preview = byId('roster-rating-preview');
+    preview.hidden = !needsReason;
+    preview.textContent = needsReason ? player.rating + ' → ' + rating : '';
+    byId('roster-archive-help').hidden = rosterForm.elements.state.value !== 'archived';
+}
+
+rosterSearch.addEventListener('input', renderRoster);
+rosterLeague.addEventListener('change', renderRoster);
+rosterStatus.addEventListener('change', renderRoster);
+rosterForm.elements.rating.addEventListener('input', updateRosterEditor);
+rosterForm.elements.state.addEventListener('change', updateRosterEditor);
+byId('roster-add').addEventListener('click', () => openRosterEditor());
+byId('roster-close').addEventListener('click', () => {
+    if (!rosterForm.querySelector('[type=submit]').disabled) rosterDialog.close();
+});
+rosterDialog.addEventListener('cancel', event => {
+    if (rosterForm.querySelector('[type=submit]').disabled) event.preventDefault();
+});
+rosterForm.addEventListener('submit', event => saving(event, 'roster-error', async () => {
+    const player = rosterEdit.player;
+    const current = { league: Number(rosterForm.elements.division.value), rating: rosterForm.elements.rating.valueAsNumber,
+        archived: rosterForm.elements.state.value === 'archived' };
+    const payload = player
+        ? { previous: { league: player.league, rating: player.rating, archived: player.archived },
+            current, reason: rosterForm.elements.reason.value }
+        : { label: rosterForm.elements.label.value, league: current.league, rating: current.rating };
+    const signature = JSON.stringify(payload);
+    if (rosterEdit.signature !== signature) {
+        rosterEdit.signature = signature;
+        rosterEdit.id = crypto.randomUUID();
+    }
+    const path = player ? '/players/' + encodeURIComponent(player.ref) + '/roster' : '/players';
+    try {
+        await request(path, { id: rosterEdit.id, ...payload });
+    } catch (error) {
+        if (error.code === 'rosterVersion') await load().catch(reportError);
+        throw error;
+    }
+    if (!player) rosterSearch.value = '';
+    rosterStatus.value = current.archived ? 'archived' : 'active';
+    if (rosterLeague.value) rosterLeague.value = String(current.league);
+    await load();
+    rosterDialog.close();
+    const status = byId('roster-status');
+    status.textContent = words.done;
+    status.focus();
+}));
+
+const rosterAccessSearch = byId('roster-access-search');
+const rosterAccessResults = byId('roster-access-results');
+const rosterAccessStatus = byId('roster-access-status');
+
+function rosterAccessError(error) {
+    rosterAccessStatus.textContent = error.message || words.load;
+}
+
+function accessRow(account, label, accountId) {
+    const row = node('div', null, 'scorekeeper-row');
+    const detail = node('div');
+    detail.append(node('strong', account.name), node('small', account.email));
+    const action = button(label, async () => {
+        if (rosterAccessSaving) return;
+        rosterAccessSaving = true;
+        action.disabled = true;
+        rosterAccessStatus.textContent = '';
+        try {
+            await request('/roster-access', { accountId });
+            rosterAccessResults.replaceChildren();
+            rosterAccessSearch.reset();
+            await loadRosterAccess();
+            rosterAccessStatus.textContent = words.done;
+        } catch (error) {
+            rosterAccessError(error);
+        } finally {
+            rosterAccessSaving = false;
+            action.disabled = false;
+        }
+    });
+    row.append(detail, action);
+    return row;
+}
+
+async function loadRosterAccess() {
+    ({ delegate: rosterDelegate } = await request('/roster-access'));
+    byId('roster-delegate').replaceChildren(rosterDelegate
+        ? accessRow(rosterDelegate, words.rosterRevoke, null)
+        : node('p', words.rosterNoDelegate));
+}
+
+rosterAccess.addEventListener('toggle', () => {
+    if (rosterAccess.open && data?.canAssignRoster && !telegramMode) {
+        loadRosterAccess().catch(rosterAccessError);
+    }
+});
+rosterAccessSearch.addEventListener('submit', event => saving(event, 'roster-access-status', async () => {
+    const query = rosterAccessSearch.elements.query.value.trim();
+    const candidates = await request('/roster-access/search?' + new URLSearchParams({ query }));
+    const action = rosterDelegate ? words.rosterReplace : words.rosterAssign;
+    const rows = candidates.map(account => accessRow(account, action, account.id));
+    rosterAccessResults.replaceChildren(...(rows.length ? rows : [node('p', words.scorekeeperNoResults)]));
+}));
+
 const scorekeeperSearch = byId('scorekeeper-search');
 const scorekeeperStatus = byId('scorekeeper-status');
 
@@ -591,7 +763,10 @@ async function start() {
         if (linkedLeague) document.querySelector(`[data-league="${linkedLeague[1]}"]`).click();
     }
     await load();
-    if (data?.admin && new URLSearchParams(location.search).get('tab') === 'scorekeepers') {
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (tab === 'roster' && !telegramMode && data?.canManageRoster) {
+        showPanel('roster');
+    } else if (data?.admin && (tab === 'scorekeepers' || tab === 'roster')) {
         showPanel('scorekeepers');
     }
 }
