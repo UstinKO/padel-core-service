@@ -1,3 +1,5 @@
+import {leagueOperations} from './community-league-operations.js';
+
 const byId = id => document.getElementById(id);
 const menu = byId('navbarToggler');
 const telegramMode = byId('league').dataset.telegram === 'true';
@@ -54,6 +56,8 @@ function button(text, action) {
     return element;
 }
 
+const operations = leagueOperations({request,node,button,saving,words,language});
+
 async function request(path = '', body) {
     const options = { cache: 'no-store', headers: {} };
     if (telegramMode) {
@@ -72,7 +76,7 @@ async function request(path = '', body) {
     const response = await fetch(apiPath + path, options);
     if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        const message = words[error.code] || (response.status === 403 ? words.forbidden : words.load);
+        const message = words[error.code] || operations?.error(error.code) || (response.status === 403 ? words.forbidden : words.load);
         throw Object.assign(new Error(message), { code: error.code });
     }
     if (response.status !== 204) return response.json();
@@ -114,6 +118,8 @@ async function load(append = false) {
     document.querySelector('[data-panel="scorekeepers"]').hidden = !page.admin;
     if (page.admin) renderLinks();
     const canManageRoster = !telegramMode && page.canManageRoster;
+    operations?.setAccess(canManageRoster,players);
+    if (!canManageRoster && byId('operations') && !byId('operations').hidden) showPanel('ranking');
     document.querySelector('[data-panel="roster"]').hidden = !canManageRoster;
     rosterAccess.hidden = telegramMode || !page.canAssignRoster;
     if (canManageRoster) {
@@ -133,6 +139,7 @@ function showPanel(panel) {
         tab.setAttribute('aria-pressed', String(current));
         byId(tab.dataset.panel).hidden = !current;
     }
+    if (panel === 'operations') operations?.refresh();
     if (panel === 'scorekeepers') showScorekeeperGrants().catch(scorekeeperError);
 }
 
@@ -333,6 +340,7 @@ form.addEventListener('submit', event => {
     byId('publication-league-label').hidden = leagues.length < 2;
     if (!submission || JSON.stringify(submission.scores) !== JSON.stringify(scores)) {
         submission = { id: crypto.randomUUID(), scores };
+        byId('league-played-at').value = '';
     }
     byId('preview').replaceChildren(...scores.map(score => match(score)));
     byId('confirmation-error').textContent = '';
@@ -357,7 +365,8 @@ async function saving(event, errorId, save) {
 }
 
 byId('confirmation-form').addEventListener('submit', event => saving(event, 'confirmation-error', async () => {
-    const games = await request('/days', { ...submission, league: Number(publicationLeague.value) });
+    const playedLocalAt = byId('league-played-at').value || null;
+    const games = await request('/days', { ...submission, league: Number(publicationLeague.value), playedLocalAt });
     confirmation.close();
     submission = undefined;
     selected.clear();
@@ -764,7 +773,9 @@ async function start() {
     }
     await load();
     const tab = new URLSearchParams(location.search).get('tab');
-    if (tab === 'roster' && !telegramMode && data?.canManageRoster) {
+    if (tab === 'operations' && operations && !telegramMode && data?.canManageRoster) {
+        showPanel('operations');
+    } else if (tab === 'roster' && !telegramMode && data?.canManageRoster) {
         showPanel('roster');
     } else if (data?.admin && (tab === 'scorekeepers' || tab === 'roster')) {
         showPanel('scorekeepers');
