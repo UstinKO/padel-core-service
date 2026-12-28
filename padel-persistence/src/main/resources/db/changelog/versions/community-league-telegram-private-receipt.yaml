@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-telegram-private-receipt-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE community_league_telegram DROP CONSTRAINT community_league_telegram_chat_id_check;
+              ALTER TABLE community_league_telegram ADD CONSTRAINT community_league_telegram_chat_id_check
+                CHECK (chat_id < 0 OR (chat_id > 0 AND thread_id IS NULL));
