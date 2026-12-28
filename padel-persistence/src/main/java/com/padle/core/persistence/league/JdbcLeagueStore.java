@@ -49,6 +49,74 @@ public class JdbcLeagueStore implements LeagueStore {
     }
 
     @Override
+    public List<RatingAdjustment> ratingAdjustments() {
+        return jdbc.query("""
+                SELECT player_ref, rating_after, recorded_at
+                FROM community_league_roster_change
+                WHERE rating_before <> rating_after
+                ORDER BY recorded_at, id
+                """, (rs, row) -> new RatingAdjustment(rs.getString("player_ref"), rs.getInt("rating_after"),
+                instant(rs, "recorded_at")));
+    }
+
+    @Override
+    public boolean rosterChangeExists(UUID requestId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM community_league_roster_change WHERE request_id = ?)
+                """, Boolean.class, requestId));
+    }
+
+    @Override
+    public String insertPlayer(String label, int league, int baseline) {
+        return jdbc.queryForObject("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived)
+                SELECT 'D' || (coalesce(max(cast(substring(ref, 2) AS integer)), 0) + 1), ?, ?, ?, false
+                FROM community_league_player WHERE left(ref, 1) = 'D'
+                RETURNING ref
+                """, String.class, label, league, baseline);
+    }
+
+    @Override
+    public void updateMembership(String ref, int league, boolean archived) {
+        jdbc.update("UPDATE community_league_player SET league = ?, archived = ? WHERE ref = ?", league, archived, ref);
+    }
+
+    @Override
+    public void saveRosterChange(RosterChange change) {
+        var before = change.previous();
+        var after = change.current();
+        jdbc.update("""
+                INSERT INTO community_league_roster_change
+                 (request_id, player_ref, author_id, author_kind, reason, recorded_at,
+                  league_before, league_after, rating_before, rating_after, archived_before, archived_after)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, change.requestId(), change.ref(), change.authorId(), change.authorKind().name(), change.reason(),
+                utc(change.recordedAt()),
+                before.league(), after.league(), before.rating(), after.rating(), before.archived(), after.archived());
+    }
+
+    @Override
+    public Optional<Long> rosterDelegate() {
+        return jdbc.queryForList("SELECT account_id FROM community_league_roster_delegate WHERE singleton", Long.class)
+                .stream().findFirst();
+    }
+
+    @Override
+    public void setRosterDelegate(Long accountId, long ownerId) {
+        if (accountId == null) {
+            jdbc.update("DELETE FROM community_league_roster_delegate WHERE singleton");
+            return;
+        }
+        jdbc.update("""
+                INSERT INTO community_league_roster_delegate (singleton, account_id, granted_by)
+                VALUES (true, ?, ?)
+                ON CONFLICT (singleton) DO UPDATE
+                SET account_id = EXCLUDED.account_id, granted_by = EXCLUDED.granted_by, granted_at = now()
+                WHERE community_league_roster_delegate.account_id <> EXCLUDED.account_id
+                """, accountId, ownerId);
+    }
+
+    @Override
     public List<Game> archiveGames() {
         return jdbc.query("""
                 SELECT g.*, NULL::bigint AS publisher, NULL::text AS publisher_key FROM community_league_game g WHERE day_id IS NULL

@@ -1,0 +1,32 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-roster-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_league_roster_change (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                request_id UUID NOT NULL UNIQUE,
+                player_ref TEXT NOT NULL REFERENCES community_league_player(ref),
+                author_id BIGINT NOT NULL,
+                author_kind TEXT NOT NULL CHECK (author_kind IN ('OWNER', 'PLAYER')),
+                reason TEXT NOT NULL,
+                recorded_at TIMESTAMPTZ NOT NULL,
+                league_before SMALLINT CHECK (league_before BETWEEN 1 AND 3),
+                league_after SMALLINT NOT NULL CHECK (league_after BETWEEN 1 AND 3),
+                rating_before INTEGER,
+                rating_after INTEGER NOT NULL,
+                archived_before BOOLEAN,
+                archived_after BOOLEAN NOT NULL
+              );
+              CREATE INDEX community_league_roster_rating_history
+                ON community_league_roster_change (recorded_at, id)
+                WHERE rating_before <> rating_after;
+
+              CREATE TABLE community_league_roster_delegate (
+                singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+                account_id BIGINT NOT NULL REFERENCES player_padel_db(id) ON DELETE CASCADE,
+                granted_by BIGINT NOT NULL,
+                granted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

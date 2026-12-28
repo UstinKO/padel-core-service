@@ -9,6 +9,13 @@ public interface LeagueStore {
     Optional<Instant> cutoff(boolean lock);
     List<Player> players();
     List<Game> liveGames();
+    List<RatingAdjustment> ratingAdjustments();
+    boolean rosterChangeExists(UUID requestId);
+    String insertPlayer(String label, int league, int baseline);
+    void updateMembership(String ref, int league, boolean archived);
+    void saveRosterChange(RosterChange change);
+    Optional<Long> rosterDelegate();
+    void setRosterDelegate(Long accountId, long ownerId);
     List<Game> archiveGames();
     List<Review> reviews();
     void insertDay(UUID id, Long publisher, String publisherKey, Instant playedAt);
@@ -24,10 +31,16 @@ public interface LeagueStore {
     void revokeScorekeeper(long accountId);
 
     record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId) {}
+    record RatingAdjustment(String ref, int rating, Instant recordedAt) {}
+    record RosterState(Integer league, Integer rating, Boolean archived) {}
+    record RosterChange(UUID requestId, String ref, RosterState previous, RosterState current,
+                        long authorId, RosterAuthor authorKind, String reason, Instant recordedAt) {}
     record Score(List<String> players, Integer a, Integer b) {}
     record Game(String id, UUID dayId, String archiveDay, int position, Instant playedAt, Long publisher, String publisherKey,
                 Score score, List<Integer> opening, List<Integer> closing, int version, boolean voided) {}
     record Review(String gameId, String playerRef, Decision decision, String reason) {}
+
+    enum RosterAuthor { OWNER, PLAYER }
 
     enum Decision { CONFIRMED, REPORTED }
 }

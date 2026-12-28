@@ -178,7 +178,7 @@ class LeagueTelegramIntegrationTest {
         var owner = linkedAccount(telegramId);
         var settings = new LeagueTelegramProperties(true, URI.create("https://t.me/ExamplePadelBot/league"), null, "ru");
         var privateAnnouncements = new LeagueTelegramAnnouncements(settings, queue, sender, messages, connections, owner.getId());
-        var league = new LeagueService(store, privateAnnouncements, directory, profiles, owner.getId());
+        var league = new LeagueService(store, privateAnnouncements, directory, profiles, owner.getId(), 0);
         var actor = new Actor(owner.getId(), "fixture", false);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-private')");
         jdbc.update("""

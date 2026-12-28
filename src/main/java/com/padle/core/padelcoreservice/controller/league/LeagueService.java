@@ -8,7 +8,11 @@ import com.padle.core.application.league.LeagueStore;
 import com.padle.core.application.league.LeagueStore.Decision;
 import com.padle.core.application.league.LeagueStore.Game;
 import com.padle.core.application.league.LeagueStore.Player;
+import com.padle.core.application.league.LeagueStore.RatingAdjustment;
 import com.padle.core.application.league.LeagueStore.Review;
+import com.padle.core.application.league.LeagueStore.RosterAuthor;
+import com.padle.core.application.league.LeagueStore.RosterChange;
+import com.padle.core.application.league.LeagueStore.RosterState;
 import com.padle.core.application.league.LeagueStore.Score;
 import com.padle.core.padelcoreservice.league.LeagueTelegramAnnouncements;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,30 +38,31 @@ import java.util.stream.Stream;
 @Service
 public class LeagueService {
     private static final int HISTORY_PAGE = 24;
+    private static final int MAX_MANUAL_RATING = 1_000_000;
     private final LeagueStore store;
     private final LeagueTelegramAnnouncements announcements;
     private final PlayerDirectory directory;
     private final PlayerProfiles profiles;
     private final long scoreEntryAccountId;
+    private final long rosterOwnerId;
 
     public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements,
                          PlayerDirectory directory, PlayerProfiles profiles,
-                         @Value("${app.league.score-entry-account-id}") long scoreEntryAccountId) {
+                         @Value("${app.league.score-entry-account-id}") long scoreEntryAccountId,
+                         @Value("${app.league.roster-owner-id}") long rosterOwnerId) {
         this.store = store;
         this.announcements = announcements;
         this.directory = directory;
         this.profiles = profiles;
         this.scoreEntryAccountId = scoreEntryAccountId;
+        this.rosterOwnerId = rosterOwnerId;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public View view(Actor actor, int offset, Instant from, Instant until) {
         var players = store.players();
         var live = store.liveGames();
-        var ratings = initialRatings(players);
-        for (var game : live) {
-            applyClosing(ratings, game.score().players(), game.closing());
-        }
+        var ratings = ratingsAtPresent(players, live, false);
         var roster = players.stream().map(player -> new Standing(player.ref(), player.label(),
                         player.league(), ratings.get(player.ref()), player.archived(),
                         player.accountId() != null && player.accountId().equals(actor.id()),
@@ -73,7 +79,8 @@ public class LeagueService {
         boolean canEnterScores = scorekeeper || (allowsScoreEntry(actor) && actor.id() != null && players.stream()
                 .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
         return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
-                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper);
+                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper, canManageRoster(actor),
+                isRosterOwner(actor));
     }
 
     @Transactional
@@ -220,6 +227,108 @@ public class LeagueService {
         }
     }
 
+    @Transactional
+    public void addPlayer(Actor actor, NewPlayer request) {
+        lockRoster(actor);
+        require(request.id() != null, "rosterInput");
+        String label = request.label() == null ? "" : request.label().strip();
+        require(!label.isEmpty() && label.length() <= 100 && label.codePoints().noneMatch(Character::isISOControl),
+                "rosterInput");
+        var initial = new RosterState(request.league(), request.rating(), false);
+        validateRosterState(initial);
+        if (store.rosterChangeExists(request.id())) {
+            return;
+        }
+        String ref = store.insertPlayer(label, initial.league(), initial.rating());
+        recordRosterChange(actor, request.id(), ref, new RosterState(null, null, null), initial, "");
+    }
+
+    @Transactional
+    public void updatePlayer(Actor actor, String ref, PlayerUpdate request) {
+        lockRoster(actor);
+        require(request.id() != null && request.previous() != null, "rosterInput");
+        validateRosterState(request.current());
+        if (store.rosterChangeExists(request.id())) {
+            return;
+        }
+        var players = store.players();
+        var player = players.stream().filter(item -> item.ref().equals(ref) && item.league() != null)
+                .findFirst().orElseThrow(() -> new Rejected("missing"));
+        var ratings = ratingsAtPresent(players, store.liveGames(), false);
+        var previous = new RosterState(player.league(), ratings.get(ref), player.archived());
+        require(previous.equals(request.previous()), "rosterVersion");
+        var current = request.current();
+        if (previous.equals(current)) {
+            return;
+        }
+        String reason = previous.rating().equals(current.rating()) ? "" : note(request.reason());
+        if (!previous.league().equals(current.league()) || !previous.archived().equals(current.archived())) {
+            store.updateMembership(ref, current.league(), current.archived());
+        }
+        recordRosterChange(actor, request.id(), ref, previous, current, reason);
+    }
+
+    @Transactional(readOnly = true)
+    public RosterAccess rosterAccess(Actor actor) {
+        require(isRosterOwner(actor), "forbidden");
+        var account = store.rosterDelegate().flatMap(profiles::findById)
+                .map(LeagueService::scorekeeperAccount).orElse(null);
+        return new RosterAccess(account);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScorekeeperAccount> rosterCandidates(Actor actor, String query) {
+        require(isRosterOwner(actor), "forbidden");
+        require(query.length() <= 100, "account");
+        String term = query.strip();
+        if (term.length() < 2) {
+            return List.of();
+        }
+        Long assigned = store.rosterDelegate().orElse(null);
+        return directory.activePlayers(term, 20).stream().filter(LeagueService::canBecomeScorekeeper)
+                .filter(profile -> !Objects.equals(profile.id(), assigned)).map(LeagueService::scorekeeperAccount).toList();
+    }
+
+    @Transactional
+    public void setRosterDelegate(Actor actor, Long accountId) {
+        require(isRosterOwner(actor), "forbidden");
+        lock();
+        if (accountId != null) {
+            require(profiles.findById(accountId).filter(LeagueService::canBecomeScorekeeper).isPresent(), "account");
+        }
+        store.setRosterDelegate(accountId, actor.ownerId());
+    }
+
+    private void lockRoster(Actor actor) {
+        require(canManageRoster(actor), "forbidden");
+        lock();
+        require(canManageRoster(actor), "forbidden");
+    }
+
+    private boolean canManageRoster(Actor actor) {
+        return isRosterOwner(actor) || (rosterOwnerId > 0 && actor.id() != null && store.rosterDelegate()
+                .filter(actor.id()::equals).flatMap(profiles::findById).filter(LeagueService::canBecomeScorekeeper).isPresent());
+    }
+
+    private boolean isRosterOwner(Actor actor) {
+        return rosterOwnerId > 0 && actor.admin() && Objects.equals(actor.ownerId(), rosterOwnerId);
+    }
+
+    private void recordRosterChange(Actor actor, UUID requestId, String ref, RosterState previous,
+                                    RosterState current, String reason) {
+        boolean owner = isRosterOwner(actor);
+        long authorId = owner ? actor.ownerId() : actor.id();
+        var kind = owner ? RosterAuthor.OWNER : RosterAuthor.PLAYER;
+        store.saveRosterChange(new RosterChange(requestId, ref, previous, current, authorId, kind, reason,
+                Instant.now().truncatedTo(ChronoUnit.MICROS)));
+    }
+
+    private static void validateRosterState(RosterState state) {
+        require(state != null && state.league() != null && state.league() >= 1 && state.league() <= 3
+                && state.rating() != null && state.rating() >= -MAX_MANUAL_RATING && state.rating() <= MAX_MANUAL_RATING
+                && state.archived() != null, "rosterInput");
+    }
+
     private boolean canPublishForOthers(Actor actor) {
         if (scoreEntryAccountId != 0) {
             return allowsScoreEntry(actor);
@@ -251,16 +360,34 @@ public class LeagueService {
     }
 
     private void replay(List<Player> players) {
+        ratingsAtPresent(players, store.liveGames(), true);
+    }
+
+    private Map<String, Integer> ratingsAtPresent(List<Player> players, List<Game> games, boolean recalculate) {
         var ratings = initialRatings(players);
-        for (var game : store.liveGames()) {
-            var refs = game.score().players();
-            var opening = refs.stream().map(ratings::get).toList();
-            var closing = game.voided() ? opening : LeagueScore.apply(opening, game.score().a(), game.score().b());
-            if (!opening.equals(game.opening()) || !closing.equals(game.closing())) {
-                store.saveRating(game.id(), opening, closing);
+        var adjustments = new ArrayDeque<>(store.ratingAdjustments());
+        for (var game : games) {
+            while (!adjustments.isEmpty() && adjustments.getFirst().recordedAt().isBefore(game.playedAt())) {
+                applyAdjustment(ratings, adjustments.removeFirst());
             }
+            var refs = game.score().players();
+            var closing = recalculate ? recalculate(game, refs.stream().map(ratings::get).toList()) : game.closing();
             applyClosing(ratings, refs, closing);
         }
+        adjustments.forEach(adjustment -> applyAdjustment(ratings, adjustment));
+        return ratings;
+    }
+
+    private List<Integer> recalculate(Game game, List<Integer> opening) {
+        var closing = game.voided() ? opening : LeagueScore.apply(opening, game.score().a(), game.score().b());
+        if (!opening.equals(game.opening()) || !closing.equals(game.closing())) {
+            store.saveRating(game.id(), opening, closing);
+        }
+        return closing;
+    }
+
+    private static void applyAdjustment(Map<String, Integer> ratings, RatingAdjustment adjustment) {
+        ratings.put(adjustment.ref(), adjustment.rating());
     }
 
     private static Map<String, Integer> initialRatings(List<Player> players) {
@@ -325,7 +452,11 @@ public class LeagueService {
         }
     }
 
-    public record Actor(Long id, String name, boolean admin) {}
+    public record Actor(Long id, String name, boolean admin, Long ownerId) {
+        public Actor(Long id, String name, boolean admin) {
+            this(id, name, admin, null);
+        }
+    }
     public record Publication(UUID id, Instant playedAt, List<Score> scores, Integer league) {
         public Publication(UUID id, Instant playedAt, List<Score> scores) {
             this(id, playedAt, scores, null);
@@ -341,7 +472,10 @@ public class LeagueService {
                               boolean canConfirm, boolean canReport, Decision response, boolean canCorrect, boolean canVoid,
                               List<Review> reviews) {}
     public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin,
-                       boolean canEnterScores, boolean canPublishForOthers) {}
+                       boolean canEnterScores, boolean canPublishForOthers, boolean canManageRoster, boolean canAssignRoster) {}
+    public record RosterAccess(ScorekeeperAccount delegate) {}
+    public record NewPlayer(UUID id, String label, Integer league, Integer rating) {}
+    public record PlayerUpdate(UUID id, RosterState previous, RosterState current, String reason) {}
     public record ScorekeeperAccount(long id, String name, String email) {}
 
     public static final class Rejected extends RuntimeException {
