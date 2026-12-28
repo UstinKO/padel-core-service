@@ -1,4 +1,4 @@
-export function leagueOperations({request, node, button, saving, words, language}) {
+export function leagueOperations({request, node, button, saving, words, language, playerName}) {
     const get = id => document.getElementById(id);
     const root = get('operations');
     if (!root) return null;
@@ -26,7 +26,10 @@ export function leagueOperations({request, node, button, saving, words, language
     let lineup;
     let ready;
 
-    const byRef = ref => roster.get(ref)?.label ?? ref;
+    const byRef = ref => {
+        const player = roster.get(ref);
+        return player ? playerName(player) : ref;
+    };
     const localField = instant => fields.format(new Date(instant)).replace(' ','T');
     const delta = value => value > 0 ? '+'+value : value < 0 ? '−'+Math.abs(value) : '0';
     const species = state => labels[state.toLowerCase()+'State'];
@@ -99,7 +102,7 @@ export function leagueOperations({request, node, button, saving, words, language
         lineup=poll;
         lineupForm.elements.note.value=poll.note || '';
         const candidates=[...roster.values()].filter(p=>!p.archived && p.league===Number(division.value))
-            .sort((a,b)=>a.label.localeCompare(b.label,language));
+            .sort((a,b)=>playerName(a).localeCompare(playerName(b),language));
         const choices = Array.from({length:4},(_, index)=>{
             const label=node('label');
             const select=node('select');
@@ -108,7 +111,10 @@ export function leagueOperations({request, node, button, saving, words, language
             free.value='';
             select.append(free);
             candidates.forEach(item=>{
-                const option=node('option',item.label);
+                const caption = item.profileName && item.label.startsWith('@') && item.label !== item.profileName
+                    ? playerName(item)+' · '+item.label
+                    : playerName(item);
+                const option=node('option',caption);
                 option.value=item.ref;
                 select.append(option);
             });
