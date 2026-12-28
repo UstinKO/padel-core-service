@@ -1,10 +1,18 @@
 package com.padle.core.padelcoreservice.controller.league;
 
+import com.padle.core.application.identity.PlayerDirectory;
+import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.league.LeagueAnnouncements;
+import com.padle.core.application.league.LeagueStore;
 import com.padle.core.application.league.LeagueStore.Score;
+import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.tournament.Nivel;
+import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.league.LeagueTelegramAnnouncements;
 import com.padle.core.padelcoreservice.league.LeagueTelegramIdentity;
+import com.padle.core.padelcoreservice.league.LeagueTelegramSender;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import org.junit.jupiter.api.Test;
@@ -12,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.MessageSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -22,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -57,6 +67,13 @@ class LeagueTelegramIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired LeagueTelegramAnnouncements announcements;
     @Autowired @Qualifier("telegramRestTemplate") RestTemplate telegram;
+    @Autowired LeagueAnnouncements queue;
+    @Autowired LeagueTelegramSender sender;
+    @Autowired LeagueStore store;
+    @Autowired PlayerDirectory directory;
+    @Autowired PlayerProfiles profiles;
+    @Autowired PlayerTelegramConnections connections;
+    @Autowired MessageSource messages;
 
     @Test
     void verifiesTelegramIdentityAndPublishesOnlyForAMatchParticipant() throws Exception {
@@ -153,6 +170,40 @@ class LeagueTelegramIntegrationTest {
                 .andExpect(jsonPath("$.history[1].status").value("voided"));
         assertThat(jdbc.queryForObject("SELECT moderator FROM community_league_correction", String.class))
                 .isEqualTo("telegram:" + otherMember.getId());
+    }
+
+    @Test
+    void sendsTheSingleScorekeeperOnePrivateReceiptWhenGroupRoutingIsDisabled() {
+        long telegramId = 10102;
+        var owner = linkedAccount(telegramId);
+        var settings = new LeagueTelegramProperties(true, URI.create("https://t.me/ExamplePadelBot/league"), null, "ru");
+        var privateAnnouncements = new LeagueTelegramAnnouncements(settings, queue, sender, messages, connections, owner.getId());
+        var league = new LeagueService(store, privateAnnouncements, directory, profiles, owner.getId());
+        var actor = new Actor(owner.getId(), "fixture", false);
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-private')");
+        jdbc.update("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived)
+                VALUES ('D1', 'A', 1, 500, false), ('D2', 'B', 1, 500, false),
+                       ('D3', 'C', 1, 500, false), ('D4', 'D', 1, 500, false)
+                """);
+        var publication = new Publication(UUID.randomUUID(), null,
+                List.of(new Score(List.of("D1", "D2", "D3", "D4"), 6, 2)));
+        league.publish(actor, publication);
+        league.publish(actor, publication);
+
+        MockRestServiceServer server = MockRestServiceServer.bindTo(telegram).build();
+        server.expect(requestTo("https://api.telegram.org/botleague-test-fixture/sendRichMessage"))
+                .andExpect(request -> {
+                    var message = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
+                    assertThat(message.path("chat_id").asLong()).isEqualTo(telegramId);
+                    assertThat(message.path("message_thread_id").isNull() || message.path("message_thread_id").isMissingNode()).isTrue();
+                    assertThat(message.path("rich_message").path("html").asText()).contains("Лига 1", "<b>6:2</b>", "Итог игрового дня");
+                })
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":1002}}", APPLICATION_JSON));
+        privateAnnouncements.deliverNext();
+        privateAnnouncements.deliverNext();
+        server.verify();
+        assertThat(jdbc.queryForObject("SELECT state FROM community_league_telegram", String.class)).isEqualTo("SENT");
     }
 
     private String session(long userId) throws Exception {
