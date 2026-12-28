@@ -64,6 +64,20 @@
             <h2 id="roster-title" th:text="#{league.roster.title}">Jugadores</h2>
             <button type="button" id="roster-add" class="action" th:text="#{league.roster.add}">Agregar jugador</button>
         </div>
+        <details id="roster-access" hidden>
+            <summary th:text="#{league.roster.access}">Acceso de asistente</summary>
+            <p th:text="#{league.roster.accessHelp}"></p>
+            <div id="roster-delegate"></div>
+            <form id="roster-access-search" class="league-controls">
+                <label>
+                    <span th:text="#{league.scorekeepersQuery}">Nombre o correo electrónico</span>
+                    <input name="query" type="search" minlength="2" maxlength="100" required>
+                </label>
+                <button type="submit" th:text="#{league.scorekeepersFind}">Buscar</button>
+            </form>
+            <div id="roster-access-results"></div>
+            <p id="roster-access-status" role="status" aria-live="polite"></p>
+        </details>
         <div class="roster-filters">
             <label>
                 <span th:text="#{league.roster.name}">Nombre</span>
@@ -219,6 +233,8 @@
          data-roster-start-rating=#{league.roster.startRating},data-roster-rating=#{league.roster.rating},
          data-roster-empty=#{league.roster.empty},data-roster-input=#{league.roster.invalid},
          data-roster-version=#{league.roster.stale},
+         data-roster-no-delegate=#{league.roster.noDelegate},data-roster-assign=#{league.roster.assign},
+         data-roster-replace=#{league.roster.replace},data-roster-revoke=#{league.roster.revoke},
          data-scorekeeper-empty=#{league.scorekeepersEmpty},data-scorekeeper-no-results=#{league.scorekeepersNoResults}"></div>
 </main>
 <th:block th:unless="${leagueTelegram}">

@@ -30,12 +30,15 @@ let lastPairing = 0;
 let submission;
 let moderationAction;
 let rosterEdit;
+let rosterDelegate;
+let rosterAccessSaving = false;
 
 const rosterForm = byId('roster-form');
 const rosterDialog = byId('roster-editor');
 const rosterSearch = byId('roster-search');
 const rosterLeague = byId('roster-filter-league');
 const rosterStatus = byId('roster-filter-status');
+const rosterAccess = byId('roster-access');
 
 function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -112,7 +115,12 @@ async function load(append = false) {
     if (page.admin) renderLinks();
     const canManageRoster = !telegramMode && page.canManageRoster;
     document.querySelector('[data-panel="roster"]').hidden = !canManageRoster;
-    if (canManageRoster) renderRoster();
+    rosterAccess.hidden = telegramMode || !page.canAssignRoster;
+    if (canManageRoster) {
+        renderRoster();
+    } else if (!byId('roster').hidden) {
+        showPanel('ranking');
+    }
 }
 
 function reportError(error) {
@@ -604,6 +612,60 @@ rosterForm.addEventListener('submit', event => saving(event, 'roster-error', asy
     const status = byId('roster-status');
     status.textContent = words.done;
     status.focus();
+}));
+
+const rosterAccessSearch = byId('roster-access-search');
+const rosterAccessResults = byId('roster-access-results');
+const rosterAccessStatus = byId('roster-access-status');
+
+function rosterAccessError(error) {
+    rosterAccessStatus.textContent = error.message || words.load;
+}
+
+function accessRow(account, label, accountId) {
+    const row = node('div', null, 'scorekeeper-row');
+    const detail = node('div');
+    detail.append(node('strong', account.name), node('small', account.email));
+    const action = button(label, async () => {
+        if (rosterAccessSaving) return;
+        rosterAccessSaving = true;
+        action.disabled = true;
+        rosterAccessStatus.textContent = '';
+        try {
+            await request('/roster-access', { accountId });
+            rosterAccessResults.replaceChildren();
+            rosterAccessSearch.reset();
+            await loadRosterAccess();
+            rosterAccessStatus.textContent = words.done;
+        } catch (error) {
+            rosterAccessError(error);
+        } finally {
+            rosterAccessSaving = false;
+            action.disabled = false;
+        }
+    });
+    row.append(detail, action);
+    return row;
+}
+
+async function loadRosterAccess() {
+    ({ delegate: rosterDelegate } = await request('/roster-access'));
+    byId('roster-delegate').replaceChildren(rosterDelegate
+        ? accessRow(rosterDelegate, words.rosterRevoke, null)
+        : node('p', words.rosterNoDelegate));
+}
+
+rosterAccess.addEventListener('toggle', () => {
+    if (rosterAccess.open && data?.canAssignRoster && !telegramMode) {
+        loadRosterAccess().catch(rosterAccessError);
+    }
+});
+rosterAccessSearch.addEventListener('submit', event => saving(event, 'roster-access-status', async () => {
+    const query = rosterAccessSearch.elements.query.value.trim();
+    const candidates = await request('/roster-access/search?' + new URLSearchParams({ query }));
+    const action = rosterDelegate ? words.rosterReplace : words.rosterAssign;
+    const rows = candidates.map(account => accessRow(account, action, account.id));
+    rosterAccessResults.replaceChildren(...(rows.length ? rows : [node('p', words.scorekeeperNoResults)]));
 }));
 
 const scorekeeperSearch = byId('scorekeeper-search');
