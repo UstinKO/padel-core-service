@@ -115,6 +115,9 @@ class LeagueOperationsIntegrationTest {
         assertThat(LeagueReportPeriod.month(YearMonth.of(2026,10)).first()).isEqualTo(LocalDate.of(2026,10,5));
         var opens=week.firstPublication().minusSeconds(3000);
         addGame(opens,List.of(500,500,500,500),List.of(515,515,485,485));
+        var missedWeek=LeagueReportPeriod.week(week.first().minusDays(1));
+        operations.queueReports(missedWeek.end().plusSeconds(300));
+        assertThat(store.message(missedWeek.key()+":1:0")).isEmpty();
         operationMessage(week, week.firstPublication(),"Игроки недели");
         var previous=store.message(week.key()+":1:0").orElseThrow();
         var delivered=store.claim().orElseThrow();
