@@ -107,8 +107,8 @@
 #league .player > :first-child { color: var(--color-text-light); }
 #league .player > :last-child, .change, .game-score { font-variant-numeric: tabular-nums; font-weight: 750; }
 #league .player > :last-child { color: var(--league-accent-text); }
-#league .player small, .league-player-handle { color: var(--color-text-light); }
-.league-player-handle { display: block; }
+#league .player small { color: var(--color-text-light); }
+#league .player .league-player-handle { display: block; }
 
 #period { margin-block: var(--spacing-sm); align-items: flex-end; }
 .game, .league-summary { margin-block: .8rem; padding: var(--league-row-padding); }

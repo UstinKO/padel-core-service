@@ -56,7 +56,7 @@ function button(text, action) {
     return element;
 }
 
-const operations = leagueOperations({request,node,button,saving,words,language,playerName});
+const operations = leagueOperations({request,node,button,saving,words,language});
 
 async function request(path = '', body) {
     const options = { cache: 'no-store', headers: {} };
@@ -164,9 +164,11 @@ function renderRanking() {
         const pick = canPick ? button('', () => togglePlayer(player.ref)) : node('div');
         pick.className = 'player';
         if (canPick) pick.setAttribute('aria-pressed', String(selected.has(player.ref)));
-        const label = node('span', playerName(player));
+        const label = node('span', player.profileName || player.label);
         if (player.self) label.append(node('small', ' · ' + words.self));
-        if (hasSecondaryHandle(player)) label.append(node('small', player.label, 'league-player-handle'));
+        if (player.profileName && player.label.startsWith('@') && player.label !== player.profileName) {
+            label.append(node('small', player.label, 'league-player-handle'));
+        }
         pick.append(node('span', index + 1), label, node('span', player.rating));
         row.append(pick);
         list.append(row);
@@ -195,17 +197,8 @@ function togglePlayer(ref) {
     entry.querySelector('h2').focus();
 }
 
-function playerName(player) {
-    return player.profileName || player.label;
-}
-
-function hasSecondaryHandle(player) {
-    return player.profileName && player.label.startsWith('@') && player.label !== player.profileName;
-}
-
 function name(ref) {
-    const player = players.get(ref);
-    return player ? playerName(player) : ref;
+    return players.get(ref)?.label || ref;
 }
 
 function sides(index) {
@@ -518,11 +511,7 @@ function renderLinks() {
         account.required = true;
         account.value = player.linkedAccount ?? '';
         label.append(account);
-        const name = node('span', playerName(player));
-        if (player.profileName && player.label !== player.profileName) {
-            name.append(node('small', player.label, 'league-player-handle'));
-        }
-        row.append(name, label, node('button', words.link));
+        row.append(node('span', player.label), label, node('button', words.link));
         row.addEventListener('submit', async event => {
             event.preventDefault();
             event.submitter.disabled = true;
@@ -546,20 +535,18 @@ function renderRoster() {
     const archived = rosterStatus.value === 'archived';
     const rows = data.players.filter(player => player.league != null && player.archived === archived
             && (!rosterLeague.value || String(player.league) === rosterLeague.value)
-            && (playerName(player).toLocaleLowerCase(language).includes(filter)
-                || player.label.toLocaleLowerCase(language).includes(filter)))
+            && player.label.toLocaleLowerCase(language).includes(filter))
         .sort((left, right) => left.league - right.league || right.rating - left.rating
-            || playerName(left).localeCompare(playerName(right), language))
+            || left.label.localeCompare(right.label, language))
         .map(player => {
             const row = node('li', null, 'roster-row');
             const profile = node('div', null, 'roster-profile');
-            profile.append(node('strong', playerName(player)));
-            if (hasSecondaryHandle(player)) profile.append(node('span', player.label));
-            profile.append(node('span', rosterLeague.options[player.league].textContent));
+            profile.append(node('strong', player.label),
+                node('span', rosterLeague.options[player.league].textContent));
             const rating = node('strong', player.rating, 'roster-points');
             rating.setAttribute('aria-label', words.rosterRating + ' ' + player.rating);
             const edit = button(words.rosterEdit, () => openRosterEditor(player));
-            edit.setAttribute('aria-label', words.rosterEdit + ' ' + playerName(player));
+            edit.setAttribute('aria-label', words.rosterEdit + ' ' + player.label);
             row.append(profile, rating, edit);
             return row;
         });
@@ -570,7 +557,7 @@ function openRosterEditor(player) {
     if (telegramMode || !data?.canManageRoster) return;
     rosterEdit = { player };
     rosterForm.reset();
-    byId('roster-editor-title').textContent = player ? playerName(player) : words.rosterAdd;
+    byId('roster-editor-title').textContent = player?.label ?? words.rosterAdd;
     byId('roster-name-label').hidden = Boolean(player);
     rosterForm.elements.label.disabled = Boolean(player);
     rosterForm.elements.division.value = player?.league ?? rosterLeague.value;
