@@ -169,6 +169,16 @@
     padding: .55rem clamp(.42rem, 2vw, .8rem);
 }
 .score-row + .score-row { border-top: 1px solid var(--color-border); }
+.set-order {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--color-text-light);
+    font-size: var(--font-size-sm);
+}
+.set-order-actions { display: flex; gap: .35rem; }
+#league .set-order button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.2rem; }
 .score-team {
     display: grid;
     gap: .18rem;
@@ -176,7 +186,7 @@
     line-height: 1.25;
     font-weight: 650;
 }
-.score-team:nth-child(3) { text-align: right; }
+.score-fields + .score-team { text-align: right; }
 .score-fields {
     display: flex;
     align-items: center;
