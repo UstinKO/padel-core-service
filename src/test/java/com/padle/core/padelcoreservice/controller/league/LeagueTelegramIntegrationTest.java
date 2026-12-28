@@ -79,16 +79,13 @@ class LeagueTelegramIntegrationTest {
     void verifiesTelegramIdentityAndPublishesOnlyForAMatchParticipant() throws Exception {
         var author = linkedAccount(10101);
         var otherMember = linkedAccount(20202);
-        var partner = linkedAccount(40404);
-        jdbc.update("UPDATE player_padel_db SET nombre = ?, apellido = ? WHERE id = ?",
-                "Максимилиано Хосе", "Фернандес Гарсия", author.getId());
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-fixture')");
         jdbc.update("""
                 INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)
-                VALUES ('D1', '@author_example', 1, 500, false, ?), ('D2', '@b_example', 1, 500, false, null),
-                       ('D3', 'C', 3, 500, false, ?), ('D4', 'D', 3, 500, false, null),
+                VALUES ('D1', 'A', 1, 500, false, ?), ('D2', '@b_example', 1, 500, false, null),
+                       ('D3', 'C', 3, 500, false, null), ('D4', 'D', 3, 500, false, null),
                        ('D5', 'E', 2, 500, false, ?)
-                """, author.getId(), partner.getId(), otherMember.getId());
+                """, author.getId(), otherMember.getId());
 
         mvc.perform(get("/league/telegram")).andExpect(status().isOk()).andExpect(view().name("league"))
                 .andExpect(header().doesNotExist("X-Frame-Options"))
@@ -109,7 +106,7 @@ class LeagueTelegramIntegrationTest {
         mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, spectator))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.canEnterScores").value(false))
                 .andExpect(jsonPath("$.players[0].rating").value(500))
-                .andExpect(jsonPath("$.players[0].profileName").value("Максимилиано Хосе Фернандес Гарсия"))
+                .andExpect(jsonPath("$.players[0].profileName").value("Fixture League"))
                 .andExpect(jsonPath("$.players[1].label").value("@b_example"))
                 .andExpect(jsonPath("$.players[1].profileName").doesNotExist());
         mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, participant))
@@ -144,18 +141,10 @@ class LeagueTelegramIntegrationTest {
                     var message = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
                     assertThat(message.path("chat_id").asLong()).isEqualTo(-1001234567890L);
                     assertThat(message.path("message_thread_id").asInt()).isEqualTo(33);
-                    String html = message.path("rich_message").path("html").asText();
-                    assertThat(html).contains("<h2>Лига 3", "<table striped compact>", "<b>6:2</b>", "<b>−15</b>",
+                    assertThat(message.path("rich_message").path("html").asText())
+                            .contains("<h2>Лига 3", "<table striped compact>", "<b>6:2</b>", "<b>−15</b>",
                                     "https://t.me/b_example", "Итог игрового дня", "<b>527</b>", "<b>+27</b>")
-                            .doesNotContain("1-PADEL");
-                    String[] tables = html.split("<hr/>", 2);
-                    assertThat(tables[0]).contains("https://t.me/author_example\">М. Фернандес Гарсия</a>", "Fixture League")
-                            .doesNotContain("Максимилиано", "Хосе");
-                    assertThat(tables[1]).contains("https://t.me/author_example\">Максимилиано Хосе Фернандес Гарсия</a>");
-                    String[] plain = jdbc.queryForObject("SELECT message FROM community_league_telegram", String.class)
-                            .split("Итог игрового дня", 2);
-                    assertThat(plain[0]).contains("М. Фернандес Гарсия", "Fixture League").doesNotContain("Максимилиано");
-                    assertThat(plain[1]).contains("Максимилиано Хосе Фернандес Гарсия");
+                            .doesNotContain("1-PADEL", "Fixture League");
                     assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("url").asText())
                             .isEqualTo("https://t.me/ExamplePadelBot/league?startapp=liga_3");
                     assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("text").asText())
