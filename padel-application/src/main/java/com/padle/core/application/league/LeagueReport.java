@@ -45,7 +45,7 @@ public record LeagueReport(LeagueReportPeriod period, Instant asOf, List<Row> pl
             sum(period, item, refs, gains, counts, days);
         }
         changes.forEach(change -> ratings.put(change.ref(), change.rating()));
-        var rows = selected.stream().map(p -> new Row(p.ref(), p.label(), ratings.get(p.ref()),
+        var rows = selected.stream().map(p -> new Row(p.ref(), p.displayName(), ratings.get(p.ref()),
                 gains.getOrDefault(p.ref(),0), counts.getOrDefault(p.ref(),0)))
                 .sorted(Comparator.comparingInt(Row::rating).reversed().thenComparing(Row::label).thenComparing(Row::ref))
                 .toList();

@@ -87,7 +87,16 @@ class LeagueIntegrationTest {
                 .andExpect(jsonPath("$.canEnterScores").value(false))
                 .andExpect(jsonPath("$.players[0].rating").value(515))
                 .andExpect(jsonPath("$.history[0].score.a").value(6))
-                .andExpect(jsonPath("$.history[0].canReport").value(false));
+                .andExpect(jsonPath("$.history[0].canReport").value(false))
+                .andExpect(jsonPath("$.players[0].label").value("A"))
+                .andExpect(jsonPath("$.players[0].profileName").value("League Fixture"))
+                .andExpect(jsonPath("$.players[0].linkedAccount").doesNotExist())
+                .andExpect(jsonPath("$.players[2].label").value("C"))
+                .andExpect(jsonPath("$.players[2].profileName").doesNotExist());
+        jdbc.update("UPDATE player_padel_db SET apellido = ? WHERE id = ?", "Рохас", author.getId());
+        mvc.perform(get("/api/league").with(playerUser(observer)))
+                .andExpect(jsonPath("$.players[0].profileName").value("League Рохас"))
+                .andExpect(jsonPath("$.players[0].rating").value(515));
         mvc.perform(post("/api/league/games/{id}/review", firstGame).with(playerUser(observer)).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(json.writeValueAsString(new Response(1, Decision.REPORTED, "Счёт записан наоборот"))))

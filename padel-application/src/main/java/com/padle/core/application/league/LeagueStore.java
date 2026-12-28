@@ -2,6 +2,7 @@ package com.padle.core.application.league;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,7 +31,12 @@ public interface LeagueStore {
     void grantScorekeeper(long accountId, String grantedBy);
     void revokeScorekeeper(long accountId);
 
-    record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId) {}
+    record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId,
+                  String profileName) {
+        public String displayName() {
+            return Objects.requireNonNullElse(profileName, label);
+        }
+    }
     record RatingAdjustment(String ref, int rating, Instant recordedAt) {}
     record RosterState(Integer league, Integer rating, Boolean archived) {}
     record RosterChange(UUID requestId, String ref, RosterState previous, RosterState current,

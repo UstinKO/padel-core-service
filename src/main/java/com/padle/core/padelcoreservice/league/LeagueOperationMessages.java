@@ -137,7 +137,7 @@ public class LeagueOperationMessages {
             var player = roster.get(ref);
             if (player == null) continue;
             var link = player.accountId() == null ? null : links.get(player.accountId());
-            String label = cut(player.label(),32);
+            String label = cut(player.displayName(),32);
             if (index>0) html.append("<br>");
             String prefix = ++index + ". ";
             plain.append('\n').append(prefix).append(label);
@@ -146,7 +146,7 @@ public class LeagueOperationMessages {
                 html.append("<a href=\"tg://user?id=").append(link.userId()).append("\">")
                         .append(escape(label)).append("</a>");
             } else {
-                html.append(name(player.label(),32));
+                html.append(name(player.displayName(),32));
             }
         }
         html.append("</p>");

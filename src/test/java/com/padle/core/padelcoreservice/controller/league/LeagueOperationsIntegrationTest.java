@@ -99,7 +99,7 @@ class LeagueOperationsIntegrationTest {
         operations.editResult(helper,poll,new ResultEdit(result.version(),List.of("D2","D3","D4","D6"),"Замена в составе"));
         var edited=store.message(resultMessage.key()).orElseThrow();
         assertThat(edited.telegramMessage()).isEqualTo(901L);
-        assertThat(edited.html()).contains("Замена в составе","tg://user?id=90006");
+        assertThat(edited.html()).contains("Замена в составе","tg://user?id=90006","Fixture Player");
         operations.setActive(helper,bookingId,false,next.version());
         assertThat(operations.openNext(next.opens())).isFalse();
     }
@@ -125,7 +125,7 @@ class LeagueOperationsIntegrationTest {
         operations.queueReports(week.end().plusSeconds(300));
         var finalWeekly=store.message(previous.key()).orElseThrow();
         assertThat(finalWeekly.telegramMessage()).isEqualTo(990L);
-        assertThat(finalWeekly.text()).contains("527","+27").doesNotContain("на 3 янв.");
+        assertThat(finalWeekly.text()).contains("Fixture Player","527","+27").doesNotContain("на 3 янв.");
         assertThat(store.message(month.key()+":1:0").orElseThrow().text()).contains("+27");
     }
 

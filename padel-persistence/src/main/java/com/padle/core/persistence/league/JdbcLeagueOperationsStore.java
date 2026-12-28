@@ -143,16 +143,17 @@ public class JdbcLeagueOperationsStore implements LeagueOperationsStore {
     public List<Player> rosterAt(Instant before) {
         return jdbc.query("""
                 SELECT p.ref,p.label,p.baseline,p.account_id,
-                    CASE WHEN c.id IS NULL THEN p.league ELSE c.league_before END AS effective_league,
-                    CASE WHEN c.id IS NULL THEN p.archived ELSE c.archived_before END AS effective_archived
-                FROM community_league_player p LEFT JOIN LATERAL (
+                    profile.nombre, profile.apellido,
+                    CASE WHEN c.id IS NULL THEN p.league ELSE c.league_before END AS league,
+                    CASE WHEN c.id IS NULL THEN p.archived ELSE c.archived_before END AS archived
+                FROM community_league_player p
+                LEFT JOIN player_padel_db profile ON profile.id = p.account_id AND profile.activo
+                LEFT JOIN LATERAL (
                     SELECT id,league_before,archived_before FROM community_league_roster_change
                     WHERE player_ref=p.ref AND recorded_at>=? ORDER BY recorded_at,id LIMIT 1
                 ) c ON true
                 ORDER BY p.ref
-                """, (rs, row) -> new Player(rs.getString("ref"), rs.getString("label"),
-                rs.getObject("effective_league", Integer.class), rs.getInt("baseline"),
-                rs.getBoolean("effective_archived"), rs.getObject("account_id", Long.class)), utc(before));
+                """, (rs, row) -> JdbcLeagueStore.player(rs), utc(before));
     }
 
     @Override
