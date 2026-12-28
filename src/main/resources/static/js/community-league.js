@@ -209,6 +209,34 @@ function addSet() {
     byId('scores').lastElementChild.querySelector('.score-field').focus();
 }
 
+function moveSet(position, direction) {
+    const target = position + direction;
+    if (target < 0 || target >= draft.length) return;
+    [draft[position], draft[target]] = [draft[target], draft[position]];
+    renderScores();
+    const row = byId('scores').children[target];
+    const next = row.querySelector(`[data-set-move="${direction}"]:enabled`)
+        || row.querySelector('[data-set-move]:enabled');
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'nearest' });
+}
+
+function setOrder(position, label) {
+    const order = node('div', null, 'set-order');
+    order.append(node('span', label));
+    if (draft.length < 2) return order;
+    const actions = node('div', null, 'set-order-actions');
+    for (const [direction, icon, action] of [[-1, '↑', words.moveUp], [1, '↓', words.moveDown]]) {
+        const control = button(icon, () => moveSet(position, direction));
+        control.dataset.setMove = direction;
+        control.setAttribute('aria-label', `${action} · ${label}`);
+        control.disabled = position + direction < 0 || position + direction >= draft.length;
+        actions.append(control);
+    }
+    order.append(actions);
+    return order;
+}
+
 function renderScores() {
     const container = byId('scores');
     byId('fixed-pair-label').hidden = !fixed.checked;
@@ -219,13 +247,14 @@ function renderScores() {
         const controls = node('div', null, 'score-fields');
         const separator = node('span', ':');
         separator.setAttribute('aria-hidden', 'true');
-        const label = ` · ${words.set} ${position + 1}`;
+        const setLabel = `${words.set} ${position + 1}`;
+        const label = ` · ${setLabel}`;
         controls.append(scoreField(words.teamA + label, score.a, value => { score.a = value; }), separator,
             scoreField(words.teamB + label, score.b, value => { score.b = value; }));
         controls.addEventListener('input', () => {
             if (!fixed.checked) lastPairing = score.index;
         });
-        row.append(scoreTeam(refs.slice(0, 2)), controls, scoreTeam(refs.slice(2)));
+        row.append(setOrder(position, setLabel), scoreTeam(refs.slice(0, 2)), controls, scoreTeam(refs.slice(2)));
         if (score.extra) {
             const actions = node('div', null, 'extra-set-actions');
             if (!fixed.checked) {
