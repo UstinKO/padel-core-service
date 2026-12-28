@@ -376,3 +376,6 @@ databaseChangeLog:
   - include:
       file: versions/community-league-roster.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-operations.yaml
+      relativeToChangelogFile: true

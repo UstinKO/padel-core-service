@@ -30,7 +30,12 @@ public interface LeagueStore {
     void grantScorekeeper(long accountId, String grantedBy);
     void revokeScorekeeper(long accountId);
 
-    record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId) {}
+    record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId,
+                  String profileName) {
+        public Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId) {
+            this(ref, label, league, baseline, archived, accountId, null);
+        }
+    }
     record RatingAdjustment(String ref, int rating, Instant recordedAt) {}
     record RosterState(Integer league, Integer rating, Boolean archived) {}
     record RosterChange(UUID requestId, String ref, RosterState previous, RosterState current,

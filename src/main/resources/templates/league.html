@@ -26,6 +26,8 @@
         <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
         <button type="button" data-panel="roster" aria-pressed="false" hidden
                 th:text="#{league.roster.title}">Jugadores</button>
+        <button type="button" th:if="${leagueOperations == true}" data-panel="operations" aria-pressed="false" hidden
+                th:text="#{league.operations.panel}">Reservas y resultados</button>
         <button type="button" data-panel="admin" aria-pressed="false" hidden th:text="#{league.profiles}">Perfiles</button>
         <button type="button" data-panel="scorekeepers" aria-pressed="false" hidden
                 th:text="#{league.scorekeepers}">Administradores</button>
@@ -103,6 +105,106 @@
         <p id="roster-status" tabindex="-1" role="status" aria-live="polite"></p>
         <ul id="roster-players" class="standings"></ul>
     </section>
+<section id="operations" th:if="${leagueOperations == true}" hidden aria-labelledby="operations-title">
+    <header class="operations-heading">
+        <h2 id="operations-title" th:text="#{league.operations.panel}">Reservas y resultados</h2>
+        <label>
+            <span th:text="#{league.title}">Liga</span>
+            <select id="operation-league">
+                <option value="1">LIGA 1</option><option value="2">LIGA 2</option><option value="3">LIGA 3</option>
+            </select>
+        </label>
+    </header>
+    <nav class="league-tabs operations-sections" th:aria-label="#{league.operations.panel}">
+        <button type="button" id="operation-bookings-tab" aria-pressed="true" th:text="#{league.operations.bookings}">Reservas</button>
+        <button type="button" id="operation-reports-tab" aria-pressed="false" th:text="#{league.operations.reports}">Resultados</button>
+    </nav>
+    <p id="operation-message" role="status" aria-live="polite"></p>
+    <div id="operation-bookings">
+        <div class="league-controls operations-actions">
+            <button id="operation-add" type="button" class="action" th:text="#{league.operations.newBooking}">Nueva reserva</button>
+            <button id="operation-refresh" type="button" th:text="#{league.operations.refresh}">Actualizar</button>
+        </div>
+        <div id="operation-booking-list"></div>
+        <h3 th:text="#{league.operations.signup}">Inscripciones</h3>
+        <div id="operation-poll-list"></div>
+    </div>
+    <div id="operation-reports" hidden>
+        <form id="operation-report-form" class="league-controls operations-filters">
+            <label><span th:text="#{league.operations.reports}">Resultados</span>
+                <select name="kind">
+                    <option value="WEEK" th:text="#{league.operations.weekly}">Resumen semanal</option>
+                    <option value="MONTH" th:text="#{league.operations.monthly}">Resumen mensual</option>
+                </select>
+            </label>
+            <label><span th:text="#{league.operations.reportDate}">Fecha del período</span>
+                <input name="date" type="date" required>
+            </label>
+            <button type="submit" class="action" th:text="#{league.operations.showReport}">Ver resultado</button>
+        </form>
+        <div id="operation-report"></div>
+    </div>
+    <dialog id="operation-booking-dialog" aria-labelledby="operation-booking-title">
+        <form id="operation-booking-form">
+            <h2 id="operation-booking-title" th:text="#{league.operations.newBooking}">Nueva reserva</h2>
+            <div class="operation-fields operation-venue">
+                <label><span th:text="#{league.operations.club}">Club</span><input name="club" maxlength="80" required></label>
+                <label><span th:text="#{league.operations.courtLabel}">Cancha</span><input name="court" maxlength="32" required></label>
+            </div>
+            <label class="operation-wide"><span th:text="#{league.operations.description}">Descripción</span>
+                <textarea name="description" rows="2" maxlength="500"></textarea>
+            </label>
+            <p class="operation-muted" th:text="#{league.operations.timezone}">Hora de Buenos Aires</p>
+            <div class="operation-fields">
+                <label><span th:text="#{league.operations.opens}">Abrir inscripción</span><input name="opens" type="datetime-local" required></label>
+                <label><span th:text="#{league.operations.closes}">Cerrar inscripción</span><input name="closes" type="datetime-local" required></label>
+                <label><span th:text="#{league.operations.plays}">Fecha y hora del partido</span><input name="plays" type="datetime-local" required></label>
+            </div>
+            <label class="check-label"><input name="weekly" type="checkbox"><span th:text="#{league.operations.weeklyRepeat}">Repetir cada semana</span></label>
+            <div class="operation-preview">
+                <strong th:text="#{league.operations.preview}">Vista previa</strong>
+                <p id="operation-booking-preview"></p>
+            </div>
+            <p id="operation-booking-error" role="alert"></p>
+            <div class="league-controls operation-dialog-actions"><button type="button" data-operation-close th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.operations.draft}">Guardar borrador</button></div>
+        </form>
+    </dialog>
+    <dialog id="operation-lineup-dialog" aria-labelledby="operation-lineup-title">
+        <form id="operation-lineup-form">
+            <h2 id="operation-lineup-title" th:text="#{league.operations.editResult}">Editar jugadores</h2>
+            <div id="operation-select-players" class="operation-fields"></div>
+            <label class="operation-wide"><span th:text="#{league.operations.note}">Nota del mensaje</span>
+                <textarea name="note" rows="3" maxlength="600"></textarea>
+            </label>
+            <p id="operation-lineup-error" role="alert"></p>
+            <div class="league-controls operation-dialog-actions"><button type="button" data-operation-close th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.save}">Guardar</button></div>
+        </form>
+    </dialog>
+    <div id="operation-words" hidden th:attr="
+        data-title=#{league.operations.signup},data-weekly=#{league.operations.weekly},data-monthly=#{league.operations.monthly},
+        data-weekly-notice=#{league.operations.weeklyNotice},data-monthly-notice=#{league.operations.monthlyNotice},
+        data-player=#{league.operations.player},data-sets=#{league.operations.sets},data-rating=#{league.operations.rating},
+        data-change=#{league.operations.change},data-report-range=#{league.operations.reportRange},data-report-at=#{league.operations.reportAt},
+        data-week-leader=#{league.operations.weekLeaderLabel},data-month-leader=#{league.operations.monthLeaderLabel},
+        data-week-single=#{league.operations.weekSingleLabel},data-month-single=#{league.operations.monthSingleLabel},
+        data-active-state=#{league.operations.activeState},data-paused-state=#{league.operations.pausedState},
+        data-draft-state=#{league.operations.draftState},data-done-state=#{league.operations.doneState},
+        data-open-state=#{league.operations.openState},data-closed-state=#{league.operations.closedState},
+        data-open=#{league.operations.opens},data-close=#{league.operations.closes},data-play=#{league.operations.plays},
+        data-once=#{league.operations.once},data-repeat=#{league.operations.weeklyRepeat},
+        data-no-bookings=#{league.operations.noBookings},data-no-polls=#{league.operations.noPolls},
+        data-publish=#{league.operations.publishState},data-state-pending=#{league.operations.statePending},
+        data-state-sent=#{league.operations.stateSent},data-state-failed=#{league.operations.stateFailed},
+        data-state-unknown=#{league.operations.stateUnknown},data-queued=#{league.operations.queued},
+        data-launch=#{league.operations.launch},data-pause=#{league.operations.pause},data-resume=#{league.operations.resume},
+        data-edit=#{league.roster.edit},data-edit-result=#{league.operations.editResult},data-reserve=#{league.operations.reserve},
+        data-empty-seat=#{league.operations.emptySeat},data-no-players=#{league.operations.noPlayers},
+        data-operations-input=#{league.operations.errorInput},data-operations-date=#{league.operations.errorDate},
+        data-report-error=#{league.operations.errorPeriod},data-operations-destination=#{league.operations.errorDestination},
+        data-no-destination=#{league.operations.noDestination}"></div>
+</section>
     <section id="admin" hidden><div id="links"></div></section>
     <section id="scorekeepers" hidden>
         <h2 th:text="#{league.scorekeepers}">Administradores</h2>
@@ -143,6 +245,9 @@
             <label id="publication-league-label" hidden>
                 <span th:text="#{league.publicationLeague}">Liga de publicación</span>
                 <select id="publication-league"></select>
+            </label>
+            <label><span th:text="#{league.operations.playedAt}">Fecha y hora del partido</span>
+                <input id="league-played-at" type="datetime-local">
             </label>
             <p th:text="#{league.publishExplanation}">El ranking se actualiza al publicar.</p>
             <p id="confirmation-error" role="alert"></p>

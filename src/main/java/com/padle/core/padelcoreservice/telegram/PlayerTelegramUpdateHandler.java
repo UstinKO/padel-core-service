@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
+import com.padle.core.padelcoreservice.league.LeagueOperations;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.application.receipts.ReceiptStorage;
@@ -16,6 +17,7 @@ import com.padle.core.application.telegram.PlayerTelegramDelivery;
 import com.padle.core.application.telegram.PlayerTelegramPolling;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -40,13 +42,31 @@ public class PlayerTelegramUpdateHandler implements PlayerTelegramPolling.Update
     private final PlayerTelegramOnboarding onboarding;
     private final PlayerTelegramMenu menu;
     private final LeagueTelegramEntry leagueEntry;
+    private final LeagueOperations leagueOperations;
 
     @Override
     public void handle(Update update) {
         Optional.ofNullable(update.message()).filter(m -> privateChat(m.chat(), m.from()))
                 .ifPresent(message -> command(update.updateId(), message));
-        Optional.ofNullable(update.callback()).filter(c -> c.message() != null)
-                .filter(c -> privateChat(c.message().chat(), c.from())).ifPresent(this::confirm);
+        Optional.ofNullable(update.callback()).filter(c -> c.message() != null).ifPresent(callback -> {
+            if (privateChat(callback.message().chat(), callback.from())) {
+                confirm(callback);
+            } else if (callback.data()!=null && callback.data().startsWith("lo:")) {
+                leagueVote(update.updateId(), callback);
+            }
+        });
+    }
+
+    private void leagueVote(long updateId, Callback callback) {
+        String[] fields = callback.data().split(":", -1);
+        if (fields.length!=3 || (!fields[1].equals("j") && !fields[1].equals("x"))) return;
+        try {
+            var response = leagueOperations.vote(updateId,callback,UUID.fromString(fields[2]),
+                    fields[1].equals("j"),Instant.now());
+            api.acknowledge(callback.id(),response);
+        } catch (IllegalArgumentException malformed) {
+            // Кнопка не соответствует ни одному настоящему опросу.
+        }
     }
 
     private boolean privateChat(Chat chat, User user) {

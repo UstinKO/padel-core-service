@@ -21,6 +21,7 @@ import com.padle.core.padelcoreservice.telegram.CampaignAudienceGuard;
 import com.padle.core.padelcoreservice.telegram.PlayerTelegramScheduler;
 import com.padle.core.padelcoreservice.telegram.TelegramCampaignDispatch;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -48,8 +49,9 @@ class PlayerTelegramConfiguration {
 
     @Bean
     PlayerTelegramApi playerTelegramApi(PlayerTelegramProperties properties,
-                                        @Qualifier("telegramRestTemplate") RestTemplate restTemplate) {
-        return new HttpPlayerTelegramApi(properties.enabled(), properties.botToken(), restTemplate);
+                                        @Qualifier("telegramRestTemplate") RestTemplate restTemplate,
+                                        @Value("${telegram.players.api-base-url:https://api.telegram.org}") String baseUrl) {
+        return new HttpPlayerTelegramApi(properties.enabled(), properties.botToken(), restTemplate, baseUrl);
     }
 
     @Bean

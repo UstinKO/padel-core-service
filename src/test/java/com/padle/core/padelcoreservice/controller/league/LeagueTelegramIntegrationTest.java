@@ -105,7 +105,10 @@ class LeagueTelegramIntegrationTest {
         String participant = session(10101);
         mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, spectator))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.canEnterScores").value(false))
-                .andExpect(jsonPath("$.players[0].rating").value(500));
+                .andExpect(jsonPath("$.players[0].rating").value(500))
+                .andExpect(jsonPath("$.players[0].profileName").value("Fixture League"))
+                .andExpect(jsonPath("$.players[1].label").value("@b_example"))
+                .andExpect(jsonPath("$.players[1].profileName").doesNotExist());
         mvc.perform(get("/api/league/telegram").header(LeagueTelegramIdentity.HEADER, participant))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.canEnterScores").value(true));
         mvc.perform(get("/api/league").header("Authorization", "Bearer " + participant))
@@ -141,7 +144,7 @@ class LeagueTelegramIntegrationTest {
                     assertThat(message.path("rich_message").path("html").asText())
                             .contains("<h2>Лига 3", "<table striped compact>", "<b>6:2</b>", "<b>−15</b>",
                                     "https://t.me/b_example", "Итог игрового дня", "<b>527</b>", "<b>+27</b>")
-                            .doesNotContain("1-PADEL");
+                            .doesNotContain("1-PADEL", "Fixture League");
                     assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("url").asText())
                             .isEqualTo("https://t.me/ExamplePadelBot/league?startapp=liga_3");
                     assertThat(message.path("reply_markup").path("inline_keyboard").path(0).path(0).path("text").asText())

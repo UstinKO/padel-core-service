@@ -136,6 +136,9 @@ logging:
 # ------ APP CUSTOM PROPERTIES ------
 app:
   league:
+    operations:
+      enabled: ${LEAGUE_OPERATIONS_ENABLED:false}
+      reports-enabled: ${LEAGUE_REPORTS_ENABLED:false}
     score-entry-account-id: ${LEAGUE_SCORE_ENTRY_ACCOUNT_ID:0}
     roster-owner-id: ${LEAGUE_ROSTER_OWNER_ID:0}
     telegram:
