@@ -270,6 +270,51 @@ class LeagueIntegrationTest {
     }
 
     @Test
+    void ownerDelegatesRosterAccessToOnePlayerWithoutDelegatingScores() {
+        var first = account();
+        var second = account();
+        var delegate = new Actor(first.getId(), "first", false);
+        var successor = new Actor(second.getId(), "second", false);
+        var owner = new Actor(null, "owner", true, 91L);
+        var league = new LeagueService(store, announcements, directory, profiles, 99L, 91L);
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
+
+        assertThat(league.view(owner, 0, null, null).canAssignRoster()).isTrue();
+        assertThat(league.rosterAccess(owner).delegate()).isNull();
+        assertThat(league.rosterCandidates(owner, first.getEmail())).extracting(item -> item.id())
+                .containsExactly(first.getId());
+        assertThatThrownBy(() -> league.setRosterDelegate(delegate, first.getId())).hasMessage("forbidden");
+        league.setRosterDelegate(owner, first.getId());
+        assertThat(league.rosterAccess(owner).delegate().id()).isEqualTo(first.getId());
+        var view = league.view(delegate, 0, null, null);
+        assertThat(view.canManageRoster()).isTrue();
+        assertThat(view.canAssignRoster()).isFalse();
+        assertThat(view.canEnterScores()).isFalse();
+        assertThatThrownBy(() -> league.rosterAccess(delegate)).hasMessage("forbidden");
+        assertThatThrownBy(() -> league.setRosterDelegate(delegate, second.getId())).hasMessage("forbidden");
+
+        var add = new NewPlayer(UUID.randomUUID(), "Santiago", 1, 400);
+        league.addPlayer(delegate, add);
+        var before = new RosterState(1, 400, false);
+        var after = new RosterState(2, 425, true);
+        var edit = new PlayerUpdate(UUID.randomUUID(), before, after, "Результат квалификации");
+        league.updatePlayer(delegate, "D1", edit);
+        assertThat(league.view(owner, 0, null, null).players().get(0).archived()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM community_league_roster_change WHERE author_kind = 'PLAYER' AND author_id = ?
+                """, Integer.class, first.getId())).isEqualTo(2);
+
+        league.setRosterDelegate(owner, second.getId());
+        assertThat(league.rosterAccess(owner).delegate().id()).isEqualTo(second.getId());
+        assertThat(league.view(delegate, 0, null, null).canManageRoster()).isFalse();
+        assertThat(league.view(successor, 0, null, null).canManageRoster()).isTrue();
+        assertThatThrownBy(() -> league.addPlayer(delegate, add)).hasMessage("forbidden");
+        league.setRosterDelegate(owner, null);
+        assertThat(league.rosterAccess(owner).delegate()).isNull();
+        assertThat(league.view(successor, 0, null, null).canManageRoster()).isFalse();
+    }
+
+    @Test
     void singleAccountCanPublishAndCancelWhileMembersAndOtherAdminsCanRead() {
         var owner = new Actor(account().getId(), "owner", false);
         var member = new Actor(account().getId(), "member", false);

@@ -9,6 +9,7 @@ import com.padle.core.padelcoreservice.controller.league.LeagueService.PlayerUpd
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Response;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.RosterAccess;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.ScorekeeperAccount;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.View;
 import com.padle.core.padelcoreservice.model.Owner;
@@ -65,6 +66,22 @@ public class LeagueController {
     @PostMapping("/api/league/games/{id}/void")
     public ResponseEntity<Void> voidResult(Authentication user, @PathVariable String id, @RequestBody Cancellation request) {
         league.voidResult(actor(user), id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/league/roster-access")
+    public ResponseEntity<RosterAccess> rosterAccess(Authentication user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.rosterAccess(actor(user)));
+    }
+
+    @GetMapping("/api/league/roster-access/search")
+    public ResponseEntity<List<ScorekeeperAccount>> rosterCandidates(Authentication user, @RequestParam String query) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.rosterCandidates(actor(user), query));
+    }
+
+    @PostMapping("/api/league/roster-access")
+    public ResponseEntity<Void> setRosterDelegate(Authentication user, @RequestBody RosterDelegation request) {
+        league.setRosterDelegate(actor(user), request.accountId());
         return ResponseEntity.noContent().build();
     }
 
@@ -133,5 +150,6 @@ public class LeagueController {
     }
 
     public record AccountLink(long accountId) {}
+    public record RosterDelegation(Long accountId) {}
     public record ScorekeeperAccess(Boolean enabled) {}
 }

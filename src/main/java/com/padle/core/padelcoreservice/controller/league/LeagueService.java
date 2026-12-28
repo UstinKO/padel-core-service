@@ -10,6 +10,7 @@ import com.padle.core.application.league.LeagueStore.Game;
 import com.padle.core.application.league.LeagueStore.Player;
 import com.padle.core.application.league.LeagueStore.RatingAdjustment;
 import com.padle.core.application.league.LeagueStore.Review;
+import com.padle.core.application.league.LeagueStore.RosterAuthor;
 import com.padle.core.application.league.LeagueStore.RosterChange;
 import com.padle.core.application.league.LeagueStore.RosterState;
 import com.padle.core.application.league.LeagueStore.Score;
@@ -78,7 +79,8 @@ public class LeagueService {
         boolean canEnterScores = scorekeeper || (allowsScoreEntry(actor) && actor.id() != null && players.stream()
                 .anyMatch(player -> isActiveDoublesPlayer(player) && actor.id().equals(player.accountId())));
         return new View(store.cutoff(false).orElse(null), roster, history.stream().limit(HISTORY_PAGE).toList(),
-                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper, canManageRoster(actor));
+                history.size() > HISTORY_PAGE, actor.admin(), canEnterScores, scorekeeper, canManageRoster(actor),
+                isRosterOwner(actor));
     }
 
     @Transactional
@@ -227,28 +229,25 @@ public class LeagueService {
 
     @Transactional
     public void addPlayer(Actor actor, NewPlayer request) {
-        require(canManageRoster(actor), "forbidden");
+        lockRoster(actor);
         require(request.id() != null, "rosterInput");
         String label = request.label() == null ? "" : request.label().strip();
         require(!label.isEmpty() && label.length() <= 100 && label.codePoints().noneMatch(Character::isISOControl),
                 "rosterInput");
         var initial = new RosterState(request.league(), request.rating(), false);
         validateRosterState(initial);
-        lock();
         if (store.rosterChangeExists(request.id())) {
             return;
         }
         String ref = store.insertPlayer(label, initial.league(), initial.rating());
-        store.saveRosterChange(new RosterChange(request.id(), ref, new RosterState(null, null, null),
-                initial, actor.ownerId(), "", Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        recordRosterChange(actor, request.id(), ref, new RosterState(null, null, null), initial, "");
     }
 
     @Transactional
     public void updatePlayer(Actor actor, String ref, PlayerUpdate request) {
-        require(canManageRoster(actor), "forbidden");
+        lockRoster(actor);
         require(request.id() != null && request.previous() != null, "rosterInput");
         validateRosterState(request.current());
-        lock();
         if (store.rosterChangeExists(request.id())) {
             return;
         }
@@ -266,12 +265,62 @@ public class LeagueService {
         if (!previous.league().equals(current.league()) || !previous.archived().equals(current.archived())) {
             store.updateMembership(ref, current.league(), current.archived());
         }
-        store.saveRosterChange(new RosterChange(request.id(), ref, previous, current, actor.ownerId(),
-                reason, Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        recordRosterChange(actor, request.id(), ref, previous, current, reason);
+    }
+
+    @Transactional(readOnly = true)
+    public RosterAccess rosterAccess(Actor actor) {
+        require(isRosterOwner(actor), "forbidden");
+        var account = store.rosterDelegate().flatMap(profiles::findById)
+                .map(LeagueService::scorekeeperAccount).orElse(null);
+        return new RosterAccess(account);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScorekeeperAccount> rosterCandidates(Actor actor, String query) {
+        require(isRosterOwner(actor), "forbidden");
+        require(query.length() <= 100, "account");
+        String term = query.strip();
+        if (term.length() < 2) {
+            return List.of();
+        }
+        Long assigned = store.rosterDelegate().orElse(null);
+        return directory.activePlayers(term, 20).stream().filter(LeagueService::canBecomeScorekeeper)
+                .filter(profile -> !Objects.equals(profile.id(), assigned)).map(LeagueService::scorekeeperAccount).toList();
+    }
+
+    @Transactional
+    public void setRosterDelegate(Actor actor, Long accountId) {
+        require(isRosterOwner(actor), "forbidden");
+        lock();
+        if (accountId != null) {
+            require(profiles.findById(accountId).filter(LeagueService::canBecomeScorekeeper).isPresent(), "account");
+        }
+        store.setRosterDelegate(accountId, actor.ownerId());
+    }
+
+    private void lockRoster(Actor actor) {
+        require(canManageRoster(actor), "forbidden");
+        lock();
+        require(canManageRoster(actor), "forbidden");
     }
 
     private boolean canManageRoster(Actor actor) {
+        return isRosterOwner(actor) || (rosterOwnerId > 0 && actor.id() != null && store.rosterDelegate()
+                .filter(actor.id()::equals).flatMap(profiles::findById).filter(LeagueService::canBecomeScorekeeper).isPresent());
+    }
+
+    private boolean isRosterOwner(Actor actor) {
         return rosterOwnerId > 0 && actor.admin() && Objects.equals(actor.ownerId(), rosterOwnerId);
+    }
+
+    private void recordRosterChange(Actor actor, UUID requestId, String ref, RosterState previous,
+                                    RosterState current, String reason) {
+        boolean owner = isRosterOwner(actor);
+        long authorId = owner ? actor.ownerId() : actor.id();
+        var kind = owner ? RosterAuthor.OWNER : RosterAuthor.PLAYER;
+        store.saveRosterChange(new RosterChange(requestId, ref, previous, current, authorId, kind, reason,
+                Instant.now().truncatedTo(ChronoUnit.MICROS)));
     }
 
     private static void validateRosterState(RosterState state) {
@@ -423,7 +472,8 @@ public class LeagueService {
                               boolean canConfirm, boolean canReport, Decision response, boolean canCorrect, boolean canVoid,
                               List<Review> reviews) {}
     public record View(Instant cutoff, List<Standing> players, List<HistoryGame> history, boolean more, boolean admin,
-                       boolean canEnterScores, boolean canPublishForOthers, boolean canManageRoster) {}
+                       boolean canEnterScores, boolean canPublishForOthers, boolean canManageRoster, boolean canAssignRoster) {}
+    public record RosterAccess(ScorekeeperAccount delegate) {}
     public record NewPlayer(UUID id, String label, Integer league, Integer rating) {}
     public record PlayerUpdate(UUID id, RosterState previous, RosterState current, String reason) {}
     public record ScorekeeperAccount(long id, String name, String email) {}
