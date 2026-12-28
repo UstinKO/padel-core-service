@@ -6,7 +6,14 @@
     <p th:if="${eloFormatWeighted != true}" th:text="#{elo.preview.asOf(${#temporals.format(previewElo.asOf, 'dd/MM/yyyy')})}"></p>
     <p th:if="${eloFormatWeighted == true}" th:text="#{elo.explanation.asOf(${#temporals.format(previewElo.asOf, 'dd/MM/yyyy')})}"></p>
     <p th:if="${previewEloStartStep > 0 and eloFormatWeighted != true}" th:text="#{elo.preview.seedStep(${previewEloStartStep})}"></p>
-    <details th:if="${eloFormatWeighted == true}" class="elo-rating-explanation"><summary th:text="#{elo.explanation.heading}">Как работает рейтинг</summary><p th:text="#{elo.explanation.body}"></p></details>
+    <details th:if="${eloFormatWeighted == true}" class="elo-rating-explanation">
+        <summary th:text="#{elo.explanation.heading}">Как работает рейтинг</summary>
+        <p th:text="#{elo.explanation.body}"></p>
+        <p><span th:text="#{elo.explanation.category}"></span>
+            <span th:text="#{elo.preview.confirmationMinimum}"></span></p>
+        <p><span th:text="#{elo.preview.strongerProgressOneEvent}"></span>
+            <span th:text="#{elo.explanation.oneEventScope}"></span></p>
+    </details>
     <div th:if="${@environment.getProperty('app.rating.pilot.feedback-enabled', T(java.lang.Boolean), false) and eloFeedbackAllowed != false}"
          th:insert="~{fragments/elo-feedback :: invite('RANKING')}"></div>
     <form class="elo-preview-filters" hidden>
@@ -168,28 +175,42 @@
                         th:data-matches-other="#{elo.preview.recentForm.matchesOther}"></output></div>
             <div class="elo-preview-win-ring" aria-hidden="true"><span data-win-percent></span></div>
         </section>
-    <div th:if="${!eloRow.confirmed and eloRow.progress != null}" th:object="${eloRow.progress}" class="elo-preview-progress">
+    <div th:if="${!eloRow.confirmed and eloRow.progress != null}" class="elo-preview-progress">
         <strong th:text="${eloRow.category == 'C10'} ? #{elo.preview.beginnerProgress} : #{elo.preview.progress(${eloRow.category})}"></strong>
-        <p th:text="#{elo.preview.progressStats(*{tournaments},*{matches},*{wins})}"></p>
-        <p th:text="#{elo.preview.progressRemaining(*{moreTournaments},*{moreMatches},*{moreWins})}"></p>
+        <th:block th:replace="~{fragments/elo-preview :: confirmationStats(${eloRow.progress})}"></th:block>
+        <th:block th:replace="~{fragments/elo-preview :: confirmationAdvice(${eloRow.progress}, true)}"></th:block>
     </div>
-    <div th:each="target : ${eloRow.strongerCategories}" th:object="${target.progress}" class="elo-preview-progress">
+    <div th:each="target : ${eloRow.strongerCategories}" class="elo-preview-progress">
         <strong th:text="#{elo.preview.strongerProgress(${target.category})}"></strong>
-        <p th:if="*{tournaments > 0}" th:text="#{elo.preview.strongerProgressStats(*{tournaments},*{matches},*{wins})}"></p>
-        <p th:if="*{tournaments == 0}" th:text="#{elo.preview.noCategoryMatches}"></p>
+        <th:block th:replace="~{fragments/elo-preview :: confirmationStats(${target.progress})}"></th:block>
         <div class="elo-preview-progress-bars" aria-hidden="true">
-            <span th:text="#{elo.preview.tournamentsPlayed}"></span><meter min="0" max="2" th:value="*{tournaments}"></meter>
-            <span th:text="#{elo.preview.matchesPlayed}"></span><meter min="0" max="6" th:value="*{matches}"></meter>
+            <span th:text="#{elo.preview.tournamentsPlayed}"></span><meter min="0" max="2" th:value="${target.progress.tournaments}"></meter>
+            <span th:text="#{elo.preview.matchesPlayed}"></span><meter min="0" max="6" th:value="${target.progress.matches}"></meter>
         </div>
-        <details class="elo-preview-rules">
-            <summary th:text="#{elo.preview.confirmationRules}"></summary>
-            <p th:text="#{elo.preview.strongerProgressRemaining(*{moreTournaments},*{moreMatches},*{moreWins})}"></p>
-            <p th:if="${target.eligibleFromOneEvent}" th:text="#{elo.preview.strongerProgressOneEvent}"></p>
-        </details>
+        <th:block th:replace="~{fragments/elo-preview :: confirmationAdvice(${target.progress}, ${target.eligibleFromOneEvent})}"></th:block>
     </div>
     </aside>
     </div>
     <a class="elo-preview-ranking-link" th:href="@{/ranking(category=${eloRow.category})}" th:text="#{elo.preview.viewRanking}"></a>
+</th:block>
+
+<th:block th:fragment="confirmationStats(stats)" th:object="${stats}">
+    <p th:if="*{matches > 0}" th:text="#{elo.preview.progressStats(*{tournaments}, *{matches}, *{wins}, ${#numbers.formatDecimal(100.0 * stats.wins / stats.matches, 1, 1)})}"></p>
+    <p th:unless="*{matches > 0}" th:text="#{elo.preview.noCategoryMatches}"></p>
+</th:block>
+
+<th:block th:fragment="confirmationAdvice(stats, eligibleFromOneEvent)" th:object="${stats}">
+    <p th:if="*{moreTournaments > 0}" th:text="#{elo.preview.confirmationMoreTournaments(*{moreTournaments})}"></p>
+    <th:block th:if="*{moreMatches > 0}">
+        <p th:if="*{moreWins == moreMatches}" th:text="#{elo.preview.confirmationWinAll(*{moreMatches})}"></p>
+        <p th:unless="*{moreWins == moreMatches}" th:text="#{elo.preview.confirmationFewestMatches(*{moreMatches}, *{moreWins})}"></p>
+        <p th:text="#{elo.preview.confirmationMoreMatches(*{moreMatches + 4}, *{moreWins + 2})}"></p>
+    </th:block>
+    <details class="elo-preview-rules">
+        <summary th:text="#{elo.preview.confirmationRules}"></summary>
+        <p th:text="#{elo.preview.confirmationMinimum}"></p>
+        <p th:if="${eligibleFromOneEvent}" th:text="#{elo.preview.strongerProgressOneEvent}"></p>
+    </details>
 </th:block>
 
 <div th:fragment="medalTotal(count, label, stat, tone, place)" class="elo-preview-total elo-preview-medal-total">
