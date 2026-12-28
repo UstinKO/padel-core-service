@@ -11,9 +11,11 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Repository
 public class JdbcLeagueStore implements LeagueStore {
@@ -33,11 +35,21 @@ public class JdbcLeagueStore implements LeagueStore {
     @Override
     public List<Player> players() {
         return jdbc.query("""
-                SELECT ref, label, league, baseline, archived, account_id FROM community_league_player
-                ORDER BY left(ref, 1), CAST(substring(ref, 2) AS int)
-                """, (rs, row) -> new Player(rs.getString("ref"), rs.getString("label"),
-                rs.getObject("league", Integer.class), rs.getInt("baseline"), rs.getBoolean("archived"),
-                rs.getObject("account_id", Long.class)));
+                SELECT lp.ref, lp.label, lp.league, lp.baseline, lp.archived, lp.account_id,
+                       profile.nombre, profile.apellido
+                FROM community_league_player lp
+                LEFT JOIN player_padel_db profile ON profile.id = lp.account_id AND profile.activo
+                ORDER BY left(lp.ref, 1), CAST(substring(lp.ref, 2) AS int)
+                """, (rs, row) -> player(rs));
+    }
+
+    static Player player(ResultSet rs) throws SQLException {
+        String profileName = Stream.of(rs.getString("nombre"), rs.getString("apellido"))
+                .filter(Objects::nonNull).map(String::strip).filter(part -> !part.isEmpty())
+                .collect(Collectors.joining(" "));
+        return new Player(rs.getString("ref"), rs.getString("label"), rs.getObject("league", Integer.class),
+                rs.getInt("baseline"), rs.getBoolean("archived"), rs.getObject("account_id", Long.class),
+                profileName.isEmpty() ? null : profileName);
     }
 
     @Override

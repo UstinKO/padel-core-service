@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -78,7 +79,7 @@ public class LeagueTelegramAnnouncements {
     }
 
     private Message format(Integer league, List<HistoryGame> games, List<Player> roster) {
-        var names = roster.stream().collect(Collectors.toMap(Player::ref, player -> player.label().replaceAll("\\s+", " ").strip()));
+        var players = roster.stream().collect(Collectors.toMap(Player::ref, Function.identity()));
         var totals = new LinkedHashMap<String, Change>();
         var date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(settings.locale()).withZone(CLUB_TIME).format(games.get(0).playedAt());
@@ -99,10 +100,10 @@ public class LeagueTelegramAnnouncements {
                 int after = game.closing().get(index);
                 var previous = totals.get(ref);
                 totals.put(ref, new Change(previous == null ? before : previous.before(), after));
-                String name = names.get(ref);
+                var player = players.get(ref);
                 String delta = signed(after - before);
-                plainPlayers.add(shortName(name, 14) + " (" + delta + ")");
-                formattedPlayers.add(linkedName(name, 16) + " <b>" + delta + "</b>");
+                plainPlayers.add(shortName(player.displayName(), 14) + " (" + delta + ")");
+                formattedPlayers.add(linkedName(player, 16) + " <b>" + delta + "</b>");
             }
             String score = game.score().a() + ":" + game.score().b();
             scores.add(score);
@@ -117,10 +118,10 @@ public class LeagueTelegramAnnouncements {
         var plainTotal = new StringBuilder("\n").append(total);
         totals.forEach((ref, change) -> {
             String delta = signed(change.after() - change.before());
-            html.append("<tr><td>").append(linkedName(names.get(ref), 23)).append("</td><td align=\"right\">")
+            html.append("<tr><td>").append(linkedName(players.get(ref), 23)).append("</td><td align=\"right\">")
                     .append(change.before()).append("</td><td>→</td><td align=\"right\"><b>").append(change.after())
                     .append("</b></td><td align=\"right\"><b>").append(delta).append("</b></td></tr>");
-            plainTotal.append('\n').append(shortName(names.get(ref), 23)).append("  ").append(change.before())
+            plainTotal.append('\n').append(shortName(players.get(ref).displayName(), 23)).append("  ").append(change.before())
                     .append(" → ").append(change.after()).append("  (").append(delta).append(')');
         });
         html.append("</table>");
@@ -135,14 +136,16 @@ public class LeagueTelegramAnnouncements {
         return messages.getMessage(key, null, settings.locale());
     }
 
-    private static String linkedName(String name, int limit) {
-        String shortName = escape(shortName(name, limit));
-        return TELEGRAM_NAME.matcher(name).matches()
-                ? "<a href=\"https://t.me/" + name.substring(1) + "\">" + shortName + "</a>"
-                : shortName;
+    private static String linkedName(Player player, int limit) {
+        String caption = escape(shortName(player.displayName(), limit));
+        String handle = player.label().strip();
+        return TELEGRAM_NAME.matcher(handle).matches()
+                ? "<a href=\"https://t.me/" + handle.substring(1) + "\">" + caption + "</a>"
+                : caption;
     }
 
-    private static String shortName(String name, int limit) {
+    private static String shortName(String value, int limit) {
+        String name = value.replaceAll("\\s+", " ").strip();
         return name.codePointCount(0, name.length()) <= limit ? name
                 : name.substring(0, name.offsetByCodePoints(0, limit - 1)) + "…";
     }

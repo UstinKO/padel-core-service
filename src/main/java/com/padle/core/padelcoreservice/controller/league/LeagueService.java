@@ -68,7 +68,7 @@ public class LeagueService {
         var roster = players.stream().map(player -> new Standing(player.ref(), player.label(),
                         player.league(), ratings.get(player.ref()), player.archived(),
                         player.accountId() != null && player.accountId().equals(actor.id()),
-                        actor.admin() ? player.accountId() : null))
+                        actor.admin() ? player.accountId() : null, player.profileName()))
                 .toList();
         var reviews = store.reviews().stream().collect(Collectors.groupingBy(Review::gameId));
         boolean scorekeeper = canPublishForOthers(actor);
@@ -474,7 +474,7 @@ public class LeagueService {
     public record Correction(int version, Integer a, Integer b, boolean voided, String reason) {}
     public record Cancellation(int version, String reason) {}
     public record Standing(String ref, String label, Integer league, int rating, boolean archived, boolean self,
-                           Long linkedAccount) {}
+                           Long linkedAccount, String profileName) {}
     public record HistoryGame(String id, String dayId, Instant playedAt, Score score, List<Integer> opening,
                               List<Integer> closing, int version, String status, int confirmed, int required,
                               boolean canConfirm, boolean canReport, Decision response, boolean canCorrect, boolean canVoid,
