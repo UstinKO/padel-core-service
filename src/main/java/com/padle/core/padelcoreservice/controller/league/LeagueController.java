@@ -4,11 +4,14 @@ import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Cancellation;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Correction;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.HistoryGame;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.NewPlayer;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.PlayerUpdate;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Response;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.ScorekeeperAccount;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.View;
+import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import org.springframework.http.CacheControl;
@@ -65,6 +68,18 @@ public class LeagueController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/api/league/players")
+    public ResponseEntity<Void> addPlayer(Authentication user, @RequestBody NewPlayer request) {
+        league.addPlayer(actor(user), request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/league/players/{ref}/roster")
+    public ResponseEntity<Void> updatePlayer(Authentication user, @PathVariable String ref, @RequestBody PlayerUpdate request) {
+        league.updatePlayer(actor(user), ref, request);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/api/league/players/{ref}/account")
     public ResponseEntity<Void> link(Authentication user, @PathVariable String ref, @RequestBody AccountLink request) {
         league.link(actor(user), ref, request.accountId());
@@ -103,7 +118,7 @@ public class LeagueController {
             case "telegramSession" -> 401;
             case "forbidden" -> 403;
             case "missing" -> 404;
-            case "unavailable", "version" -> 409;
+            case "unavailable", "version", "rosterVersion" -> 409;
             default -> 400;
         };
         return ResponseEntity.status(status).body(Map.of("code", code));
@@ -111,8 +126,10 @@ public class LeagueController {
 
     private static Actor actor(Authentication user) {
         boolean admin = user.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ROLE_SUPER_ADMIN"));
-        return new Actor(SecurityUtils.playerPrincipal(user.getPrincipal()).map(PlayerPrincipal::getId).orElse(null),
-                user.getName(), admin);
+        var principal = user.getPrincipal();
+        Long ownerId = principal instanceof Owner owner ? owner.getId() : null;
+        return new Actor(SecurityUtils.playerPrincipal(principal).map(PlayerPrincipal::getId).orElse(null),
+                user.getName(), admin, ownerId);
     }
 
     public record AccountLink(long accountId) {}

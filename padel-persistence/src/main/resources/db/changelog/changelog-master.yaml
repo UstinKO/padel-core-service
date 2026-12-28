@@ -373,3 +373,6 @@ databaseChangeLog:
   - include:
       file: versions/community-league-telegram-private-receipt.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-roster.yaml
+      relativeToChangelogFile: true

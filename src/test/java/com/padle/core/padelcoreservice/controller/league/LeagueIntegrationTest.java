@@ -3,11 +3,14 @@ package com.padle.core.padelcoreservice.controller.league;
 import com.padle.core.application.identity.PlayerDirectory;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.league.LeagueStore;
+import com.padle.core.application.league.LeagueStore.RosterState;
 import com.padle.core.application.league.LeagueStore.Score;
 import com.padle.core.application.tournament.Nivel;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Cancellation;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Correction;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.NewPlayer;
+import com.padle.core.padelcoreservice.controller.league.LeagueService.PlayerUpdate;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Publication;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Response;
@@ -24,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -204,12 +208,74 @@ class LeagueIntegrationTest {
     }
 
     @Test
+    void ownerManagesRosterAndRatingChangesApplyToLaterGames() {
+        var publisher = new Actor(account().getId(), "publisher", false);
+        long ownerId = publisher.id();
+        var owner = new Actor(null, "owner", true, ownerId);
+        var otherAdmin = new Actor(null, "other-admin", true, ownerId + 1);
+        var league = new LeagueService(store, announcements, directory, profiles, publisher.id(), ownerId);
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
+        jdbc.update("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived)
+                VALUES ('D1', 'A', 1, 500, false), ('D2', 'B', 1, 500, false), ('D3', 'C', 1, 500, false)
+                """);
+
+        var registration = new NewPlayer(UUID.randomUUID(), "  Lucía  ", 1, 500);
+        assertThat(league.view(otherAdmin, 0, null, null).canManageRoster()).isFalse();
+        assertThatThrownBy(() -> league.addPlayer(otherAdmin, registration)).hasMessage("forbidden");
+        assertThatThrownBy(() -> league.addPlayer(publisher, registration)).hasMessage("forbidden");
+        assertThat(league.view(owner, 0, null, null).canManageRoster()).isTrue();
+        league.addPlayer(owner, registration);
+        league.addPlayer(owner, registration);
+        assertThat(store.players()).hasSize(4);
+        assertThat(store.players().get(3).label()).isEqualTo("Lucía");
+        assertThat(store.players().get(3).accountId()).isNull();
+
+        var score = new Score(List.of("D4", "D1", "D2", "D3"), 6, 2);
+        var first = league.publish(publisher, new Publication(UUID.randomUUID(), Instant.now().minusSeconds(10),
+                List.of(score))).get(0);
+        var previous = new RosterState(1, 515, false);
+        var transferred = new RosterState(3, 600, false);
+        var correction = new PlayerUpdate(UUID.randomUUID(), previous, transferred, "Калибровка");
+        assertThatThrownBy(() -> league.updatePlayer(otherAdmin, "D4", correction)).hasMessage("forbidden");
+        assertThatThrownBy(() -> league.updatePlayer(owner, "D4",
+                new PlayerUpdate(UUID.randomUUID(), previous, transferred, ""))).hasMessage("reason");
+        league.updatePlayer(owner, "D4", correction);
+        league.updatePlayer(owner, "D4", correction);
+        assertThat(league.view(owner, 0, null, null).players().get(3).rating()).isEqualTo(600);
+        assertThat(store.liveGames().get(0).closing().get(0)).isEqualTo(515);
+        assertThatThrownBy(() -> league.updatePlayer(owner, "D4",
+                new PlayerUpdate(UUID.randomUUID(), previous, transferred, "Старый счёт"))).hasMessage("rosterVersion");
+
+        var second = league.publish(publisher, new Publication(UUID.randomUUID(), null, List.of(score))).get(0);
+        assertThat(second.opening().get(0)).isEqualTo(600);
+        league.voidResult(publisher, first.id(), new Cancellation(1, "Отмена первого сета"));
+        assertThat(store.liveGames().get(1).opening().get(0)).isEqualTo(600);
+        int rating = league.view(owner, 0, null, null).players().get(3).rating();
+        var active = new RosterState(3, rating, false);
+        var archived = new RosterState(3, rating, true);
+        league.updatePlayer(owner, "D4", new PlayerUpdate(UUID.randomUUID(), active, archived, ""));
+        assertThat(league.view(owner, 0, null, null).players().get(3).archived()).isTrue();
+        assertThatThrownBy(() -> league.publish(publisher, new Publication(UUID.randomUUID(), null, List.of(score))))
+                .hasMessage("players");
+        league.updatePlayer(owner, "D4", new PlayerUpdate(UUID.randomUUID(), archived, active, ""));
+        var restored = league.view(owner, 0, null, null).players().get(3);
+        assertThat(restored.league()).isEqualTo(3);
+        assertThat(restored.rating()).isEqualTo(rating);
+        assertThat(restored.archived()).isFalse();
+        assertThat(store.liveGames()).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_roster_change", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT reason FROM community_league_roster_change WHERE request_id = ?",
+                String.class, correction.id())).isEqualTo("Калибровка");
+    }
+
+    @Test
     void singleAccountCanPublishAndCancelWhileMembersAndOtherAdminsCanRead() {
         var owner = new Actor(account().getId(), "owner", false);
         var member = new Actor(account().getId(), "member", false);
         var otherAdmin = new Actor(account().getId(), "other-admin", true);
         var spectator = new Actor(null, "telegram", false);
-        var league = new LeagueService(store, announcements, directory, profiles, owner.id());
+        var league = new LeagueService(store, announcements, directory, profiles, owner.id(), 0);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
         jdbc.update("""
                 INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)
