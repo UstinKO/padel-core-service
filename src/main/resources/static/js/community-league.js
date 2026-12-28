@@ -342,7 +342,7 @@ byId('confirmation-form').addEventListener('submit', event => saving(event, 'con
     renderRanking();
     showPanel('history');
     const receipt = byId('receipt');
-    receipt.replaceChildren(totals(games), ...games.map(gameCard));
+    receipt.replaceChildren(totals(games));
     receipt.hidden = false;
     byId('feedback').textContent = words.receipt;
     await load().catch(reportError);
