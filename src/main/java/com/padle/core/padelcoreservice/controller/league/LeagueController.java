@@ -141,7 +141,7 @@ public class LeagueController {
         return ResponseEntity.status(status).body(Map.of("code", code));
     }
 
-    private static Actor actor(Authentication user) {
+    static Actor actor(Authentication user) {
         boolean admin = user.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ROLE_SUPER_ADMIN"));
         var principal = user.getPrincipal();
         Long ownerId = principal instanceof Owner owner ? owner.getId() : null;

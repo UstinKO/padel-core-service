@@ -4,6 +4,7 @@ import com.padle.core.application.identity.PlayerDirectory;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.league.LeagueScore;
+import com.padle.core.application.league.LeagueReportPeriod;
 import com.padle.core.application.league.LeagueStore;
 import com.padle.core.application.league.LeagueStore.Decision;
 import com.padle.core.application.league.LeagueStore.Game;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -96,7 +98,10 @@ public class LeagueService {
             return receipt(existing, store.players(), actor);
         }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Instant playedAt = request.playedAt() == null ? now : request.playedAt().truncatedTo(ChronoUnit.MICROS);
+        require(request.playedAt()==null || request.playedLocalAt()==null,"date");
+        Instant playedAt = request.playedLocalAt() != null
+                ? request.playedLocalAt().atZone(LeagueReportPeriod.CLUB_TIME).toInstant().truncatedTo(ChronoUnit.MICROS)
+                : request.playedAt() == null ? now : request.playedAt().truncatedTo(ChronoUnit.MICROS);
         require(playedAt.isAfter(cutoff) && !playedAt.isAfter(now), "date");
         var players = store.players();
         Map<String, Long> activePlayers = new HashMap<>();
@@ -305,7 +310,7 @@ public class LeagueService {
         require(canManageRoster(actor), "forbidden");
     }
 
-    private boolean canManageRoster(Actor actor) {
+    public boolean canManageRoster(Actor actor) {
         return isRosterOwner(actor) || (rosterOwnerId > 0 && actor.id() != null && store.rosterDelegate()
                 .filter(actor.id()::equals).flatMap(profiles::findById).filter(LeagueService::canBecomeScorekeeper).isPresent());
     }
@@ -457,9 +462,12 @@ public class LeagueService {
             this(id, name, admin, null);
         }
     }
-    public record Publication(UUID id, Instant playedAt, List<Score> scores, Integer league) {
+    public record Publication(UUID id, Instant playedAt, List<Score> scores, Integer league, LocalDateTime playedLocalAt) {
+        public Publication(UUID id, Instant playedAt, List<Score> scores, Integer league) {
+            this(id,playedAt,scores,league,null);
+        }
         public Publication(UUID id, Instant playedAt, List<Score> scores) {
-            this(id, playedAt, scores, null);
+            this(id,playedAt,scores,null,null);
         }
     }
     public record Response(int version, Decision decision, String reason) {}

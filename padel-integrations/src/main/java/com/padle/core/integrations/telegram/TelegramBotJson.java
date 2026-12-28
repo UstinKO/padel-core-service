@@ -63,6 +63,9 @@ final class TelegramBotJson {
     record SendRich(@JsonProperty("chat_id") long chatId,
                     @JsonProperty("message_thread_id") @JsonInclude(JsonInclude.Include.NON_NULL) Integer threadId,
                     @JsonProperty("rich_message") RichMessage message, @JsonProperty("reply_markup") Keyboard keyboard) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record EditRich(@JsonProperty("chat_id") long chatId, @JsonProperty("message_id") long messageId, String text,
+                    @JsonProperty("rich_message") RichMessage message, @JsonProperty("reply_markup") Keyboard keyboard) {}
     record Acknowledge(@JsonProperty("callback_query_id") String id, String text) {}
     record EditKeyboard(@JsonProperty("chat_id") long chatId, @JsonProperty("message_id") long messageId,
                         @JsonProperty("reply_markup") Keyboard keyboard) {}

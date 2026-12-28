@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.telegram;
 
 import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
 import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
+import com.padle.core.padelcoreservice.league.LeagueOperations;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
@@ -83,7 +84,7 @@ class PlayerTelegramConfirmationTest {
         return new PlayerTelegramUpdateHandler(api, store, mock(PlayerTelegramLinks.class), players, messages,
                 delivery, participation, mock(PlayerTelegramSummary.class), access, requests, confirmation, receipts,
                 mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class),
-                new LeagueTelegramEntry(leagueProperties, messages));
+                new LeagueTelegramEntry(leagueProperties, messages), mock(LeagueOperations.class));
     }
 
     @Test void unlinkedViewerCanOpenLeagueEvenWhenTournamentBotIsInPilotMode() {
