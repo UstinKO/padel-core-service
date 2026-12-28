@@ -32,9 +32,19 @@ public interface LeagueStore {
     void revokeScorekeeper(long accountId);
 
     record Player(String ref, String label, Integer league, int baseline, boolean archived, Long accountId,
-                  String profileName) {
+                  String firstName, String lastName) {
+        public Player {
+            firstName = Objects.requireNonNullElse(firstName, "").strip();
+            lastName = Objects.requireNonNullElse(lastName, "").strip();
+        }
+
+        public String profileName() {
+            String fullName = (firstName + " " + lastName).strip();
+            return fullName.isEmpty() ? null : fullName;
+        }
+
         public String displayName() {
-            return Objects.requireNonNullElse(profileName, label);
+            return Objects.requireNonNullElse(profileName(), label);
         }
     }
     record RatingAdjustment(String ref, int rating, Instant recordedAt) {}
