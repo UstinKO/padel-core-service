@@ -87,11 +87,33 @@ public class JdbcLeagueStore implements LeagueStore {
         var after = change.current();
         jdbc.update("""
                 INSERT INTO community_league_roster_change
-                 (request_id, player_ref, author_id, reason, recorded_at,
+                 (request_id, player_ref, author_id, author_kind, reason, recorded_at,
                   league_before, league_after, rating_before, rating_after, archived_before, archived_after)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, change.requestId(), change.ref(), change.authorId(), change.reason(), utc(change.recordedAt()),
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, change.requestId(), change.ref(), change.authorId(), change.authorKind().name(), change.reason(),
+                utc(change.recordedAt()),
                 before.league(), after.league(), before.rating(), after.rating(), before.archived(), after.archived());
+    }
+
+    @Override
+    public Optional<Long> rosterDelegate() {
+        return jdbc.queryForList("SELECT account_id FROM community_league_roster_delegate WHERE singleton", Long.class)
+                .stream().findFirst();
+    }
+
+    @Override
+    public void setRosterDelegate(Long accountId, long ownerId) {
+        if (accountId == null) {
+            jdbc.update("DELETE FROM community_league_roster_delegate WHERE singleton");
+            return;
+        }
+        jdbc.update("""
+                INSERT INTO community_league_roster_delegate (singleton, account_id, granted_by)
+                VALUES (true, ?, ?)
+                ON CONFLICT (singleton) DO UPDATE
+                SET account_id = EXCLUDED.account_id, granted_by = EXCLUDED.granted_by, granted_at = now()
+                WHERE community_league_roster_delegate.account_id <> EXCLUDED.account_id
+                """, accountId, ownerId);
     }
 
     @Override
