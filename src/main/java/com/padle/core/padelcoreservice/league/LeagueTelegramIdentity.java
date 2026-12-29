@@ -37,10 +37,13 @@ public class LeagueTelegramIdentity {
         this.json = json;
     }
 
-    public Optional<String> start(String data, Instant now) {
-        return verifiedUser(data, now).map(user -> Jwts.builder().issuer(ISSUER).subject(user.toString())
-                .issuedAt(Date.from(now)).expiration(Date.from(now.plus(SESSION_AGE)))
-                .signWith(sessionKey()).compact());
+    public Optional<SessionLaunch> start(String data, Instant now) {
+        return verifiedUser(data, now).map(user -> {
+            String token = Jwts.builder().issuer(ISSUER).subject(Long.toString(user.id()))
+                    .issuedAt(Date.from(now)).expiration(Date.from(now.plus(SESSION_AGE)))
+                    .signWith(sessionKey()).compact();
+            return new SessionLaunch(user, token);
+        });
     }
 
     public Optional<Long> user(String token) {
@@ -61,7 +64,7 @@ public class LeagueTelegramIdentity {
         return Keys.hmacShaKeyFor(hmac(telegram.botToken().getBytes(StandardCharsets.UTF_8), ISSUER));
     }
 
-    Optional<Long> verifiedUser(String data, Instant now) {
+    private Optional<VerifiedUser> verifiedUser(String data, Instant now) {
         if (data == null || data.length() > 8192 || telegram.botToken() == null || telegram.botToken().isBlank()) {
             return Optional.empty();
         }
@@ -86,11 +89,24 @@ public class LeagueTelegramIdentity {
             if (user == null) {
                 return Optional.empty();
             }
-            var id = json.readTree(user).path("id");
-            return id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0
-                    ? Optional.of(id.asLong()) : Optional.empty();
+            var from = json.readTree(user);
+            var id = from.path("id");
+            if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() <= 0) {
+                return Optional.empty();
+            }
+            var username = from.path("username");
+            return Optional.of(new VerifiedUser(id.asLong(), username.isTextual() ? username.asText() : null));
         } catch (IllegalArgumentException | DateTimeException | tools.jackson.core.JacksonException exception) {
             return Optional.empty();
+        }
+    }
+
+    public record VerifiedUser(long id, String username) {}
+
+    public record SessionLaunch(VerifiedUser user, String token) {
+        @Override
+        public String toString() {
+            return "SessionLaunch[token=redacted]";
         }
     }
 

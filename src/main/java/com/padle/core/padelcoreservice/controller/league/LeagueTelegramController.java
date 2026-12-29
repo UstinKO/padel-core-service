@@ -1,7 +1,5 @@
 package com.padle.core.padelcoreservice.controller.league;
 
-import com.padle.core.application.identity.PlayerProfiles;
-import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Actor;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Cancellation;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.HistoryGame;
@@ -10,6 +8,8 @@ import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.Response;
 import com.padle.core.padelcoreservice.controller.league.LeagueService.View;
 import com.padle.core.padelcoreservice.league.LeagueTelegramIdentity;
+import com.padle.core.padelcoreservice.league.LeagueTelegramMembership;
+import com.padle.core.padelcoreservice.league.LeagueTelegramMembership.Status;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -27,15 +27,13 @@ import java.util.Map;
 public class LeagueTelegramController {
     private final LeagueService league;
     private final LeagueTelegramIdentity identity;
-    private final PlayerTelegramConnections connections;
-    private final PlayerProfiles profiles;
+    private final LeagueTelegramMembership membership;
 
     public LeagueTelegramController(LeagueService league, LeagueTelegramIdentity identity,
-                                    PlayerTelegramConnections connections, PlayerProfiles profiles) {
+                                    LeagueTelegramMembership membership) {
         this.league = league;
         this.identity = identity;
-        this.connections = connections;
-        this.profiles = profiles;
+        this.membership = membership;
     }
 
     @GetMapping("/league/telegram")
@@ -46,9 +44,10 @@ public class LeagueTelegramController {
 
     @PostMapping("/api/league/telegram/session")
     public ResponseEntity<Session> start(@RequestBody Launch launch) {
-        String token = identity.start(launch.initData(), Instant.now())
+        var session = identity.start(launch.initData(), Instant.now())
                 .orElseThrow(() -> new Rejected("telegramSession"));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Session(token));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new Session(session.token(), membership.connect(session.user())));
     }
 
     @GetMapping("/api/league/telegram")
@@ -84,14 +83,11 @@ public class LeagueTelegramController {
         // Telegram-сессия не выдаёт прав администратора и не авторизует другие разделы сайта.
         long userId = identity.user(request.getHeader(LeagueTelegramIdentity.HEADER))
                 .orElseThrow(() -> new Rejected("telegramSession"));
-        Long id = connections.byUser(userId)
-                .flatMap(connection -> profiles.findById(connection.playerId()))
-                .filter(player -> player.activo() && player.emailConfirmado() && !player.isGuestAccount())
-                .map(PlayerProfiles.Profile::id).orElse(null);
+        Long id = membership.playerId(userId).orElse(null);
         return new Actor(id, id == null ? "telegram" : "telegram:" + id, false);
     }
 
-    public record Session(String token) {
+    public record Session(String token, Status membership) {
         @Override
         public String toString() {
             return "Session[token=redacted]";
