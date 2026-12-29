@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -102,11 +104,30 @@ class PreviewEloReplayTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"5,3,true", "5,2,false", "4,3,false", "6,3,true"})
+    void confirmsPairRunnerUpWithFiveMatchesAndAtLeastHalfWon(int matches, int wins, boolean confirmed) {
+        var games = new ArrayList<PreviewEloReplay.Game>();
+        for (int batch = 1; batch <= matches; batch++) {
+            boolean won = batch <= wins;
+            games.add(game("pair:" + batch, batch, List.of(1L, 2L, 3L, 4L),
+                    won ? 6 : 4, won ? 4 : 6, batch == matches));
+        }
+        var tournament = new PreviewEloReplay.Event("S-1", FIRST_DAY, "C8", games,
+                Set.of(), Set.of(), "Pair", "pair", null);
+        var row = row(replay.replay(FIRST_DAY, NAMES, List.of(tournament)), 1);
+        assertThat(row.achievements().secondPlaces()).isEqualTo(1);
+        assertThat(row.tournamentHistory().get(0).wins()).isEqualTo(wins);
+        assertThat(row.confirmed()).isEqualTo(confirmed);
+    }
+
     @Test
     void replaysLaterOpponentsAndReopensCategoryWhenACorrectedFinalNoLongerConfirmsIt() {
         var games = new ArrayList<PreviewEloReplay.Game>();
         for (int batch = 1; batch <= 5; batch++) {
-            games.add(game("historic-" + batch, batch, List.of(1L, 2L, 3L, 4L), 6, 4, batch == 5));
+            boolean won = batch <= 2 || batch == 5;
+            games.add(game("historic-" + batch, batch, List.of(1L, 2L, 3L, 4L),
+                    won ? 6 : 4, won ? 4 : 6, batch == 5));
         }
         var later = event("S-2", 1, "C6", List.of(game("later", 1, List.of(1L, 5L, 6L, 7L), 11, 10, false)));
         var original = replay.replay(FIRST_DAY, NAMES, List.of(event("S-1", 0, "C5", games), later));
@@ -121,7 +142,7 @@ class PreviewEloReplayTest {
         assertThat(row(corrected, 1).category()).isEqualTo("C5");
         assertThat(row(corrected, 1).elo()).isLessThan(row(original, 1).elo());
         assertThat(row(corrected, 5).elo()).isGreaterThan(row(original, 5).elo());
-        assertThat(row(corrected, 1).progress()).isEqualTo(new EloStandings.Progress(1, 5, 4, 1, 1, 0));
+        assertThat(row(corrected, 1).progress()).isEqualTo(new EloStandings.Progress(1, 5, 2, 1, 1, 1));
     }
 
     @Test
