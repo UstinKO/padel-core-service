@@ -63,7 +63,10 @@ beforeEach(async () => {
   failPreview = false;
   document.body.innerHTML =
     fragment.replace(/<script[\s\S]*?<\/script>/g, '') +
-    '<form id="paymentForm"><table><tbody><tr data-registration-id="3"><td><div class="player-info-line"></div></td></tr></tbody></table><input name="amount"><button type="submit">Save</button></form>';
+    `<form id="paymentForm"><table class="payments-table">
+      <thead><tr><th>Player</th><th>Notes</th><th class="pair-roster-cell" hidden>Actions</th></tr></thead>
+      <tbody>${[4, 3, 1, 2].map((id) => `<tr data-registration-id="${id}"><td><div class="player-info-line"></div></td><td>Notes</td></tr>`).join('')}</tbody>
+    </table><input name="amount"><button type="submit">Save</button></form>`;
   document.getElementById('solo-roster')!.dataset.eventId = '99';
   messages = Object.fromEntries(bindings.map(([, key]) => [key, key]));
   Object.assign(window, { soloRosterMessages: messages });
@@ -316,6 +319,53 @@ test.each([
   } finally {
     Object.assign(b, { playingSide: original });
   }
+});
+
+test('one action spans both rows on the right in payment order, independently of player ID', () => {
+  const table = document.querySelector<HTMLTableElement>('.payments-table')!;
+  const [first, second, solo] = table.tBodies[0].rows;
+  const control = within(table).getByRole('button', { name: 'manage · Tom / Luis' });
+  expect(table.querySelector('th.pair-roster-cell')).toBeVisible();
+  expect(first.lastElementChild).toHaveAttribute('rowspan', '2');
+  expect(first.lastElementChild).toContainElement(control);
+  expect(second.lastElementChild).not.toBeVisible();
+  expect(solo.lastElementChild).toBeEmptyDOMElement();
+  expect(table.querySelector('.player-info-line button')).toBeNull();
+  expect(control).toHaveAttribute('type', 'button');
+  expect(table.querySelectorAll('.pair-roster-link')).toHaveLength(1);
+});
+
+test('unrelated rows between partners are never covered by a shared action', () => {
+  const form = document.getElementById('paymentForm')!;
+  const [first, second, solo] = form.querySelectorAll('tbody tr');
+  second.before(solo);
+  fireEvent(form, new Event('payment-rows-filtered'));
+  expect(first.lastElementChild).toHaveAttribute('rowspan', '1');
+  expect(second.lastElementChild).toBeVisible();
+  expect(solo.lastElementChild).toBeEmptyDOMElement();
+  expect(form.querySelectorAll('.pair-roster-link')).toHaveLength(1);
+});
+
+test('filtering receipts keeps the same action beside the visible partner without touching payments', () => {
+  const form = document.getElementById('paymentForm') as HTMLFormElement;
+  const [first, second] = form.querySelectorAll('tbody tr');
+  const control = form.querySelector<HTMLButtonElement>('.pair-roster-link')!;
+  const original = [...new FormData(form)];
+  for (const row of [first, second]) {
+    row.classList.add('receipt-filtered-out');
+    fireEvent(form, new Event('payment-rows-filtered'));
+    expect(first.lastElementChild).toHaveAttribute('rowspan', '1');
+    expect((row === first ? second : first).lastElementChild).toContainElement(control);
+    expect(second.lastElementChild).toBeVisible();
+    row.classList.remove('receipt-filtered-out');
+    fireEvent(form, new Event('payment-rows-filtered'));
+    expect(first.lastElementChild).toHaveAttribute('rowspan', '2');
+    expect(first.lastElementChild).toContainElement(control);
+    expect(form.querySelectorAll('.pair-roster-link')).toHaveLength(1);
+  }
+  expect([...new FormData(form)]).toEqual(original);
+  fireEvent.click(control);
+  expect(document.getElementById('solo-dialog')).toHaveAttribute('open');
 });
 
 function startChange(action: string) {

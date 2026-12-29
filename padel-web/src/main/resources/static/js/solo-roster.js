@@ -99,23 +99,51 @@
             dateStyle: 'short', timeStyle: 'short', timeZone: local ? 'UTC' : 'America/Argentina/Buenos_Aires'
         });
     }
-    function attachPairs() {
+    function pairActions() {
         const extra = get('extra');
         extra.replaceChildren();
+        const header = paymentForm?.querySelector('th.pair-roster-cell');
+        const rows = header ? Array.from(paymentForm.querySelectorAll('tr[data-registration-id]')) : [];
+        const byId = new Map(rows.filter(row => !row.classList.contains('partner-row'))
+            .map(row => [Number(row.dataset.registrationId), row]));
+        const links = [];
         for (const item of board.pairs || []) {
-            const first = paymentForm?.querySelector('tr[data-registration-id="' + Number(item.firstId) + '"] .player-info-line');
-            const second = paymentForm?.querySelector('tr[data-registration-id="' + Number(item.secondId) + '"] .player-info-line');
-            const names = item.firstName + ' / ' + item.secondName;
-            const control = button(first || second ? m.manage : m.manage + ' · ' + names,
+            const members = [byId.get(item.firstId), byId.get(item.secondId)].filter(Boolean)
+                .sort((a, b) => a.rowIndex - b.rowIndex);
+            const label = m.manage + ' · ' + item.firstName + ' / ' + item.secondName;
+            const control = button(members.length ? m.manage : label,
                 event => open('REPLACE', null, 'search', event.currentTarget, item), 'pair-roster-link');
-            control.setAttribute('aria-label', m.manage + ' · ' + names);
+            control.setAttribute('aria-label', label);
+            control.title = label;
             control.setAttribute('aria-haspopup', 'dialog');
             control.setAttribute('aria-controls', dialog.id);
-            const line = first && second && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_PRECEDING
-                ? second : first || second;
-            if (line) line.after(control);
+            if (members.length) links.push({members, control});
             else extra.append(control);
         }
+        if (!links.length) return;
+        header.hidden = false;
+        const cells = new Map(rows.map(row => {
+            const cell = node('td', undefined, 'pair-roster-cell');
+            row.append(cell);
+            return [row, cell];
+        }));
+
+        function align() {
+            for (const {members, control} of links) {
+                const [first, second] = members;
+                const together = second && first.nextElementSibling === second &&
+                    !members.some(row => row.classList.contains('receipt-filtered-out'));
+                const anchor = second && first.classList.contains('receipt-filtered-out') ? second : first;
+                cells.get(first).rowSpan = together ? 2 : 1;
+                if (second) cells.get(second).hidden = together;
+                const cell = cells.get(anchor);
+                if (control.parentNode !== cell) cell.append(control);
+            }
+        }
+        align();
+        paymentForm.addEventListener('payment-rows-filtered', align);
+    }
+    function renderDepartures() {
         const departures = board.departures || [];
         get('departures').hidden = !departures.length;
         say('total', '(' + departures.length + ')');
@@ -240,7 +268,8 @@
     async function load() {
         try {
             board = await api('');
-            attachPairs();
+            pairActions();
+            renderDepartures();
             say('count', '(' + board.singles.length + ')');
             get('count').hidden = false;
             get('list').replaceChildren(...board.singles.map(row => person(row, true)));
