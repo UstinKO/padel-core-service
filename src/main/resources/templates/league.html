@@ -40,12 +40,30 @@
             <button type="button" data-league="3" aria-pressed="false">Liga 3</button>
             <button type="button" data-league="singles" aria-pressed="false" th:text="#{league.singles}">Singles</button>
         </div>
-        <p id="league-membership" class="league-membership" role="status" th:if="${leagueTelegram}" hidden>
-            <span></span>
-            <a th:href="@{/telegram/join(lang=${#locale.language})}" th:text="#{telegram.join.connect}"
-               target="_blank" rel="noopener" hidden>Conectar Telegram</a>
-        </p>
-        <div class="selection"><p id="selection" aria-live="polite"></p><button type="button" id="reset" hidden th:text="#{league.reset}">Borrar selección</button></div>
+        <details id="league-connect" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.membershipTitle}">Cómo obtener acceso para cargar resultados</summary>
+            <div class="league-help-content">
+                <p th:text="#{league.membershipConnect}"></p>
+                <a id="league-connect-link" class="action" th:href="@{/telegram/join(lang=${#locale.language})}"
+                   th:text="#{telegram.join.connect}" target="_blank" rel="noopener">Conectar Telegram</a>
+                <p th:text="#{league.membershipReturn}"></p>
+                <button id="league-connect-check" type="button" th:text="#{league.membershipCheck}">Verificar conexión</button>
+                <p id="league-connect-status" role="status"></p>
+            </div>
+        </details>
+        <p id="league-membership-help" class="league-help" role="status"
+           th:if="${leagueTelegram}" th:text="#{league.membershipHelp}" hidden></p>
+        <details id="league-score-help" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.scoreGuideTitle}">Cómo cargar resultados</summary>
+            <div class="league-help-content">
+                <ol>
+                    <li th:text="#{league.scoreGuidePlayers}"></li>
+                    <li th:text="#{league.scoreGuideSets}"></li>
+                    <li th:text="#{league.scoreGuidePublish(#{league.reviewAction}, #{league.publish})}"></li>
+                </ol>
+            </div>
+        </details>
+        <div id="selection-bar" class="selection"><p id="selection" aria-live="polite"></p><button type="button" id="reset" hidden th:text="#{league.reset}">Borrar selección</button></div>
         <div class="standings">
             <div class="standings-header">
                 <span th:text="#{ranking.table.pos}">Pos.</span>
@@ -326,7 +344,7 @@
     <div id="words" hidden
          th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
          data-no-history=#{league.noHistory},data-own-match=#{league.ownMatch},
-         data-membership-connect=#{league.membershipConnect},data-membership-help=#{league.membershipHelp},
+         data-membership-pending=#{league.membershipPending},data-membership-reopen=#{league.membershipReopen},
          data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
          data-publication-league=#{league.error.publicationLeague},

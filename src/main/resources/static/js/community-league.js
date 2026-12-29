@@ -5,6 +5,7 @@ const menu = byId('navbarToggler');
 const telegramMode = byId('league').dataset.telegram === 'true';
 const apiPath = telegramMode ? '/api/league/telegram' : '/api/league';
 let telegramSession;
+let telegramMembership;
 const words = byId('words').dataset;
 const entry = byId('entry');
 const confirmation = byId('confirmation');
@@ -152,14 +153,22 @@ function renderRanking() {
         .sort((a, b) => b.rating - a.rating);
     const list = byId('players');
     list.replaceChildren();
+    const showConnect = doubles && !canPick && telegramMembership === 'CONNECT_ACCOUNT';
+    const showHelp = doubles && !canPick && telegramMembership === 'NEEDS_HELP';
+    if (telegramMode) {
+        byId('league-connect').hidden = !showConnect;
+        byId('league-membership-help').hidden = !showHelp;
+        byId('league-score-help').hidden = !doubles;
+    }
     let hint = '';
-    if (doubles) {
+    if (doubles && !showConnect && !showHelp) {
         hint = words.unavailable;
         if (data.cutoff) {
             hint = canPick ? (data.canPublishForOthers ? words.select : words.ownMatch) : words.readOnly;
         }
     }
     byId('selection').textContent = selected.size ? selected.size + ' / 4' : hint;
+    byId('selection-bar').classList.toggle('with-membership-message', showConnect || showHelp);
     byId('reset').hidden = selected.size === 0;
     for (const [index, player] of roster.entries()) {
         const row = node('li');
@@ -772,20 +781,39 @@ menu?.addEventListener('click', () => {
     menu.classList.toggle('active', open);
     menu.setAttribute('aria-expanded', String(open));
 });
-function showMembership(status, app) {
-    if (status !== 'CONNECT_ACCOUNT' && status !== 'NEEDS_HELP') return;
-    const banner = byId('league-membership');
-    const connect = status === 'CONNECT_ACCOUNT';
-    banner.querySelector('span').textContent = connect ? words.membershipConnect : words.membershipHelp;
-    const link = banner.querySelector('a');
-    link.hidden = !connect;
-    if (connect && typeof app.openLink === 'function') {
+async function openTelegramSession(initData) {
+    const session = await request('/session', { initData });
+    telegramSession = session.token;
+    telegramMembership = session.membership;
+}
+
+function bindTelegramConnection(app) {
+    const link = byId('league-connect-link');
+    if (typeof app.openLink === 'function') {
         link.addEventListener('click', event => {
             event.preventDefault();
             app.openLink(link.href);
         });
     }
-    banner.hidden = false;
+    const check = byId('league-connect-check');
+    const status = byId('league-connect-status');
+    check.addEventListener('click', async () => {
+        check.disabled = true;
+        status.textContent = '';
+        try {
+            await openTelegramSession(app.initData);
+            await load();
+            if (byId('league-connect').hidden) {
+                document.querySelector('#divisions [aria-pressed="true"]').focus();
+            } else {
+                status.textContent = words.membershipPending;
+            }
+        } catch (error) {
+            status.textContent = error.code === 'telegramSession' ? words.membershipReopen : (error.message || words.load);
+        } finally {
+            check.disabled = false;
+        }
+    });
 }
 
 async function start() {
@@ -793,9 +821,8 @@ async function start() {
         const app = window.Telegram?.WebApp;
         if (!app?.initData) throw Error(words.telegramSession);
         app.ready();
-        const session = await request('/session', { initData: app.initData });
-        telegramSession = session.token;
-        showMembership(session.membership, app);
+        await openTelegramSession(app.initData);
+        bindTelegramConnection(app);
         const linkedLeague = /^liga_([1-3])$/.exec(new URLSearchParams(app.initData).get('start_param'));
         if (linkedLeague) document.querySelector(`[data-league="${linkedLeague[1]}"]`).click();
     }
