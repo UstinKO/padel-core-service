@@ -19,6 +19,7 @@ public class PlayerTelegramConfirmation {
     private final PlayerTelegramApi api;
     private final PlayerTelegramMessages messages;
     private final PlayerTelegramReceipts receipts;
+    private final PlayerTelegramNotifications notifications;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -32,9 +33,10 @@ public class PlayerTelegramConfirmation {
                     messages.text("confirmationMessage", locale, messages.eventName(review.tournamentName(), locale)),
                     review.delegated() ? List.of() : receipts.confirmationActions(review.tournamentId(), playerId, locale));
         } finally {
+            var decline = notifications.clinicDeclineButton(review.requestId(), playerId, original.chat().id(), expectedStart, locale)
+                    .orElseGet(() -> Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard"));
             var links = List.of(List.of(
-                    Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()),
-                    Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard")));
+                    Button.link(messages.text("view", locale), baseUrl + "/torneo/" + review.tournamentId()), decline));
             api.editKeyboard(original.chat().id(), original.messageId(), links);
         }
     }
