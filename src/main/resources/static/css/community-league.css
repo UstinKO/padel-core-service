@@ -110,6 +110,15 @@
 #league .player small { color: var(--color-text-light); }
 #league .player .league-player-handle { display: block; }
 
+.league-membership {
+    margin: .85rem 0 0;
+    padding: .65rem .85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-md);
+    background: var(--color-white);
+}
+.league-membership a { margin-inline-start: .3rem; font-weight: 650; }
+
 #period { margin-block: var(--spacing-sm); align-items: flex-end; }
 .game, .league-summary { margin-block: .8rem; padding: var(--league-row-padding); }
 .game-header { display: flex; align-items: center; justify-content: space-between; gap: .55rem; flex-wrap: wrap; font-size: var(--font-size-sm); }

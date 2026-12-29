@@ -155,7 +155,9 @@ function renderRanking() {
     let hint = '';
     if (doubles) {
         hint = words.unavailable;
-        if (data.cutoff) hint = canPick ? words.select : words.readOnly;
+        if (data.cutoff) {
+            hint = canPick ? (data.canPublishForOthers ? words.select : words.ownMatch) : words.readOnly;
+        }
     }
     byId('selection').textContent = selected.size ? selected.size + ' / 4' : hint;
     byId('reset').hidden = selected.size === 0;
@@ -184,6 +186,12 @@ function togglePlayer(ref) {
     }
     renderRanking();
     if (selected.size !== 4) return;
+    if (!data.canPublishForOthers && ![...selected].some(ref => players.get(ref)?.self)) {
+        selected.delete(ref);
+        renderRanking();
+        byId('selection').textContent = words.ownMatch;
+        return;
+    }
     rotatingDraft = combinations.map((_, index) => ({ index, a: '', b: '' }));
     fixedDraft = [{ index: 0, a: '', b: '' }];
     draft = rotatingDraft;
@@ -764,6 +772,22 @@ menu?.addEventListener('click', () => {
     menu.classList.toggle('active', open);
     menu.setAttribute('aria-expanded', String(open));
 });
+function showMembership(status, app) {
+    if (status !== 'CONNECT_ACCOUNT' && status !== 'NEEDS_HELP') return;
+    const banner = byId('league-membership');
+    const connect = status === 'CONNECT_ACCOUNT';
+    banner.querySelector('span').textContent = connect ? words.membershipConnect : words.membershipHelp;
+    const link = banner.querySelector('a');
+    link.hidden = !connect;
+    if (connect && typeof app.openLink === 'function') {
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            app.openLink(link.href);
+        });
+    }
+    banner.hidden = false;
+}
+
 async function start() {
     if (telegramMode) {
         const app = window.Telegram?.WebApp;
@@ -771,6 +795,7 @@ async function start() {
         app.ready();
         const session = await request('/session', { initData: app.initData });
         telegramSession = session.token;
+        showMembership(session.membership, app);
         const linkedLeague = /^liga_([1-3])$/.exec(new URLSearchParams(app.initData).get('start_param'));
         if (linkedLeague) document.querySelector(`[data-league="${linkedLeague[1]}"]`).click();
     }
