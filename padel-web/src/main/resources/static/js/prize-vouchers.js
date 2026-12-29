@@ -1,0 +1,369 @@
+(() => {
+    'use strict';
+    const root = document.getElementById('pv');
+    if (!root) return;
+    const view = root.querySelector('[data-content]');
+    const status = root.querySelector('.status');
+    const tr = Object.fromEntries([...root.querySelectorAll('[data-key]')].map(n => [n.dataset.key, n.textContent]));
+    const t = key => Object.hasOwn(tr,key) ? tr[key] : tr.failed;
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
+        ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+    const money = n => new Intl.NumberFormat(({ru:'ru-RU',en:'en-US',es:'es-AR'})[document.documentElement.lang] || 'es-AR', {maximumFractionDigits:2}).format(n) + ' ARS';
+    const date = d => d.split('-').reverse().join('.');
+    const trophy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2q0 5 6 5M18 5h4v2q0 5-6 5M12 14v6M7 21h10"/></svg>';
+    const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
+    const button = (action, label, css='') => '<button type="button" data-action="'+action+'" class="'+css+'">'+label+'</button>';
+    const options = (items, current, label=t) => items.map(key => '<option value="'+key+'"'+
+        (current === key ? ' selected' : '')+'>'+label(key)+'</option>').join('');
+    const warning = key => '<div class="notice">'+t(key)+'</div>';
+    const url = root.dataset.url;
+    async function api(path, body) {
+        const response = await fetch(url + path, {
+            method:body ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
+            headers:{Accept:'application/json', 'Content-Type':'application/json'},
+            body:body ? JSON.stringify(body) : undefined
+        });
+        if (response.redirected || !response.headers.get('Content-Type')?.includes('json')) throw Error('failed');
+        const data = await response.json();
+        if (!response.ok) throw Error(Object.hasOwn(tr, data.code) ? data.code : 'failed');
+        return data;
+    }
+    function initial() {
+        return {kind:'NONE',amount:'',basis:'TEAM',extra:''};
+    }
+    function download(path, label) {
+        return '<a download href="'+escape(url+path)+'">'+label+'</a>';
+    }
+    function delivery() {
+        return '<small>'+t('unavailable')+' · '+t('manual')+'</small>';
+    }
+    function close() { root.close(); }
+    let context, register, draft, review, mode, error, request, timer, selected, action;
+    let epoch = 0, busy = false, messages = new Map();
+    const active = () => register.entries.filter(e => !e.revoked);
+    const hasHistory = () => register.history.length > 0;
+    const isIssued = () => mode === 'issued';
+    const isEditing = () => mode === 'edit';
+    const lines = () => isIssued() ? active().map(e => e.document.line) : review?.preview.lines || [];
+    const pick = () => lines().findIndex(l => l.winner.slot === selected);
+    const data = () => isIssued() ? active()[pick()]?.document.snapshot : review?.preview;
+    const paired = () => context.podium.winners.length === 4;
+
+    function notice(key) {
+        status.textContent = key ? t(key) : '';
+        if (key && key !== 'busy' && key !== 'copied') status.setAttribute('role','alert');
+        else status.setAttribute('role','status');
+    }
+    function syncSelection() {
+        if (pick() < 0) selected = lines()[0]?.winner.slot;
+    }
+    function startEdit() {
+        draft = {first:initial(), second:initial(), expires:context.expires,
+            languages:context.podium.winners.map(p => p.language)};
+        if (!paired()) draft.first.basis = draft.second.basis = 'PERSON';
+        mode = 'edit';
+        review = undefined;
+        request = undefined;
+        draw();
+        refresh();
+    }
+    async function open() {
+        const run = ++epoch;
+        clearTimeout(timer);
+        messages.clear();
+        context = review = action = error = selected = undefined;
+        busy = false;
+        notice();
+        if (!root.open) root.showModal();
+        view.innerHTML = '<div class="head"><h2 id="pv-title">'+t('busy')+'</h2>'+button('close','×','close')+'</div>';
+        try {
+            const [roster, result] = await Promise.all([api('/register'), api('').catch(e => ({error:e.message}))]);
+            if (run !== epoch) return;
+            register = roster;
+            if (result.error) error = result.error;
+            else {
+                context = result;
+                if (!context.enabled) error = 'TEMPLATE_DENIED';
+            }
+            if (active().length || hasHistory()) {
+                mode = 'issued';
+                syncSelection();
+                draw();
+            } else if (error) {
+                mode = 'blocked';
+                draw();
+            } else startEdit();
+        } catch (e) {
+            if (run !== epoch) return;
+            register = {entries:[], history:[]};
+            mode = 'blocked';
+            error = e.message;
+            draw();
+        }
+    }
+    function payload() {
+        const prize = p => ({...p, amount:p.kind === 'CASH' || p.kind === 'VOUCHER' ?
+            String(p.amount).replace(/\s/g, '').replace(',', '.') : null});
+        return {first:prize(draft.first), second:prize(draft.second), expires:draft.expires, languages:[...draft.languages]};
+    }
+    function refresh(delay=0) {
+        const run = ++epoch;
+        clearTimeout(timer);
+        review = request = undefined;
+        notice();
+        const body = payload();
+        const invalid = [body.first,body.second].some(p => p.amount !== null &&
+            (!/^\d{1,12}(\.\d{1,2})?$/.test(p.amount) || Number(p.amount) <= 0));
+        if (invalid || !body.expires || body.expires <= context.today) {
+            update();
+            notice('INVALID');
+            return;
+        }
+        update(true);
+        timer = setTimeout(async () => {
+            try {
+                const result = await api('/preview', body);
+                if (run !== epoch) return;
+                if (JSON.stringify(result.preview.podium.winners) !== JSON.stringify(context.podium.winners)
+                    || result.preview.podium.revision !== context.podium.revision) throw Error('STALE');
+                review = result;
+                syncSelection();
+                update();
+            } catch(e) {
+                if (run === epoch) {
+                    update();
+                    notice(e.message);
+                    if (e.message === 'STALE') view.querySelector('[data-total]').innerHTML=warning('STALE')+button('retry',t('retry'));
+                }
+            }
+        }, delay);
+    }
+    function prizePanel(key) {
+        const p = draft[key];
+        const second = key === 'second';
+        const idx = second ? 2 : 1;
+        const cash = ['VOUCHER','CASH'].includes(p.kind);
+        const extra = key+'Extra';
+        return '<section class="panel"><div class="bar"><div class="row"><span class="medal '+key+'">'+trophy+
+            '</span><h3>'+t(key)+'</h3></div>'+(isEditing() ?
+                '<select aria-label="'+t(key)+'" data-field="'+key+'.kind">'+options(['VOUCHER','CASH','OTHER','NONE'],p.kind)+'</select>' :
+                '<span class="tag">'+t(p.kind)+'</span>')+'</div>'+
+            (isEditing() && cash ? '<div class="inputs"><label>'+t('amount')+'<input inputmode="decimal" autocomplete="off" maxlength="20" data-field="'+key+'.amount" value="'+escape(p.amount)+'"></label>'+
+                (paired()?'<select aria-label="'+t('TEAM')+' / '+t('PERSON')+'" data-field="'+key+'.basis">'+options(['TEAM','PERSON'],p.basis)+'</select>':'')+'</div>' : '')+
+            '<div data-place="'+idx+'"></div>'+
+            (isEditing() && p.kind !== 'NONE' ? '<details class="extra" '+(p.extra || p.kind === 'OTHER'?'open':'')+'><summary>'+t(p.kind === 'OTHER'?'OTHER':'extras')+'</summary><input aria-label="'+t('extras')+'" id="'+extra+'" data-field="'+key+'.extra" maxlength="160" placeholder="'+t('eg')+'" value="'+escape(p.extra)+'"></details>' :
+                (p.extra && p.kind !== 'NONE' ? '<p class="cut">'+escape(p.extra)+'</p>' : ''))+'</section>';
+    }
+    function choices(place) {
+        const rows = lines().filter(l => l.winner.place === place);
+        if (!rows.length) {
+            const people = (isIssued() ? active()[0]?.document.snapshot.podium : context?.podium)?.winners || [];
+            return '<div class="cut">'+people.filter(w=>w.place===place).map(w=>escape(w.name)).join(' · ')+
+                '<small>'+t('none')+'</small></div>';
+        }
+        return '<div class="list">'+rows.map(l => '<button type="button" data-pick="'+escape(l.winner.slot)+'" aria-pressed="'+
+            (selected === l.winner.slot)+'"><span class="round"></span><span class="name">'+escape(l.winner.name)+
+            (l.winner.playerId == null ? '<small>'+t('guest')+'</small>' : '')+'</span><b>'+money(l.amount)+'</b></button>').join('')+
+            (rows.some(l => l.remainder) ? '<small>'+t('remainder')+'</small>' : '')+'</div>';
+    }
+    function reminder(snapshot) {
+        const shift = (day, n) => {
+            const [year,month,d] = day.split('-').map(Number);
+            const end = new Date(Date.UTC(year,month+n,0)).getUTCDate();
+            return new Date(Date.UTC(year,month-1+n,Math.min(d,end))).toISOString().slice(0,10);
+        };
+        const day = shift(snapshot.expires,-1);
+        return snapshot.expires > shift(snapshot.issued,1) && day > snapshot.issued ?
+            t('remind')+' · '+date(day)+'<br>'+t('plan') : t('short');
+    }
+    function greeting(line, snapshot) {
+        const {winner,language} = line;
+        const key = winner.slot+'-'+language;
+        const values = {name:winner.name,place:winner.place,event:snapshot.podium.name,
+            amount:money(line.amount),date:date(snapshot.expires)};
+        const pattern = t('greet'+language[0].toUpperCase()+language[1]);
+        const original = pattern.replace(/%(\w+)%/g, (_,key) => values[key]);
+        const saved = messages.get(key);
+        return saved?.original === original ? saved : {key,original,text:original};
+    }
+    function detail(waiting) {
+        const index = pick();
+        const line = lines()[index];
+        if (!line) return '<div class="empty">'+t(waiting?'busy':'empty')+'</div>';
+        const snapshot = data();
+        const entry = active()[index];
+        const doc = entry?.document;
+        const lang = line.language;
+        const message = greeting(line,snapshot);
+        const image = isIssued() ? url+'/'+doc.code+'/png' : 'data:image/png;base64,'+review.images[index];
+        return '<div class="bar"><div><small>'+t('recipient')+'</small><h3>'+escape(line.winner.name)+'</h3></div>'+
+            (isEditing() ? '<select data-lang aria-label="'+t('language')+'">'+options(['es','ru','en'],lang,k=>k.toUpperCase())+'</select>' :
+                '<span class="tag">'+lang.toUpperCase()+'</span>')+'</div>'+
+            '<img class="preview" alt="'+t('VOUCHER')+'" src="'+escape(image)+'">'+
+            (isIssued()? '<small class="cut">№ '+escape(doc.code)+'</small>':'')+
+            '<label>'+t('message')+'<textarea data-message maxlength="1024">'+escape(message.text)+'</textarea></label>'+
+            (isIssued()? '<div class="actions">'+download('/'+doc.code+'/png',t('download'))+button('copy',t('copy'))+'</div>'+
+                delivery(entry,message.text)+usage(entry) : '<small>'+reminder(snapshot)+'</small>');
+    }
+    function usage(entry) {
+        const now = context?.today;
+        const snapshot = entry.document.snapshot;
+        const expired = now && now > snapshot.expires;
+        const extra = expired ? ' · '+t('expired') : (!entry.used ? ' · '+reminder(snapshot):'');
+        if (action) return '<div class="panel"><h3>'+t(action)+'</h3>'+
+            (action === 'USED'? '<label>'+t('usedDate')+'<input data-used type="date" min="'+snapshot.issued+'" max="'+
+            (expired ? snapshot.expires : now || snapshot.expires)+'" value="'+(expired?snapshot.expires:now || '')+'"></label>':'')+
+            '<label>'+t('reason')+'<input required data-reason maxlength="400"></label><div class="actions">'+
+            button('cancel',t('back'))+button('save',t(action),'primary')+'</div></div>';
+        return '<div class="hint">'+t('usage')+' · '+t(entry.used?'used':'unknown')+extra+'</div><div class="actions">'+
+            (entry.used?button('CORRECT',t('CORRECT')):button('USED',t('USED'))+button('VOID',t('VOID'),'danger'))+'</div>';
+    }
+    function history() {
+        if (!hasHistory()) return '';
+        return '<details class="panel"><summary>'+t('history')+' · '+register.history.length+'</summary><div class="history">'+
+            register.history.map(e => {
+                const doc = register.entries.find(r=>r.document.code===e.code)?.document;
+                return '<div><b>'+escape(doc?.line.winner.name)+' · '+t(e.action)+'</b><small>'+date(e.date)+' · № '+
+                    escape(e.code.slice(0,8))+' · #'+escape(e.actor)+'</small>'+escape(e.reason)+'</div>';
+            }).join('')+'</div></details>';
+    }
+    function draw() {
+        const snap = active()[0]?.document.snapshot;
+        const event = snap?.podium || context?.podium;
+        const stale = snap && context && (snap.podium.revision !== context.podium.revision ||
+            JSON.stringify(snap.podium.winners) !== JSON.stringify(context.podium.winners));
+        let left = '', right = '';
+        if (isIssued()) {
+            left = [1,2].map(place=>'<section class="panel"><h3>'+t(place===1?'first':'second')+
+                '</h3><div data-place="'+place+'"></div></section>').join('')+history();
+            if (!snap && !error) left += button('replace',t('replace'),'primary');
+        } else if (mode !== 'blocked') {
+            left = prizePanel('first')+prizePanel('second')+'<section class="panel"><div class="bar"><div><small>'+
+                t('template')+'</small><b>Sixty / HWS</b></div><label>'+t('date')+(isEditing()?
+                '<input class="date" data-expires type="date" value="'+draft.expires+'" min="'+context.today+'">':
+                '<b class="date">'+date(draft.expires)+'</b>')+'</label></div></section>';
+        }
+        right = '<section class="panel"><div class="bar"><h3>'+t(isIssued()?'issued':'preview')+'</h3>'+
+            (isIssued()? (snap?download('/zip',t('all')):''):'<span class="tag">'+t('draft')+'</span>')+
+            '</div><div class="stack" data-detail></div></section>';
+        view.innerHTML = '<div class="head"><div><h2 id="pv-title">'+t('title')+'</h2><p>'+
+            (event?escape([event.name,event.club,date(event.date)].filter(Boolean).join(' · ')):'')+'</p></div><div class="row">'+
+            (mode==='review'?button('edit',t('back')):'')+'<button type="button" class="close" data-action="close" aria-label="'+t('close')+'">×</button></div></div>'+
+            (error || stale?'<div class="single">'+warning(error || 'STALE')+'</div>':'')+
+            (mode==='blocked'?'<div class="single">'+button('retry',t('retry'))+'</div>':
+            '<div class="grid"><div class="stack">'+left+'</div>'+right+'</div><div class="summary" data-total></div>');
+        update();
+    }
+    function update(waiting=false) {
+        if (mode === 'blocked') return;
+        const count = lines().length;
+        const total = isIssued() ? lines().reduce((n,l)=>n+Math.round(l.amount*100),0)/100 : data()?.total || 0;
+        for (const block of view.querySelectorAll('[data-place]')) {
+            block.innerHTML = waiting ? '<small>'+t('busy')+'</small>' : choices(Number(block.dataset.place));
+        }
+        view.querySelector('[data-detail]').innerHTML = detail(waiting);
+        const label = isEditing()?'review':(hasHistory()?'approveReplace':'confirm');
+        view.querySelector('[data-total]').innerHTML = '<div class="totals"><div><small>'+t('total')+'</small><strong>'+
+            (waiting?'…':money(total))+'</strong></div><div><small>'+t('count')+'</small><strong>'+count+
+            '</strong></div></div><div class="hint">'+t(isEditing()?'noCash':isIssued()?'unavailable':'note')+
+            '</div>'+(isIssued()?button('retry',t('retry')):button('advance',t(label)+arrow,'primary'));
+        const advance = view.querySelector('[data-action="advance"]');
+        if (advance) advance.disabled = !count || waiting || busy;
+    }
+    view.addEventListener('input', e=>{
+        const el=e.target;
+        if (el.hasAttribute('data-message')) {
+            const msg = greeting(lines()[pick()],data());
+            messages.set(msg.key,{...msg,text:el.value});
+        }
+        if (el.dataset.field && el.tagName === 'INPUT') {
+            const [key,field] = el.dataset.field.split('.');
+            draft[key][field] = el.value;
+            refresh(320);
+        }
+    });
+    view.addEventListener('change',e=>{
+        const el=e.target;
+        if (el.matches('select[data-field]')) {
+            const [key,field] = el.dataset.field.split('.');
+            draft[key][field] = el.value;
+            draw();
+        } else if (el.hasAttribute('data-lang')) {
+            draft.languages[context.podium.winners.findIndex(w=>w.slot===selected)] = el.value;
+        } else if (el.hasAttribute('data-expires')) draft.expires=el.value;
+        else return;
+        refresh();
+    });
+    async function submit(path, body) {
+        busy=true;
+        view.inert=true;
+        notice('busy');
+        const run = ++epoch;
+        try {
+            const saved = await api(path,body);
+            if (run !== epoch) return;
+            register=saved;
+            mode='issued';
+            action=undefined;
+            syncSelection();
+            draw();
+            notice();
+            root.scrollTop=0;
+        } finally {
+            busy=false;
+            view.inert=false;
+        }
+    }
+    view.addEventListener('click',async e=>{
+        const btn=e.target.closest('button');
+        if (!btn || busy) return;
+        const key=btn.dataset.action;
+        notice();
+        try {
+            if (btn.dataset.pick) {
+                selected=btn.dataset.pick;
+                action=undefined;
+                update();
+                if (matchMedia('(max-width:820px)').matches) view.querySelector('[data-detail]').scrollIntoView({block:'start'});
+                return;
+            }
+            switch(key) {
+                case 'close': close(); break;
+                case 'retry': await open(); break;
+                case 'replace': startEdit(); break;
+                case 'edit': mode='edit'; draw(); root.scrollTop=0; break;
+                case 'advance':
+                    if (!review?.preview.lines.length) return;
+                    if (isEditing()) {
+                        mode='review'; draw(); root.scrollTop=0; break;
+                    }
+                    request ||= crypto.randomUUID();
+                    await submit('/issue',{draft:payload(),version:review.version,request,replace:hasHistory()});
+                    break;
+                case 'VOID': case 'USED': case 'CORRECT': action=key; update(); view.querySelector('[data-reason]').focus(); break;
+                case 'cancel': action=undefined; update(); break;
+                case 'save': {
+                    const entry = active()[pick()];
+                    const reason = view.querySelector('[data-reason]');
+                    if (!reason.value.trim()) { reason.focus(); reason.reportValidity(); return; }
+                    await submit('/'+entry.document.code+'/history',{action,revision:entry.revision,
+                        date:view.querySelector('[data-used]')?.value || null,reason:reason.value.trim()});
+                    break;
+                }
+                case 'copy': {
+                    const area = view.querySelector('[data-message]');
+                    try { await navigator.clipboard.writeText(area.value); notice('copied'); }
+                    catch { area.focus(); area.select(); if (document.execCommand?.('copy')) notice('copied'); }
+                    break;
+                }
+            }
+        } catch(err) {
+            notice(err.message);
+            if (['STALE','ISSUED','UNFINISHED','AMBIGUOUS'].includes(err.message)) {
+                view.querySelector('[data-total]').innerHTML=warning(err.message)+button('retry',t('retry'));
+            }
+        }
+    });
+    root.addEventListener('cancel',e=>{if (busy) e.preventDefault();});
+    document.getElementById('pv-open').addEventListener('click', open);
+})();

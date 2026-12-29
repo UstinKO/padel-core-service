@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="panel(id)">
+    <button class="btn btn-outline" id="pv-open" type="button" aria-haspopup="dialog" aria-controls="pv"
+            th:text="#{prize.ui.title}"></button>
+    <dialog id="pv" aria-labelledby="pv-title" th:attr="data-url=@{/admin/tournaments/{id}/vouchers(id=${id})}">
+        <div hidden data-translations>
+            <span data-key="title" th:text="#{prize.ui.title}"></span>
+            <span data-key="first" th:text="#{prize.ui.first}"></span>
+            <span data-key="second" th:text="#{prize.ui.second}"></span>
+            <span data-key="VOUCHER" th:text="#{prize.ui.VOUCHER}"></span>
+            <span data-key="CASH" th:text="#{prize.ui.CASH}"></span>
+            <span data-key="NONE" th:text="#{prize.ui.NONE}"></span>
+            <span data-key="OTHER" th:text="#{prize.ui.OTHER}"></span>
+            <span data-key="TEAM" th:text="#{prize.ui.TEAM}"></span>
+            <span data-key="PERSON" th:text="#{prize.ui.PERSON}"></span>
+            <span data-key="extras" th:text="#{prize.ui.extras}"></span>
+            <span data-key="eg" th:text="#{prize.ui.eg}"></span>
+            <span data-key="total" th:text="#{prize.ui.total}"></span>
+            <span data-key="count" th:text="#{prize.ui.count}"></span>
+            <span data-key="date" th:text="#{prize.ui.date}"></span>
+            <span data-key="preview" th:text="#{prize.ui.preview}"></span>
+            <span data-key="review" th:text="#{prize.ui.review}"></span>
+            <span data-key="confirm" th:text="#{prize.ui.confirm}"></span>
+            <span data-key="back" th:text="#{prize.ui.back}"></span>
+            <span data-key="close" th:text="#{prize.ui.close}"></span>
+            <span data-key="terms" th:text="#{prize.ui.terms}"></span>
+            <span data-key="draft" th:text="#{prize.ui.draft}"></span>
+            <span data-key="save" th:text="#{prize.ui.save}"></span>
+            <span data-key="empty" th:text="#{prize.ui.empty}"></span>
+            <span data-key="noCash" th:text="#{prize.ui.noCash}"></span>
+            <span data-key="remainder" th:text="#{prize.ui.remainder}"></span>
+            <span data-key="note" th:text="#{prize.ui.note}"></span>
+            <span data-key="none" th:text="#{prize.ui.none}"></span>
+            <span data-key="each" th:text="#{prize.ui.each}"></span>
+            <span data-key="remind" th:text="#{prize.ui.remind}"></span>
+            <span data-key="plan" th:text="#{prize.ui.plan}"></span>
+            <span data-key="short" th:text="#{prize.ui.short}"></span>
+            <span data-key="recipient" th:text="#{prize.ui.recipient}"></span>
+            <span data-key="guest" th:text="#{prize.ui.guest}"></span>
+            <span data-key="language" th:text="#{prize.ui.language}"></span>
+            <span data-key="message" th:text="#{prize.ui.message}"></span>
+            <span data-key="issued" th:text="#{prize.ui.issued}"></span>
+            <span data-key="voided" th:text="#{prize.ui.voided}"></span>
+            <span data-key="history" th:text="#{prize.ui.history}"></span>
+            <span data-key="download" th:text="#{prize.ui.download}"></span>
+            <span data-key="all" th:text="#{prize.ui.all}"></span>
+            <span data-key="usage" th:text="#{prize.ui.usage}"></span>
+            <span data-key="unknown" th:text="#{prize.ui.unknown}"></span>
+            <span data-key="used" th:text="#{prize.ui.used}"></span>
+            <span data-key="VOID" th:text="#{prize.ui.VOID}"></span>
+            <span data-key="USED" th:text="#{prize.ui.USED}"></span>
+            <span data-key="CORRECT" th:text="#{prize.ui.CORRECT}"></span>
+            <span data-key="ISSUE" th:text="#{prize.ui.ISSUE}"></span>
+            <span data-key="reason" th:text="#{prize.ui.reason}"></span>
+            <span data-key="usedDate" th:text="#{prize.ui.usedDate}"></span>
+            <span data-key="replace" th:text="#{prize.ui.replace}"></span>
+            <span data-key="approveReplace" th:text="#{prize.ui.approveReplace}"></span>
+            <span data-key="manual" th:text="#{prize.ui.manual}"></span>
+            <span data-key="copy" th:text="#{prize.ui.copy}"></span>
+            <span data-key="copied" th:text="#{prize.ui.copied}"></span>
+            <span data-key="unavailable" th:text="#{prize.ui.unavailable}"></span>
+            <span data-key="template" th:text="#{prize.ui.template}"></span>
+            <span data-key="amount" th:text="#{prize.ui.amount}"></span>
+            <span data-key="expired" th:text="#{prize.ui.expired}"></span>
+            <span data-key="change" th:text="#{prize.ui.change}"></span>
+            <span data-key="busy" th:text="#{prize.ui.busy}"></span>
+            <span data-key="retry" th:text="#{prize.ui.retry}"></span>
+            <span data-key="AMBIGUOUS" th:text="#{prize.ui.AMBIGUOUS}"></span>
+            <span data-key="UNFINISHED" th:text="#{prize.ui.UNFINISHED}"></span>
+            <span data-key="INVALID" th:text="#{prize.ui.INVALID}"></span>
+            <span data-key="STALE" th:text="#{prize.ui.STALE}"></span>
+            <span data-key="ISSUED" th:text="#{prize.ui.ISSUED}"></span>
+            <span data-key="TEMPLATE_DENIED" th:text="#{prize.ui.TEMPLATE_DENIED}"></span>
+            <span data-key="failed" th:text="#{prize.ui.failed}"></span>
+            <span data-key="greetRu" th:text="#{prize.ui.greetRu}"></span>
+            <span data-key="greetEs" th:text="#{prize.ui.greetEs}"></span>
+            <span data-key="greetEn" th:text="#{prize.ui.greetEn}"></span>
+        </div>
+        <div data-content></div>
+        <div class="status" role="status" aria-live="polite"></div>
+    </dialog>
+</th:block>
+</body>
+</html>

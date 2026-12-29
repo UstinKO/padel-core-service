@@ -887,3 +887,5 @@ Callback `m:p` проходит прежние проверки сессии, и
 ## Персональные призы
 
 PrizeVoucherController в web проверяет AdminTournamentAccess. VoucherPodium в application использует ResultExportSource, Rankings и ConductVersions. Выдача в VoucherService использует блокировку ConductSnapshots, JdbcVoucherStore и VoucherPng. Миграция v1.115 в persistence. [Закрытые маршруты](../docs/endpoints/prize-vouchers.md).
+
+Интерфейс выдачи в admin/tournaments/details.html подключает fragments/prize-vouchers, static/js/prize-vouchers.js и static/css/prize-vouchers.css только для завершённых поддерживаемых турниров. Переводы prize.ui в messages_es, messages_ru и messages_en. Проверки PrizeVoucherTemplateTest и frontend/src/test/prize-vouchers.test.ts.

@@ -27,6 +27,10 @@
     <link rel="stylesheet" th:href="@{/css/admin_details_style_fix.css}">
     <link th:if="${tournament.estado.name() != 'BORRADOR' and tournament.estado.name() != 'CANCELADO'}" rel="stylesheet" th:href="@{/css/tournament-social-draft.css}">
     <script th:if="${tournament.estado.name() != 'BORRADOR' and tournament.estado.name() != 'CANCELADO'}" th:src="@{/js/tournament-social-draft.js}" defer></script>
+    <th:block th:if="${tournament.estado.name() == 'FINALIZADO' and (tournament.tipo.name() == 'KING_OF_COURT' or tournament.tipo.name() == 'AMERICANO' or tournament.tipo.name() == 'AMERICANO_TEAMS')}">
+        <link rel="stylesheet" th:href="@{/css/prize-vouchers.css}">
+        <script defer th:src="@{/js/prize-vouchers.js}"></script>
+    </th:block>
     <style>
         /* Дополнительные стили для новой верстки */
         .tournament-header-compact {
@@ -390,6 +394,9 @@
                        (tournament.tipo.name() == 'KING_OF_COURT' or tournament.tipo.name() == 'AMERICANO' or tournament.tipo.name() == 'AMERICANO_TEAMS')}"
                class="btn btn-outline" th:href="@{/admin/tournaments/{id}/finished-results(id=${tournament.id})}"
                th:text="#{finished.editor.title}">Corregir resultados</a>
+            <th:block th:if="${tournament.estado.name() == 'FINALIZADO' and (tournament.tipo.name() == 'KING_OF_COURT' or tournament.tipo.name() == 'AMERICANO' or tournament.tipo.name() == 'AMERICANO_TEAMS')}">
+                <th:block th:replace="~{fragments/prize-vouchers :: panel(${tournament.id})}"></th:block>
+            </th:block>
             <button th:if="${isSuperAdmin}" type="button" class="btn btn-outline" data-results-export-open
                     th:attr="data-export-url=@{/admin/tournaments/{id}/results-export(id=${tournament.id})}"
                     th:text="#{results.export.title}">Exportar resultados</button>
