@@ -9,10 +9,11 @@
     <details th:if="${eloFormatWeighted == true}" class="elo-rating-explanation">
         <summary th:text="#{elo.explanation.heading}">Как работает рейтинг</summary>
         <p th:text="#{elo.explanation.body}"></p>
-        <p><span th:text="#{elo.explanation.category}"></span>
-            <span th:text="#{elo.preview.confirmationMinimum}"></span></p>
+        <th:block th:replace="~{fragments/elo-preview :: categoryStatuses}"></th:block>
+        <p th:text="#{elo.preview.confirmationMinimum}"></p>
         <p><span th:text="#{elo.preview.strongerProgressOneEvent}"></span>
             <span th:text="#{elo.explanation.oneEventScope}"></span></p>
+        <p th:text="#{elo.preview.confirmationFiveMatchFinal}"></p>
     </details>
     <div th:if="${@environment.getProperty('app.rating.pilot.feedback-enabled', T(java.lang.Boolean), false) and eloFeedbackAllowed != false}"
          th:insert="~{fragments/elo-feedback :: invite('RANKING')}"></div>
@@ -201,16 +202,33 @@
 
 <th:block th:fragment="confirmationAdvice(stats, eligibleFromOneEvent)" th:object="${stats}">
     <p th:if="*{moreTournaments > 0}" th:text="#{elo.preview.confirmationMoreTournaments(*{moreTournaments})}"></p>
-    <th:block th:if="*{moreMatches > 0}">
-        <p th:if="*{moreWins == moreMatches}" th:text="#{elo.preview.confirmationWinAll(*{moreMatches})}"></p>
-        <p th:unless="*{moreWins == moreMatches}" th:text="#{elo.preview.confirmationFewestMatches(*{moreMatches}, *{moreWins})}"></p>
-        <p th:text="#{elo.preview.confirmationMoreMatches(*{moreMatches + 4}, *{moreWins + 2})}"></p>
-    </th:block>
+    <p th:if="*{moreTournaments == 0 and matches >= 6 and moreMatches > 0}"
+       th:text="#{elo.preview.confirmationWinRateRemaining}"></p>
     <details class="elo-preview-rules">
         <summary th:text="#{elo.preview.confirmationRules}"></summary>
         <p th:text="#{elo.preview.confirmationMinimum}"></p>
-        <p th:if="${eligibleFromOneEvent}" th:text="#{elo.preview.strongerProgressOneEvent}"></p>
+        <th:block th:if="*{moreMatches > 0}">
+            <p>
+                <span th:if="*{moreWins == moreMatches}" th:text="#{elo.preview.confirmationWinAll(*{moreMatches})}"></span>
+                <span th:unless="*{moreWins == moreMatches}"
+                      th:text="#{elo.preview.confirmationFewestMatches(*{moreMatches}, *{moreWins})}"></span>
+                <span th:text="#{elo.preview.confirmationProjectedRecord(*{wins + moreWins}, *{matches + moreMatches})}"></span>
+            </p>
+            <p th:text="#{elo.preview.confirmationMoreMatches(*{moreMatches + 4}, *{moreWins + 2})}"></p>
+        </th:block>
+        <th:block th:if="${eligibleFromOneEvent}">
+            <p th:text="#{elo.preview.strongerProgressOneEvent}"></p>
+            <p th:text="#{elo.preview.confirmationFiveMatchFinal}"></p>
+        </th:block>
+        <th:block th:replace="~{fragments/elo-preview :: categoryStatuses}"></th:block>
     </details>
+</th:block>
+
+<th:block th:fragment="categoryStatuses">
+    <p><strong th:text="#{elo.preview.provisional}"></strong>
+        <span th:text="#{elo.explanation.provisionalCategory}"></span></p>
+    <p><strong th:text="#{elo.preview.confirmed}"></strong>
+        <span th:text="#{elo.explanation.confirmedCategory}"></span></p>
 </th:block>
 
 <div th:fragment="medalTotal(count, label, stat, tone, place)" class="elo-preview-total elo-preview-medal-total">
