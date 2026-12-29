@@ -35,6 +35,14 @@ const b = {
   payments: [{ amount: 20, currency: 'USD', status: 'PAID', method: 'BANK_TRANSFER' }],
 };
 let calls: { path: string; body: Record<string, unknown> | undefined }[];
+const registered = {
+  ...a,
+  name: 'Tom',
+  registrationId: 3,
+  playerId: 103,
+  status: 'CONFIRMED',
+};
+const partner = { ...registered, name: 'Luis', registrationId: 4, playerId: 104 };
 let failWrite: boolean;
 let blockWrite: boolean;
 let failPreview: boolean;
@@ -53,7 +61,7 @@ beforeEach(async () => {
   failPreview = false;
   document.body.innerHTML =
     fragment.replace(/<script[\s\S]*?<\/script>/g, '') +
-    '<form id="paymentForm"><input name="amount"><button type="submit">Save</button></form>';
+    '<form id="paymentForm"><table><tbody><tr data-registration-id="3"><td><div class="player-info-line"></div></td></tr></tbody></table><input name="amount"><button type="submit">Save</button></form>';
   document.getElementById('solo-roster')!.dataset.eventId = '99';
   Object.assign(window, { soloRosterMessages: new Proxy({}, { get: (_, key) => String(key) }) });
   Object.assign(window, {
@@ -79,6 +87,30 @@ beforeEach(async () => {
         : undefined;
       calls.push({ path, body });
       if (path.endsWith('/preview') && failPreview) throw new Error('Please check the phone');
+      if (path.endsWith('/preview') && [3, 4].includes(Number(body?.registrationId))) {
+        const people = body?.registrationId === 3 ? [registered, partner] : [partner, registered];
+        return response({
+          state: 'current-version',
+          participants: body?.action === 'REPLACE' ? [...people, b] : people,
+          resultingStatus: 'CONFIRMED',
+          impact: {
+            position: 1,
+            usesSingle: body?.action === 'REPLACE',
+            releasesPlace: body?.action === 'CANCEL_PAIR',
+            settlement:
+              body?.action === 'CANCEL_PAIR'
+                ? {
+                    freeUntil: '2026-12-29T10:00:00-03:00',
+                    currency: 'ARS',
+                    obligation: 1000,
+                    alreadyPaid: 1100,
+                    remainingDue: 0,
+                    refundable: 100,
+                  }
+                : null,
+          },
+        });
+      }
       if (path.endsWith('/preview'))
         return response({
           state: 'checked',
@@ -93,7 +125,24 @@ beforeEach(async () => {
       }
       if (path.includes('/search?'))
         return response([{ ...b, single: true, name: 'Bea <img onerror=alert(1)>' }]);
-      return response({ singles: [a, b], cancelled: [], history: [] });
+      return response({
+        singles: [a, b],
+        cancelled: [],
+        history: [],
+        pairs: [{ firstId: 3, secondId: 4, firstName: 'Tom', secondName: 'Luis', started: false }],
+        departures: [
+          {
+            playerId: 105,
+            name: 'Eva <img>',
+            at: '2026-12-29T18:35:00',
+            partner: 'Luis',
+            reason: 'NO_SHOW',
+            actor: 'OWNER',
+            actorId: 6,
+            payments: b.payments,
+          },
+        ],
+      });
     }),
   );
   new Function(code)();
@@ -254,4 +303,95 @@ test.each([
   } finally {
     Object.assign(b, { playingSide: original });
   }
+});
+
+function startChange(action: string) {
+  fireEvent.click(document.querySelector('.pair-roster-link')!);
+  fireEvent.change(document.getElementById('solo-action')!, { target: { value: action } });
+}
+async function checkChange() {
+  fireEvent.submit(document.getElementById('solo-form')!);
+  await waitFor(() =>
+    expect(document.getElementById('solo-preview')).not.toHaveAttribute('hidden'),
+  );
+}
+
+test('the person selected for a split keeps the place and the second stays active', async () => {
+  startChange('SPLIT');
+  fireEvent.submit(document.getElementById('solo-form')!);
+  await waitFor(() => expect(document.getElementById('solo-error')).toHaveTextContent('choose'));
+  expect(calls.filter((call) => call.body)).toHaveLength(0);
+  fireEvent.change(document.getElementById('solo-member')!, { target: { value: 'second' } });
+  await checkChange();
+  expect(calls.at(-1)?.body).toMatchObject({
+    action: 'SPLIT',
+    registrationId: 4,
+    partnerRegistrationId: 3,
+  });
+  expect(document.getElementById('solo-result')).toHaveTextContent('Luis · main #1');
+  expect(document.getElementById('solo-result')).toHaveTextContent('Tom · reserve');
+  expect(document.getElementById('solo-impact')).toHaveTextContent('splitNote');
+});
+
+test('a replacement uses a single profile without overwriting the two original registration IDs', async () => {
+  startChange('REPLACE');
+  fireEvent.change(document.getElementById('solo-member')!, { target: { value: 'first' } });
+  fireEvent.change(document.getElementById('solo-mode')!, { target: { value: 'single' } });
+  fireEvent.change(document.getElementById('solo-single')!, { target: { value: '2' } });
+  await checkChange();
+  expect(calls.at(-1)?.body).toMatchObject({
+    action: 'REPLACE',
+    registrationId: 3,
+    partnerRegistrationId: 4,
+    player: { id: 102 },
+  });
+  expect(document.getElementById('solo-result')).toHaveTextContent('Luis / Bea');
+  expect(document.getElementById('solo-impact')).toHaveTextContent('reuse');
+  expect(document.getElementById('solo-preview-people')).toHaveTextContent('20 · USD');
+});
+
+test('withdrawal by request keeps the partner and is distinct from cancelling the pair', async () => {
+  startChange('WITHDRAW');
+  fireEvent.change(document.getElementById('solo-member')!, { target: { value: 'second' } });
+  await checkChange();
+  expect(calls.at(-1)?.body).toMatchObject({
+    action: 'REPORTED_EXIT',
+    registrationId: 4,
+    partnerRegistrationId: 3,
+  });
+  expect(document.getElementById('solo-result')).toHaveTextContent('Tom · main #1');
+  expect(document.getElementById('solo-impact')).not.toHaveTextContent('release');
+});
+
+test('the financial preview is visible before sending the versioned full cancellation', async () => {
+  startChange('CANCEL_PAIR');
+  fireEvent.change(document.getElementById('solo-reason')!, { target: { value: 'owner' } });
+  await checkChange();
+  expect(document.getElementById('solo-impact')).toHaveTextContent('refund · 100 · ARS');
+  expect(document.getElementById('solo-impact')).toHaveTextContent('release');
+  expect(calls.filter((call) => call.body)).toHaveLength(1);
+  blockWrite = true;
+  fireEvent.click(document.getElementById('solo-confirm')!);
+  fireEvent.click(document.getElementById('solo-confirm')!);
+  expect(calls.at(-1)?.body).toMatchObject({
+    action: 'CANCEL_PAIR',
+    expectedState: 'current-version',
+  });
+  expect(calls.filter((call) => call.body)).toHaveLength(2);
+});
+
+test('recorded no-show uses a separate history block and renders profile names as text', () => {
+  expect(document.getElementById('solo-departures')).not.toHaveAttribute('open');
+  expect(document.getElementById('solo-records')).toHaveTextContent('NO_SHOW');
+  expect(document.getElementById('solo-records')).toHaveTextContent('20 · USD');
+  expect(document.querySelector('#solo-records img')).toBeNull();
+  expect(document.querySelector('#solo-records a')).toHaveAttribute('href', '/admin/players/105');
+});
+
+test('club time stays local in the history even when the browser is in a different zone', () => {
+  const label = new Date('2026-12-29T18:35:00Z').toLocaleString(
+    document.documentElement.lang || 'es',
+    { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' },
+  );
+  expect(document.getElementById('solo-records')).toHaveTextContent(label);
 });

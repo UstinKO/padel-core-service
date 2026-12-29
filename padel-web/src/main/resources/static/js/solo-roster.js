@@ -1,4 +1,4 @@
-/* Управление одиночными заявками на обычной странице оплат. */
+/* Управление составом на обычной странице оплат. */
 (function () {
     'use strict';
     const host = document.getElementById('solo-roster');
@@ -86,22 +86,154 @@
         });
         if (response.redirected || !response.headers.get('content-type')?.includes('json')) throw new Error(m.session);
         const result = await response.json();
-        if (!response.ok) throw new Error(result.detail || m.error);
+        if (!response.ok) throw Object.assign(new Error(result.detail || m.error), {code:result.code});
         return result;
+    }
+    let pair;
+    const labels = {REPORTED_EXIT: 'WITHDRAW', REPORTED_PAIR: 'CANCEL_PAIR'};
+    const actionLabel = name => m['action_' + (labels[name] || name)];
+    function dateLabel(value) {
+        // LocalDateTime уже содержит местное время турнира. OffsetDateTime переводим в часовой пояс клуба.
+        const local = !/(Z|[+-]\d{2}:\d{2})$/i.test(value);
+        return new Date(local ? value + 'Z' : value).toLocaleString(document.documentElement.lang || 'es', {
+            dateStyle: 'short', timeStyle: 'short', timeZone: local ? 'UTC' : 'America/Argentina/Buenos_Aires'
+        });
+    }
+    function attachPairs() {
+        const extra = get('extra');
+        extra.replaceChildren();
+        for (const item of board.pairs || []) {
+            const first = paymentForm?.querySelector('tr[data-registration-id="' + Number(item.firstId) + '"] .player-info-line');
+            const second = paymentForm?.querySelector('tr[data-registration-id="' + Number(item.secondId) + '"] .player-info-line');
+            const names = item.firstName + ' / ' + item.secondName;
+            const control = button(first || second ? m.manage : m.manage + ' · ' + names,
+                event => open('REPLACE', null, 'search', event.currentTarget, item), 'pair-roster-link');
+            control.setAttribute('aria-label', m.manage + ' · ' + names);
+            control.setAttribute('aria-haspopup', 'dialog');
+            control.setAttribute('aria-controls', dialog.id);
+            const line = first && second && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_PRECEDING
+                ? second : first || second;
+            if (line) line.after(control);
+            else extra.append(control);
+        }
+        const departures = board.departures || [];
+        get('departures').hidden = !departures.length;
+        say('total', '(' + departures.length + ')');
+        get('records').replaceChildren(...departures.map(entry => {
+            const card = node('article', undefined, 'solo-person');
+            const profile = node('a', entry.name);
+            profile.href = '/admin/players/' + Number(entry.playerId);
+            card.append(profile);
+            if (entry.partner) card.append(node('p', entry.name + ' / ' + entry.partner));
+            let reason = m[entry.reason];
+            if (entry.actor === 'OWNER' && ['PARTICIPANT_WITHDRAWAL', 'PAIR_WITHDRAWAL'].includes(entry.reason)) {
+                reason = m.reported;
+            }
+            card.append(node('span', reason || m.cancelled, 'solo-tag'));
+            card.append(node('p', [entry.at && dateLabel(entry.at), m[entry.actor],
+                entry.actorId && '#' + entry.actorId].filter(Boolean).join(' · ')));
+            if (!entry.payments.length) card.append(node('p', m.unpaid));
+            entry.payments.forEach(payment => card.append(node('p', money(payment))));
+            return card;
+        }));
+    }
+    function chooseAction() {
+        action = get('action').value;
+        resetPreview();
+        get('member-field').hidden = action === 'CANCEL_PAIR';
+        get('reason-field').hidden = !['WITHDRAW','CANCEL_PAIR'].includes(action);
+        get('picker').hidden = action !== 'REPLACE';
+        say('member-label', action === 'SPLIT' ? m.keep : m.leave);
+        get('member').value = '';
+        get('reason').value = 'reported';
+    }
+    function preparePair() {
+        get('pair').hidden = !pair;
+        if (!pair) return;
+        get('member').replaceChildren(...['', pair.firstName, pair.secondName].map((name, i) => {
+            const option = node('option', name || m.choose);
+            option.value = ['', 'first', 'second'][i];
+            return option;
+        }));
+        for (const option of get('action').options) option.disabled = pair.started && option.value !== 'REPLACE';
+        get('action').value = 'REPLACE';
+        get('started').hidden = !pair.started;
+        chooseAction();
+        say('source', pair.firstName + ' / ' + pair.secondName);
+        say('dialog-title', m.manage);
+    }
+    function pairCommand() {
+        const member = get('member').value;
+        if (!member && action !== 'CANCEL_PAIR') throw new Error(m.choose);
+        const reported = get('reason').value === 'reported';
+        const reason = {WITHDRAW:'REPORTED_EXIT', CANCEL_PAIR:'REPORTED_PAIR'};
+        const player = action !== 'REPLACE' ? null : mode.value === 'single'
+            ? {id: board.singles.find(row => String(row.registrationId) === get('single').value)?.playerId} : input();
+        if (player && mode.value === 'single' && !player.id) throw new Error(m.choose);
+        return {requestId:crypto.randomUUID(), action:reported && reason[action] || action,
+            registrationId:member === 'second' ? pair.secondId : pair.firstId,
+            partnerRegistrationId:member === 'second' ? pair.firstId : pair.secondId,
+            player, overrideLevel:false};
+    }
+    function renderImpact() {
+        const info = preview.impact;
+        const panel = get('impact');
+        panel.replaceChildren();
+        panel.hidden = !info;
+        if (!info) return;
+        const line = text => panel.append(node('p', text));
+        const [first, other, next] = preview.participants;
+        const before = status(first.status) + (info.position ? ' #' + info.position : '');
+        line((pair ? actionLabel(action) : m.remove) + ' · ' + before);
+        if (first.status === 'WAITLIST' && info.queuedAt) line(m.queue + ' ' + dateLabel(info.queuedAt));
+        if (pair) {
+            const outcome = {
+                REPLACE: other.name + ' / ' + next?.name + ' · ' + before,
+                WITHDRAW: other.name + ' · ' + before + ' · ' + m.needsPartner,
+                CANCEL_PAIR: first.name + ' / ' + other.name + ' · ' + m.cancelled,
+                SPLIT: first.name + ' · ' + before + ' · ' + m.needsPartner + ' / ' + other.name + ' · ' + m.reserve + ' · ' + m.needsPartner
+            };
+            say('result',outcome[action]);
+            if (action === 'WITHDRAW' || action === 'REPLACE') line(first.name + ' · ' + m.cancelled);
+            if (['WITHDRAW','CANCEL_PAIR'].includes(action)) line(get('reason').value === 'reported' ? m.reported : m.initiated);
+            line(({REPLACE:m.replaceNote,WITHDRAW:m.leaveNote,CANCEL_PAIR:m.cancelNote,SPLIT:m.splitNote})[action]);
+        }
+        if (info.usesSingle) line(m.reuse);
+        if (info.releasesPlace) line(m.release);
+        const quote = info.settlement;
+        if (quote?.legacy) line(m.prior);
+        else if (quote) {
+            line(m.freeUntil + ' ' + dateLabel(quote.freeUntil));
+            for (const [label, amount] of [[m.obligation,quote.obligation],[m.paid,quote.alreadyPaid],
+                    [m.due,quote.remainingDue],[m.refund,quote.refundable]]) {
+                line([label, Number(amount).toLocaleString(document.documentElement.lang || 'es', {maximumFractionDigits:2}), quote.currency].join(' · '));
+            }
+        }
+        line(m.reviewMoney);
+        if (action === 'REPLACE' && !info.afterStart && first.status === 'CONFIRMED') line(m.request);
+        say('preview-note',m.notify);
+        say('confirm',m.confirm + ' · ' + (pair ? actionLabel(action) : m.remove));
+    }
+    function showFailure(error) {
+        say('error',error.message);
+        get('conduct').hidden = !['solo.error.stage','solo.error.matches','pair.roster.team'].includes(error.code);
+        get('refresh').hidden = !['solo.error.stale','solo.error.request','pair.roster.started'].includes(error.code);
+        get('error').scrollIntoView?.({block:'nearest'});
     }
     async function load() {
         try {
             board = await api('');
+            attachPairs();
             say('count', '(' + board.singles.length + ')');
             get('count').hidden = false;
             get('list').replaceChildren(...board.singles.map(row => person(row, true)));
             if (!board.singles.length) get('list').append(node('p', m.empty));
-            get('cancelled').replaceChildren(...board.cancelled.map(row => person(row, false)));
+            get('cancelled').replaceChildren(...(board.departures ? [] : board.cancelled).map(row => person(row, false)));
             get('history').replaceChildren(...board.history.map(entry => {
                 let people = [];
                 try { people = JSON.parse(entry.before); } catch { /* Старый журнал может не содержать состава. */ }
-                return node('li', [new Date(entry.at).toLocaleString(document.documentElement.lang),
-                    m['action_' + entry.action], m.actor + ' #' + entry.actorId,
+                return node('li', [dateLabel(entry.at),
+                    actionLabel(entry.action), m.actor + ' #' + entry.actorId,
                     people.map(row => row.name).join(' / ')].filter(Boolean).join(' · '));
             }));
             say('notice','');
@@ -111,11 +243,15 @@
         busy = value;
         dialog.querySelectorAll('button,input,select').forEach(element => { element.disabled = value; });
         get('override').disabled = value || submitted;
+        if (!value && pair) {
+            for (const option of get('action').options) option.disabled = pair.started && option.value !== 'REPLACE';
+        }
         dialog.setAttribute('aria-busy', String(value));
     }
     function resetPreview() {
         if (busy) return;
         preview = null; command = null; submitted = false;
+        get('refresh').hidden = true; get('conduct').hidden = true;
         get('preview').hidden = true; get('form').hidden = false;
         say('error','');
     }
@@ -129,12 +265,12 @@
         get('search-results').replaceChildren();say('selected','');
         say('single-selected','');
     }
-    function open(nextAction, row, nextMode, opener) {
+    function open(nextAction, row, nextMode, opener, currentPair) {
         if (dirty) {
-            say('notice',m.unsaved);
+            host.open = true; say('notice',m.unsaved);
             paymentForm.querySelector('button[type=submit]')?.focus();return;
         }
-        action = nextAction;source = row;trigger = opener;
+        pair = currentPair; action = nextAction;source = row;trigger = opener;
         get('form').reset();resetPreview();mode.value = nextMode;updateMode();
         get('single').replaceChildren(node('option', m.choose));get('single').firstChild.value = '';
         board.singles.filter(candidate => candidate.registrationId !== row?.registrationId).forEach(candidate => {
@@ -144,7 +280,9 @@
         say('dialog-title', action === 'ADD' ? m.add : action === 'REMOVE' ? m.remove : m.partner);
         say('source', row ? playerLabel(row) : '');
         get('picker').hidden = action === 'REMOVE';get('remove-note').hidden = action !== 'REMOVE';
+        preparePair();
         dialog.showModal();
+        if (pair) { get('action').focus(); return; }
         (action === 'REMOVE' ? get('review') : get(nextMode === 'single' ? 'single' : 'search')).focus();
     }
     function close() { if (!busy) { dialog.close();trigger?.focus(); } }
@@ -161,7 +299,7 @@
         try {
             const partnerId = action === 'PAIR' && mode.value === 'single' ? Number(get('single').value) : null;
             if (action === 'PAIR' && mode.value === 'single' && !partnerId) throw new Error(m.choose);
-            command = {requestId:crypto.randomUUID(),action,registrationId:source?.registrationId || null,
+            command = pair ? pairCommand() : {requestId:crypto.randomUUID(),action,registrationId:source?.registrationId || null,
                 partnerRegistrationId:partnerId,player:input(),kind:action === 'ADD' ? get('kind').value : null,overrideLevel:false};
             preview = await api('/preview', command);command.expectedState = preview.state;
             get('preview-people').replaceChildren(...preview.participants.map(row => person(row,false)));
@@ -171,10 +309,12 @@
             get('level-warning').hidden = !preview.levelOverrideRequired;get('override').checked = false;
             get('confirm').textContent = preview.existingRegistrationId ? m.openExisting : m.confirm;
             if (preview.existingPair) get('preview-people').append(node('p',m.existing + ' ' + preview.existingPair));
+            renderImpact();
             get('form').hidden = true;get('preview').hidden = false;
-        } catch (error) { say('error',error.message); }
+            dialog.scrollTop = 0;
+        } catch (error) { showFailure(error); }
         finally { busyState(false); }
-        if (preview) get('confirm').focus();
+        if (preview) get('confirm').focus({preventScroll:true});
     }
     async function confirm() {
         if (busy || !preview) return;
@@ -186,9 +326,11 @@
         try {
             await api('', command);
             dialog.close();say('notice',m.saved);window.location.reload();
-        } catch (error) { say('error',error.message); }
+        } catch (error) { showFailure(error); }
         finally { busyState(false); }
     }
+    get('action').addEventListener('change',chooseAction);
+    get('refresh').addEventListener('click',() => window.location.reload());
     mode.addEventListener('change',updateMode);
     get('single').addEventListener('change', () => {
         const candidate = board.singles.find(row => String(row.registrationId) === get('single').value);

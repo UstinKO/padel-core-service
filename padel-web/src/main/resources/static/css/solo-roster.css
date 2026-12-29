@@ -24,3 +24,13 @@
 .solo-count{padding:.15rem .4rem;border-radius:5px;font-size:.85rem;background:#fff3cd;color:#92400e}
 .solo-summary-action{margin-left:auto;color:#d8582c;font-size:.85rem;font-weight:600}.solo-roster[open]>.solo-summary .solo-expand,.solo-roster:not([open])>.solo-summary .solo-collapse{display:none}
 .solo-content{padding-top:.6rem;border-top:1px solid #e2e8f0;margin-top:.5rem}
+.pair-roster-link{display:block;margin-top:.3rem;padding:.35rem .65rem;min-height:36px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#334155;font:inherit;font-size:.84rem;font-weight:600;cursor:pointer}
+.pair-roster-link:hover,.pair-roster-link:focus-visible{border-color:#c2410c;color:#9a3412}
+.pair-impact{background:#f1f5f9;border-left:3px solid #64748b;padding:.8rem 1rem;overflow-wrap:anywhere}
+.pair-impact p{margin:.35rem 0;line-height:1.45}.pair-impact p:first-child{font-weight:600}
+#solo-departures[hidden],#solo-extra:empty{display:none}
+#solo-records a{font-weight:600;color:#1d4e89}
+#solo-source,#solo-error,#solo-result{overflow-wrap:anywhere}
+#solo-conduct{display:inline-block;margin-bottom:.75rem}
+#solo-pair select{max-width:100%}
+@media(max-width:600px){.pair-roster-link{min-height:44px}.solo-dialog .solo-header h2{flex:1;min-width:0}}
