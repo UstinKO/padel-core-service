@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.springframework.transaction.annotation.Isolation;
@@ -46,12 +47,13 @@ public class EloPilotResults implements RatingHistoryExport {
         this.initial = initial;
         this.historicalInput = historicalInput.clone();
         this.initialSnapshot = initialSnapshot.clone();
-        var originalReplay = new PreviewEloReplay(initial.startStep(), initial.formatWeighted());
-        var baseline = originalReplay.replay(initial.snapshot().asOf(), source.history().names(), source.history().events());
-        boolean matches = baseline.equals(initial.snapshot()) || PreviewEloReplay
-                .forLegacySnapshot(initial.startStep(), initial.formatWeighted())
-                .replay(initial.snapshot().asOf(), source.history().names(), source.history().events())
-                .equals(initial.snapshot());
+        var history = source.history();
+        var snapshot = initial.snapshot();
+        boolean matches = Stream.of(
+                new PreviewEloReplay(initial.startStep(), initial.formatWeighted()),
+                PreviewEloReplay.forPreviousFinalistMinimum(initial.startStep(), initial.formatWeighted()),
+                PreviewEloReplay.forLegacySnapshot(initial.startStep(), initial.formatWeighted()))
+                .anyMatch(version -> version.replay(snapshot.asOf(), history.names(), history.events()).equals(snapshot));
         if (!matches || !source.history().aliases().equals(initial.aliases())
                 || source.liveAfter().isAfter(initial.snapshot().asOf())) {
             throw new IllegalArgumentException("История не воспроизводит проверенный срез пилота Elo");

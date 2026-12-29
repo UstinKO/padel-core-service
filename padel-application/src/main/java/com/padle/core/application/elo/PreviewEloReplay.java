@@ -20,9 +20,13 @@ public final class PreviewEloReplay {
     private static final double K = 24;
     private static final double TIE_EPSILON = 1e-9;
     private static final int NO_CATEGORY = 99;
+    private static final int ONE_EVENT_MINIMUM_MATCHES = 5;
+    private static final int PREVIOUS_FINALIST_MINIMUM_MATCHES = 6;
+    private static final int STRONGEST_LEVEL = 3;
     private final int startStep;
     private final boolean formatWeighted;
     private final int strongestLevel;
+    private final int finalistMinimumMatches;
 
     public PreviewEloReplay() {
         this(0);
@@ -33,18 +37,23 @@ public final class PreviewEloReplay {
     }
 
     public PreviewEloReplay(int startStep, boolean formatWeighted) {
-        this(startStep, formatWeighted, 3);
+        this(startStep, formatWeighted, STRONGEST_LEVEL, ONE_EVENT_MINIMUM_MATCHES);
     }
 
-    private PreviewEloReplay(int startStep, boolean formatWeighted, int strongestLevel) {
+    private PreviewEloReplay(int startStep, boolean formatWeighted, int strongestLevel, int finalistMinimumMatches) {
         this.startStep = startStep;
         this.formatWeighted = formatWeighted;
         this.strongestLevel = strongestLevel;
+        this.finalistMinimumMatches = finalistMinimumMatches;
+    }
+
+    static PreviewEloReplay forPreviousFinalistMinimum(int startStep, boolean formatWeighted) {
+        return new PreviewEloReplay(startStep, formatWeighted, STRONGEST_LEVEL, PREVIOUS_FINALIST_MINIMUM_MATCHES);
     }
 
     /** Только для точного воспроизведения сохранённых срезов прежней шкалы. */
     public static PreviewEloReplay forLegacySnapshot(int startStep, boolean formatWeighted) {
-        return new PreviewEloReplay(startStep, formatWeighted, 5);
+        return new PreviewEloReplay(startStep, formatWeighted, 5, PREVIOUS_FINALIST_MINIMUM_MATCHES);
     }
 
     private int level(Event event) {
@@ -282,7 +291,8 @@ public final class PreviewEloReplay {
         total.matches += evidence.matches;
         total.wins += evidence.wins;
         if (player.eligibleFromOneEvent(level) && evidence.wins * 2 >= evidence.matches
-                && ((champion && evidence.matches >= 5) || (finalist && evidence.matches >= 6))) {
+                && ((champion && evidence.matches >= ONE_EVENT_MINIMUM_MATCHES)
+                    || (finalist && evidence.matches >= finalistMinimumMatches))) {
             player.confirmed = Math.min(player.confirmed, level);
         }
     }

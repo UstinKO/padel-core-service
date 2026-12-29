@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,6 +125,43 @@ class PilotEloRefreshTest {
         org.mockito.Mockito.verify(storage).importedEvents();
         org.mockito.Mockito.verifyNoMoreInteractions(storage);
         verifyNoInteractions(king, americano, playoff);
+    }
+
+    @Test
+    void acceptsFrozenSixMatchFinalistSnapshotAndReplaysItWithTheFiveMatchRule() throws Exception {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var day = LocalDate.of(2026, 11, 12);
+        var names = Map.of(1L, "A", 2L, "B", 3L, "C", 4L, "D");
+        var games = IntStream.rangeClosed(1, 5).mapToObj(batch -> new PreviewEloReplay.Game(
+                "pair:" + batch, batch, List.of(1L, 2L, 3L, 4L),
+                batch <= 3 ? 6 : 4, batch <= 3 ? 4 : 6, batch == 5)).toList();
+        var event = new PreviewEloReplay.Event("S-1", day, "C3", games,
+                Set.of(), Set.of(), "Pairs", "pair", null);
+        var history = new PreviewEloReplay.History(names, List.of(event));
+        var source = new EloRefreshSource(history, day, Set.of(), Set.of());
+        var latest = new PreviewEloReplay(40, true).replay(day, names, history.events());
+        var frozenRows = latest.rows().stream().map(row -> row.id() > 2 ? row : new EloStandings.Row(
+                row.id(), row.name(), row.category(), false, row.elo(), row.categoryPlace(), row.categorySize(),
+                row.overallPlace(), new EloStandings.Progress(1, 5, 3, 1, 1, 0), row.strongerCategories(),
+                row.achievements(), row.tournamentHistory())).toList();
+        var frozen = new EloPilotSnapshot(new EloStandings.Snapshot(day, frozenRows), 40, Map.of(), true);
+        var historyPath = directory.resolve("finalist-history.json");
+        var snapshotPath = directory.resolve("finalist-snapshot.json");
+        Files.writeString(historyPath, mapper.writeValueAsString(source));
+        byte[] snapshotBytes = mapper.writeValueAsBytes(frozen);
+        Files.write(snapshotPath, snapshotBytes);
+        assertThat(latest.rows().stream().filter(row -> row.id() <= 2)).allMatch(EloStandings.Row::confirmed);
+        assertThat(frozenRows).noneMatch(EloStandings.Row::confirmed);
+
+        var refresh = new PilotEloRefresh(mapper, new EloPilotProperties(true, Set.of(1L), snapshotPath), historyPath,
+                mock(EloMatchHistory.class), mock(KingOfCourtService.class), mock(AmericanoService.class),
+                mock(TeamPlayoffService.class));
+        assertThat(refresh.calculate()).isEqualTo(latest);
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(refresh.exportHistoricalInputs()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo("rating-source.json");
+            assertThat(zip.getNextEntry().getName()).isEqualTo("pilot-snapshot.json");
+            assertThat(zip.readAllBytes()).isEqualTo(snapshotBytes);
+        }
     }
 
     @Test
