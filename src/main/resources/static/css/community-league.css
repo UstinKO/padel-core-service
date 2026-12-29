@@ -117,7 +117,21 @@
     border-radius: var(--border-radius-md);
     background: var(--color-white);
 }
-.league-membership a { margin-inline-start: .3rem; font-weight: 650; }
+.league-membership h2 { margin: 0 0 .4rem; font-size: 1.125rem; }
+.league-membership p { margin: 0; }
+.league-membership a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-block: .65rem;
+    padding: .55rem .8rem;
+    border-radius: var(--border-radius-md);
+    text-decoration: none;
+}
+.league-membership a:focus-visible { outline: 2px solid var(--league-accent-text); outline-offset: 2px; }
+.league-membership button { margin-top: .5rem; }
+#league-connect-status:not(:empty) { margin-top: .55rem; color: var(--league-accent-text); }
+.selection.with-membership-message { min-height: 0; padding-block: .35rem; }
 
 #period { margin-block: var(--spacing-sm); align-items: flex-end; }
 .game, .league-summary { margin-block: .8rem; padding: var(--league-row-padding); }
