@@ -58,7 +58,7 @@ class PlayerTelegramReceiptsTest {
     @BeforeEach void setup() {
         var source = new ResourceBundleMessageSource(); source.setBasename("i18n/messages"); source.setDefaultEncoding("UTF-8");
         handler = new PlayerTelegramReceipts(registrations,receipts,intake,connections,storage,files,api,delivery,
-                new PlayerTelegramMessages(source), menu::allows, access, mock(PlayerTelegramOrganizerContact.class));
+                new PlayerTelegramMessages(source), menu::allows, access, contact);
         when(registrations.enabled()).thenReturn(true);
         when(registrations.canUpload(any(), eq(42L))).thenReturn(true);
         when(connections.byUser(123)).thenReturn(Optional.of(new PlayerTelegramConnections.Connection(42,123,123,true)));
