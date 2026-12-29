@@ -9,6 +9,7 @@ import com.padle.core.application.registration.PlayerEventOverview.Entry;
 import com.padle.core.application.registration.PlayerEventOverview.Mode;
 import com.padle.core.application.registration.PlayerEventOverview.ParticipationAction;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
@@ -171,6 +172,12 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
             case "n" -> decline(key, callback, player, entry);
             case "w" -> withdrawalPrompt(key, callback.from().id(), player, entry, session);
             case "x" -> withdraw(key, callback, player, entry);
+            case "q" -> clinicDeclinePrompt(key, callback, player, entry, session);
+            case "y" -> clinicDecline(key, callback, player, entry);
+            case "k" -> {
+                api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), List.of());
+                card(key, player, callback.from().id(), entry, session);
+            }
             default -> throw unavailable();
         }
     }
@@ -355,6 +362,37 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         withdrawn(key, callback, player, entry);
     }
 
+    private void clinicDeclinePrompt(String key, Callback callback, TelegramPlayer player, Entry entry, String session) {
+        if (entry.event().type() != TournamentType.PADEL_CLINIC || entry.mode() != Mode.INDIVIDUAL
+                || entry.registrationStatus() != RegistrationStatus.CONFIRMED || !participationOpen(entry)) {
+            throw unavailable();
+        }
+        long userId = callback.from().id();
+        if (!entry.availableActions().contains(Action.WITHDRAW)) {
+            clinicCancellationClosed(key, userId, player.locale());
+            return;
+        }
+        var locale = player.locale();
+        send(key, userId, messages.text("menu.clinicDeclinePrompt", locale,
+                messages.eventName(entry.event().name(), locale), entry.event().startsAt().format(DATE),
+                Objects.requireNonNullElse(entry.event().clubName(), "—")), List.of(
+                List.of(Button.action(messages.text("menu.withdrawYes", locale), data("y", entry, session))),
+                List.of(Button.action(messages.text("menu.keep", locale), data("k", entry, session)))));
+    }
+
+    private void clinicDecline(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        if (actions.declineClinic(player.id(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond())) {
+            withdrawn(key, callback, player, entry);
+        } else {
+            clinicCancellationClosed(key, callback.from().id(), player.locale());
+        }
+    }
+
+    private void clinicCancellationClosed(String key, long userId, Locale locale) {
+        var buttons = Stream.concat(contactButtons(locale), back(locale).stream()).toList();
+        send(key, userId, messages.text("menu.cancellationClosed", locale), buttons);
+    }
+
     private void withdrawn(String key, Callback callback, TelegramPlayer player, Entry entry) {
         send("menu-withdrawn:" + player.id() + ":" + entry.registrationId() + ":" + entry.version(),
                 callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.locale(),
@@ -394,9 +432,8 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
     }
 
     private static String data(String action, Entry entry, String session) {
-        return "m:" + action + ":" + Long.toString(entry.registrationId(), 36) + ":"
-                + Long.toString(entry.version(), 36) + ":" + Long.toString(entry.event().startsAt().toEpochSecond(), 36)
-                + ":" + session;
+        return TelegramMenuActions.eventCallback(action, entry.registrationId(), entry.version(),
+                entry.event().startsAt().toEpochSecond(), session);
     }
 
     private void send(String key, long userId, String text, List<List<Button>> buttons) {

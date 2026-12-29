@@ -71,10 +71,10 @@ class TelegramDialogConfiguration {
     TelegramNotifications telegramNotifications(TelegramParticipationData data, InternalClubReadPort clubs,
             TelegramNotifications.Participation participation, PlayerTelegramConnections connections,
             PlayerTelegramDeliveryStore deliveries, TelegramText messages, PlayerTelegramDelivery delivery,
-            PlayerTelegramAccess access, TelegramReceiptButtons receipts,
+            PlayerTelegramAccess access, TelegramReceiptButtons receipts, PlayerTelegramMenuProperties menu,
             @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
         return new TelegramNotifications(data, clubs, participation, connections, deliveries, messages,
-                delivery, access, receipts::buttons, baseUrl);
+                delivery, access, receipts::buttons, baseUrl, menu::allows);
     }
 
     private record MenuActions(PlayerTelegramConnections connections, PlayerEventsService events,
@@ -125,6 +125,11 @@ class TelegramDialogConfiguration {
         @Override
         public void withdraw(long playerId, long id, long version, long start) {
             events.withdrawTelegram(playerId, id, version, start);
+        }
+
+        @Override
+        public boolean declineClinic(long playerId, long id, long version, long start) {
+            return events.declineClinicTelegram(playerId, id, version, start);
         }
     }
 
