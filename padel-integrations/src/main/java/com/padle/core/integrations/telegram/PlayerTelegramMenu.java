@@ -1,5 +1,6 @@
 package com.padle.core.integrations.telegram;
 
+import com.padle.core.application.telegram.LeagueTelegramLinks;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
@@ -56,6 +57,7 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
     private final PlayerTelegramTariffs tariffs;
     private final PlayerTelegramEventPayments eventPayments;
     private final String baseUrl;
+    private final LeagueTelegramLinks leagueEntry;
     private final Predicate<RuntimeException> expectedFailure;
 
     public PlayerTelegramMenu(TelegramMenuActions actions, PlayerProfiles players, PlayerTelegramAccess access,
@@ -63,7 +65,7 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
             PlayerTelegramApi api, BooleanSupplier enabled, LongPredicate allowed,
             Supplier<Optional<String>> organizerContact, PlayerTelegramBookings bookings,
             PlayerTelegramTariffs tariffs, PlayerTelegramEventPayments eventPayments, String baseUrl,
-            Predicate<RuntimeException> expectedFailure) {
+            Predicate<RuntimeException> expectedFailure, LeagueTelegramLinks leagueEntry) {
         this.actions = actions;
         this.players = players;
         this.access = access;
@@ -79,6 +81,7 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         this.eventPayments = eventPayments;
         this.baseUrl = baseUrl;
         this.expectedFailure = expectedFailure;
+        this.leagueEntry = leagueEntry;
     }
 
     public boolean home(String key, long userId) {
@@ -122,8 +125,10 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         api.acknowledge(callback.id(), "");
         String key = "menu:" + callback.id();
         if (actor.isEmpty()) {
-            send(key, callback.from().id(), messages.text("menu.connect", locale), List.of(List.of(
-                    Button.link(messages.text("menu.connectButton", locale), baseUrl + "/telegram/join"))));
+            var connect = Stream.of(List.of(Button.link(messages.text("menu.connectButton", locale),
+                    baseUrl + "/telegram/join")));
+            send(key, callback.from().id(), messages.text("menu.connect", locale),
+                    Stream.concat(connect, leagueEntry.buttons(locale)).toList());
             return true;
         }
         try {
@@ -331,10 +336,10 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         if (review.outdated() || review.status() != ParticipationStatus.CONFIRMED) {
             throw unavailable();
         }
+        var buttons = receipts.confirmationActions(entry.event().id(), player.id(), player.locale());
         send("menu-confirmed:" + request.requestId() + ":" + entry.event().startsAt().toEpochSecond(),
                 callback.from().id(), messages.text("confirmationMessage", player.locale(),
-                        messages.eventName(entry.event().name(), player.locale())),
-                receipts.confirmationActions(entry.event().id(), player.id(), player.locale()));
+                        messages.eventName(entry.event().name(), player.locale())), buttons);
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
     }
 
@@ -369,7 +374,7 @@ public class PlayerTelegramMenu implements PlayerTelegramBotActions.Menu {
         return Stream.of(bookings.homeButtons(player.id(), locale).stream(),
                         Stream.of(List.of(Button.action(messages.text("menu.events", locale), "m:events:0"))),
                         upload, Stream.of(List.of(Button.link(messages.text("menu.account", locale), accountUrl()))),
-                        contactButtons(locale))
+                        contactButtons(locale), leagueEntry.buttons(locale))
                 .flatMap(stream -> stream).toList();
     }
 

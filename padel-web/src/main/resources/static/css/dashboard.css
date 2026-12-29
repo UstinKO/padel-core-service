@@ -42,6 +42,10 @@
     font-size: 0.95rem;
 }
 
+.dashboard-league-link {
+    margin-bottom: 1.5rem;
+}
+
 /* Stats Grid */
 .stats-grid {
     display: grid;

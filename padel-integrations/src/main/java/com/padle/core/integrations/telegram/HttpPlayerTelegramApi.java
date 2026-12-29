@@ -4,9 +4,14 @@ import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.integrations.telegram.TelegramBotJson.Acknowledge;
 import com.padle.core.integrations.telegram.TelegramBotJson.ApiResponse;
 import com.padle.core.integrations.telegram.TelegramBotJson.EditKeyboard;
+import com.padle.core.integrations.telegram.TelegramBotJson.EditRich;
 import com.padle.core.integrations.telegram.TelegramBotJson.Keyboard;
+import com.padle.core.integrations.telegram.TelegramBotJson.RichMessage;
 import com.padle.core.integrations.telegram.TelegramBotJson.Send;
+import com.padle.core.integrations.telegram.TelegramBotJson.SendRich;
+import java.net.URI;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -19,11 +24,25 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
     private final boolean enabled;
     private final String botToken;
     private final RestTemplate http;
+    private final String apiBase;
 
     public HttpPlayerTelegramApi(boolean enabled, String botToken, RestTemplate http) {
+        this(enabled, botToken, http, "https://api.telegram.org");
+    }
+
+    public HttpPlayerTelegramApi(boolean enabled, String botToken, RestTemplate http, String apiBase) {
         this.enabled = enabled;
         this.botToken = botToken;
         this.http = http;
+        var uri = URI.create(apiBase);
+        boolean fixture = "fixture".equals(botToken) && "http".equals(uri.getScheme())
+                && uri.getHost() != null && List.of("127.0.0.1", "localhost", "host.docker.internal").contains(uri.getHost())
+                && uri.getPort() > 0 && uri.getPath().isEmpty()
+                && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null;
+        if (!"https://api.telegram.org".equals(apiBase) && !fixture) {
+            throw new IllegalArgumentException("Недопустимый адрес Telegram API");
+        }
+        this.apiBase = apiBase;
     }
 
     @Override
@@ -49,19 +68,75 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
 
     @Override
     public Result send(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
+        return sendText(chatId, null, text, Keyboard.from(buttons), entities);
+    }
+
+    public Result sendRich(long chatId, Integer threadId, String text, String html, List<List<Button>> buttons) {
+        var keyboard = Keyboard.from(buttons);
+        if (html == null) return sendText(chatId, threadId, text, keyboard, List.of());
         try {
-            var body = new Send(chatId, text, Keyboard.from(buttons), entities);
-            var response = http.exchange(url("sendMessage"), HttpMethod.POST, new HttpEntity<>(body),
-                    new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody();
-            return sendResult(response);
+            var response = post("sendRichMessage", new SendRich(chatId, threadId, new RichMessage(html), keyboard));
+            if (response == null || response.ok() || !formatRejected(response.errorCode())) return sendResult(response);
         } catch (HttpStatusCodeException exception) {
-            String state = exception.getStatusCode().value() == 403 ? "BLOCKED"
-                    : exception.getStatusCode().is4xxClientError() ? "FAILED" : "UNKNOWN";
-            return new Result(state, null);
+            if (!formatRejected(exception.getStatusCode().value())) return rejectedSend(exception);
+        } catch (RestClientException exception) {
+            return new Result("UNKNOWN", null);
+        }
+        // Обычный текст допустим только после явного отказа: при потере ответа могли уже отправить таблицу.
+        return sendText(chatId, threadId, text, keyboard, List.of());
+    }
+
+    public Result editRich(long chatId, long messageId, String text, String html, List<List<Button>> buttons) {
+        var keyboard = Keyboard.from(buttons);
+        if (html != null) {
+            try {
+                var response = post("editMessageText", new EditRich(chatId, messageId, null, new RichMessage(html), keyboard));
+                if (response == null || response.ok() || !formatRejected(response.errorCode())) return sendResult(response);
+            } catch (HttpStatusCodeException exception) {
+                if (unchanged(exception)) return new Result("SENT", messageId);
+                if (exception.getStatusCode().value() != 400) return rejectedSend(exception);
+            } catch (RestClientException exception) {
+                return new Result("UNKNOWN", null);
+            }
+        }
+        try {
+            return sendResult(post("editMessageText", new EditRich(chatId, messageId, text, null, keyboard)));
+        } catch (HttpStatusCodeException exception) {
+            return unchanged(exception) ? new Result("SENT", messageId) : rejectedSend(exception);
+        } catch (RestClientException exception) {
+            return new Result("UNKNOWN", null);
+        }
+    }
+
+    private static boolean unchanged(HttpStatusCodeException exception) {
+        return exception.getStatusCode().value() == 400
+                && exception.getResponseBodyAsString().toLowerCase(Locale.ROOT).contains("message is not modified");
+    }
+
+    private Result sendText(long chatId, Integer threadId, String text, Keyboard keyboard, List<Entity> entities) {
+        try {
+            return sendResult(post("sendMessage", new Send(chatId, threadId, text, keyboard, entities)));
+        } catch (HttpStatusCodeException exception) {
+            return rejectedSend(exception);
         } catch (RestClientException exception) {
             // Ответ мог потеряться после принятия сообщения Telegram: повтор не выполняется.
             return new Result("UNKNOWN", null);
         }
+    }
+
+    private ApiResponse<TelegramBotJson.Message> post(String method, Object body) {
+        return http.exchange(url(method), HttpMethod.POST, new HttpEntity<>(body),
+                new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody();
+    }
+
+    private static boolean formatRejected(Integer code) {
+        return code != null && (code == 400 || code == 404);
+    }
+
+    private static Result rejectedSend(HttpStatusCodeException exception) {
+        String state = exception.getStatusCode().value() == 403 ? "BLOCKED"
+                : exception.getStatusCode().is4xxClientError() ? "FAILED" : "UNKNOWN";
+        return new Result(state, null);
     }
 
     private Result sendResult(ApiResponse<TelegramBotJson.Message> response) {
@@ -97,6 +172,6 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
     }
 
     private String url(String method) {
-        return "https://api.telegram.org/bot" + botToken + "/" + method;
+        return apiBase + "/bot" + botToken + "/" + method;
     }
 }

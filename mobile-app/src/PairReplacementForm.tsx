@@ -6,6 +6,8 @@ import { pairCopy } from './pairCopy';
 import { pairExitCopy } from './pairTerms';
 import ReplacementSearchField from './ReplacementSearchField';
 import type { Language } from './schedule';
+import { latinName, playerNameCopy } from './playerNames';
+import { usePlayerNames } from './usePlayerNames';
 import { colors } from './theme';
 
 export default function PairReplacementForm({ language, busy, search, onSubmit, submitLabel }: {
@@ -13,6 +15,7 @@ export default function PairReplacementForm({ language, busy, search, onSubmit, 
   onSubmit: (candidate: ReplacementCandidate) => void; submitLabel?: string;
 }) {
   const t = pairExitCopy[language];
+  const latinNames = usePlayerNames();
   const [replacement, setReplacement] = useState({ nombre: '', apellido: '', telefono: '' });
   const [selected, setSelected] = useState<PartnerCandidate | null>(null);
   const fields = [
@@ -26,9 +29,11 @@ export default function PairReplacementForm({ language, busy, search, onSubmit, 
   const validPhone = /^[+]?[0-9 ()-]{8,19}$/.test(telefono) && telefono.replace(/[^0-9]/g, '').length >= 8;
   const candidate = selected
     ? { nombre: selected.nombre, apellido: selected.apellido, existingUserId: selected.id }
-    : nombre && apellido && validPhone ? { nombre, apellido, telefono } : null;
+    : nombre && apellido && validPhone && (!latinNames || latinName(nombre) && latinName(apellido)) ? { nombre, apellido, telefono } : null;
 
   return <View style={styles.form}>
+    {latinNames && !selected && <Text style={styles.text}>{playerNameCopy[language]}</Text>}
+    {latinNames && !selected && (!latinName(nombre) || !latinName(apellido)) && <Text accessibilityRole="alert" style={styles.text}>{playerNameCopy[language]}</Text>}
     {selected ? <View style={styles.selection}>
       <Text style={styles.text}>{t.selectedPlayer}</Text>
       <Text style={styles.name}>{selected.nombreCompleto}</Text>

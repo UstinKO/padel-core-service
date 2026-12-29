@@ -8,6 +8,7 @@ import com.padle.core.application.receipts.ReceiptReviewNotifications;
 import com.padle.core.padelcoreservice.util.AfterCommit;
 import com.padle.core.application.receipts.ReceiptStore;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.LeagueTelegramLinks;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
@@ -33,10 +34,10 @@ class PersonalTelegramConfiguration {
     @Bean
     PlayerTelegramOnboarding playerTelegramOnboarding(PlayerTelegramLinks links, PlayerTelegramConnections connections,
             PlayerTelegramOnboardingStore requests, PlayerTelegramDeliveryStore deliveries, PlayerTelegramDelivery delivery,
-            TelegramText messages, PlayerProfiles players, PlayerTelegramAccess access,
+            TelegramText messages, PlayerProfiles players, PlayerTelegramAccess access, LeagueTelegramLinks leagueEntry,
             @Value("${telegram.players.onboarding-enabled:false}") boolean enabled, @Value("${app.base-url}") String baseUrl) {
         return new PlayerTelegramOnboarding(links, connections, requests, deliveries, delivery, messages, players,
-                access, enabled, baseUrl);
+                access, leagueEntry, enabled, baseUrl);
     }
 
     @Bean

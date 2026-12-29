@@ -7,6 +7,7 @@ import com.padle.core.application.receipts.ReceiptRegistrations;
 import com.padle.core.application.registration.PlayerEventOverview;
 import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
+import com.padle.core.application.telegram.LeagueTelegramLinks;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
@@ -61,10 +62,10 @@ class TelegramDialogConfiguration {
             DoubleTournamentRegistrationService pairs, ReceiptRegistrations registrations, TelegramReceiptButtons receipts,
             TelegramText text, PlayerTelegramDelivery delivery, PlayerTelegramApi api, PlayerTelegramMenuProperties settings,
             PlayerTelegramOrganizerContact organizer, PlayerTelegramBookings bookings, PlayerTelegramTariffs tariffs,
-            PlayerTelegramEventPayments payments, @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+            PlayerTelegramEventPayments payments, LeagueTelegramLinks leagueEntry, @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
         var actions = new MenuActions(connections, events, participation, terms, pairs, registrations);
         return new PlayerTelegramMenu(actions, players, access, receipts, text, delivery, api, settings::enabled,
-                settings::allows, organizer::url, bookings, tariffs, payments, baseUrl, TelegramDialogConfiguration::commandFailure);
+                settings::allows, organizer::url, bookings, tariffs, payments, baseUrl, TelegramDialogConfiguration::commandFailure, leagueEntry);
     }
 
     @Bean
