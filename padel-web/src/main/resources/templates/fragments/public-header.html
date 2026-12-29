@@ -9,7 +9,9 @@
                 <span class="navbar-brand-text">1-<span class="brand-highlight">PADEL</span></span>
             </a>
 
-            <button class="navbar-toggler" id="navbarToggler" type="button">
+            <button class="navbar-toggler" id="navbarToggler" type="button"
+                    th:aria-label="#{public_calendar.menu}" aria-controls="navbarNav"
+                    th:attr="aria-expanded=${activePage == 'league' ? 'false' : null}">
                 <span class="navbar-toggler-icon"></span>
                 <span class="navbar-toggler-icon"></span>
                 <span class="navbar-toggler-icon"></span>
@@ -24,10 +26,16 @@
                         <a href="/torneos" class="nav-link" th:text="#{nav.torneos}">Torneos</a>
                     </li>
                     <li class="nav-item">
-                        <a href="/clubs" class="nav-link active" th:text="#{nav.clubs}">Clubes</a>
+                        <a href="/clubs" class="nav-link" th:classappend="${activePage == 'league' ? '' : 'active'}"
+                           th:text="#{nav.clubs}">Clubes</a>
                     </li>
                     <li class="nav-item">
                         <a href="/ranking" class="nav-link" th:text="#{nav.ranking}">Ranking</a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/league" class="nav-link" th:classappend="${activePage == 'league' ? 'active' : ''}"
+                           th:attr="aria-current=${activePage == 'league' ? 'page' : null}"
+                           th:text="#{league.title}">Liga</a>
                     </li>
                 </ul>
             </div>

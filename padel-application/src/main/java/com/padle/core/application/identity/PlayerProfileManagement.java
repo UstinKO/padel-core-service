@@ -44,6 +44,7 @@ public class PlayerProfileManagement {
     private final PairRegistrations pairs;
     private final java.util.function.Function<String, String> translate;
     private final PasswordResetTokens passwordResetTokens;
+    private final PlayerNamePolicy playerNames;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -136,7 +137,13 @@ public class PlayerProfileManagement {
         if (firstName.isBlank() || firstName.length() > 100 || lastName.length() > 100) {
             throw new IllegalArgumentException("Недопустимое имя или фамилия игрока");
         }
-        return administration.rename(id, firstName, lastName);
+        var saved = profiles.findById(id);
+        if (saved.isEmpty()) {
+            return false;
+        }
+        var profile = saved.orElseThrow();
+        var checked = playerNames.change(profile.nombre(), profile.apellido(), firstName, lastName);
+        return administration.rename(id, checked.firstName(), checked.lastName());
     }
 
     @Transactional

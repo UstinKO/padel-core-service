@@ -268,6 +268,8 @@ class PlayerTelegramMenuIntegrationTest {
 
     @Test void playerCanOpenOwnEventsConfirmKeepThenWithdrawWithoutAutomaticRequests() {
         var row = row("ru");
+        when(receiptProperties.pilotPlayerId()).thenReturn(row.getPlayer().getId());
+        when(receiptProperties.pilotTournamentId()).thenReturn(row.getTournament().getId());
         connect(row.getPlayer());
         assertThat(last().text()).contains(row.getPlayer().getNombreCompleto());
         assertThat(button("m:events:0").text()).isEqualTo("Мои мероприятия");
@@ -285,6 +287,9 @@ class PlayerTelegramMenuIntegrationTest {
         click(confirm);
         assertThat(requests.findCurrent(row.getId())).map(ParticipationRequestStore.Request::status)
                 .contains(ParticipationStatus.CONFIRMED);
+        assertThat(last().text()).contains("Участие в");
+        assertThat(buttonStarting("r:").text()).isEqualTo("Отправить чек");
+        assertThat(buttonStarting("cash:").text()).isEqualTo("Оплачу наличными");
         int beforeRepeat = sent.size();
         click(confirm);
         assertThat(sent).hasSize(beforeRepeat);
