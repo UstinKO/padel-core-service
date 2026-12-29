@@ -20,6 +20,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -87,7 +88,19 @@ public class TelegramParticipationCoordinator {
                     request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
                     connected, state, preferences.getOrDefault(row.player().id(), ContactPreference.UNSPECIFIED));
         }).toList();
-        return new Summary(tournamentId, tournament.name(), participants);
+        var declines = tournament.individualClinic() && telegramAccess.allowsEvent(tournamentId)
+                ? requests.organizerDeclines(tournamentId).stream()
+                        .filter(reply -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(reply.playerId()))
+                        .map(reply -> new Decline(reply.name(), reply.respondedAt()))
+                        .toList()
+                : List.<Decline>of();
+        return new Summary(tournamentId, tournament.name(), participants, tournament.timeZone(), declines);
+    }
+
+    public Optional<Registration> organizerRegistration(UUID requestId) {
+        return requests.findById(requestId).filter(request -> request.trigger() == Trigger.ORGANIZER)
+                .flatMap(request -> data.registration(request.registrationId())
+                        .filter(row -> request.sameCycle(row.version(), false)));
     }
 
     public Optional<Request> current(Registration row) {

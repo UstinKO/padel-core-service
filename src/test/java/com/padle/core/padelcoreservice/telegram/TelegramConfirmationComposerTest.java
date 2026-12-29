@@ -48,7 +48,7 @@ class TelegramConfirmationComposerTest {
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramMessages messages = mock(PlayerTelegramMessages.class);
     private final PlayerTelegramNotifications notifications = new PlayerTelegramNotifications(data,
-            mock(InternalClubReadPort.class), participation, store, messages, delivery, access, mock(PlayerTelegramReceipts.class));
+            mock(InternalClubReadPort.class), participation, store, messages, delivery, access, mock(PlayerTelegramReceipts.class), mock(com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties.class));
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data, rights, access, api, participation, notifications, transactions);
     private final Owner owner = Owner.builder().id(1L).build();
@@ -84,7 +84,7 @@ class TelegramConfirmationComposerTest {
 
     private Event event() {
         return new Event(event.getId(), event.getNombre(), event.getClubId(), event.getFechaHoraInicioCompleta(),
-                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado());
+                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado(), false);
     }
 
     private Registration registration() {

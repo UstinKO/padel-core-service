@@ -9,6 +9,8 @@ import com.padle.core.application.registration.PlayerEventOverview.*;
 import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.PlayerEventsMapper;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.registration.PlayerEventRegistrations;
 import com.padle.core.application.registration.PlayerEventRegistrations.ActivePayment;
 import com.padle.core.application.registration.PlayerEventRegistrations.Registration;
@@ -42,6 +44,7 @@ public class PlayerEventsService {
     private final InternalClubReadPort clubReads;
     private final RegistrationCancellationHistory cancellationHistory;
     private final PlayerParticipationReviews participation;
+    private final ParticipationRequestStore requests;
     private final TournamentService registrationService;
     private final PlayerEventsMapper mapper;
 
@@ -132,6 +135,29 @@ public class PlayerEventsService {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
         registrationService.cancelRegistration(row.tournament().id(), playerId, null, version);
+    }
+
+    @Transactional
+    public boolean declineClinicTelegram(long playerId, long registrationId, long version, long expectedStart) {
+        var row = lockOwned(playerId, registrationId);
+        var event = row.tournament();
+        var start = mapper.startsAt(event);
+        if (event.tipo() != TournamentType.PADEL_CLINIC || event.modalidad() != Modalidad.INDIVIDUAL
+                || row.status() != RegistrationStatus.CONFIRMED || !Objects.equals(row.cancellationVersion(), version)
+                || !upcoming(row, start) || start.toEpochSecond() != expectedStart) {
+            throw notFound();
+        }
+        var request = requests.findCurrent(registrationId)
+                .filter(value -> value.trigger() == ParticipationRequestStore.Trigger.ORGANIZER
+                        && value.registrationVersion() == version
+                        && (value.status() == ParticipationStatus.PENDING || value.status() == ParticipationStatus.CONFIRMED))
+                .orElseThrow(PlayerEventsService::notFound);
+        if (!availableActions(row).contains(Action.WITHDRAW)) {
+            return false;
+        }
+        registrationService.cancelRegistration(event.id(), playerId, null, version);
+        requests.respond(request.id(), ParticipationStatus.DECLINED, playerId, OffsetDateTime.now());
+        return true;
     }
 
     @Transactional

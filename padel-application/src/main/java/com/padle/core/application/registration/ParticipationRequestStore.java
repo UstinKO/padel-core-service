@@ -14,6 +14,9 @@ public interface ParticipationRequestStore {
     Optional<Request> findCurrent(long registrationId);
     List<Request> findCurrent(Collection<Long> registrationIds);
     List<Request> findCurrentForActor(long actorId);
+    List<Decline> organizerDeclines(long tournamentId);
+
+    record Decline(long playerId, String name, OffsetDateTime respondedAt) {}
 
     /** Возвращает новый запрос только при открытии нового цикла. */
     Optional<UUID> open(long registrationId, Long delegateId, Trigger trigger, OffsetDateTime now);
