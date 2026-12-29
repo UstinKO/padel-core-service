@@ -808,7 +808,7 @@ function bindTelegramConnection(app) {
                 status.textContent = words.membershipPending;
             }
         } catch (error) {
-            status.textContent = error.message || words.load;
+            status.textContent = error.code === 'telegramSession' ? words.membershipReopen : (error.message || words.load);
         } finally {
             check.disabled = false;
         }
