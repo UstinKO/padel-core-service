@@ -15,6 +15,8 @@ const fragment = readFileSync(
   resolve('../padel-web/src/main/resources/templates/fragments/solo-roster.html'),
   'utf8',
 );
+const bindings = [...fragment.matchAll(/^\s*(\w+): \/\*\[\[#\{([\w.]+)\}/gm)];
+let messages: Record<string, string>;
 const a = {
   registrationId: 1,
   playerId: 101,
@@ -63,7 +65,8 @@ beforeEach(async () => {
     fragment.replace(/<script[\s\S]*?<\/script>/g, '') +
     '<form id="paymentForm"><table><tbody><tr data-registration-id="3"><td><div class="player-info-line"></div></td></tr></tbody></table><input name="amount"><button type="submit">Save</button></form>';
   document.getElementById('solo-roster')!.dataset.eventId = '99';
-  Object.assign(window, { soloRosterMessages: new Proxy({}, { get: (_, key) => String(key) }) });
+  messages = Object.fromEntries(bindings.map(([, key]) => [key, key]));
+  Object.assign(window, { soloRosterMessages: messages });
   Object.assign(window, {
     playingSideMessages: {
       LEFT: 'Слева',
@@ -328,7 +331,7 @@ test('the person selected for a split keeps the place and the second stays activ
     registrationId: 4,
     partnerRegistrationId: 3,
   });
-  expect(document.getElementById('solo-result')).toHaveTextContent('Luis · main #1');
+  expect(document.getElementById('solo-result')).toHaveTextContent('Luis · main #1 · needsPartner');
   expect(document.getElementById('solo-result')).toHaveTextContent('Tom · reserve');
   expect(document.getElementById('solo-impact')).toHaveTextContent('splitNote');
 });
@@ -394,4 +397,27 @@ test('club time stays local in the history even when the browser is in a differe
     { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' },
   );
   expect(document.getElementById('solo-records')).toHaveTextContent(label);
+});
+
+test.each([
+  ['es', 'Falta compañero'],
+  ['ru', 'Нужен партнёр'],
+  ['en', 'Needs a partner'],
+])('the %s withdrawal preview uses real translated partner labels', async (locale, expected) => {
+  const dictionary = readFileSync(
+    resolve(`../padel-web/src/main/resources/i18n/messages_${locale}.properties`),
+    'utf8',
+  );
+  const translations = new Map(
+    [...dictionary.matchAll(/^([\w.]+)=(.+)$/gm)].map(([, key, value]) => [key, value]),
+  );
+  for (const [, name, key] of bindings) {
+    expect(translations.has(key), key).toBe(true);
+    messages[name] = translations.get(key)!;
+  }
+  startChange('WITHDRAW');
+  fireEvent.change(document.getElementById('solo-member')!, { target: { value: 'first' } });
+  await checkChange();
+  expect(document.getElementById('solo-result')).toHaveTextContent(expected);
+  expect(document.getElementById('solo-preview')).not.toHaveTextContent('undefined');
 });
