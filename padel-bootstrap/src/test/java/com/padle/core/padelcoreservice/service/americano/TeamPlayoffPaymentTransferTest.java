@@ -88,7 +88,8 @@ class TeamPlayoffPaymentTransferTest {
         when(rosterStore.teams(10L)).thenAnswer(call -> savedTeams.stream()
                 .map(team -> new Team(team.getId(), team.getPlayer1().getId(),
                         team.getPlayer2() == null ? null : team.getPlayer2().getId(),
-                        team.getPlayer2Name(), team.getAttended(), team.getReadyAt()))
+                        team.getPlayer2Name(), team.getAttended(), team.getReadyAt(), team.getStatus(),
+                        team.getMatchesPlayed(), team.getTotalScore(), team.getWaitingStoppedAt()))
                 .toList());
         doAnswer(call -> {
             var team = savedTeams.stream().filter(row -> row.getId().equals(call.getArgument(0))).findFirst().orElseThrow();

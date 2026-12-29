@@ -5,6 +5,7 @@ import com.padle.core.application.registration.SoloRosterOperations.Action;
 import com.padle.core.application.registration.SoloRosterOperations.History;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,10 +26,17 @@ public final class SoloRoster {
     public record Participant(Long registrationId, Long playerId, String name, String level, String status,
                               boolean reserve, boolean attended, List<Money> payments, PlayingSide playingSide) {}
     public record Preview(String state, List<Participant> participants, String resultingStatus,
-                          boolean levelOverrideRequired, Long existingRegistrationId, String existingPair) {}
+                          boolean levelOverrideRequired, Long existingRegistrationId, String existingPair,
+                          Impact impact) {}
+    public record Impact(Integer position, LocalDateTime queuedAt, boolean releasesPlace,
+                         boolean usesSingle, boolean afterStart, PairBookingTerms.Cancellation settlement) {}
+    public record Pair(Long firstId, Long secondId, String firstName, String secondName, boolean started) {}
+    public record Departure(Long playerId, String name, String partner, LocalDateTime at, String actor,
+                            Long actorId, String reason, List<Money> payments) {}
     public record Result(UUID requestId, Long registrationId, Long partnerRegistrationId,
                          String status, boolean existing) {}
-    public record Board(List<Participant> singles, List<Participant> cancelled, List<History> history) {}
+    public record Board(List<Participant> singles, List<Participant> cancelled, List<History> history,
+                        List<Pair> pairs, List<Departure> departures) {}
     public record Found(Long playerId, String name, String level, Long registrationId,
                         boolean single, String pair, String status, PlayingSide playingSide) {}
 }

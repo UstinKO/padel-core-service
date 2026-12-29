@@ -21,6 +21,11 @@ public interface RegistrationCancellationHistory {
 
     List<Entry> forManager(long tournamentId);
 
+    List<RosterEntry> rosterHistory(long tournamentId);
+
+    record RosterEntry(Long registrationId, Long playerId, Long partnerId, UUID bookingId,
+                       LocalDateTime at, String actor, Long actorId, String reason) {}
+
     void saveReceipt(UUID eventId, ReceiptKey key, String body);
 
     Optional<String> receipt(ReceiptKey key);

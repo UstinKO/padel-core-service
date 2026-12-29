@@ -71,6 +71,23 @@ public class JdbcRegistrationCancellationHistory implements RegistrationCancella
     }
 
     @Override
+    public List<RosterEntry> rosterHistory(long tournamentId) {
+        return jdbc.sql("""
+                SELECT m.registration_id, m.player_id, m.partner_id, m.pair_booking_id AS booking_id,
+                       e.cancelled_at AS at, e.actor_kind AS actor, e.actor_id, e.reason_code AS reason
+                  FROM registration_cancellations e JOIN registration_cancellation_members m ON m.event_id=e.id
+                 WHERE e.tournament_id=:event
+                 UNION ALL
+                SELECT r.id, r.player_id, r.partner_id, c.booking_id, c.cancelled_at,
+                       'OWNER', c.cancelled_by, 'NO_SHOW'
+                  FROM pair_cancellations_db c JOIN tournament_registrations_db r
+                    ON r.tournament_id=c.tournament_id AND r.pair_booking_id=c.booking_id
+                 WHERE c.tournament_id=:event AND c.no_show AND r.is_active
+                 ORDER BY 5 DESC NULLS LAST, 1
+                """).param("event", tournamentId).query(RosterEntry.class).list();
+    }
+
+    @Override
     public void saveReceipt(UUID eventId, ReceiptKey key, String body) {
         int changed = jdbc.sql("""
                 UPDATE registration_cancellations SET receipt_actor=:actor,receipt_registration=:row,

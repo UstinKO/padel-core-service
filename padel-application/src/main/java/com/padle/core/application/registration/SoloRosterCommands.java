@@ -10,7 +10,7 @@ import com.padle.core.application.registration.SoloRoster.Board;
 import com.padle.core.application.registration.SoloRoster.Command;
 import com.padle.core.application.registration.SoloRoster.Found;
 import com.padle.core.application.registration.SoloRoster.Kind;
-import com.padle.core.application.registration.SoloRoster.Money;
+import com.padle.core.application.registration.SoloRoster.Impact;
 import com.padle.core.application.registration.SoloRoster.Participant;
 import com.padle.core.application.registration.SoloRoster.Preview;
 import com.padle.core.application.registration.SoloRoster.Result;
@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SoloRosterCommands {
     public interface Notices {
         void pairRegistered(TournamentRegistrations.View main, TournamentRegistrations.View partner, TournamentCard event);
+        void updated(PairRegistration row, TournamentCard event);
         void removed(PairRegistration row, TournamentCard event);
     }
 
@@ -67,17 +68,23 @@ public class SoloRosterCommands {
     private final Notices notices;
     private final SoloRosterTeamStore teamStore;
     private final OperationJson json;
+    private final ManagedPairs managed;
+    private final RosterParticipants people;
+    private final PairBookingTerms bookingTerms;
+
+    private record Audit(List<Participant> participants, Impact impact) {}
 
     private record Prepared(TournamentCard event, Command command, List<PairRegistration> rows,
                             Optional<PairRegistration> source, Optional<PairRegistration> partner,
-                            Optional<Profile> candidate) {}
+                            Optional<Profile> candidate, Optional<ManagedPairs.Change> change) {}
 
     public Board board(long eventId, Consumer<TournamentAccessContext> authorize) {
-        authorized(eventId, authorize, false);
+        var event = authorized(eventId, authorize, false);
         var rows = registrations.orderedRoster(eventId);
-        return new Board(rows.stream().filter(PairRegistration::isRosterSingle).map(this::participant).toList(),
+        return new Board(rows.stream().filter(PairRegistration::isRosterSingle).map(people::participant).toList(),
                 rows.stream().filter(row -> !Boolean.TRUE.equals(row.getIsActive()) && row.getPartner() == null)
-                        .map(this::participant).toList(), operations.history(eventId));
+                        .map(people::participant).toList(), operations.history(eventId),
+                people.pairs(event, rows), people.departures(eventId, rows));
     }
 
     public List<Found> search(long eventId, Consumer<TournamentAccessContext> authorize, String query) {
@@ -103,7 +110,10 @@ public class SoloRosterCommands {
     @Transactional
     public Result apply(long eventId, Long ownerId, Consumer<TournamentAccessContext> authorize, Command command) {
         var event = authorized(eventId, authorize, true);
-        String hash = requestHash(command);
+        if (command == null || command.action() == null || command.requestId() == null || ownerId == null) {
+            throw new SoloRosterException("solo.error.invalid");
+        }
+        String hash = command.action().fullPair() ? digest(ownerId + ":" + json.encode(command)) : requestHash(command);
         var replay = operations.find(eventId, command.requestId());
         if (replay.isPresent()) {
             var saved = replay.orElseThrow();
@@ -119,14 +129,16 @@ public class SoloRosterCommands {
         Result result = switch (command.action()) {
             case ADD -> add(prepared);
             case PAIR -> pair(prepared);
-            case REMOVE -> remove(prepared, ownerId);
+            case REMOVE -> remove(prepared, ownerId, preview.impact());
+            default -> managed.apply(event, command, prepared.change().orElseThrow(), ownerId);
         };
         var changed = registrations.roster(eventId).stream()
                 .filter(row -> Objects.equals(row.getId(), result.registrationId())
-                        || Objects.equals(row.getId(), result.partnerRegistrationId()))
-                .map(this::participant).toList();
+                        || Objects.equals(row.getId(), result.partnerRegistrationId())
+                        || Objects.equals(row.getId(), command.registrationId()))
+                .map(people::participant).toList();
         operations.save(new NewOperation(eventId, command.requestId(), ownerId, command.action(), hash,
-                json.encode(result), before, json.encode(changed)));
+                json.encode(result), before, json.encode(preview.impact() == null ? changed : new Audit(changed, preview.impact()))));
         return result;
     }
 
@@ -148,6 +160,11 @@ public class SoloRosterCommands {
         }
 
         var rows = registrations.roster(event.id());
+        if (command.action().fullPair()) {
+            var change = managed.prepare(event, command, rows);
+            return new Prepared(event, command, rows, Optional.of(change.source()), Optional.of(change.partner()),
+                    change.newcomer(), Optional.of(change));
+        }
         var source = command.action() == Action.ADD ? Optional.<PairRegistration>empty()
                 : Optional.of(requireSingle(rows, command.registrationId()));
         var partner = command.partnerRegistrationId() == null ? Optional.<PairRegistration>empty()
@@ -165,40 +182,69 @@ public class SoloRosterCommands {
             }
         }
 
-        var prepared = new Prepared(event, command, rows, source, partner, candidate);
+        if (command.action() == Action.PAIR && partner.isPresent()) {
+            validatePlaces(source.orElseThrow(), partner.orElseThrow());
+        }
+        var prepared = new Prepared(event, command, rows, source, partner, candidate, Optional.empty());
         if (command.action() != Action.ADD || active(rows, candidate.orElseThrow().id()).isEmpty()) {
             teams.guard(event.id(), participants(prepared).stream().map(Participant::playerId).filter(Objects::nonNull).toList());
         }
         return prepared;
     }
 
+    private void validatePlaces(PairRegistration source, PairRegistration other) {
+        if (source.hasAcceptedPairTerms() && other.hasAcceptedPairTerms()
+                || source.isConfirmed() && other.hasAcceptedPairTerms() && !other.isConfirmed()
+                || other.isConfirmed() && source.hasAcceptedPairTerms() && !source.isConfirmed()) {
+            throw new SoloRosterException("pair.roster.conflict");
+        }
+    }
+
     private Preview preview(Prepared prepared) {
         var command = prepared.command();
-        var people = participants(prepared);
+        var subjects = participants(prepared);
+        var source = prepared.source();
+        Impact impact = prepared.change().isPresent() ? prepared.change().orElseThrow().impact() : null;
+        if (command.action() == Action.REMOVE && source.filter(PairRegistration::hasAcceptedPairTerms).isPresent()) {
+            var row = source.orElseThrow();
+            if (!bookingTerms.isCancellable(prepared.event())) throw new SoloRosterException("pair.roster.started");
+            impact = new Impact(row.getPosition(), row.queueTime(), row.isConfirmed(), false, false,
+                    bookingTerms.cancellationFor(row.getId()));
+        }
         var existing = command.action() == Action.ADD ? active(prepared.rows(), prepared.candidate().orElseThrow().id())
                 : Optional.<PairRegistration>empty();
         String status = switch (command.action()) {
             case ADD -> existing.map(row -> row.getStatus().name())
                     .orElse(command.kind() == Kind.SEARCH ? "SOLO_SEARCH" : "SOLO_ADD_LATER");
-            case REMOVE -> "CANCELLED";
+            case REMOVE, CANCEL_PAIR, REPORTED_PAIR -> "CANCELLED";
+            case REPLACE, SPLIT, WITHDRAW, REPORTED_EXIT -> source.orElseThrow().getStatus().name();
             case PAIR -> pairs.previewPairStatus(prepared.event(), pairRows(prepared)).name();
         };
         var fields = prepared.event().fields();
-        boolean override = command.action() != Action.REMOVE && existing.isEmpty() && fields.categoriaNivel() != Nivel.TODOS
-                && people.stream().anyMatch(person -> TournamentLevelPolicy.evaluate(fields.tipo(), fields.categoriaNivel(),
+        boolean override = prepared.candidate().isPresent() && existing.isEmpty() && fields.categoriaNivel() != Nivel.TODOS
+                && subjects.stream().skip(command.action() == Action.REPLACE ? 1 : 0).anyMatch(person -> TournamentLevelPolicy.evaluate(fields.tipo(), fields.categoriaNivel(),
                 Nivel.valueOf(person.level())).verdict() != TournamentLevelPolicy.Verdict.ALLOWED);
-        return new Preview(state(prepared), people, status, override, existing.isEmpty() ? null : existing.orElseThrow().getId(),
-                existing.map(this::pairName).orElse(""));
+        var c = new Command(command.requestId(), command.action(), command.registrationId(),
+                command.partnerRegistrationId(), command.player(), command.kind(), false, null);
+        var version = digest(state(prepared) + json.encode(c) + json.encode(impact) + json.encode(subjects));
+        return new Preview(version, subjects, status, override, existing.isEmpty() ? null : existing.orElseThrow().getId(),
+                existing.map(this::pairName).orElse(""), impact);
     }
 
     private List<Participant> participants(Prepared prepared) {
         return switch (prepared.command().action()) {
-            case REMOVE -> List.of(participant(prepared.source().orElseThrow()));
+            case WITHDRAW, REPORTED_EXIT, CANCEL_PAIR, REPORTED_PAIR, SPLIT ->
+                    List.of(people.participant(prepared.source().orElseThrow()), people.participant(prepared.partner().orElseThrow()));
+            case REPLACE -> List.of(people.participant(prepared.source().orElseThrow()),
+                    people.participant(prepared.partner().orElseThrow()),
+                    prepared.change().orElseThrow().single().map(people::participant)
+                        .orElseGet(() -> candidate(prepared.candidate().orElseThrow())));
+            case REMOVE -> List.of(people.participant(prepared.source().orElseThrow()));
             case ADD -> {
                 var player = prepared.candidate().orElseThrow();
-                yield List.of(active(prepared.rows(), player.id()).map(this::participant).orElseGet(() -> candidate(player)));
+                yield List.of(active(prepared.rows(), player.id()).map(people::participant).orElseGet(() -> candidate(player)));
             }
-            case PAIR -> List.of(participant(prepared.source().orElseThrow()), prepared.partner().map(this::participant)
+            case PAIR -> List.of(people.participant(prepared.source().orElseThrow()), prepared.partner().map(people::participant)
                     .orElseGet(() -> candidate(prepared.candidate().orElseThrow())));
         };
     }
@@ -221,21 +267,25 @@ public class SoloRosterCommands {
         var source = prepared.source().orElseThrow();
         var player = rosterPlayers.materialize(prepared.candidate().orElseThrow());
         var other = prepared.partner().orElseGet(() -> newSolo(prepared.event(), player, prepared.command()));
-        boolean swap = other.isConfirmed() && !source.isConfirmed();
+        boolean swap = other.hasAcceptedPairTerms() || !source.hasAcceptedPairTerms() && other.isConfirmed() && !source.isConfirmed();
         var first = swap ? other : source;
         var second = swap ? source : other;
         long tournamentId = prepared.event().id();
         boolean held = first.isConfirmed();
         boolean imported = teams.imported(tournamentId);
-        UUID booking = held && first.getPairBookingId() != null ? first.getPairBookingId() : prepared.command().requestId();
+        UUID booking = (held || first.hasAcceptedPairTerms()) && first.getPairBookingId() != null ? first.getPairBookingId() : prepared.command().requestId();
         var queued = Stream.of(first.queueTime(), second.queueTime()).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
         Integer position = held ? first.getPosition() : Integer.valueOf(placements.nextWaitlistPosition(tournamentId));
 
-        retag(first, booking);
-        retag(second, booking);
+        people.retag(first, booking);
+        people.retag(second, booking);
         attach(first, second.getPlayer(), first.getPlayer().id(), booking, queued, position, held);
         attach(second, first.getPlayer(), first.getPlayer().id(), booking, queued, position, held);
+        if (first.hasAcceptedPairTerms()) {
+            second.setTerms(first.getTerms());
+            second.setPairBookedBy(first.getPairBookedBy());
+        }
         registrations.savePair(first, second);
         rosterChanges.processWaitlist(tournamentId);
 
@@ -250,10 +300,16 @@ public class SoloRosterCommands {
         return result(prepared.command(), main, Optional.of(partner), false);
     }
 
-    private Result remove(Prepared prepared, Long ownerId) {
+    private Result remove(Prepared prepared, Long ownerId, Impact impact) {
         var source = prepared.source().orElseThrow();
         var event = prepared.event();
         teams.remove(event.id(), List.of(source.getPlayer().id()));
+        if (impact != null) {
+            rosterChanges.cancelByManager(event, List.of(source),
+                    CancellationContext.organizer(CancellationHistory.ActorKind.OWNER, ownerId, Scope.PAIR, ""),
+                    impact.settlement());
+            return result(prepared.command(), registrations.find(source.getId()).orElseThrow(), Optional.empty(), false);
+        }
         cancellations.cancel(List.of(Candidate.from(source.view())),
                 CancellationContext.organizer(CancellationHistory.ActorKind.OWNER, ownerId, Scope.PARTICIPANT, ""), "ORGANIZER_REMOVAL");
         rosterChanges.processWaitlist(event.id());
@@ -318,27 +374,6 @@ public class SoloRosterCommands {
         }
     }
 
-    private void retag(PairRegistration row, UUID booking) {
-        var ids = payments.forRegistration(row.getId()).stream().filter(payment -> ownActivePayment(row, payment))
-                .map(Payment::id).toList();
-        payments.setBooking(ids, booking);
-    }
-
-    private Participant participant(PairRegistration row) {
-        var player = row.getPlayer();
-        var money = payments.forRegistration(row.getId()).stream().filter(payment -> ownActivePayment(row, payment))
-                .map(payment -> new Money(payment.id(), payment.amount(), payment.currency(), payment.status().name(),
-                        payment.method() == null ? "" : payment.method().name(), payment.transactionId(), payment.notes()))
-                .toList();
-        return new Participant(row.getId(), player.id(), player.getNombreCompleto(), player.nivelJugador().name(),
-                row.getStatus().name(), !row.isConfirmed(), Boolean.TRUE.equals(row.getAttended()), money, player.playingSide());
-    }
-
-    private boolean ownActivePayment(PairRegistration row, Payment payment) {
-        return Boolean.TRUE.equals(payment.active())
-                && ManualPaymentCommands.isOwnPayment(payment.pairBookingId(), payment.notes(), row.getPairBookingId());
-    }
-
     private Participant candidate(Profile player) {
         return new Participant(null, player.id(), player.getNombreCompleto(), player.nivelJugador().name(),
                 "NEW", true, false, List.of(), player.playingSide());
@@ -381,6 +416,7 @@ public class SoloRosterCommands {
         var fields = prepared.event().fields();
         return digest(json.encode(List.of(fields.estado(), fields.cupoMax(), String.valueOf(prepared.event().updatedAt()),
                 fields.tipo(), fields.categoriaNivel(), fields.generoFormato(), rows, money, games,
+                teamStore.teams(prepared.event().id()).stream().sorted(Comparator.comparing(SoloRosterTeamStore.Team::id)).toList(),
                 prepared.candidate().map(player -> String.valueOf(player.id()) + ":" + player.nivelJugador()).orElse(""))));
     }
 

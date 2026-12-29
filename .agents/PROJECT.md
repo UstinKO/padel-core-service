@@ -716,6 +716,10 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 [Маршруты, детали реализации, бюджеты и проверки](../frontend/README.md#lfpt-0911-пользовательские-live-экраны-ui-v2). Production URL и SUPER_ADMIN-защита preview сохранены; отдельный контур #904 и физические устройства не входят в этот результат.
 
 
+### Управление составом в оплатах — LFPT-2166
+
+Вход в padel-web — SoloRosterController и AdminRosterWebAdapter. В padel-application SoloRosterCommands проверяет версию и повтор команды, ManagedPairs применяет изменения через PairRosterChanges, PairMembershipCommand и SoloRosterTeams. RosterParticipants читает историю регистрационных циклов через JdbcRegistrationCancellationHistory в padel-persistence. [Действия и ограничения](../docs/endpoints/payments.md#управление-готовыми-парами-lfpt-2166).
+
 ### История отмен — LFPT-0900
 
 Мягкая отмена использует RegistrationCancellationService/CancellationHistoryRepository: отдельное событие, участники и cancellationVersion. История сохраняется при повторной записи; batch-чтение для своего игрока или управляемого турнира проходит проверку доступа. Существующие сроки, PairTerms, оплата и очередь сохраняются. [Модель, права, повтор и ограничения старых запросов](../docs/endpoints/registration-cancellation.md). Два optional поля старых путей: If-Registration-Version для player cancel/cancel-double и comment для организаторской отмены. REST-кабинет #902 использует собственную историю отмен игрока.

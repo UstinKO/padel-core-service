@@ -659,4 +659,166 @@ class SoloRosterIntegrationTest {
         assertThat(matches.findById(match.getId()).orElseThrow().getTeam1Id()).isEqualTo(ct.getId());
         assertThat(c.getPartner()).isNull();
     }
+
+    private Command change(Action action, TournamentRegistration first, TournamentRegistration second, PlayerPadel next) {
+        var input = next == null ? null : new PlayerInput(next.getId(), null, null, null, null);
+        return new Command(UUID.randomUUID(), action, first.getId(), second.getId(), input, null, false, null);
+    }
+
+    @Test
+    void ownerReplacesBookerWithExistingSingleWithoutMovingOtherPaymentsOrCreatingAnotherPlace() {
+        var owner = admin();
+        var event = event(1, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        var c = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var booking = a.getPairBookingId();
+        a.setPairBookedBy(b.getPlayer().getId());
+        b.setPairBookedBy(b.getPlayer().getId());
+        a.setAttended(true);
+        b.setAttended(true);
+        registrations.saveAllAndFlush(List.of(a, b));
+        var original = paid(b, "USD");
+        var incoming = paid(c, "ARS");
+        var command = checked(event, owner, change(Action.REPLACE, b, a, c.getPlayer()));
+        var result = service.apply(event.getId(), owner, command);
+        assertThat(service.apply(event.getId(), owner, command)).isEqualTo(result);
+        assertThat(a.getPartner().getId()).isEqualTo(c.getPlayer().getId());
+        assertThat(a.getAttended()).isTrue();
+        assertThat(b.getIsActive()).isFalse();
+        assertThat(c.getAttended()).isFalse();
+        assertThat(c.getPairBookingId()).isEqualTo(booking);
+        assertThat(c.getPairBookedBy()).isEqualTo(b.getPlayer().getId());
+        assertThat(original.getRegistration().getId()).isEqualTo(b.getId());
+        assertThat(incoming.getRegistration().getId()).isEqualTo(c.getId());
+        assertThat(incoming.getPairBookingId()).isEqualTo(booking);
+        assertThat(registrations.countConfirmedPairs(event.getId())).isOne();
+        assertThat(service.board(event.getId(), owner).departures()).singleElement().satisfies(entry -> {
+            assertThat(entry.actor()).isEqualTo("OWNER");
+            assertThat(entry.actorId()).isEqualTo(owner.getId());
+            assertThat(entry.reason()).isEqualTo("PARTICIPANT_REPLACED");
+            assertThat(entry.payments()).extracting(Money::id).containsExactly(original.getId());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void partialWithdrawalAndSplitRetainOnlyOnePlace(boolean split) {
+        var owner = admin();
+        var event = event(1, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var payment = paid(b, "ARS");
+        var c = single(event, RegistrationStatus.SOLO_SEARCH);
+        var d = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(c, d));
+        var command = split ? change(Action.SPLIT, a, b, null) : change(Action.REPORTED_EXIT, b, a, null);
+        apply(event, owner, command);
+        assertThat(a.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(a.getPartner()).isNull();
+        assertThat(c.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(b.getIsActive()).isEqualTo(split);
+        assertThat(b.getStatus()).isEqualTo(split ? RegistrationStatus.WAITLIST : RegistrationStatus.CANCELLED);
+        assertThat(payment.getRegistration().getId()).isEqualTo(b.getId());
+        assertThat(payment.getPairBookingId()).isEqualTo(b.getPairBookingId());
+        var board = service.board(event.getId(), owner);
+        assertThat(board.departures()).hasSize(split ? 0 : 1);
+        assertThat(board.singles()).hasSize(split ? 2 : 1);
+        if (split) {
+            assertThat(a.getPairBookingId()).isNotEqualTo(b.getPairBookingId());
+            verify(email, never()).sendRegistrationCancelledEmail(any(), any(), any(), any(), any(), any(), any(), any());
+        } else {
+            assertThat(board.departures().get(0).reason()).isEqualTo("PARTICIPANT_WITHDRAWAL");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void fullCancellationUsesAcceptedQuoteOnceAndPromotesOnlyReadyPair(boolean late) {
+        var owner = admin();
+        var event = event(1, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var c = single(event, RegistrationStatus.SOLO_SEARCH);
+        var d = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(c, d));
+        var now = PairTermsService.now();
+        for (var row : List.of(a, b)) {
+            row.setPairBookedBy(a.getPlayer().getId());
+            row.setPairTermsVersion(1);
+            row.setPairTermsAcceptedBy(a.getPlayer().getId());
+            row.setPairTermsAcceptedAt(now.minusDays(1));
+            row.setPairTermsPricePerPlayer(new BigDecimal("1000.00"));
+            row.setPairTermsCurrency("ARS");
+            row.setPairTermsFreeUntil(now.plusHours(late ? -1 : 1));
+            row.setPairTermsLateFraction(new BigDecimal("0.50"));
+        }
+        registrations.saveAllAndFlush(List.of(a, b));
+        var money = paid(a, "ARS");
+        var command = checked(event, owner, change(Action.CANCEL_PAIR, a, b, null));
+        var quote = service.preview(event.getId(), owner, command).impact().settlement();
+        assertThat(quote.late()).isEqualTo(late);
+        assertThat(quote.refundable()).isEqualByComparingTo(late ? "250.50" : "1250.50");
+        var result = service.apply(event.getId(), owner, command);
+        assertThat(service.apply(event.getId(), owner, command)).isEqualTo(result);
+        assertThat(a.getIsActive()).isFalse();
+        assertThat(b.getIsActive()).isFalse();
+        assertThat(c.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(d.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(money.getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(jdbc.queryForObject("SELECT refundable FROM pair_cancellations_db WHERE booking_id=?",
+                BigDecimal.class, a.getPairBookingId())).isEqualByComparingTo(quote.refundable());
+        assertThat(service.board(event.getId(), owner).departures()).hasSize(2);
+    }
+
+    @Test
+    void startedEventAllowsReplacementInPlaceButBlocksConcurrentAssignmentAndAnotherPair() {
+        var owner = admin();
+        var event = event(3, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var imported = teams.saveAndFlush(AmericanoTeam.builder().tournament(event).teamNumber(1)
+                .player1(b.getPlayer()).player2(a.getPlayer()).currentPosition(0).build());
+        event.setFechaInicio(LocalDate.now().minusDays(1));
+        events.saveAndFlush(event);
+        var newcomer = player();
+        var command = change(Action.REPLACE, b, a, newcomer);
+        assertThat(service.preview(event.getId(), owner, command).impact().afterStart()).isTrue();
+        var result = apply(event, owner, command);
+        assertThat(teams.findByTournamentId(event.getId())).singleElement().satisfies(team -> {
+            assertThat(team.getId()).isEqualTo(imported.getId());
+            assertThat(team.getPlayer2().getId()).isEqualTo(newcomer.getId());
+        });
+        var next = registrations.findById(result.partnerRegistrationId()).orElseThrow();
+        var pending = checked(event, owner, change(Action.REPLACE, next, a, player()));
+        brackets.saveAndFlush(Match.builder().tournamentId(event.getId()).ronda(1).partidoNumero(1)
+                .tipo(MatchType.PAREJAS).player1Id(a.getPlayer().getId()).player2Id(newcomer.getId()).build());
+        assertThatThrownBy(() -> service.apply(event.getId(), owner, pending)).hasMessage("solo.error.matches");
+        assertThat(a.getPartner().getId()).isEqualTo(newcomer.getId());
+    }
+
+    @Test
+    void foreignRowsSamePlayerOtherPairAndChangedPreviewAreRejected() {
+        var owner = admin();
+        var event = event(3, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        var c = single(event, RegistrationStatus.SOLO_SEARCH);
+        var d = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        apply(event, owner, pairing(c, d));
+        var foreign = single(event(1, owner), RegistrationStatus.CONFIRMED);
+        assertThatThrownBy(() -> checked(event, owner, change(Action.WITHDRAW, a, foreign, null))).hasMessage("solo.error.stale");
+        assertThatThrownBy(() -> checked(event, owner, change(Action.REPLACE, a, b, a.getPlayer()))).hasMessage("solo.error.self");
+        assertThatThrownBy(() -> checked(event, owner, change(Action.REPLACE, a, b, c.getPlayer()))).hasMessage("solo.error.paired");
+        var cmd = checked(event, owner, change(Action.WITHDRAW, a, b, null));
+        var altered = new Command(cmd.requestId(), Action.CANCEL_PAIR, a.getId(), b.getId(), null, null, false, cmd.expectedState());
+        assertThatThrownBy(() -> service.apply(event.getId(), owner, altered)).hasMessage("solo.error.stale");
+        assertThat(a.getIsActive()).isTrue();
+        assertThat(b.getIsActive()).isTrue();
+    }
 }

@@ -57,7 +57,8 @@ public final class PairRosterChanges {
             throw new TournamentRegistrationException("Cannot cancel registration after deadline");
         }
 
-        withdrawParticipant(tournament, registration, remainingPartner, playerId, reason);
+        withdrawParticipant(tournament, registration, remainingPartner,
+                CancellationContext.participant(playerId, Scope.PARTICIPANT, Reason.PARTICIPANT_WITHDRAWAL), reason);
     }
 
     public void decline(View registration, long actorId) {
@@ -71,17 +72,27 @@ public final class PairRosterChanges {
                     CancellationContext.participant(actorId, Scope.PAIR, Reason.PAIR_WITHDRAWAL));
             return;
         }
-        withdrawParticipant(tournament, row, remaining, actorId, null);
+        withdrawParticipant(tournament, row, remaining,
+                CancellationContext.participant(actorId, Scope.PARTICIPANT, Reason.PARTICIPANT_WITHDRAWAL), null);
+    }
+
+    void cancelByManager(TournamentCard event, List<PairRegistration> members, CancellationContext context,
+                         PairBookingTerms.Cancellation quote) {
+        if (context.scope() == Scope.PARTICIPANT) {
+            withdrawParticipant(event, members.get(0), Optional.of(members.get(1)), context, null);
+            return;
+        }
+        if (!quote.legacy()) pairTerms.saveCancellation(members.get(0).getId(), context.actorId(), quote);
+        cancelPairMembers(event, members, null, quote.legacy() ? null : quote, context);
     }
 
     private void withdrawParticipant(TournamentCard tournament, PairRegistration registration,
-                                     Optional<PairRegistration> remainingPartner, long actorId, String reason) {
+                                     Optional<PairRegistration> remainingPartner, CancellationContext context, String reason) {
         Long tournamentId = tournament.id();
         RegistrationStatus oldStatus = registration.getStatus();
 
         // Отменяем регистрацию
-        cancellations.cancel(List.of(Candidate.from(registration.view())),
-                CancellationContext.participant(actorId, Scope.PARTICIPANT, Reason.PARTICIPANT_WITHDRAWAL), reason);
+        cancellations.cancel(List.of(Candidate.from(registration.view())), context, reason);
         remainingPartner.ifPresent(partner -> membership.retainAfterWithdrawal(partner.getId()));
 
         effects.cancelled(registration, tournament, reason, null);
@@ -130,7 +141,8 @@ public final class PairRosterChanges {
             effects.cancelled(reg, tournament, reason, quote);
         });
         pairRegistrationCommand.reorderPairPositions(tournamentId);
-        if (heldPlaceCancelled || tournament.fields().modalidad() == Modalidad.DOBLES) {
+        if (heldPlaceCancelled || context.initiator() != CancellationHistory.ActorKind.OWNER
+                && tournament.fields().modalidad() == Modalidad.DOBLES) {
             processWaitlist(tournamentId);
         }
         return result;
