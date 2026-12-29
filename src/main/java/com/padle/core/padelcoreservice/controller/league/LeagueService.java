@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -41,23 +42,27 @@ import java.util.stream.Stream;
 public class LeagueService {
     private static final int HISTORY_PAGE = 24;
     private static final int MAX_MANUAL_RATING = 1_000_000;
+    private static final Pattern TELEGRAM_HANDLE = Pattern.compile("[A-Za-z0-9_]{1,32}");
     private final LeagueStore store;
     private final LeagueTelegramAnnouncements announcements;
     private final PlayerDirectory directory;
     private final PlayerProfiles profiles;
     private final long scoreEntryAccountId;
     private final long rosterOwnerId;
+    private final boolean playerSelfServiceEnabled;
 
     public LeagueService(LeagueStore store, LeagueTelegramAnnouncements announcements,
                          PlayerDirectory directory, PlayerProfiles profiles,
                          @Value("${app.league.score-entry-account-id}") long scoreEntryAccountId,
-                         @Value("${app.league.roster-owner-id}") long rosterOwnerId) {
+                         @Value("${app.league.roster-owner-id}") long rosterOwnerId,
+                         @Value("${app.league.player-self-service-enabled:false}") boolean playerSelfServiceEnabled) {
         this.store = store;
         this.announcements = announcements;
         this.directory = directory;
         this.profiles = profiles;
         this.scoreEntryAccountId = scoreEntryAccountId;
         this.rosterOwnerId = rosterOwnerId;
+        this.playerSelfServiceEnabled = playerSelfServiceEnabled;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -163,7 +168,7 @@ public class LeagueService {
 
     @Transactional
     public void correct(Actor actor, String gameId, Correction request) {
-        require(actor.admin() && allowsScoreEntry(actor), "forbidden");
+        require(actor.admin() && canPublishForOthers(actor), "forbidden");
         lock();
         var game = liveGame(gameId, request.version());
         Integer scoreA = request.voided() ? game.score().a() : request.a();
@@ -197,6 +202,27 @@ public class LeagueService {
         require(players.stream().noneMatch(player -> player.ref().charAt(0) == ref.charAt(0)
                 && !player.ref().equals(ref) && Objects.equals(player.accountId(), accountId)), "account");
         store.link(ref, accountId);
+    }
+
+    public boolean playerSelfServiceEnabled() {
+        return playerSelfServiceEnabled;
+    }
+
+    @Transactional
+    public boolean linkTelegramParticipant(long accountId, String telegramUsername) {
+        if (!playerSelfServiceEnabled || store.cutoff(true).isEmpty()) return false;
+        var doubles = store.players().stream().filter(player -> player.league() != null).toList();
+        var current = doubles.stream().filter(player -> Objects.equals(player.accountId(), accountId)).findFirst();
+        if (current.isPresent()) return isActiveDoublesPlayer(current.get());
+
+        if (telegramUsername == null || !TELEGRAM_HANDLE.matcher(telegramUsername).matches()) return false;
+        String handle = "@" + telegramUsername;
+        var matches = doubles.stream().filter(LeagueService::isActiveDoublesPlayer)
+                .filter(player -> handle.equalsIgnoreCase(player.label().strip())).toList();
+        if (matches.size() != 1 || matches.get(0).accountId() != null) return false;
+
+        store.link(matches.get(0).ref(), accountId);
+        return true;
     }
 
     @Transactional(readOnly = true)
@@ -336,13 +362,15 @@ public class LeagueService {
 
     private boolean canPublishForOthers(Actor actor) {
         if (scoreEntryAccountId != 0) {
-            return allowsScoreEntry(actor);
+            return Objects.equals(actor.id(), scoreEntryAccountId);
         }
         return actor.admin() || (actor.id() != null && store.isScorekeeper(actor.id()));
     }
 
     private boolean allowsScoreEntry(Actor actor) {
-        return scoreEntryAccountId == 0 || Objects.equals(actor.id(), scoreEntryAccountId);
+        if (scoreEntryAccountId == 0 || Objects.equals(actor.id(), scoreEntryAccountId)) return true;
+        return playerSelfServiceEnabled && actor.id() != null
+                && profiles.findById(actor.id()).filter(LeagueService::canBecomeScorekeeper).isPresent();
     }
 
     private static boolean canBecomeScorekeeper(Profile profile) {
@@ -429,7 +457,7 @@ public class LeagueService {
         return new HistoryGame(game.id(), archive ? game.archiveDay() : game.dayId().toString(), game.playedAt(), game.score(), game.opening(), game.closing(),
                 game.version(), status, confirmed, required, own && !publisher && !archive && !game.voided(),
                 own && !archive && !game.voided(), response == null ? null : response.decision(),
-                actor.admin() && allowsScoreEntry(actor) && !archive, scorekeeper && !archive && !game.voided(),
+                actor.admin() && scorekeeper && !archive, scorekeeper && !archive && !game.voided(),
                 actor.admin() ? reviews : List.of());
     }
 

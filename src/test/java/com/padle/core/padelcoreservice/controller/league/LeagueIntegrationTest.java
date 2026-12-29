@@ -222,7 +222,7 @@ class LeagueIntegrationTest {
         long ownerId = publisher.id();
         var owner = new Actor(null, "owner", true, ownerId);
         var otherAdmin = new Actor(null, "other-admin", true, ownerId + 1);
-        var league = new LeagueService(store, announcements, directory, profiles, publisher.id(), ownerId);
+        var league = new LeagueService(store, announcements, directory, profiles, publisher.id(), ownerId, false);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
         jdbc.update("""
                 INSERT INTO community_league_player (ref, label, league, baseline, archived)
@@ -285,7 +285,7 @@ class LeagueIntegrationTest {
         var delegate = new Actor(first.getId(), "first", false);
         var successor = new Actor(second.getId(), "second", false);
         var owner = new Actor(null, "owner", true, 91L);
-        var league = new LeagueService(store, announcements, directory, profiles, 99L, 91L);
+        var league = new LeagueService(store, announcements, directory, profiles, 99L, 91L, false);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
 
         assertThat(league.view(owner, 0, null, null).canAssignRoster()).isTrue();
@@ -329,7 +329,7 @@ class LeagueIntegrationTest {
         var member = new Actor(account().getId(), "member", false);
         var otherAdmin = new Actor(account().getId(), "other-admin", true);
         var spectator = new Actor(null, "telegram", false);
-        var league = new LeagueService(store, announcements, directory, profiles, owner.id(), 0);
+        var league = new LeagueService(store, announcements, directory, profiles, owner.id(), 0, false);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'test')");
         jdbc.update("""
                 INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)

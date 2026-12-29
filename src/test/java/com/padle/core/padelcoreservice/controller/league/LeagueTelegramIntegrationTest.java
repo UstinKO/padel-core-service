@@ -181,7 +181,7 @@ class LeagueTelegramIntegrationTest {
         var owner = linkedAccount(telegramId);
         var settings = new LeagueTelegramProperties(true, URI.create("https://t.me/ExamplePadelBot/league"), null, "ru");
         var privateAnnouncements = new LeagueTelegramAnnouncements(settings, queue, sender, messages, connections, owner.getId());
-        var league = new LeagueService(store, privateAnnouncements, directory, profiles, owner.getId(), 0);
+        var league = new LeagueService(store, privateAnnouncements, directory, profiles, owner.getId(), 0, false);
         var actor = new Actor(owner.getId(), "fixture", false);
         jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'telegram-private')");
         jdbc.update("""
@@ -226,7 +226,12 @@ class LeagueTelegramIntegrationTest {
     }
 
     private static String signedLaunch(long userId, Instant now) throws Exception {
-        String user = "{\"id\":" + userId + ",\"first_name\":\"Fixture\"}";
+        return signedLaunch(userId, now, null);
+    }
+
+    static String signedLaunch(long userId, Instant now, String username) throws Exception {
+        String user = "{\"id\":" + userId + ",\"first_name\":\"Fixture\""
+                + (username == null ? "" : ",\"username\":\"" + username + "\"") + "}";
         String date = Long.toString(now.getEpochSecond());
         var mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec("WebAppData".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

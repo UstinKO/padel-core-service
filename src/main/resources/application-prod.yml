@@ -69,6 +69,7 @@ server:
 app:
   base-url: ${APP_BASE_URL}
   league:
+    player-self-service-enabled: ${LEAGUE_PLAYER_SELF_SERVICE_ENABLED:${TELEGRAM_LEAGUE_ENABLED:false}}
     operations:
       enabled: ${LEAGUE_OPERATIONS_ENABLED:${TELEGRAM_LEAGUE_ENABLED:false}}
       reports-enabled: ${LEAGUE_REPORTS_ENABLED:${TELEGRAM_LEAGUE_ENABLED:false}}
