@@ -48,6 +48,15 @@ public class JpaParticipationRequests implements ParticipationRequestStore {
         return requests.findCurrentForActor(actorId).stream().flatMap(entity -> currentCycle(entity).stream()).toList();
     }
 
+    @Override
+    public List<Decline> organizerDeclines(long tournamentId) {
+        return requests.findOrganizerDeclines(tournamentId, Trigger.ORGANIZER, ParticipationStatus.DECLINED).stream()
+                .map(request -> {
+                    var player = request.getRegistration().getPlayer();
+                    return new Decline(player.getId(), player.getNombreCompleto(), request.getRespondedAt());
+                }).toList();
+    }
+
     private Optional<Request> currentCycle(ParticipationRequest entity) {
         var row = entity.getRegistration();
         var request = mapper.toRequest(entity);
