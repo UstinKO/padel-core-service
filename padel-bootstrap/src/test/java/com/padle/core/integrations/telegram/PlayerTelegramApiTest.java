@@ -27,6 +27,16 @@ class PlayerTelegramApiTest {
         assertThat(new HttpPlayerTelegramApi(false, "fixture-token", new RestTemplate()).available()).isFalse();
         assertThat(api.available()).isTrue();
     }
+    @Test void sendsPersonalDocumentOnlyToPrivateChatThroughMock() {
+        assertThat(api.sendPng(-5, "Prueba", new byte[]{1}).state()).isEqualTo("FAILED");
+        server.expect(requestTo("https://api.telegram.org/botfixture-token/sendDocument"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("1-Padel.png")))
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":123}}", MediaType.APPLICATION_JSON));
+        assertThat(api.sendPng(555, "Prueba", new byte[]{1, 2, 3}).messageId()).isEqualTo(123L);
+        server.verify();
+    }
     @Test void successfulResponseCarriesActualMessageId() {
         server.expect(requestTo("https://api.telegram.org/botfixture-token/sendMessage"))
                 .andExpect(jsonPath("$.chat_id").value(123))

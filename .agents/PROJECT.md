@@ -883,3 +883,7 @@ Callback `m:p` проходит прежние проверки сессии, и
 [Контракт и тесты](../specs/features/LFPT-2018-telegram-my-event-payment.md).
 
 Административные шаблоны `templates/admin/**` и связанные фрагменты, стили и скрипты панели поставляются библиотекой padel-web. [Карта переезда](../docs/modular-monolith/admin-migration.md).
+
+## Персональные призы
+
+PrizeVoucherController в web проверяет AdminTournamentAccess. VoucherPodium в application использует ResultExportSource, Rankings и ConductVersions. Выдача в VoucherService использует блокировку ConductSnapshots, JdbcVoucherStore и VoucherPng. Миграция v1.115 в persistence. [Закрытые маршруты](../docs/endpoints/prize-vouchers.md).

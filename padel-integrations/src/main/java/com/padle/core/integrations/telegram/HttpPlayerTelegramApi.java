@@ -9,6 +9,10 @@ import com.padle.core.integrations.telegram.TelegramBotJson.Send;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.client.HttpStatusCodeException;
@@ -49,9 +53,33 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
 
     @Override
     public Result send(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
+        return submit("sendMessage", new HttpEntity<>(new Send(chatId, text, Keyboard.from(buttons), entities)));
+    }
+
+    @Override
+    public Result sendPng(long chatId, String caption, byte[] png) {
+        if (!available() || chatId <= 0 || caption == null || caption.isBlank()
+                || caption.length() > 1024 || png == null || png.length == 0) {
+            return new Result("FAILED", null);
+        }
+        var file = new ByteArrayResource(png) {
+            @Override
+            public String getFilename() {
+                return "1-Padel.png";
+            }
+        };
+        var body = new LinkedMultiValueMap<String, Object>();
+        body.add("chat_id", Long.toString(chatId));
+        body.add("caption", caption);
+        body.add("document", file);
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        return submit("sendDocument", new HttpEntity<>(body, headers));
+    }
+
+    private Result submit(String method, HttpEntity<?> request) {
         try {
-            var body = new Send(chatId, text, Keyboard.from(buttons), entities);
-            var response = http.exchange(url("sendMessage"), HttpMethod.POST, new HttpEntity<>(body),
+            var response = http.exchange(url(method), HttpMethod.POST, request,
                     new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody();
             return sendResult(response);
         } catch (HttpStatusCodeException exception) {
