@@ -117,7 +117,36 @@
     border-radius: var(--border-radius-md);
     background: var(--color-white);
 }
-.league-membership h2 { margin: 0 0 .4rem; font-size: 1.125rem; }
+#league-connect { padding: 0; }
+#league-connect summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    min-height: 2.75rem;
+    padding: .65rem .85rem;
+    border-radius: var(--border-radius-md);
+    color: var(--league-accent-text);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+}
+#league-connect summary::-webkit-details-marker { display: none; }
+#league-connect summary:focus-visible { outline: 2px solid var(--league-accent-text); outline-offset: 2px; }
+#league-connect summary::after {
+    content: '';
+    flex: none;
+    width: .5rem;
+    height: .5rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-.12rem) rotate(45deg);
+}
+#league-connect[open] summary::after { transform: translateY(.12rem) rotate(225deg); }
+.league-connect-content {
+    padding: .75rem .85rem;
+    border-top: 1px solid var(--color-border);
+}
 .league-membership p { margin: 0; }
 .league-membership a {
     display: inline-flex;
