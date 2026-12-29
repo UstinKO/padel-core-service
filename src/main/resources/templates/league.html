@@ -40,9 +40,9 @@
             <button type="button" data-league="3" aria-pressed="false">Liga 3</button>
             <button type="button" data-league="singles" aria-pressed="false" th:text="#{league.singles}">Singles</button>
         </div>
-        <details id="league-connect" class="league-membership" th:if="${leagueTelegram}" hidden>
-            <summary th:text="#{league.membershipTitle}">Cómo cargar resultados</summary>
-            <div class="league-connect-content">
+        <details id="league-connect" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.membershipTitle}">Cómo obtener acceso para cargar resultados</summary>
+            <div class="league-help-content">
                 <p th:text="#{league.membershipConnect}"></p>
                 <a id="league-connect-link" class="action" th:href="@{/telegram/join(lang=${#locale.language})}"
                    th:text="#{telegram.join.connect}" target="_blank" rel="noopener">Conectar Telegram</a>
@@ -51,8 +51,18 @@
                 <p id="league-connect-status" role="status"></p>
             </div>
         </details>
-        <p id="league-membership-help" class="league-membership" role="status"
+        <p id="league-membership-help" class="league-help" role="status"
            th:if="${leagueTelegram}" th:text="#{league.membershipHelp}" hidden></p>
+        <details id="league-score-help" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.scoreGuideTitle}">Cómo cargar resultados</summary>
+            <div class="league-help-content">
+                <ol>
+                    <li th:text="#{league.scoreGuidePlayers}"></li>
+                    <li th:text="#{league.scoreGuideSets}"></li>
+                    <li th:text="#{league.scoreGuidePublish(#{league.reviewAction}, #{league.publish})}"></li>
+                </ol>
+            </div>
+        </details>
         <div id="selection-bar" class="selection"><p id="selection" aria-live="polite"></p><button type="button" id="reset" hidden th:text="#{league.reset}">Borrar selección</button></div>
         <div class="standings">
             <div class="standings-header">

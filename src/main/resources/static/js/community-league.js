@@ -158,6 +158,7 @@ function renderRanking() {
     if (telegramMode) {
         byId('league-connect').hidden = !showConnect;
         byId('league-membership-help').hidden = !showHelp;
+        byId('league-score-help').hidden = !doubles;
     }
     let hint = '';
     if (doubles && !showConnect && !showHelp) {
