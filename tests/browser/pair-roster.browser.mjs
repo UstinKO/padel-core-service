@@ -75,9 +75,9 @@ async function submit(page, id, selector, preview) {
         page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
         page.locator(selector).click()
     ]);
-    const result = await response.json();
-    assert.equal(response.status(), 200, path + ' ' + (result.code || response.status()));
-    return result;
+    assert.equal(response.status(), 200, path + ' HTTP ' + response.status());
+    // Подтверждение сразу перезагружает документ. После него читаем сохранённый состав.
+    if (preview) return response.json();
 }
 
 async function change(page, id, name, action, member) {
