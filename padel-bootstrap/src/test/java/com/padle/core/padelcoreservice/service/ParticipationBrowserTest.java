@@ -1,5 +1,11 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.PaymentMethod;
+import com.padle.core.application.registration.PaymentStatus;
+import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.padelcoreservice.support.OwnerFixtures;
+import com.padle.core.persistence.tournament.Payment;
+import com.padle.core.persistence.tournament.PaymentRepository;
 import com.padle.core.persistence.registration.ParticipationRequestRepository;
 import com.padle.core.application.identity.PlayingSide;
 import com.padle.core.application.tournament.GenderFormat;
@@ -37,6 +43,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -76,6 +83,88 @@ class ParticipationBrowserTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @MockitoBean JavaMailSender mail;
+
+    @Autowired OwnerFixtures owners;
+    @Autowired PaymentRepository payments;
+
+    private record RosterFixture(String baseUrl, String admin, String organizer, String player,
+                                 String password, long eventId, long hiddenId, long singleId) {}
+
+    @Test
+    void pairRosterUsesRealSessionsAndPublicAndPrivateViews() throws Exception {
+        when(mail.createMimeMessage()).thenAnswer(call -> new MimeMessage(Session.getInstance(new Properties())));
+        var fixture = new TransactionTemplate(transactions).execute(status -> seedRoster());
+        var input = Files.createTempFile("padel-pair-roster-", ".json");
+        try {
+            Files.writeString(input, json.writeValueAsString(fixture));
+            var browser = new ProcessBuilder("node", "tests/browser/pair-roster.browser.mjs", input.toString())
+                    .inheritIO().start();
+            boolean finished = browser.waitFor(180, TimeUnit.SECONDS);
+            if (!finished) browser.destroyForcibly();
+            assertThat(finished).isTrue();
+            assertThat(browser.exitValue()).isZero();
+        } finally {
+            Files.deleteIfExists(input);
+        }
+    }
+
+    private RosterFixture seedRoster() {
+        String suffix = UUID.randomUUID().toString();
+        String password = "Local-" + suffix;
+        String hash = passwords.encode(password);
+        var club = clubs.saveAndFlush(Club.builder().nombre("Roster " + suffix).isActive(true).build());
+        var admin = staff(OwnerRole.ADMIN, hash, club);
+        var organizer = staff(OwnerRole.ORGANIZER, hash, club);
+        var event = rosterEvent(organizer, club, true);
+        var hidden = rosterEvent(admin, club, false);
+        var a = player("Alma", suffix, hash, false);
+        var b = player("Bruno", suffix, hash, false);
+        var booking = UUID.randomUUID();
+        var first = row(event, a, b, a.getId(), booking, RegistrationStatus.CONFIRMED, 1);
+        var second = row(event, b, a, a.getId(), booking, RegistrationStatus.CONFIRMED, 1);
+        var now = PairTermsService.now();
+        for (var r : List.of(first, second)) {
+            r.setPairTermsVersion(1);
+            r.setPairTermsAcceptedBy(a.getId());
+            r.setPairTermsAcceptedAt(now.minusDays(1));
+            r.setPairTermsPricePerPlayer(new BigDecimal("1000.00"));
+            r.setPairTermsCurrency("ARS");
+            r.setPairTermsFreeUntil(now.plusHours(1));
+            r.setPairTermsLateFraction(new BigDecimal("0.50"));
+            registrations.saveAndFlush(r);
+            payments.saveAndFlush(Payment.builder().registration(r).pairBookingId(booking)
+                    .amount(new BigDecimal(r == first ? "400.00" : "700.00")).currency("ARS")
+                    .status(PaymentStatus.PAID).paymentMethod(PaymentMethod.BANK_TRANSFER).build());
+        }
+        pair(event, player("Clara", suffix, hash, false), player("Diego", suffix, hash, false),
+                RegistrationStatus.CONFIRMED, 2);
+        pair(event, player("Elena", suffix, hash, false), player("Fabio", suffix, hash, false),
+                RegistrationStatus.CONFIRMED, 3);
+        pair(event, player("Gustavo", suffix, hash, false), player("Hugo", suffix, hash, false),
+                RegistrationStatus.WAITLIST, 1);
+        var single = registrations.saveAndFlush(TournamentRegistration.builder().tournament(event)
+                .player(player("Ivan", suffix, hash, false)).status(RegistrationStatus.SOLO_SEARCH)
+                .pairBookingId(UUID.randomUUID()).queuedAt(java.time.LocalDateTime.now().minusHours(1)).build());
+        pair(hidden, player("Julia", suffix, hash, false), player("Kevin", suffix, hash, false),
+                RegistrationStatus.CONFIRMED, 1);
+        return new RosterFixture("http://127.0.0.1:" + port, admin.getEmail(), organizer.getEmail(), a.getEmail(),
+                password, event.getId(), hidden.getId(), single.getId());
+    }
+
+    private Owner staff(OwnerRole role, String hash, Club club) {
+        return owners.saveAndFlush(Owner.builder().email(UUID.randomUUID() + "@example.test").password(hash)
+                .firstName("Roster").lastName("QA").role(role).isActive(true)
+                .clubIds(new java.util.HashSet<>(java.util.Set.of(club.getId()))).build());
+    }
+
+    private Tournament rosterEvent(Owner owner, Club club, boolean visible) {
+        return tournaments.saveAndFlush(Tournament.builder().nombre("Roster QA " + visible).clubId(club.getId())
+                .ownerId(owner.getId()).fechaInicio(LocalDate.now().plusDays(3)).horaInicio(LocalTime.NOON)
+                .tipo(TournamentType.AMERICANO_TEAMS).modalidad(Modalidad.DOBLES).generoFormato(GenderFormat.MIXTO)
+                .categoriaNivel(Nivel.TODOS).cupoMax(3).precio(new BigDecimal("1000.00")).moneda("ARS")
+                .estado(TournamentStatus.REGISTRO_ABIERTO).mostrarParticipantes(visible)
+                .contactoOrganizador("qa@example.test").build());
+    }
 
     record Fixture(String baseUrl, String email, String strangerEmail, String password, long eventId,
                    long bookerId, long guestId, long queuedId) {}

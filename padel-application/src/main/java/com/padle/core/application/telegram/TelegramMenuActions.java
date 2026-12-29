@@ -21,6 +21,12 @@ public interface TelegramMenuActions {
     Review confirm(UUID requestId, long playerId, long expectedStart);
     void decline(UUID requestId, long playerId, long expectedStart);
     void withdraw(long playerId, long registrationId, long version, long expectedStart);
+    boolean declineClinic(long playerId, long registrationId, long version, long expectedStart);
+
+    static String eventCallback(String action, long registrationId, long version, long expectedStart, String session) {
+        return "m:" + action + ":" + Long.toString(registrationId, 36) + ":" + Long.toString(version, 36)
+                + ":" + Long.toString(expectedStart, 36) + ":" + session;
+    }
 
     static boolean participationOpen(Entry entry) {
         return entry.event().startsAt().isAfter(OffsetDateTime.now())

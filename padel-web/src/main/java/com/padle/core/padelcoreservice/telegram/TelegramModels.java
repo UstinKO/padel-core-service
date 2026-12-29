@@ -26,6 +26,8 @@ public final class TelegramModels {
         @JsonProperty("manualContact")
         public boolean manualContact() { return !connected; }
     }
-    public record Summary(long tournamentId, String name, List<Recipient> participants) {}
+    public record Decline(String name, OffsetDateTime respondedAt) {}
+    public record Summary(long tournamentId, String name, List<Recipient> participants,
+                          String timeZone, List<Decline> declines) {}
     public record Delivery(UUID id, String key, long registrationId, String state) {}
 }

@@ -10,7 +10,7 @@ import java.util.Optional;
 
 public interface TelegramParticipationData {
     record Event(long id, String name, Long clubId, LocalDateTime start, String timeZone,
-                 boolean active, boolean test, TournamentStatus status) {
+                 boolean active, boolean test, TournamentStatus status, boolean individualClinic) {
         public Instant startsAt() { return start.atZone(ZoneId.of(timeZone)).toInstant(); }
         public boolean upcoming() {
             return active && !test && switch (status) {

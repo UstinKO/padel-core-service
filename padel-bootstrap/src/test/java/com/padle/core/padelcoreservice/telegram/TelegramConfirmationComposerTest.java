@@ -55,7 +55,7 @@ class TelegramConfirmationComposerTest {
     private final PlayerTelegramDelivery delivery = mock(PlayerTelegramDelivery.class);
     private final PlayerTelegramMessages messages = mock(PlayerTelegramMessages.class);
     private final TelegramNotifications notifications = new TelegramNotifications(data,
-            mock(InternalClubReadPort.class), participation, store, deliveries, messages, delivery, access, mock(TelegramNotifications.ReceiptButtons.class), "https://padel.example");
+            mock(InternalClubReadPort.class), participation, store, deliveries, messages, delivery, access, mock(TelegramNotifications.ReceiptButtons.class), "https://padel.example", playerId -> true);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final TelegramCampaignWebMapperImpl mapper = new TelegramCampaignWebMapperImpl();
     private final TelegramConfirmationComposer composer = new TelegramConfirmationComposer(data,
@@ -93,7 +93,7 @@ class TelegramConfirmationComposerTest {
 
     private Event event() {
         return new Event(event.getId(), event.getNombre(), event.getClubId(), event.getFechaHoraInicioCompleta(),
-                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado());
+                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado(), false);
     }
 
     private Registration registration() {
