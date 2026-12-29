@@ -99,6 +99,16 @@ beforeEach(async () => {
           impact: {
             position: 1,
             usesSingle: body?.action === 'REPLACE',
+            splitTerms:
+              body?.action === 'SPLIT'
+                ? {
+                    freeUntil: '2027-01-10T10:00:00-03:00',
+                    currency: 'ARS',
+                    lateObligation: 500,
+                    keptPaid: body.registrationId === 3 ? 100 : 0,
+                    reservePaid: body.registrationId === 3 ? 0 : 100,
+                  }
+                : null,
             releasesPlace: body?.action === 'CANCEL_PAIR',
             settlement:
               body?.action === 'CANCEL_PAIR'
@@ -421,3 +431,30 @@ test.each([
   expect(document.getElementById('solo-result')).toHaveTextContent(expected);
   expect(document.getElementById('solo-preview')).not.toHaveTextContent('undefined');
 });
+
+test.each([
+  ['first', 'Tom', 'Luis', '100', '0'],
+  ['second', 'Luis', 'Tom', '0', '100'],
+])(
+  'split terms stay with the selected %s member and are not a refund',
+  async (choice, kept, reserve, credit, personal) => {
+    startChange('SPLIT');
+    fireEvent.change(document.getElementById('solo-member')!, { target: { value: choice } });
+    await checkChange();
+    const sections = document.querySelectorAll('#solo-impact .pair-allocation');
+    expect(sections).toHaveLength(2);
+    expect(sections[0]).toHaveTextContent(kept + ' · retainedTerms');
+    expect(sections[0].querySelector('strong')).toHaveTextContent(
+      new RegExp('^' + credit + ' ARS$'),
+    );
+    expect(sections[0]).toHaveTextContent('lateCharge');
+    expect(sections[0]).toHaveTextContent('500 ARS');
+    expect(sections[1]).toHaveTextContent(reserve + ' · reserve');
+    expect(sections[1].querySelector('strong')).toHaveTextContent(
+      new RegExp('^' + personal + ' ARS$'),
+    );
+    expect(sections[1]).not.toHaveTextContent('lateCharge');
+    expect(document.getElementById('solo-impact')).toHaveTextContent('noNewCharge');
+    expect(document.getElementById('solo-impact')).not.toHaveTextContent('refund');
+  },
+);

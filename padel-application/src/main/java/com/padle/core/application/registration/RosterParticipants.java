@@ -8,6 +8,7 @@ import com.padle.core.application.registration.SoloRoster.Pair;
 import com.padle.core.application.registration.SoloRoster.Participant;
 import com.padle.core.application.registration.SoloRosterPayments.Payment;
 import com.padle.core.application.tournament.TournamentCard;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -77,6 +78,12 @@ public class RosterParticipants {
                 }
             }
         }
+    }
+
+    BigDecimal ownPaid(PairRegistration row) {
+        return payments.forRegistration(row.getId()).stream()
+                .filter(payment -> ownActivePayment(row, payment) && payment.status() == PaymentStatus.PAID)
+                .map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     void retag(PairRegistration row, UUID booking) {

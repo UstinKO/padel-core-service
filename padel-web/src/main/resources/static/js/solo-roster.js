@@ -175,6 +175,22 @@
             partnerRegistrationId:member === 'second' ? pair.firstId : pair.secondId,
             player, overrideLevel:false};
     }
+    function amountLabel(amount, currency, separator = ' ') {
+        return Number(amount).toLocaleString(document.documentElement.lang || 'es', {maximumFractionDigits:2}) + separator + currency;
+    }
+    function renderSplitTerms(panel, terms, first, other) {
+        const row = (title, label, value) => {
+            const section = node('section', undefined, 'pair-allocation');
+            section.append(node('h4', title), node('p', label), node('strong', value));
+            panel.append(section);
+            return section;
+        };
+        const kept = row(first.name + ' · ' + m.retainedTerms, m.bookingPaid, amountLabel(terms.keptPaid, terms.currency));
+        kept.append(node('p', m.freeUntil + ' ' + dateLabel(terms.freeUntil), 'pair-deadline'),
+            node('p', m.lateCharge), node('strong', amountLabel(terms.lateObligation, terms.currency)));
+        row(other.name + ' · ' + m.reserve, m.reservePaid, amountLabel(terms.reservePaid, terms.currency));
+        panel.append(node('p', m.noNewCharge));
+    }
     function renderImpact() {
         const info = preview.impact;
         const panel = get('impact');
@@ -191,7 +207,7 @@
                 REPLACE: other.name + ' / ' + next?.name + ' · ' + before,
                 WITHDRAW: other.name + ' · ' + before + ' · ' + m.needsPartner,
                 CANCEL_PAIR: first.name + ' / ' + other.name + ' · ' + m.cancelled,
-                SPLIT: first.name + ' · ' + before + ' · ' + m.needsPartner + ' / ' + other.name + ' · ' + m.reserve + ' · ' + m.needsPartner
+                SPLIT: first.name + ' · ' + before + ' · ' + m.needsPartner + '\n' + other.name + ' · ' + m.reserve + ' · ' + m.needsPartner
             };
             say('result',outcome[action]);
             if (action === 'WITHDRAW' || action === 'REPLACE') line(first.name + ' · ' + m.cancelled);
@@ -200,13 +216,14 @@
         }
         if (info.usesSingle) line(m.reuse);
         if (info.releasesPlace) line(m.release);
+        if (action === 'SPLIT' && info.splitTerms) renderSplitTerms(panel, info.splitTerms, first, other);
         const quote = info.settlement;
         if (quote?.legacy) line(m.prior);
         else if (quote) {
             line(m.freeUntil + ' ' + dateLabel(quote.freeUntil));
             for (const [label, amount] of [[m.obligation,quote.obligation],[m.paid,quote.alreadyPaid],
                     [m.due,quote.remainingDue],[m.refund,quote.refundable]]) {
-                line([label, Number(amount).toLocaleString(document.documentElement.lang || 'es', {maximumFractionDigits:2}), quote.currency].join(' · '));
+                line(label + ' · ' + amountLabel(amount, quote.currency, ' · '));
             }
         }
         line(m.reviewMoney);

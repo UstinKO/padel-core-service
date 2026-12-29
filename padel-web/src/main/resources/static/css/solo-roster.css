@@ -34,3 +34,11 @@
 #solo-conduct{display:inline-block;margin-bottom:.75rem}
 #solo-pair select{max-width:100%}
 @media(max-width:600px){.pair-roster-link{min-height:44px}.solo-dialog .solo-header h2{flex:1;min-width:0}}
+#solo-result{white-space:pre-line;line-height:1.6}
+.pair-allocation{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:.6rem;row-gap:.3rem;margin:.7rem 0;padding:.8rem .9rem;background:#fff;border:1px solid #dbe2eb;border-radius:.65rem}
+.pair-allocation h4,.pair-allocation .pair-deadline{grid-column:1/-1}
+.pair-allocation h4{font-size:.95rem;margin:0 0 .15rem;color:#1e293b;line-height:1.4}
+.pair-allocation p,.pair-allocation strong{font-size:.88rem;line-height:1.45;margin:0}
+.pair-allocation p{color:#475569}
+.pair-allocation strong{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:440px){.pair-allocation{grid-template-columns:minmax(0,1fr);row-gap:.15rem}.pair-allocation strong{text-align:left}.pair-allocation .pair-deadline{margin-top:.4rem}}

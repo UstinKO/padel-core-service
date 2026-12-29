@@ -748,21 +748,8 @@ class SoloRosterIntegrationTest {
         var c = single(event, RegistrationStatus.SOLO_SEARCH);
         var d = single(event, RegistrationStatus.SOLO_SEARCH);
         apply(event, owner, pairing(c, d));
-        var now = PairTermsService.now();
-        for (var row : List.of(a, b)) {
-            row.setPairBookedBy(a.getPlayer().getId());
-            row.setPairTermsVersion(1);
-            row.setPairTermsAcceptedBy(a.getPlayer().getId());
-            row.setPairTermsAcceptedAt(now.minusDays(1));
-            row.setPairTermsPricePerPlayer(new BigDecimal("1000.00"));
-            row.setPairTermsCurrency("ARS");
-            row.setPairTermsFreeUntil(now.plusHours(late ? -1 : 1));
-            row.setPairTermsLateFraction(new BigDecimal("0.50"));
-        }
-        registrations.saveAllAndFlush(List.of(a, b));
+        acceptTerms(a, b, late);
         var money = paid(a, "ARS");
-        assertThatThrownBy(() -> checked(event, owner, change(Action.SPLIT, a, b, null)))
-                .hasMessage("pair.roster.review");
         var command = checked(event, owner, change(Action.CANCEL_PAIR, a, b, null));
         var quote = service.preview(event.getId(), owner, command).impact().settlement();
         assertThat(quote.late()).isEqualTo(late);
@@ -873,6 +860,98 @@ class SoloRosterIntegrationTest {
         assertThat(replacement.getPartner().getId()).isEqualTo(a.getPlayer().getId());
         assertThat(replacement.getAttended()).isNotEqualTo(Boolean.TRUE);
         assertThat(payment.getRegistration().getId()).isEqualTo(b.getId());
+        assertThat(registrations.countConfirmedPairs(event.getId())).isOne();
+    }
+
+    private void acceptTerms(TournamentRegistration a, TournamentRegistration b, boolean late) {
+        var now = PairTermsService.now();
+        for (var row : List.of(a, b)) {
+            row.setPairBookedBy(a.getPlayer().getId());
+            row.setPairTermsVersion(1);
+            row.setPairTermsAcceptedBy(a.getPlayer().getId());
+            row.setPairTermsAcceptedAt(now.minusDays(1));
+            row.setPairTermsPricePerPlayer(new BigDecimal("1000.00"));
+            row.setPairTermsCurrency("ARS");
+            row.setPairTermsFreeUntil(now.plusHours(late ? -1 : 1));
+            row.setPairTermsLateFraction(new BigDecimal("0.50"));
+        }
+        registrations.saveAllAndFlush(List.of(a, b));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptedSplitKeepsOriginalConsentAndOnlyTheRetainedPayments(boolean keepBooker) {
+        var owner = admin();
+        var event = event(1, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        acceptTerms(a, b, true);
+        var kept = keepBooker ? a : b;
+        var other = keepBooker ? b : a;
+        var original = a.getPairBookingId();
+        var acceptedAt = a.getPairTermsAcceptedAt();
+        var booker = a.getPlayer().getId();
+        var personal = paid(other, "ARS");
+        var held = paid(kept, "ARS");
+        held.setAmount(new BigDecimal("400.00"));
+        payments.saveAndFlush(held);
+        var command = checked(event, owner, change(Action.SPLIT, kept, other, null));
+        var impact = service.preview(event.getId(), owner, command).impact();
+        assertThat(impact.settlement()).isNull();
+        assertThat(impact.splitTerms().lateObligation()).isEqualByComparingTo("1000");
+        assertThat(impact.splitTerms().keptPaid()).isEqualByComparingTo("400");
+        assertThat(impact.splitTerms().reservePaid()).isEqualByComparingTo("1250.50");
+        var result = service.apply(event.getId(), owner, command);
+        assertThat(service.apply(event.getId(), owner, command)).isEqualTo(result);
+        entities.flush();
+        entities.clear();
+        var retained = registrations.findById(kept.getId()).orElseThrow();
+        var reserve = registrations.findById(other.getId()).orElseThrow();
+        assertThat(retained.getPairBookingId()).isEqualTo(original);
+        assertThat(retained.getPairTermsAcceptedBy()).isEqualTo(booker);
+        assertThat(retained.getPairBookedBy()).isEqualTo(booker);
+        assertThat(retained.getPairTermsAcceptedAt()).isEqualToIgnoringNanos(acceptedAt);
+        assertThat(retained.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(reserve.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(reserve.getPairBookingId()).isNotNull().isNotEqualTo(original);
+        assertThat(reserve.getPairBookedBy()).isNull();
+        assertThat(reserve.getPairTermsVersion()).isNull();
+        assertThat(reserve.getPairTermsAcceptedBy()).isNull();
+        assertThat(reserve.getPairTermsAcceptedAt()).isNull();
+        assertThat(payments.findById(personal.getId()).orElseThrow().getPairBookingId())
+                .isEqualTo(reserve.getPairBookingId());
+        assertThat(payments.findById(held.getId()).orElseThrow().getPairBookingId()).isEqualTo(original);
+        assertThat(service.board(event.getId(), owner).departures()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pair_cancellations_db WHERE booking_id=?",
+                Long.class, original)).isZero();
+        var remove = new Command(UUID.randomUUID(), Action.REMOVE, retained.getId(), null, null, null, false, null);
+        var quote = service.preview(event.getId(), owner, remove).impact().settlement();
+        assertThat(quote.alreadyPaid()).isEqualByComparingTo("400");
+        assertThat(quote.remainingDue()).isEqualByComparingTo("600");
+    }
+
+    @Test
+    void reserveSplitRetainsTermsWithoutGrantingAnotherPlaceAndRequiresFreshPaymentPreview() {
+        var owner = admin();
+        var event = event(1, owner);
+        apply(event, owner, pairing(single(event, RegistrationStatus.CONFIRMED), single(event, RegistrationStatus.SOLO_SEARCH)));
+        var a = single(event, RegistrationStatus.SOLO_SEARCH);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        acceptTerms(a, b, false);
+        var queued = b.getQueuedAt();
+        var cmd = change(Action.SPLIT, b, a, null);
+        var stale = checked(event, owner, cmd);
+        paid(a, "ARS");
+        assertThatThrownBy(() -> service.apply(event.getId(), owner, stale)).hasMessage("solo.error.stale");
+        assertThat(a.getPartner()).isNotNull();
+        apply(event, owner, cmd);
+        assertThat(b.getQueuedAt()).isEqualTo(queued);
+        assertThat(b.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(a.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(b.getPairTermsVersion()).isEqualTo(1);
+        assertThat(a.getPairTermsVersion()).isNull();
         assertThat(registrations.countConfirmedPairs(event.getId())).isOne();
     }
 }

@@ -6,6 +6,7 @@ import com.padle.core.application.registration.SoloRosterOperations.History;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,7 +30,11 @@ public final class SoloRoster {
                           boolean levelOverrideRequired, Long existingRegistrationId, String existingPair,
                           Impact impact) {}
     public record Impact(Integer position, LocalDateTime queuedAt, boolean releasesPlace,
-                         boolean usesSingle, boolean afterStart, PairBookingTerms.Cancellation settlement) {}
+                         boolean usesSingle, boolean afterStart, PairBookingTerms.Cancellation settlement,
+                         SplitTerms splitTerms) {}
+    /** Условия исходного места после разъединения. Расчёт отмены при этом не создаётся. */
+    public record SplitTerms(OffsetDateTime freeUntil, String currency, BigDecimal lateObligation,
+                             BigDecimal keptPaid, BigDecimal reservePaid) {}
     public record Pair(Long firstId, Long secondId, String firstName, String secondName, boolean started) {}
     public record Departure(Long playerId, String name, String partner, LocalDateTime at, String actor,
                             Long actorId, String reason, List<Money> payments) {}
