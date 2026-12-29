@@ -16,7 +16,7 @@ it('uses the rendered policy without requests and preserves form state', async (
   const script = document.createElement('script');
   script.dataset.latinNamesEnabled = 'true';
   vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
-  const source = readFileSync('../src/main/resources/static/js/player-name-policy.js', 'utf8');
+  const source = readFileSync('../padel-web/src/main/resources/static/js/player-name-policy.js', 'utf8');
   window.eval(source);
   const input = document.getElementById('nombre') as HTMLInputElement;
   const old = document.getElementById('old-name') as HTMLInputElement;
