@@ -1,6 +1,8 @@
 package com.padle.core.persistence.telegram;
 
 import com.padle.core.application.telegram.TelegramParticipationData;
+import com.padle.core.application.tournament.Modalidad;
+import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.persistence.identity.PlayerPadel;
 import com.padle.core.persistence.identity.PlayerRepository;
 import com.padle.core.persistence.tournament.Tournament;
@@ -56,6 +58,7 @@ public class JpaTelegramParticipationData implements TelegramParticipationData {
     private static Event event(Tournament tournament) {
         return new Event(tournament.getId(), tournament.getNombre(), tournament.getClubId(),
                 tournament.getFechaHoraInicioCompleta(), tournament.getTimeZone(), Boolean.TRUE.equals(tournament.getIsActive()),
-                Boolean.TRUE.equals(tournament.getTestTournament()), tournament.getEstado());
+                Boolean.TRUE.equals(tournament.getTestTournament()), tournament.getEstado(),
+                tournament.getTipo() == TournamentType.PADEL_CLINIC && tournament.getModalidad() == Modalidad.INDIVIDUAL);
     }
 }

@@ -11,6 +11,7 @@ import com.padle.core.application.telegram.TelegramParticipationData.Registratio
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -82,7 +83,20 @@ public class TelegramParticipationCoordinator implements PlayerTelegramScheduler
                     request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
                     connected, state, preferences.getOrDefault(row.player().id(), PlayerTelegramConnections.Preference.UNSPECIFIED));
         }).toList();
-        return new TelegramParticipationSummary(tournamentId, tournament.name(), participants);
+        var declines = tournament.individualClinic() && telegramAccess.allowsEvent(tournamentId)
+                ? requests.organizerDeclines(tournamentId).stream()
+                        .filter(reply -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(reply.playerId()))
+                        .map(reply -> new TelegramParticipationSummary.Decline(reply.name(), reply.respondedAt()))
+                        .toList()
+                : List.<TelegramParticipationSummary.Decline>of();
+        return new TelegramParticipationSummary(tournamentId, tournament.name(), participants, tournament.timeZone(), declines);
+    }
+
+    @Override
+    public Optional<Registration> organizerRegistration(UUID requestId) {
+        return requests.findById(requestId).filter(request -> request.trigger() == Trigger.ORGANIZER)
+                .flatMap(request -> data.registration(request.registrationId())
+                        .filter(row -> request.sameCycle(row.version(), false)));
     }
 
     public Optional<Request> current(Registration row) {
