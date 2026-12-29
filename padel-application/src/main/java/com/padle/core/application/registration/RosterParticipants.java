@@ -59,6 +59,26 @@ public class RosterParticipants {
                 payment.method() == null ? "" : payment.method().name(), payment.transactionId(), payment.notes());
     }
 
+    void checkIncoming(PairRegistration kept, long playerId, List<PairRegistration> rows) {
+        // При повторной записи одного игрока БД переиспользует его регистрационный ID.
+        // Старый платёж на том же booking нельзя автоматически засчитать новому циклу.
+        for (var row : rows) {
+            if (!row.getPlayer().id().equals(playerId)) continue;
+            boolean active = Boolean.TRUE.equals(row.getIsActive());
+            for (var payment : payments.forRegistration(row.getId())) {
+                if (!Boolean.TRUE.equals(payment.active())) continue;
+                boolean sameBooking = ManualPaymentCommands.isOwnPayment(payment.pairBookingId(),
+                        payment.notes(), kept.getPairBookingId());
+                if (sameBooking && (!active || !ownActivePayment(row, payment))
+                        || active && ownActivePayment(row, payment) && kept.hasAcceptedPairTerms()
+                        && payment.status() == PaymentStatus.PAID
+                        && !kept.getTerms().currency().equalsIgnoreCase(payment.currency())) {
+                    throw new SoloRosterException("pair.roster.review");
+                }
+            }
+        }
+    }
+
     void retag(PairRegistration row, UUID booking) {
         var ids = payments.forRegistration(row.getId()).stream().filter(payment -> ownActivePayment(row, payment))
                 .map(Payment::id).toList();

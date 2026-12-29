@@ -700,6 +700,9 @@ class SoloRosterIntegrationTest {
             assertThat(entry.reason()).isEqualTo("PARTICIPANT_REPLACED");
             assertThat(entry.payments()).extracting(Money::id).containsExactly(original.getId());
         });
+        assertThatThrownBy(() -> checked(event, owner, change(Action.REPLACE, c, a, b.getPlayer())))
+                .hasMessage("pair.roster.review");
+        assertThat(original.getRegistration().getId()).isEqualTo(b.getId());
     }
 
     @ParameterizedTest
@@ -758,6 +761,8 @@ class SoloRosterIntegrationTest {
         }
         registrations.saveAllAndFlush(List.of(a, b));
         var money = paid(a, "ARS");
+        assertThatThrownBy(() -> checked(event, owner, change(Action.SPLIT, a, b, null)))
+                .hasMessage("pair.roster.review");
         var command = checked(event, owner, change(Action.CANCEL_PAIR, a, b, null));
         var quote = service.preview(event.getId(), owner, command).impact().settlement();
         assertThat(quote.late()).isEqualTo(late);
@@ -820,5 +825,54 @@ class SoloRosterIntegrationTest {
         assertThatThrownBy(() -> service.apply(event.getId(), owner, altered)).hasMessage("solo.error.stale");
         assertThat(a.getIsActive()).isTrue();
         assertThat(b.getIsActive()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reserveKeepsOriginalQueueTimeWhenOnePlayerLeavesOrBothLookForPartners(boolean split) {
+        var owner = admin();
+        var event = event(1, owner);
+        var main = single(event, RegistrationStatus.CONFIRMED);
+        apply(event, owner, pairing(main, single(event, RegistrationStatus.SOLO_SEARCH)));
+        var a = single(event, RegistrationStatus.SOLO_SEARCH);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var queue = b.getQueuedAt();
+        assertThat(b.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        var cmd = split ? change(Action.SPLIT, b, a, null) : change(Action.WITHDRAW, a, b, null);
+        apply(event, owner, cmd);
+        assertThat(b.getQueuedAt()).isEqualTo(queue);
+        assertThat(b.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+        assertThat(b.getPartner()).isNull();
+        assertThat(a.getIsActive()).isEqualTo(split);
+        assertThat(main.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(registrations.countConfirmedPairs(event.getId())).isOne();
+        if (split) {
+            assertThat(a.getStatus()).isEqualTo(RegistrationStatus.WAITLIST);
+            assertThat(a.getQueuedAt()).isAfter(queue);
+        }
+    }
+
+    @Test
+    void guestReplacementAndRetryCreateExactlyOneUnpaidGuest() {
+        var owner = admin();
+        var event = event(1, owner);
+        var a = single(event, RegistrationStatus.CONFIRMED);
+        var b = single(event, RegistrationStatus.SOLO_SEARCH);
+        apply(event, owner, pairing(a, b));
+        var payment = paid(b, "ARS");
+        var count = players.count();
+        var guest = new PlayerInput(null, "Учебный", "Гость", "+5491176543210", null);
+        var cmd = checked(event, owner, new Command(UUID.randomUUID(), Action.REPLACE, b.getId(), a.getId(),
+                guest, null, false, null));
+        var result = service.apply(event.getId(), owner, cmd);
+        assertThat(service.apply(event.getId(), owner, cmd)).isEqualTo(result);
+        assertThat(players.count()).isEqualTo(count + 1);
+        var replacement = registrations.findById(result.partnerRegistrationId()).orElseThrow();
+        assertThat(replacement.getPlayer().isGuestAccount()).isTrue();
+        assertThat(replacement.getPartner().getId()).isEqualTo(a.getPlayer().getId());
+        assertThat(replacement.getAttended()).isNotEqualTo(Boolean.TRUE);
+        assertThat(payment.getRegistration().getId()).isEqualTo(b.getId());
+        assertThat(registrations.countConfirmedPairs(event.getId())).isOne();
     }
 }

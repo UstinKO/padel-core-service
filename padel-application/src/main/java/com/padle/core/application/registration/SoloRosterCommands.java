@@ -182,14 +182,25 @@ public class SoloRosterCommands {
             }
         }
 
-        if (command.action() == Action.PAIR && partner.isPresent()) {
-            validatePlaces(source.orElseThrow(), partner.orElseThrow());
+        if (command.action() == Action.PAIR) {
+            var first = source.orElseThrow();
+            partner.ifPresent(other -> validatePlaces(first, other));
+            if (partner.filter(other -> preferOther(first, other)).isPresent()) {
+                people.checkIncoming(partner.orElseThrow(), first.getPlayer().id(), rows);
+            } else if (first.isConfirmed() || first.hasAcceptedPairTerms()) {
+                candidate.map(Profile::id).ifPresent(id -> people.checkIncoming(first, id, rows));
+            }
         }
         var prepared = new Prepared(event, command, rows, source, partner, candidate, Optional.empty());
         if (command.action() != Action.ADD || active(rows, candidate.orElseThrow().id()).isEmpty()) {
             teams.guard(event.id(), participants(prepared).stream().map(Participant::playerId).filter(Objects::nonNull).toList());
         }
         return prepared;
+    }
+
+    private boolean preferOther(PairRegistration source, PairRegistration other) {
+        return other.hasAcceptedPairTerms()
+                || !source.hasAcceptedPairTerms() && other.isConfirmed() && !source.isConfirmed();
     }
 
     private void validatePlaces(PairRegistration source, PairRegistration other) {
@@ -267,7 +278,7 @@ public class SoloRosterCommands {
         var source = prepared.source().orElseThrow();
         var player = rosterPlayers.materialize(prepared.candidate().orElseThrow());
         var other = prepared.partner().orElseGet(() -> newSolo(prepared.event(), player, prepared.command()));
-        boolean swap = other.hasAcceptedPairTerms() || !source.hasAcceptedPairTerms() && other.isConfirmed() && !source.isConfirmed();
+        boolean swap = preferOther(source, other);
         var first = swap ? other : source;
         var second = swap ? source : other;
         long tournamentId = prepared.event().id();

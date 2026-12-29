@@ -31,6 +31,7 @@ public class ManagedPairs {
     private final PairRegistrationCommand pairs;
     private final PairMembershipCommand membership;
     private final PairRosterChanges changes;
+    private final PairTournamentRegistration.Notices notifications;
     private final RegistrationCancellations cancellations;
     private final ParticipationReserveRequests requests;
     private final SoloRosterTeams teams;
@@ -88,6 +89,7 @@ public class ManagedPairs {
                 throw new SoloRosterException("pair.roster.conflict");
             }
         });
+        candidate.map(Profile::id).ifPresent(id -> participants.checkIncoming(first, id, rows));
         guard(event.id(), first, second, candidate);
         boolean releases = action.cancelsPair() && first.isConfirmed() || single.filter(PairRegistration::isConfirmed).isPresent();
         var impact = new Impact(first.isConfirmed() ? first.getPosition() : first.getWaitlistPosition(),
@@ -104,7 +106,8 @@ public class ManagedPairs {
                 || team.player2Id() != null && involved.contains(team.player2Id())).toList();
         if (linked.size() > 1 || linked.stream().anyMatch(team -> !first.isConfirmed()
                 || !current.contains(team.player1Id()) || team.player2Id() == null || !current.contains(team.player2Id())
-                || team.status() != AmericanoPlayerStatus.ACTIVE || team.matchesPlayed() != 0 || team.totalScore() != 0)) {
+                || team.status() != AmericanoPlayerStatus.ACTIVE || !Objects.equals(team.matchesPlayed(), 0)
+                || !Objects.equals(team.totalScore(), 0))) {
             throw new SoloRosterException("pair.roster.team");
         }
     }
@@ -167,12 +170,16 @@ public class ManagedPairs {
         teams.pair(remaining, replacement, teams.imported(event.id()));
         notices.removed(old, event);
         notices.updated(remaining, event);
-        boolean request = replacement.isConfirmed() && !change.impact().afterStart();
-        if (request && player.isGuestAccount() && old.getPlayer().id().equals(old.getPairBookedBy())) {
-            request = false;
-        }
+        // Делегировать ответ гостя можно только оформителю, который остаётся в составе.
+        boolean request = replacement.isConfirmed() && !change.impact().afterStart()
+                && (!player.isGuestAccount() || remaining.getPlayer().id().equals(remaining.getPairBookedBy()));
         if (request) requests.open(replacement.getId(), Trigger.REPLACEMENT);
-        if (!request || !requests.sendsResponseEmail()) notices.updated(replacement, event);
+        if (replacement.hasAcceptedPairTerms()) {
+            notifications.sendPairTermsNotice(player, terms.acceptedOffer(event, replacement.getTerms()),
+                    event.fields().clubId(), replacement.getStatus());
+        } else if (!request || !requests.sendsResponseEmail()) {
+            notices.updated(replacement, event);
+        }
         return new Result(command.requestId(), remaining.getId(), replacement.getId(), replacement.getStatus().name(), false);
     }
 
