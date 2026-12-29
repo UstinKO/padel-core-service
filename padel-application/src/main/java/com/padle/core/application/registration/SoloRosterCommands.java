@@ -220,7 +220,7 @@ public class SoloRosterCommands {
             var row = source.orElseThrow();
             if (!bookingTerms.isCancellable(prepared.event())) throw new SoloRosterException("pair.roster.started");
             impact = new Impact(row.getPosition(), row.queueTime(), row.isConfirmed(), false, false,
-                    bookingTerms.cancellationFor(row.getId()));
+                    bookingTerms.cancellationFor(row.getId()), null);
         }
         var existing = command.action() == Action.ADD ? active(prepared.rows(), prepared.candidate().orElseThrow().id())
                 : Optional.<PairRegistration>empty();
@@ -417,6 +417,7 @@ public class SoloRosterCommands {
     private String state(Prepared prepared) {
         var rows = prepared.rows().stream().sorted(Comparator.comparing(PairRegistration::getId)).map(row ->
                 List.of(row.getId(), row.getStatus(), String.valueOf(row.getPairBookingId()), String.valueOf(row.getUpdatedAt()),
+                        String.valueOf(row.getPairBookedBy()), String.valueOf(row.getTerms()),
                         Boolean.TRUE.equals(row.getIsActive()), String.valueOf(row.getPartner() == null ? null : row.getPartner().id()),
                         Boolean.TRUE.equals(row.getAttended()), String.valueOf(row.getPlayer().nivelJugador()))).toList();
         var money = payments.forTournament(prepared.event().id()).stream().sorted(Comparator.comparing(Payment::id))

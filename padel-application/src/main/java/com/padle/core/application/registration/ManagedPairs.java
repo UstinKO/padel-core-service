@@ -12,6 +12,7 @@ import com.padle.core.application.registration.ParticipationRequestStore.Trigger
 import com.padle.core.application.registration.SoloRoster.Command;
 import com.padle.core.application.registration.SoloRoster.Impact;
 import com.padle.core.application.registration.SoloRoster.Result;
+import com.padle.core.application.registration.SoloRoster.SplitTerms;
 import com.padle.core.application.registration.SoloRosterOperations.Action;
 import com.padle.core.application.tournament.TournamentCard;
 import java.time.LocalDateTime;
@@ -69,7 +70,6 @@ public class ManagedPairs {
         if (first.hasAcceptedPairTerms() != second.hasAcceptedPairTerms()
                 || !Objects.equals(first.getPairBookedBy(), second.getPairBookedBy())
                 || !Objects.equals(first.getTerms(), second.getTerms())
-                || action == Action.SPLIT && first.hasAcceptedPairTerms()
                 || settlements.forTournament(event.id()).stream()
                     .anyMatch(s -> s.bookingId().equals(first.getPairBookingId()))) {
             throw new SoloRosterException("pair.roster.review");
@@ -94,8 +94,28 @@ public class ManagedPairs {
         boolean releases = action.cancelsPair() && first.isConfirmed() || single.filter(PairRegistration::isConfirmed).isPresent();
         var impact = new Impact(first.isConfirmed() ? first.getPosition() : first.getWaitlistPosition(),
                 first.queueTime(), releases, single.isPresent(), started,
-                action.cancelsPair() ? terms.cancellationFor(first.getId()) : null);
+                action.cancelsPair() ? terms.cancellationFor(first.getId()) : null,
+                action == Action.SPLIT ? splitTerms(event, first, second) : null);
         return new Change(first, second, candidate, single, impact);
+    }
+
+    private SplitTerms splitTerms(TournamentCard event, PairRegistration kept, PairRegistration other) {
+        var snapshot = kept.getTerms();
+        if (!kept.hasAcceptedPairTerms()) {
+            if (snapshot != null && (snapshot.acceptedAt() != null || snapshot.acceptedBy() != null)) {
+                throw new SoloRosterException("pair.roster.review");
+            }
+            return null;
+        }
+        if (snapshot.freeUntil() == null || snapshot.pricePerPlayer() == null || snapshot.currency() == null
+                || snapshot.lateFraction() == null || terms.hasUnassignedPayments(List.of(kept, other))) {
+            throw new SoloRosterException("pair.roster.review");
+        }
+        var offer = terms.acceptedOffer(event, snapshot);
+        var total = terms.amountPaid(kept.getPairBookingId(), offer.currency());
+        var personal = participants.ownPaid(other);
+        if (personal.compareTo(total) > 0) throw new SoloRosterException("pair.roster.review");
+        return new SplitTerms(offer.freeUntil(), offer.currency(), offer.lateObligation(), total.subtract(personal), personal);
     }
 
     private void guard(long id, PairRegistration first, PairRegistration second, Optional<Profile> newcomer) {
@@ -200,6 +220,7 @@ public class ManagedPairs {
     }
 
     private void split(TournamentCard event, PairRegistration kept, PairRegistration other) {
+        // Исходные booking, оформитель и снимок остаются за местом независимо от выбранного игрока.
         membership.retainAfterWithdrawal(kept.getId());
         requests.close(other.getId());
         other.setPartnerDetails(null);
