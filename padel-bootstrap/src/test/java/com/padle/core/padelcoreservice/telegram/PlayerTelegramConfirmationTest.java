@@ -7,6 +7,7 @@ import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramApi;
+import com.padle.core.application.telegram.TelegramNotifications;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramApi.Callback;
 import com.padle.core.application.telegram.PlayerTelegramApi.Chat;
@@ -48,6 +49,7 @@ class PlayerTelegramConfirmationTest {
     private final UUID requestId = UUID.randomUUID();
     private final long start = 1_900_000_000L;
     private final PlayerTelegramApi api = mock(PlayerTelegramApi.class);
+    private final TelegramNotifications notifications = mock(TelegramNotifications.class);
     private final PlayerTelegramReceipts receipts = mock(PlayerTelegramReceipts.class);
     private final PlayerTelegramDeliveryStore deliveryStore = mock(PlayerTelegramDeliveryStore.class);
     private final PlayerTelegramConnections connections = mock(PlayerTelegramConnections.class);
@@ -83,7 +85,8 @@ class PlayerTelegramConfirmationTest {
 
     private PlayerTelegramBotActions poller(LeagueTelegramProperties properties) {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
-        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts, "https://padel.example");
+        var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts, "https://padel.example",
+                notifications);
         return new PlayerTelegramBotActions(api, connections, mock(PlayerTelegramBotActions.Links.class), players, messages,
                 delivery, participation::confirmTelegram, mock(java.util.function.LongConsumer.class), access, requests, confirmation::show, receipts,
                 mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class),
@@ -125,6 +128,15 @@ class PlayerTelegramConfirmationTest {
         poller.handle(callback("delegated", 123L, start));
         verify(receipts, never()).confirmationActions(anyLong(), anyLong(), any());
         verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
+    }
+
+    @Test void clinicDeclineButtonRemainsAvailableAfterConfirming() {
+        var decline = Button.action("Не смогу", "m:q:7:0:sp:fixture");
+        when(notifications.clinicDeclineButton(requestId, 42L, 123L, start, player.locale()))
+                .thenReturn(Optional.of(decline));
+        poller.handle(callback("clinic", 123L, start));
+        verify(api).editKeyboard(123L, 8L, List.of(List.of(
+                Button.link("Открыть мероприятие", "https://padel.example/torneo/10"), decline)));
     }
 
     @Test void confirmsWithPersistentMessageAndOnlyTwoSiteLinksInOriginal() {

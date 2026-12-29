@@ -44,7 +44,7 @@ class TelegramParticipationPilotTest {
 
     @Test void pilotEventWithOtherParticipantsCreatesARequestOnlyForTheTester() {
         var event = new Event(10L, "Fixture", 1L, LocalDateTime.now().plusDays(1), "UTC", true, false,
-                TournamentStatus.REGISTRO_ABIERTO);
+                TournamentStatus.REGISTRO_ABIERTO, false);
         var tester = row(20L, 42L, event);
         var outsider = row(21L, 99L, event);
         when(data.lockEvent(10L)).thenReturn(Optional.of(event));

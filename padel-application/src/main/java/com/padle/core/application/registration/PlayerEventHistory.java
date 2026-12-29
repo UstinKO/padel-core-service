@@ -8,6 +8,7 @@ import com.padle.core.application.registration.PlayerEventRegistrations.ActivePa
 import com.padle.core.application.registration.PlayerEventRegistrations.Registration;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
+import com.padle.core.application.tournament.TournamentType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,7 @@ public class PlayerEventHistory {
     private final InternalClubReadPort clubReads;
     private final RegistrationCancellationHistory cancellationHistory;
     private final ParticipationReviews participation;
+    private final ParticipationRequestStore requests;
     private final Withdrawal withdrawal;
     private final Projection mapper;
 
@@ -130,6 +132,29 @@ public class PlayerEventHistory {
             throw new ParticipationFailure(ParticipationFailure.Reason.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
         withdrawal.cancel(row.tournament().id(), playerId, version);
+    }
+
+    @Transactional
+    public boolean declineClinicTelegram(long playerId, long registrationId, long version, long expectedStart) {
+        var row = lockOwned(playerId, registrationId);
+        var event = row.tournament();
+        var start = mapper.startsAt(event);
+        if (event.tipo() != TournamentType.PADEL_CLINIC || event.modalidad() != Modalidad.INDIVIDUAL
+                || row.status() != RegistrationStatus.CONFIRMED || !Objects.equals(row.cancellationVersion(), version)
+                || !upcoming(row, start) || start.toEpochSecond() != expectedStart) {
+            throw notFound();
+        }
+        var request = requests.findCurrent(registrationId)
+                .filter(value -> value.trigger() == ParticipationRequestStore.Trigger.ORGANIZER
+                        && value.registrationVersion() == version
+                        && (value.status() == ParticipationStatus.PENDING || value.status() == ParticipationStatus.CONFIRMED))
+                .orElseThrow(PlayerEventHistory::notFound);
+        if (!availableActions(row).contains(Action.WITHDRAW)) {
+            return false;
+        }
+        withdrawal.cancel(event.id(), playerId, version);
+        requests.respond(request.id(), ParticipationStatus.DECLINED, playerId, OffsetDateTime.now());
+        return true;
     }
 
     @Transactional

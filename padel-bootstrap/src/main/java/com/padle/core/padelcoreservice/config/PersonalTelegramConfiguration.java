@@ -18,6 +18,7 @@ import com.padle.core.application.telegram.PlayerTelegramOnboarding;
 import com.padle.core.application.telegram.PlayerTelegramOnboardingStore;
 import com.padle.core.application.telegram.PlayerTelegramOrganizerContact;
 import com.padle.core.application.telegram.TelegramText;
+import com.padle.core.application.telegram.TelegramNotifications;
 import com.padle.core.integrations.telegram.PlayerTelegramConfirmation;
 import com.padle.core.integrations.telegram.PlayerTelegramFiles;
 import com.padle.core.integrations.telegram.PlayerTelegramReceipts;
@@ -48,8 +49,9 @@ class PersonalTelegramConfiguration {
 
     @Bean
     PlayerTelegramConfirmation playerTelegramConfirmation(PlayerTelegramDelivery delivery, PlayerTelegramApi api,
-            TelegramText messages, TelegramReceiptButtons receipts, @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
-        return new PlayerTelegramConfirmation(delivery, api, messages, receipts, baseUrl);
+            TelegramText messages, TelegramReceiptButtons receipts, TelegramNotifications notifications,
+            @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+        return new PlayerTelegramConfirmation(delivery, api, messages, receipts, baseUrl, notifications);
     }
 
     @Bean
