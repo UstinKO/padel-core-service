@@ -1,5 +1,7 @@
 package com.padle.core.persistence.registration;
 
+import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
+import com.padle.core.application.registration.ParticipationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -19,6 +21,15 @@ public interface ParticipationRequestRepository extends JpaRepository<Participat
             order by r.requestedAt desc
             """)
     List<ParticipationRequest> findCurrentForActor(Long actorId);
+
+    @Query("""
+            select r from ParticipationRequest r join fetch r.registration a join fetch a.player
+            where a.tournament.id = :tournamentId and r.trigger = :trigger and r.status = :status
+                and r.respondedAt is not null
+            order by r.respondedAt desc, r.id
+            """)
+    List<ParticipationRequest> findOrganizerDeclines(long tournamentId,
+            Trigger trigger, ParticipationStatus status);
 
     @Query("select r.registration.tournament.id from ParticipationRequest r where r.id = :id")
     Optional<Long> findTournamentId(UUID id);

@@ -118,6 +118,7 @@ class PlayerTelegramMenuIntegrationTest {
     @Autowired ClubRepository clubs;
     @Autowired OwnerFixtures owners;
     @Autowired TelegramParticipationCoordinator coordinator;
+    @Autowired PlayerTelegramNotifications notifications;
     @Autowired ParticipationRequestStore requests;
     @Autowired ReceiptStore receiptStore;
     @Autowired PaymentRepository payments;
@@ -214,6 +215,84 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(row.getCancellationVersion()).isZero();
         assertThat(requests.findCurrent(row.getId())).isEmpty();
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void manualClinicRequestCancelsOnlyAfterConfirmationAndAppearsInOrganizerHistory(boolean confirmFirst) {
+        var row = clinicRow();
+        long eventId = row.getTournament().getId();
+        connect(row.getPlayer());
+        coordinator.prepare(eventId);
+        var request = requests.findCurrent(row.getId()).orElseThrow();
+        long start = row.getTournament().getFechaHoraInicioCompleta()
+                .atZone(ZoneId.of(row.getTournament().getTimeZone())).toEpochSecond();
+        if (confirmFirst) {
+            participation.confirmTelegram(request.id(), row.getPlayer().getId(), start);
+        }
+        String decline = clinicDeclineButton(row);
+        click(decline);
+        assertThat(last().text()).contains("Fixture event", "Fixture club", "UTC-03:00");
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(requests.organizerDeclines(eventId)).isEmpty();
+        click(buttonStarting("m:k:").callbackData());
+        verify(api).editKeyboard(eq(userId), anyLong(), eq(List.of()));
+        assertThat(row.getIsActive()).isTrue();
+        click(decline);
+        String cancel = buttonStarting("m:y:").callbackData();
+        click(cancel);
+        assertThat(last().text()).contains("Fixture event", "отменена");
+        click(cancel);
+        assertThat(row.isCancelled()).isTrue();
+        assertThat(row.getCancellationVersion()).isEqualTo(1L);
+
+        var owner = Owner.builder().id(row.getTournament().getOwnerId()).role(OwnerRole.ORGANIZER).build();
+        var summary = coordinator.summary(eventId, owner);
+        assertThat(summary.participants()).isEmpty();
+        assertThat(summary.timeZone()).isEqualTo("America/Argentina/Buenos_Aires");
+        assertThat(summary.declines()).singleElement().satisfies(reply -> {
+            assertThat(reply.name()).isEqualTo(row.getPlayer().getNombreCompleto());
+            assertThat(reply.respondedAt()).isNotNull();
+        });
+        assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+    }
+
+    @Test void clinicCancellationDeadlineIsRecheckedAfterThePrompt() {
+        var row = clinicRow();
+        long eventId = row.getTournament().getId();
+        when(contact.url()).thenReturn(java.util.Optional.of("https://t.me/fixture_organizer"));
+        connect(row.getPlayer());
+        coordinator.prepare(eventId);
+        String decline = clinicDeclineButton(row);
+        click(decline);
+        String cancel = buttonStarting("m:y:").callbackData();
+        row.getTournament().setDeadlineCancelacion(LocalDateTime.now().minusMinutes(1));
+        tournaments.saveAndFlush(row.getTournament());
+
+        click(cancel);
+        assertThat(last().text()).contains("Срок самостоятельной отмены истёк");
+        assertThat(buttons()).anyMatch(button -> "https://t.me/fixture_organizer".equals(button.url()));
+        click(decline);
+        assertThat(last().text()).contains("Срок самостоятельной отмены истёк");
+        assertThat(buttons()).noneMatch(button -> cancel.equals(button.callbackData()));
+        assertThat(row.getIsActive()).isTrue();
+        assertThat(requests.organizerDeclines(eventId)).isEmpty();
+    }
+
+    private String clinicDeclineButton(TournamentRegistration row) {
+        var request = requests.findCurrent(row.getId()).orElseThrow();
+        long start = row.getTournament().getFechaHoraInicioCompleta()
+                .atZone(ZoneId.of(row.getTournament().getTimeZone())).toEpochSecond();
+        var player = row.getPlayer();
+        return notifications.clinicDeclineButton(request.id(), player.getId(), userId, start, player.getLocale())
+                .orElseThrow().callbackData();
+    }
+
+    private TournamentRegistration clinicRow() {
+        var row = row("ru");
+        row.getTournament().setTipo(TournamentType.PADEL_CLINIC);
+        tournaments.saveAndFlush(row.getTournament());
+        return row;
     }
 
     @Test void playerCanOpenOwnEventsConfirmKeepThenWithdrawWithoutAutomaticRequests() {
