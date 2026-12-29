@@ -23,6 +23,10 @@ public class PlayerEventsService {
         ParticipationFailures.inWeb(() -> events.withdrawTelegram(playerId, registrationId, version, expectedStart));
     }
 
+    public boolean declineClinicTelegram(long playerId, long registrationId, long version, long expectedStart) {
+        return ParticipationFailures.inWeb(() -> events.declineClinicTelegram(playerId, registrationId, version, expectedStart));
+    }
+
     public void changeContactVisibility(long playerId, long registrationId, long version, boolean shareContacts) {
         ParticipationFailures.inWeb(() -> events.changeContactVisibility(playerId, registrationId, version, shareContacts));
     }
