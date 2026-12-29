@@ -51,8 +51,8 @@
             <div id="solo-search-pane"><label for="solo-search" th:text="#{solo.ui.search}"></label><input id="solo-search" type="search" autocomplete="off" maxlength="100" aria-controls="solo-search-results"><div id="solo-search-results" class="solo-search-results" aria-live="polite"></div><p id="solo-selected"></p></div>
             <div id="solo-single-pane" hidden><label for="solo-single" th:text="#{solo.ui.selectSingle}"></label><select id="solo-single" aria-describedby="solo-single-selected"></select><p id="solo-single-selected" class="solo-event" aria-live="polite"></p></div>
             <div id="solo-guest-pane" class="solo-guest" hidden>
-                <label for="solo-first" th:text="#{solo.ui.first}"></label><input id="solo-first" autocomplete="given-name" maxlength="100">
-                <label for="solo-last" th:text="#{solo.ui.last}"></label><input id="solo-last" autocomplete="family-name" maxlength="100">
+                <label for="solo-first" th:text="#{solo.ui.first}"></label><input id="solo-first" data-player-name="nombre" autocomplete="given-name" maxlength="100">
+                <label for="solo-last" th:text="#{solo.ui.last}"></label><input id="solo-last" data-player-name="apellido" autocomplete="family-name" maxlength="100">
                 <label for="solo-phone" th:text="#{solo.ui.phone}"></label><input id="solo-phone" type="tel" autocomplete="tel" maxlength="30">
                 <label for="solo-side" th:text="#{playingSide.label}"></label><select id="solo-side"><th:block th:replace="~{fragments/playing-side :: options(null)}"></th:block></select><small th:text="#{playingSide.hint}"></small>
                 <label for="solo-telegram" th:text="#{solo.ui.telegram}"></label><input id="solo-telegram" autocomplete="off" maxlength="33">

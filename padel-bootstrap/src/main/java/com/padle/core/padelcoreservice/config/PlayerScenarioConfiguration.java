@@ -13,6 +13,7 @@ import com.padle.core.application.identity.GuestProfileHistory;
 import com.padle.core.application.identity.PasswordResetTokens;
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerNamePolicy;
 import com.padle.core.application.identity.ProfileMergePlayers;
 import com.padle.core.application.identity.ProfileMergePreparation;
 import com.padle.core.padelcoreservice.security.AccountDestination;
@@ -46,7 +47,7 @@ class PlayerScenarioConfiguration {
     PlayerProfileManagement playerProfileManagement(TeamPlayoffWrites playoff, PlayerAdministration administration,
             PlayerContacts contacts, PlayerProfiles profiles, AvailablePlayerPhone phones, PasswordEncoder encoder,
             EmailService email, PairRegistrations pairs, TournamentNotificationService tournaments,
-            MessageSource messages, PasswordResetTokens tokens) {
+            MessageSource messages, PasswordResetTokens tokens, PlayerNamePolicy playerNames) {
         var credentials = new PlayerProfileManagement.Credentials() {
             public String encode(String raw) { return encoder.encode(raw); }
             public boolean matches(String raw, String encoded) { return encoder.matches(raw, encoded); }
@@ -61,7 +62,7 @@ class PlayerScenarioConfiguration {
             }
         };
         return new PlayerProfileManagement(playoff, administration, contacts, profiles, phones, credentials, notices,
-                pairs, key -> messages.getMessage(key, null, LocaleContextHolder.getLocale()), tokens);
+                pairs, key -> messages.getMessage(key, null, LocaleContextHolder.getLocale()), tokens, playerNames);
     }
 
     @Bean

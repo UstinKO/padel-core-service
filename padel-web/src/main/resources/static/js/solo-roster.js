@@ -165,12 +165,20 @@
             return card;
         }));
     }
+    function syncGuestNames() {
+        const active = mode.value === 'guest' && ['ADD', 'PAIR', 'REPLACE'].includes(action);
+        const names = [get('first'), get('last')];
+        for (const input of names) input.disabled = busy || !active;
+        // Сброс формы не сбрасывает setCustomValidity от предыдущего открытия.
+        if (active && !busy) window.PlayerNames?.validate(...names);
+    }
     function chooseAction() {
         action = get('action').value;
         resetPreview();
         get('member-field').hidden = action === 'CANCEL_PAIR';
         get('reason-field').hidden = !['WITHDRAW','CANCEL_PAIR'].includes(action);
         get('picker').hidden = action !== 'REPLACE';
+        syncGuestNames();
         say('member-label', action === 'SPLIT' ? m.keep : m.leave);
         get('member').value = '';
         get('reason').value = 'reported';
@@ -289,6 +297,7 @@
         busy = value;
         dialog.querySelectorAll('button,input,select').forEach(element => { element.disabled = value; });
         get('override').disabled = value || submitted;
+        syncGuestNames();
         if (!value && pair) {
             for (const option of get('action').options) option.disabled = pair.started && option.value !== 'REPLACE';
         }
@@ -306,6 +315,7 @@
         get('search-pane').hidden = mode.value !== 'search';
         get('single-pane').hidden = mode.value !== 'single';
         get('guest-pane').hidden = mode.value !== 'guest';
+        syncGuestNames();
         get('kind-pane').hidden = action !== 'ADD';
         get('mode').querySelector('option[value=single]').disabled = action === 'ADD';
         get('search-results').replaceChildren();say('selected','');

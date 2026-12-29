@@ -379,6 +379,24 @@ async function checkChange() {
   );
 }
 
+test('invalid guest names cannot block another replacement mode or splitting a pair', () => {
+  startChange('REPLACE');
+  const mode = document.getElementById('solo-mode')!;
+  const first = document.querySelector<HTMLInputElement>('#solo-first')!;
+  const form = document.querySelector<HTMLFormElement>('#solo-form')!;
+  expect(first).toHaveAttribute('data-player-name', 'nombre');
+  expect(document.getElementById('solo-last')).toHaveAttribute('data-player-name', 'apellido');
+  fireEvent.change(mode, { target: { value: 'guest' } });
+  first.setCustomValidity('Invalid name');
+  expect(form.checkValidity()).toBe(false);
+  fireEvent.change(mode, { target: { value: 'single' } });
+  expect(form.checkValidity()).toBe(true);
+  fireEvent.change(mode, { target: { value: 'guest' } });
+  expect(form.checkValidity()).toBe(false);
+  fireEvent.change(document.getElementById('solo-action')!, { target: { value: 'SPLIT' } });
+  expect(form.checkValidity()).toBe(true);
+});
+
 test('the person selected for a split keeps the place and the second stays active', async () => {
   startChange('SPLIT');
   fireEvent.submit(document.getElementById('solo-form')!);

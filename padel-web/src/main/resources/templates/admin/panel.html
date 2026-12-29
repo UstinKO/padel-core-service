@@ -215,6 +215,9 @@
                 <span th:text="#{admin.common.btn.create_tournament}">Crear nuevo torneo</span>
             </a>
 
+            <a th:if="${isSuperAdmin}" th:href="@{/league(tab='roster')}" class="btn btn-outline"
+               th:text="#{league.scorekeepersLink}">Administrar liga</a>
+
             <a th:if="${isSuperAdmin}" href="/admin/club-accounts" class="btn btn-outline">
                 <i class="fas fa-building"></i><span th:text="#{club_access.title}"></span>
             </a>

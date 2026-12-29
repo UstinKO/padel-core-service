@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.config;
 
 import com.padle.core.application.clubs.InternalClubReadPort;
+import com.padle.core.application.league.LeagueOperations;
+import com.padle.core.application.telegram.LeagueTelegramLinks;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.telegram.CampaignTranslation;
@@ -52,10 +54,10 @@ class PlayerTelegramConfiguration {
             TournamentParticipationService participation, TelegramOrganizerSummary summary, PlayerTelegramAccess access,
             ParticipationRequestStore requests, PlayerTelegramBotActions.Confirmation confirmation,
             PlayerTelegramBotActions.Receipts receipts, PlayerTelegramBotActions.Onboarding onboarding,
-            PlayerTelegramBotActions.Menu menu) {
+            PlayerTelegramBotActions.Menu menu, LeagueTelegramLinks leagueEntry, LeagueOperations leagueOperations) {
         return new PlayerTelegramBotActions(api, connections, links, players, messages, delivery,
                 participation::confirmTelegram, summary::forBot, access, requests, confirmation, receipts,
-                onboarding, menu);
+                onboarding, menu, leagueEntry, leagueOperations);
     }
 
     @Bean
@@ -101,8 +103,9 @@ class PlayerTelegramConfiguration {
 
     @Bean
     PlayerTelegramApi playerTelegramApi(PlayerTelegramProperties properties,
-                                        @Qualifier("telegramRestTemplate") RestTemplate restTemplate) {
-        return new HttpPlayerTelegramApi(properties.enabled(), properties.botToken(), restTemplate);
+                                        @Qualifier("telegramRestTemplate") RestTemplate restTemplate,
+            @Value("${telegram.players.api-base-url:https://api.telegram.org}") String baseUrl) {
+        return new HttpPlayerTelegramApi(properties.enabled(), properties.botToken(), restTemplate, baseUrl);
     }
 
     @Bean

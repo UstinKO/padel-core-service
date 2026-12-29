@@ -154,7 +154,7 @@
                                    th:field="*{nombre}"
                                    class="form-control"
                                    th:placeholder="#{perfil.field.nombre.placeholder}"
-                                   required>
+                                   required data-player-name="nombre" th:data-player-name-original="${player.nombre}">
                         </div>
 
                         <div class="form-group">
@@ -167,7 +167,7 @@
                                    th:field="*{apellido}"
                                    class="form-control"
                                    th:placeholder="#{perfil.field.apellido.placeholder}"
-                                   required>
+                                   required data-player-name="apellido" th:data-player-name-original="${player.apellido}">
                         </div>
                     </div>
 
@@ -367,5 +367,6 @@
 <th:block th:replace="~{fragments/playing-side :: survey}"></th:block>
 <th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
 <th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
 </body>
 </html>

@@ -206,6 +206,9 @@ export function PlayerEventsPage() {
     <section className="page-stack">
       {!window.location.pathname.startsWith('/preview') && (
         <div className="button-row">
+          <a className="button button--primary" href={`/league?lang=${i18n.language}`}>
+            {t('playerEvents.league')}
+          </a>
           <a href="/legacy/players/dashboard">{t('playerEvents.legacy')}</a>
         </div>
       )}

@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-telegram-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE community_league_telegram (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                day_id UUID NOT NULL REFERENCES community_league_day(id),
+                position INTEGER NOT NULL CHECK (position > 0),
+                chat_id BIGINT NOT NULL CHECK (chat_id < 0),
+                message TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'PENDING'
+                  CHECK (state IN ('PENDING', 'SENDING', 'SENT', 'FAILED', 'BLOCKED', 'UNKNOWN')),
+                message_id BIGINT,
+                attempted_at TIMESTAMPTZ,
+                UNIQUE (day_id, position)
+              );
+              CREATE INDEX community_league_telegram_queue ON community_league_telegram (chat_id, id)
+                WHERE state = 'PENDING';

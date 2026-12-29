@@ -421,7 +421,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             button.disabled = false;
                             button.innerHTML = `<i class="fas fa-plus-circle"></i> ${t('dashboard.card.btn.register')}`;
                         } else {
-                            showResultModal('error', data.message || t('details.error.process'));
+                            showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                             button.disabled = false;
                             button.innerHTML = `<i class="fas fa-plus-circle"></i> ${t('dashboard.card.btn.register')}`;
                         }
@@ -692,7 +692,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     LevelCheck.show(tournamentId);
                     resetBtn();
                 } else {
-                    showResultModal('error', data.message || t('details.error.process'));
+                    showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                     resetBtn();
                 }
                 return;
@@ -705,6 +705,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const existingUserId = document.getElementById('selectedPartnerId')?.value;
 
             if (!existingUserId) {
+                if (window.PlayerNames && !window.PlayerNames.validate(document.getElementById('partnerFirstName'), document.getElementById('partnerLastName'))) { resetBtn(); return; }
                 if (!firstName || !lastName) {
                     showResultModal('error', t('dashboard.error.partner_name'));
                     resetBtn();
@@ -1119,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     email: document.getElementById('replaceEmail').value.trim() || null
                 };
 
-                if (!replaceData.firstName || !replaceData.lastName || !replaceData.phone) {
+                if ((window.PlayerNames && !window.PlayerNames.validate(document.getElementById('replaceFirstName'), document.getElementById('replaceLastName'))) || !replaceData.firstName || !replaceData.lastName || !replaceData.phone) {
                     showResultModal('error', t('dashboard.error.complete_player'));
                     if (button) {
                         button.disabled = false;
@@ -1161,7 +1162,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     window.location.reload();
                 }, 1000);
             } else {
-                showResultModal('error', data.message || t('details.error.process'));
+                showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                 if (button) {
                     button.disabled = false;
                     button.innerHTML = `<i class="fas fa-times-circle"></i> ${t('common.cancel')}`;
@@ -1419,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             window.location.reload();
                         }, 1000);
                     } else {
-                        showResultModal('error', data.message || t('details.error.process'));
+                        showResultModal('error', data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'));
                         button.disabled = false;
                         button.innerHTML = `<i class="fas fa-times-circle"></i> ${t('common.cancel')}`;
                     }

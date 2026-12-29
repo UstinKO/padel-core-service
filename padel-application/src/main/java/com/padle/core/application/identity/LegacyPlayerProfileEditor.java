@@ -15,6 +15,7 @@ public class LegacyPlayerProfileEditor {
 
     private final PlayerProfiles profiles;
     private final PlayerProfileChanges playerService;
+    private final PlayerNamePolicy playerNames;
 
     public Result update(long playerId, Form form) {
         var player = profiles.findById(playerId).orElseThrow();
@@ -34,6 +35,14 @@ public class LegacyPlayerProfileEditor {
         if (form.apellido() != null && !form.apellido().isEmpty() && !form.apellido().equals(player.apellido())) {
             updatedLastName = form.apellido();
             actualizado = true;
+        }
+
+        try {
+            var checked = playerNames.change(player.nombre(), player.apellido(), updatedName, updatedLastName);
+            updatedName = checked.firstName();
+            updatedLastName = checked.lastName();
+        } catch (PlayerNameException error) {
+            return new Rejected(error.getMessage());
         }
 
         // Гостевой адрес @1padel.guest можно один раз заменить адресом игрока.
