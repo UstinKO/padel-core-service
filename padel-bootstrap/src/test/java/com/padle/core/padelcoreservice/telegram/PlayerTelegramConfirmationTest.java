@@ -28,6 +28,10 @@ import com.padle.core.padelcoreservice.service.TournamentParticipationService;
 import com.padle.core.padelcoreservice.telegram.TelegramModels.*;
 import java.util.HashSet;
 import java.util.List;
+import java.net.URI;
+import com.padle.core.application.league.LeagueOperations;
+import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
+import com.padle.core.padelcoreservice.league.LeagueTelegramEntry;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,12 +80,34 @@ class PlayerTelegramConfirmationTest {
     }
 
     private PlayerTelegramBotActions poller() {
+        return poller(new LeagueTelegramProperties(false, null, null, null));
+    }
+
+    private PlayerTelegramBotActions poller(LeagueTelegramProperties properties) {
         var delivery = new StoredPlayerTelegramDelivery(deliveryStore, connections, api, access);
         var confirmation = new PlayerTelegramConfirmation(delivery, api, messages, receipts, "https://padel.example",
                 notifications);
         return new PlayerTelegramBotActions(api, connections, mock(PlayerTelegramBotActions.Links.class), players, messages,
                 delivery, participation::confirmTelegram, mock(java.util.function.LongConsumer.class), access, requests, confirmation::show, receipts,
-                mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class));
+                mock(PlayerTelegramOnboarding.class), mock(PlayerTelegramMenu.class),
+                new LeagueTelegramEntry(properties, messages), mock(LeagueOperations.class));
+    }
+
+    @Test void unlinkedViewerCanOpenLeagueEvenWhenTournamentBotIsInPilotMode() {
+        var link = URI.create("https://t.me/padel_test_bot/league");
+        var handler = poller(new LeagueTelegramProperties(true, link, null, null));
+        var viewer = new User(234L, "ru");
+        var chat = new Chat(viewer.id(), "private");
+        when(deliveryStore.claim("league-menu:16", null, null, chat.id())).thenReturn(true, false);
+        var command = new Update(16L, new Message(9L, viewer, chat, "/league"), null);
+
+        handler.handle(command);
+        handler.handle(command);
+        handler.handle(new Update(17L, new Message(10L, viewer, chat, "/events"), null));
+
+        var title = messages.text("menu.league", Locale.forLanguageTag("ru"));
+        verify(api).send(chat.id(), title, List.of(List.of(Button.link(title, link.toString()))));
+        verify(api, times(1)).send(eq(chat.id()), anyString(), anyList());
     }
 
     private Review review(ParticipationStatus status, boolean outdated) {
@@ -93,6 +119,15 @@ class PlayerTelegramConfirmationTest {
         var message = new Message(8L, new User(999L), new Chat(userId, "private"), "Fixture request");
         return new Update(15L, null, new Callback(callbackId, new User(userId), message,
                 "c:" + requestId + ":" + Long.toString(expectedStart, 36)));
+    }
+
+    @Test void delegatedConfirmationCannotOfferReceiptsForAnotherRegistration() {
+        when(participation.confirmTelegram(requestId, player.id(), start)).thenReturn(
+                new Review(requestId, 10L, "Fixture event", "Guest", ParticipationStatus.CONFIRMED,
+                        true, false, false, false, false));
+        poller.handle(callback("delegated", 123L, start));
+        verify(receipts, never()).confirmationActions(anyLong(), anyLong(), any());
+        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
     }
 
     @Test void clinicDeclineButtonRemainsAvailableAfterConfirming() {
@@ -115,15 +150,6 @@ class PlayerTelegramConfirmationTest {
                 Button.link("Открыть мероприятие", "https://padel.example/torneo/10"),
                 Button.link("Не смогу", "https://padel.example/players/dashboard"))));
         verify(api).acknowledge("first", messages.text("confirmed", Locale.forLanguageTag("ru")));
-    }
-
-    @Test void delegatedConfirmationCannotOfferReceiptsForAnotherRegistration() {
-        when(participation.confirmTelegram(requestId, player.id(), start)).thenReturn(
-                new Review(requestId, 10L, "Fixture event", "Guest", ParticipationStatus.CONFIRMED,
-                        true, false, false, false, false));
-        poller.handle(callback("delegated", 123L, start));
-        verify(receipts, never()).confirmationActions(anyLong(), anyLong(), any());
-        verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
     }
 
     @Test void anotherCallbackAndRestartRepairKeyboardWithoutDuplicatingTheReceipt() {

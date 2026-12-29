@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AwardTemplateTest {
     @ParameterizedTest
-    @CsvSource({"ru,Номинанты сезона", "es,Nominados de la temporada", "en,Season nominees"})
-    void rendersLocalizedPageWithRealLinksAndWithoutDemoData(String language,String label) throws Exception {
+    @CsvSource({"ru,Герои сезона", "es,Protagonistas de la temporada", "en,Season heroes"})
+    void rendersLocalizedPublishedArchiveWithoutDemonstrationVotes(String language,String label) throws Exception {
         var messages = new Properties();
         try (var input = getClass().getResourceAsStream("/i18n/messages_"+language+".properties")) {
             messages.load(new InputStreamReader(input,StandardCharsets.UTF_8));
@@ -51,11 +51,11 @@ class AwardTemplateTest {
                     "DREAM_PARTNER",List.of(new Candidate(null,"Nikita Khvostikov","nikita-khvostikov")),
                     "WOMEN_PLAYER_YEAR",List.of(),"FIRE_ON_COURT",List.of()));
             var html=engine.process("community/awards",context);
-            assertThat(html).contains(label,"/community/asado?lang="+language,"/torneo/226?lang="+language,"community-awards.js","20 000","26.12.2026 23:59");
-            assertThat(html).doesNotContain("??yearend","th:text=","localStorage","const AWARDS","archive:A186","Предпросмотр","В макете");
-            assertThat(html).contains("Awards &lt;Target&gt;","Nikita Khvostikov",messages.getProperty("yearend.loginToVote"),messages.getProperty("yearend.publicNoSuggestions"));
-            assertThat(html.split("data-login",-1)).hasSize(6);
-            assertThat(html).doesNotContain("Awards <Target>","type=\"radio\"");
+            assertThat(html).contains(label,"community-awards-winners.js","community-awards-winners.css","C8");
+            assertThat(html).doesNotContain("??yearend","th:text=","localStorage","const AWARDS","archive:A186","Предпросмотр","data-save","data-options","winner-votes","id=\"ideas\"","id=\"evening\"","id=\"partners\"");
+            assertThat(html).doesNotContain("Awards &lt;Target&gt;","Awards <Target>","type=\"radio\"");
+            assertThat(html.split("data-award=",-1)).hasSize(22);
+            assertThat(html).contains(messages.getProperty("yearend.archive.text11"));
             var output=Path.of("target/community-awards-qa");Files.createDirectories(output);Files.writeString(output.resolve(language+".html"),html);
             var admin=engine.process("community/awards-admin",context);
             assertThat(admin).contains("award-admission", "community-awards-admin.js", "results-category-template",

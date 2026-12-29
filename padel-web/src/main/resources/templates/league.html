@@ -1,0 +1,373 @@
+<!doctype html>
+<html th:lang="${#locale.language}" lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{league.title} + ' | 1-Padel'">Liga | 1-Padel</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/images/2.svg}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/community-league.css}">
+    <script th:if="${leagueTelegram}" src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script type="module" th:src="@{/js/community-league.js}"></script>
+</head>
+<body class="league-page">
+<th:block th:unless="${leagueTelegram}">
+    <header th:replace="~{fragments/public-header :: header(activePage='league')}"></header>
+</th:block>
+<main id="league" th:attr="data-telegram=${leagueTelegram}">
+    <header class="league-header">
+        <h1 th:text="#{league.title}">Liga</h1>
+    </header>
+    <nav class="league-tabs league-sections" th:aria-label="#{league.title}">
+        <button type="button" data-panel="ranking" aria-pressed="true" th:text="#{league.rating}">Ranking</button>
+        <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
+        <button type="button" data-panel="roster" aria-pressed="false" hidden
+                th:text="#{league.roster.title}">Jugadores</button>
+        <button type="button" th:if="${leagueOperations == true}" data-panel="operations" aria-pressed="false" hidden
+                th:text="#{league.operations.panel}">Reservas y resultados</button>
+        <button type="button" data-panel="admin" aria-pressed="false" hidden th:text="#{league.profiles}">Perfiles</button>
+        <button type="button" data-panel="scorekeepers" aria-pressed="false" hidden
+                th:text="#{league.scorekeepers}">Administradores</button>
+    </nav>
+    <p id="feedback" role="status" aria-live="polite"></p>
+    <section id="ranking">
+        <div id="divisions" class="league-tabs">
+            <button type="button" data-league="1" aria-pressed="true">Liga 1</button>
+            <button type="button" data-league="2" aria-pressed="false">Liga 2</button>
+            <button type="button" data-league="3" aria-pressed="false">Liga 3</button>
+            <button type="button" data-league="singles" aria-pressed="false" th:text="#{league.singles}">Singles</button>
+        </div>
+        <details id="league-connect" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.membershipTitle}">Cómo obtener acceso para cargar resultados</summary>
+            <div class="league-help-content">
+                <p th:text="#{league.membershipConnect}"></p>
+                <a id="league-connect-link" class="action" th:href="@{/telegram/join(lang=${#locale.language})}"
+                   th:text="#{telegram.join.connect}" target="_blank" rel="noopener">Conectar Telegram</a>
+                <p th:text="#{league.membershipReturn}"></p>
+                <button id="league-connect-check" type="button" th:text="#{league.membershipCheck}">Verificar conexión</button>
+                <p id="league-connect-status" role="status"></p>
+            </div>
+        </details>
+        <p id="league-membership-help" class="league-help" role="status"
+           th:if="${leagueTelegram}" th:text="#{league.membershipHelp}" hidden></p>
+        <details id="league-score-help" class="league-help" th:if="${leagueTelegram}" hidden>
+            <summary th:text="#{league.scoreGuideTitle}">Cómo cargar resultados</summary>
+            <div class="league-help-content">
+                <ol>
+                    <li th:text="#{league.scoreGuidePlayers}"></li>
+                    <li th:text="#{league.scoreGuideSets}"></li>
+                    <li th:text="#{league.scoreGuidePublish(#{league.reviewAction}, #{league.publish})}"></li>
+                </ol>
+            </div>
+        </details>
+        <div id="selection-bar" class="selection"><p id="selection" aria-live="polite"></p><button type="button" id="reset" hidden th:text="#{league.reset}">Borrar selección</button></div>
+        <div class="standings">
+            <div class="standings-header">
+                <span th:text="#{ranking.table.pos}">Pos.</span>
+                <span th:text="#{ranking.table.player}">Jugador</span>
+                <span th:text="#{ranking.table.points}">Puntos</span>
+            </div>
+            <ol id="players" class="players"></ol>
+        </div>
+    </section>
+    <section id="history" hidden>
+        <form id="period" class="league-controls">
+            <label><span th:text="#{league.from}">Desde</span><input name="from" type="date"></label>
+            <label><span th:text="#{league.to}">Hasta</span><input name="until" type="date"></label>
+            <button th:text="#{league.filter}">Filtrar</button>
+            <button type="button" id="all-time" th:text="#{league.all}">Todo</button>
+        </form>
+        <div id="receipt" hidden></div>
+        <div id="games"></div>
+        <button type="button" id="more" hidden th:text="#{league.more}">Ver más</button>
+    </section>
+    <section id="roster" hidden aria-labelledby="roster-title">
+        <div class="roster-heading">
+            <h2 id="roster-title" th:text="#{league.roster.title}">Jugadores</h2>
+            <button type="button" id="roster-add" class="action" th:text="#{league.roster.add}">Agregar jugador</button>
+        </div>
+        <details id="roster-access" hidden>
+            <summary th:text="#{league.roster.access}">Acceso de asistente</summary>
+            <p th:text="#{league.roster.accessHelp}"></p>
+            <div id="roster-delegate"></div>
+            <form id="roster-access-search" class="league-controls">
+                <label>
+                    <span th:text="#{league.scorekeepersQuery}">Nombre o correo electrónico</span>
+                    <input name="query" type="search" minlength="2" maxlength="100" required>
+                </label>
+                <button type="submit" th:text="#{league.scorekeepersFind}">Buscar</button>
+            </form>
+            <div id="roster-access-results"></div>
+            <p id="roster-access-status" role="status" aria-live="polite"></p>
+        </details>
+        <div class="roster-filters">
+            <label>
+                <span th:text="#{league.roster.name}">Nombre</span>
+                <input id="roster-search" type="search" maxlength="100">
+            </label>
+            <label>
+                <span th:text="#{league.title}">Liga</span>
+                <select id="roster-filter-league">
+                    <option value="" th:text="#{league.roster.allLeagues}">Todas</option>
+                    <option value="1">Liga 1</option>
+                    <option value="2">Liga 2</option>
+                    <option value="3">Liga 3</option>
+                </select>
+            </label>
+            <label>
+                <span th:text="#{league.roster.status}">Estado</span>
+                <select id="roster-filter-status">
+                    <option value="active" th:text="#{league.roster.active}">En la liga</option>
+                    <option value="archived" th:text="#{league.roster.archived}">En el archivo</option>
+                </select>
+            </label>
+        </div>
+        <p id="roster-status" tabindex="-1" role="status" aria-live="polite"></p>
+        <ul id="roster-players" class="standings"></ul>
+    </section>
+<section id="operations" th:if="${leagueOperations == true}" hidden aria-labelledby="operations-title">
+    <header class="operations-heading">
+        <h2 id="operations-title" th:text="#{league.operations.panel}">Reservas y resultados</h2>
+        <label>
+            <span th:text="#{league.title}">Liga</span>
+            <select id="operation-league">
+                <option value="1">LIGA 1</option><option value="2">LIGA 2</option><option value="3">LIGA 3</option>
+            </select>
+        </label>
+    </header>
+    <nav class="league-tabs operations-sections" th:aria-label="#{league.operations.panel}">
+        <button type="button" id="operation-bookings-tab" aria-pressed="true" th:text="#{league.operations.bookings}">Reservas</button>
+        <button type="button" id="operation-reports-tab" aria-pressed="false" th:text="#{league.operations.reports}">Resultados</button>
+    </nav>
+    <p id="operation-message" role="status" aria-live="polite"></p>
+    <div id="operation-bookings">
+        <div class="league-controls operations-actions">
+            <button id="operation-add" type="button" class="action" th:text="#{league.operations.newBooking}">Nueva reserva</button>
+            <button id="operation-refresh" type="button" th:text="#{league.operations.refresh}">Actualizar</button>
+        </div>
+        <div id="operation-booking-list"></div>
+        <h3 th:text="#{league.operations.signup}">Inscripciones</h3>
+        <div id="operation-poll-list"></div>
+    </div>
+    <div id="operation-reports" hidden>
+        <form id="operation-report-form" class="league-controls operations-filters">
+            <label><span th:text="#{league.operations.reports}">Resultados</span>
+                <select name="kind">
+                    <option value="WEEK" th:text="#{league.operations.weekly}">Resumen semanal</option>
+                    <option value="MONTH" th:text="#{league.operations.monthly}">Resumen mensual</option>
+                </select>
+            </label>
+            <label><span th:text="#{league.operations.reportDate}">Fecha del período</span>
+                <input name="date" type="date" required>
+            </label>
+            <button type="submit" class="action" th:text="#{league.operations.showReport}">Ver resultado</button>
+        </form>
+        <div id="operation-report"></div>
+    </div>
+    <dialog id="operation-booking-dialog" aria-labelledby="operation-booking-title">
+        <form id="operation-booking-form">
+            <h2 id="operation-booking-title" th:text="#{league.operations.newBooking}">Nueva reserva</h2>
+            <div class="operation-fields operation-venue">
+                <label><span th:text="#{league.operations.club}">Club</span><input name="club" maxlength="80" required></label>
+                <label><span th:text="#{league.operations.courtLabel}">Cancha</span><input name="court" maxlength="32" required></label>
+            </div>
+            <label class="operation-wide"><span th:text="#{league.operations.description}">Descripción</span>
+                <textarea name="description" rows="2" maxlength="500"></textarea>
+            </label>
+            <p class="operation-muted" th:text="#{league.operations.timezone}">Hora de Buenos Aires</p>
+            <div class="operation-fields">
+                <label><span th:text="#{league.operations.opens}">Abrir inscripción</span><input name="opens" type="datetime-local" required></label>
+                <label><span th:text="#{league.operations.closes}">Cerrar inscripción</span><input name="closes" type="datetime-local" required></label>
+                <label><span th:text="#{league.operations.plays}">Fecha y hora del partido</span><input name="plays" type="datetime-local" required></label>
+            </div>
+            <label class="check-label"><input name="weekly" type="checkbox"><span th:text="#{league.operations.weeklyRepeat}">Repetir cada semana</span></label>
+            <div class="operation-preview">
+                <strong th:text="#{league.operations.preview}">Vista previa</strong>
+                <p id="operation-booking-preview"></p>
+            </div>
+            <p id="operation-booking-error" role="alert"></p>
+            <div class="league-controls operation-dialog-actions"><button type="button" data-operation-close th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.operations.draft}">Guardar borrador</button></div>
+        </form>
+    </dialog>
+    <dialog id="operation-lineup-dialog" aria-labelledby="operation-lineup-title">
+        <form id="operation-lineup-form">
+            <h2 id="operation-lineup-title" th:text="#{league.operations.editResult}">Editar jugadores</h2>
+            <div id="operation-select-players" class="operation-fields"></div>
+            <label class="operation-wide"><span th:text="#{league.operations.note}">Nota del mensaje</span>
+                <textarea name="note" rows="3" maxlength="600"></textarea>
+            </label>
+            <p id="operation-lineup-error" role="alert"></p>
+            <div class="league-controls operation-dialog-actions"><button type="button" data-operation-close th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.save}">Guardar</button></div>
+        </form>
+    </dialog>
+    <div id="operation-words" hidden th:attr="
+        data-title=#{league.operations.signup},data-weekly=#{league.operations.weekly},data-monthly=#{league.operations.monthly},
+        data-weekly-notice=#{league.operations.weeklyNotice},data-monthly-notice=#{league.operations.monthlyNotice},
+        data-player=#{league.operations.player},data-sets=#{league.operations.sets},data-rating=#{league.operations.rating},
+        data-change=#{league.operations.change},data-report-range=#{league.operations.reportRange},data-report-at=#{league.operations.reportAt},
+        data-week-leader=#{league.operations.weekLeaderLabel},data-month-leader=#{league.operations.monthLeaderLabel},
+        data-week-single=#{league.operations.weekSingleLabel},data-month-single=#{league.operations.monthSingleLabel},
+        data-active-state=#{league.operations.activeState},data-paused-state=#{league.operations.pausedState},
+        data-draft-state=#{league.operations.draftState},data-done-state=#{league.operations.doneState},
+        data-open-state=#{league.operations.openState},data-closed-state=#{league.operations.closedState},
+        data-open=#{league.operations.opens},data-close=#{league.operations.closes},data-play=#{league.operations.plays},
+        data-once=#{league.operations.once},data-repeat=#{league.operations.weeklyRepeat},
+        data-no-bookings=#{league.operations.noBookings},data-no-polls=#{league.operations.noPolls},
+        data-publish=#{league.operations.publishState},data-state-pending=#{league.operations.statePending},
+        data-state-sent=#{league.operations.stateSent},data-state-failed=#{league.operations.stateFailed},
+        data-state-unknown=#{league.operations.stateUnknown},data-queued=#{league.operations.queued},
+        data-launch=#{league.operations.launch},data-pause=#{league.operations.pause},data-resume=#{league.operations.resume},
+        data-edit=#{league.roster.edit},data-edit-result=#{league.operations.editResult},data-reserve=#{league.operations.reserve},
+        data-empty-seat=#{league.operations.emptySeat},data-no-players=#{league.operations.noPlayers},
+        data-operations-input=#{league.operations.errorInput},data-operations-date=#{league.operations.errorDate},
+        data-report-error=#{league.operations.errorPeriod},data-operations-destination=#{league.operations.errorDestination},
+        data-no-destination=#{league.operations.noDestination}"></div>
+</section>
+    <section id="admin" hidden><div id="links"></div></section>
+    <section id="scorekeepers" hidden>
+        <h2 th:text="#{league.scorekeepers}">Administradores</h2>
+        <p th:text="#{league.scorekeepersHelp}">Pueden cargar los resultados de otros jugadores.</p>
+        <form id="scorekeeper-search" class="league-controls">
+            <label>
+                <span th:text="#{league.scorekeepersQuery}">Nombre o correo electrónico</span>
+                <input name="query" type="search" minlength="2" maxlength="100" required>
+            </label>
+            <button type="submit" th:text="#{league.scorekeepersFind}">Buscar</button>
+        </form>
+        <div id="scorekeeper-candidates"></div>
+        <p id="scorekeeper-status" role="status" aria-live="polite"></p>
+        <h3 th:text="#{league.scorekeepersGranted}">Con acceso</h3>
+        <div id="scorekeeper-grants"></div>
+    </section>
+    <dialog id="entry" aria-labelledby="entry-title">
+        <form id="entry-form">
+            <header class="dialog-header"><h2 id="entry-title" tabindex="-1" th:text="#{league.new}">Cargar resultados</h2>
+                <button type="button" id="close-entry" th:aria-label="#{league.close}">×</button></header>
+            <label class="check-label"><input type="checkbox" id="fixed"><span th:text="#{league.fixed}">Parejas fijas</span></label>
+            <label id="fixed-pair-label" hidden>
+                <span th:text="#{league.choosePairs}">Elegí las parejas</span>
+                <select id="fixed-pair"></select>
+            </label>
+            <div id="scores"></div>
+            <div class="league-controls entry-actions">
+                <button type="button" id="add" th:text="#{league.add}">Agregar set</button>
+                <button type="submit" class="action" th:text="#{league.reviewAction}">Revisar</button>
+            </div>
+            <p id="entry-error" role="alert"></p>
+        </form>
+    </dialog>
+    <dialog id="confirmation">
+        <form id="confirmation-form">
+            <h2 tabindex="-1" th:text="#{league.review}">Revisar</h2>
+            <div id="preview"></div>
+            <label id="publication-league-label" hidden>
+                <span th:text="#{league.publicationLeague}">Liga de publicación</span>
+                <select id="publication-league"></select>
+            </label>
+            <label><span th:text="#{league.operations.playedAt}">Fecha y hora del partido</span>
+                <input id="league-played-at" type="datetime-local">
+            </label>
+            <p th:text="#{league.publishExplanation}">El ranking se actualiza al publicar.</p>
+            <p id="confirmation-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="back" th:text="#{league.back}">Volver</button>
+                <button class="action" th:text="#{league.publish}">Publicar</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="moderation">
+        <form id="moderation-form">
+            <h2 tabindex="-1" id="moderation-title"></h2>
+            <div id="moderation-match" hidden></div>
+            <p id="moderation-void-help" th:text="#{league.voidHelp}" hidden></p>
+            <div id="moderation-score" class="league-controls" hidden>
+                <label>A<input name="a" type="number" min="0" max="99" required></label>
+                <label>B<input name="b" type="number" min="0" max="99" required></label>
+                <label class="check-label"><input type="checkbox" name="voided"><span th:text="#{league.void}">Anular</span></label>
+            </div>
+            <label><span th:text="#{league.reason}">Motivo</span><textarea name="reason" maxlength="500" required></textarea></label>
+            <p id="moderation-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="close-moderation" th:text="#{league.close}">Cerrar</button>
+                <button id="moderation-submit" class="action" th:text="#{league.save}">Guardar</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="roster-editor" aria-labelledby="roster-editor-title">
+        <form id="roster-form">
+            <h2 id="roster-editor-title" tabindex="-1"></h2>
+            <label id="roster-name-label">
+                <span th:text="#{league.roster.name}">Nombre</span>
+                <input id="roster-name" name="label" type="text" maxlength="100" required>
+            </label>
+            <div class="roster-edit-fields">
+                <label>
+                    <span th:text="#{league.title}">Liga</span>
+                    <select name="division" required>
+                        <option value="" disabled th:text="#{league.roster.chooseLeague}">Elegí una liga</option>
+                        <option value="1">Liga 1</option>
+                        <option value="2">Liga 2</option>
+                        <option value="3">Liga 3</option>
+                    </select>
+                </label>
+                <label>
+                    <span id="roster-rating-label"></span>
+                    <input name="rating" type="number" min="-1000000" max="1000000" step="1" required>
+                    <small id="roster-rating-preview" aria-live="polite" hidden></small>
+                </label>
+            </div>
+            <label id="roster-state-label">
+                <span th:text="#{league.roster.status}">Estado</span>
+                <select name="state" aria-describedby="roster-archive-help">
+                    <option value="active" th:text="#{league.roster.active}">En la liga</option>
+                    <option value="archived" th:text="#{league.roster.archived}">En el archivo</option>
+                </select>
+            </label>
+            <p id="roster-archive-help" hidden th:text="#{league.roster.archiveHelp}"></p>
+            <label id="roster-reason-label" hidden>
+                <span th:text="#{league.roster.ratingReason}">Motivo del cambio</span>
+                <textarea name="reason" maxlength="500" rows="2" aria-describedby="roster-rating-help"></textarea>
+                <small id="roster-rating-help" th:text="#{league.roster.ratingHelp}"></small>
+            </label>
+            <p id="roster-error" role="alert"></p>
+            <div class="league-controls">
+                <button type="button" id="roster-close" th:text="#{league.close}">Cerrar</button>
+                <button type="submit" class="action" th:text="#{league.save}">Guardar</button>
+            </div>
+        </form>
+    </dialog>
+    <div id="words" hidden
+         th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
+         data-no-history=#{league.noHistory},data-own-match=#{league.ownMatch},
+         data-membership-pending=#{league.membershipPending},data-membership-reopen=#{league.membershipReopen},
+         data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
+         data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
+         data-publication-league=#{league.error.publicationLeague},
+         data-unavailable=#{league.error.unavailable},data-version=#{league.error.version},
+         data-reason=#{league.error.reason},data-confirm=#{league.confirm},data-report=#{league.report},
+         data-correct=#{league.correct},data-remove=#{league.remove},data-receipt=#{league.receipt},
+         data-void=#{league.void},data-void-done=#{league.voidDone},data-save=#{league.save},
+         data-reported=#{league.state.reported},data-confirmed=#{league.state.confirmed},
+         data-published=#{league.state.published},data-archive=#{league.state.archive},data-voided=#{league.state.voided},
+         data-self=#{league.self},data-total=#{league.total},data-done=#{league.done},data-link=#{league.link},
+         data-profile-id=#{league.profileId},data-team-a=#{league.teamA},data-team-b=#{league.teamB},
+         data-set=#{league.set},data-change-pairs=#{league.changePairs},data-move-up=#{league.moveUp},data-move-down=#{league.moveDown},
+         data-scorekeeper-grant=#{league.scorekeepersGrant},data-scorekeeper-revoke=#{league.scorekeepersRevoke},
+         data-roster-add=#{league.roster.add},data-roster-edit=#{league.roster.edit},
+         data-roster-start-rating=#{league.roster.startRating},data-roster-rating=#{league.roster.rating},
+         data-roster-empty=#{league.roster.empty},data-roster-input=#{league.roster.invalid},
+         data-roster-version=#{league.roster.stale},
+         data-roster-no-delegate=#{league.roster.noDelegate},data-roster-assign=#{league.roster.assign},
+         data-roster-replace=#{league.roster.replace},data-roster-revoke=#{league.roster.revoke},
+         data-scorekeeper-empty=#{league.scorekeepersEmpty},data-scorekeeper-no-results=#{league.scorekeepersNoResults}"></div>
+</main>
+<th:block th:unless="${leagueTelegram}">
+    <footer th:replace="~{fragments/public-footer :: footer}"></footer>
+</th:block>
+</body>
+</html>

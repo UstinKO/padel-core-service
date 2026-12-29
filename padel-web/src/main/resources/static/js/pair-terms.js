@@ -157,6 +157,7 @@
                 if (selected) {
                     return { nombre: selected.nombre, apellido: selected.apellido, existingUserId: selected.id };
                 }
+                if (window.PlayerNames && !window.PlayerNames.validate(inputs.nombre, inputs.apellido)) return null;
                 const nombre = inputs.nombre.value.trim();
                 const apellido = inputs.apellido.value.trim();
                 const telefono = inputs.telefono.value.trim();
@@ -173,7 +174,8 @@
                 input.className = 'form-control';
                 input.style.cssText = 'display:block;width:100%;';
                 input.maxLength = phone ? 20 : 100;
-                input.autocomplete = 'off';
+                input.autocomplete = phone ? 'tel' : key === 'nombre' ? 'given-name' : 'family-name';
+                if (!phone) input.dataset.playerName = key;
                 inputs[key] = input;
                 label.append(replacementCopy(copy), input);
                 const results = document.createElement('div');
@@ -202,6 +204,7 @@
                                 suggestion.addEventListener('click', () => {
                                     selected = player;
                                     selection.textContent = player.nombreCompleto;
+                                    fields.disabled = true;
                                     fields.style.display = 'none';
                                     suggestions.forEach(list => list.replaceChildren());
                                     selectedView.hidden = false;
@@ -223,6 +226,7 @@
             change.addEventListener('click', () => {
                 selected = null;
                 selectedView.hidden = true;
+                fields.disabled = false;
                 fields.style.display = 'grid';
                 confirm.disabled = !candidate();
                 inputs.nombre.focus();
@@ -239,7 +243,8 @@
                 error.textContent = '';
                 try {
                     if (await submit(replacement) === false) {
-                        confirm.disabled = back.disabled = change.disabled = fields.disabled = false;
+                        confirm.disabled = back.disabled = change.disabled = false;
+                    fields.disabled = !!selected;
                         confirm.focus();
                         return;
                     }
@@ -248,7 +253,8 @@
                     resolve(true);
                 } catch {
                     error.textContent = replacementCopy('failed');
-                    confirm.disabled = back.disabled = change.disabled = fields.disabled = false;
+                    confirm.disabled = back.disabled = change.disabled = false;
+                    fields.disabled = !!selected;
                 }
             });
             form.append(fields, selectedView, error, controls);

@@ -3,6 +3,7 @@ package com.padle.core.persistence.identity;
 import com.padle.core.application.identity.PlayerContacts;
 import com.padle.core.application.identity.PlayerIdentity;
 import com.padle.core.application.identity.PlayerProfiles;
+import com.padle.core.application.identity.PlayerNamePolicy;
 import com.padle.core.application.tournament.Nivel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -19,6 +20,7 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
 
     private final PlayerRepository players;
     private final PlayerProfileMapper mapper;
+    private final PlayerNamePolicy names;
 
     @Override
     public long countActive() {
@@ -84,15 +86,23 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     @Override
     @Transactional
     public Login create(NewPlayer player) {
-        return login(players.save(mapper.toEntity(player)));
+        return login(players.save(newPlayer(player)));
     }
 
     @Override
     @Transactional
     public Profile createUnconfirmed(NewPlayer player) {
-        var row = mapper.toEntity(player);
+        var row = newPlayer(player);
         row.setEmailConfirmado(false);
         return mapper.toProfile(players.save(row));
+    }
+
+    private PlayerPadel newPlayer(NewPlayer input) {
+        var checked = names.create(input.nombre(), input.apellido());
+        var player = mapper.toEntity(input);
+        player.setNombre(checked.firstName());
+        player.setApellido(checked.lastName());
+        return player;
     }
 
     @Override
@@ -130,7 +140,7 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     @Transactional
     public Profile update(Long id, ProfileUpdate update) {
         var player = players.getReferenceById(id);
-        mapper.update(update, player);
+        updateProfile(player, update);
         return mapper.toProfile(player);
     }
 
@@ -138,7 +148,14 @@ public class JpaPlayerProfiles implements PlayerProfiles, PlayerContacts {
     @Transactional
     public void updateWebProfile(Long id, ProfileUpdate update) {
         var player = players.lockPlayers(List.of(id)).stream().findFirst().orElseThrow();
+        updateProfile(player, update);
+    }
+
+    private void updateProfile(PlayerPadel player, ProfileUpdate update) {
+        var checked = names.change(player.getNombre(), player.getApellido(), update.nombre(), update.apellido());
         mapper.update(update, player);
+        player.setNombre(checked.firstName());
+        player.setApellido(checked.lastName());
     }
 
     @Override
