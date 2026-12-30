@@ -264,6 +264,19 @@
     <dialog id="confirmation">
         <form id="confirmation-form">
             <h2 tabindex="-1" th:text="#{league.review}">Revisar</h2>
+            <div class="league-photo">
+                <img id="league-photo-preview" th:alt="#{league.photoPreview}" hidden>
+                <div class="league-controls">
+                    <button type="button" id="league-photo-pick" th:text="#{league.photoAdd}">Agregar foto</button>
+                    <button type="button" id="league-photo-remove" th:text="#{league.photoRemove}" hidden>Quitar foto</button>
+                </div>
+                <input type="file" id="league-photo-file" accept="image/*" th:aria-label="#{league.photoAdd}" hidden>
+                <label id="league-photo-caption-label" hidden>
+                    <span th:text="#{league.photoCaption}">Texto de la foto (opcional)</span>
+                    <input id="league-photo-caption" type="text" maxlength="160">
+                </label>
+                <p id="league-photo-status" role="status"></p>
+            </div>
             <div id="preview"></div>
             <label id="publication-league-label" hidden>
                 <span th:text="#{league.publicationLeague}">Liga de publicación</span>
@@ -345,6 +358,8 @@
          th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
          data-no-history=#{league.noHistory},data-own-match=#{league.ownMatch},
          data-membership-pending=#{league.membershipPending},data-membership-reopen=#{league.membershipReopen},
+         data-photo-add=#{league.photoAdd},data-photo-replace=#{league.photoReplace},
+         data-photo-preparing=#{league.photoPreparing},data-photo=#{league.error.photo},
          data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
          data-publication-league=#{league.error.publicationLeague},
