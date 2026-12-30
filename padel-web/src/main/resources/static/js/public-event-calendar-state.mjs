@@ -33,6 +33,16 @@ export function safeReturn(value, origin) {
 export const dayEvents = (events, day) => events.filter(event => event.date === day)
     .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || a.id - b.id);
 export const extraCount = events => Math.max(events.length - 3, 0);
+export function levelText(value, translate) {
+    if (value === 'TODOS') return translate('all_levels');
+    if (value === 'PRINCIPIANTES') return translate('beginner');
+    return (value || '').replace('SUMA_', 'SUMA ').replaceAll('_', '/');
+}
+export function calendarEntryLabel(event, translate) {
+    return event.level === 'TODOS' && event.format
+        ? translate(`format.${event.format}`)
+        : levelText(event.level, translate);
+}
 export const groupedFormats = Object.freeze({
     TOURNAMENTS: ['KING_OF_COURT', 'AMERICANO_INDIVIDUAL', 'AMERICANO_PAIRS'],
     AMERICANO_ALL: ['AMERICANO_INDIVIDUAL', 'AMERICANO_PAIRS']

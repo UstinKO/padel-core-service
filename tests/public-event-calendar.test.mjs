@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readState, commonUrl, safeReturn, monthDays, shiftMonth, dayEvents, extraCount,
-    visibleEvents, calendarQuery, homeCalendarState} from '../padel-web/src/main/resources/static/js/public-event-calendar-state.mjs';
+    visibleEvents, calendarQuery, homeCalendarState, levelText, calendarEntryLabel} from '../padel-web/src/main/resources/static/js/public-event-calendar-state.mjs';
 for (const [month, length] of [['2027-02',28],['2026-11',42],['2026-04',35]]) {
     test(`Сетка ${month}: ${length} дней`, () => assert.equal(monthDays(month).length,length));
 }
@@ -81,4 +81,30 @@ for (const [type,modality,format] of [
 test('Пустые фильтры главной не превращаются в ограничения календаря',()=>{
     const state=homeCalendarState({type:'todos',level:'todos',gender:'todos'},'es');
     for(const key of ['format','level','gender']) assert.equal(state[key],'');
+});
+test('В ячейке месяца TODOS показывает локализованное название формата, а фильтр сохраняет уровень', () => {
+    for (const [all, clinic, cancha] of [
+        ['Все уровни', 'Тренировка + игра', 'Cancha Abierta'],
+        ['Todos los niveles', 'Entrenamiento y partidos', 'Cancha Abierta'],
+        ['All levels', 'Training and games', 'Open play']
+    ]) {
+        const translate = key => ({
+            all_levels: all, 'format.PADEL_CLINIC': clinic, 'format.CANCHA_ABIERTA': cancha
+        })[key];
+        assert.equal(calendarEntryLabel({level:'TODOS', format:'PADEL_CLINIC'}, translate), clinic);
+        assert.equal(calendarEntryLabel({level:'TODOS', format:'CANCHA_ABIERTA'}, translate), cancha);
+        assert.equal(levelText('TODOS', translate), all);
+        assert.equal(calendarEntryLabel({level:'TODOS'}, translate), all);
+    }
+});
+test('Конкретные категории в ячейке сохраняют прежнюю подпись независимо от формата', () => {
+    const translate = key => ({beginner:'Начинающие'})[key];
+    for (const [level, label] of [
+        ['C9','C9'], ['C7_C6','C7/C6'], ['D7_D8','D7/D8'], ['SUMA_15','SUMA 15'],
+        ['PRINCIPIANTES','Начинающие'], ['', '']
+    ]) {
+        assert.equal(calendarEntryLabel({level, format:'KING_OF_COURT'}, translate), label);
+        assert.equal(calendarEntryLabel({level, format:'PADEL_CLINIC'}, translate), label);
+    }
+    assert.equal(calendarEntryLabel({level:'TODOS', format:'KING_OF_COURT'}, key => key), 'format.KING_OF_COURT');
 });
