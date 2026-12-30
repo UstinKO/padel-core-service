@@ -47,8 +47,11 @@ async function mount(issued = false, revoked = false) {
   const translations = Object.fromEntries(
     read('i18n/messages_ru.properties')
       .split('\n')
-      .filter((line) => line.startsWith('prize.ui.'))
-      .map((line) => [line.slice(9, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+      .filter((line) => line.startsWith('prize.ui.') || line.startsWith('account.'))
+      .map((line) => [
+        line.slice(line.startsWith('prize.ui.') ? 9 : 8, line.indexOf('=')),
+        line.slice(line.indexOf('=') + 1),
+      ]),
   );
   document.body.innerHTML = fragment;
   const panel = document.querySelector('dialog')!;
@@ -194,4 +197,21 @@ test('Аннулированный номер заменяется отдель�
   expect(calls.some((path) => path.endsWith('/issue'))).toBe(false);
   expect(bodies[0]).toMatchObject({ replace: true, version: 'v1' });
   expect(ui.queryByRole('button', { name: 'Заменить один ваучер' })).toBeNull();
+});
+
+test('При потере сессии панель убирает документы и не повторяет отправку', async () => {
+  const { ui, panel } = await mount(true);
+  const request = vi.fn(async () =>
+    Response.json(
+      { code: 'SESSION_REQUIRED' },
+      { status: 401, headers: { 'Content-Type': 'application/problem+json' } },
+    ),
+  );
+  vi.stubGlobal('fetch', request);
+  ui.getByRole('button', { name: 'Отправить в Telegram' }).click();
+  ui.getByRole('button', { name: 'Отправить PNG и поздравление' }).click();
+  await ui.findByText('Войдите, чтобы продолжить.');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(ui.queryByRole('img')).toBeNull();
+  expect(panel.querySelector('[data-content]')?.textContent).not.toContain('Mario');
 });

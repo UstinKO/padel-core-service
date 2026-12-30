@@ -34,10 +34,24 @@
     function download(path, label) {
         return '<a download href="'+escape(url+path)+'">'+label+'</a>';
     }
+    const authError = code => ['SESSION_REQUIRED','CSRF_INVALID','ACCESS_DENIED'].includes(code);
+    function block(reason) {
+        clearTimeout(timer);
+        ++epoch;
+        messages.clear();
+        context = review = prepared = confirming = selected = action = replacement = undefined;
+        register = {entries:[],history:[]};
+        report = {options:[],history:[]};
+        mode='blocked';
+        error=reason;
+        notice();
+        draw();
+    }
     async function deliveries() {
         try {
             return await api('/deliveries');
-        } catch {
+        } catch (e) {
+            if (authError(e.message)) throw e;
             return {options:[],history:[],unavailable:true};
         }
     }
@@ -160,6 +174,7 @@
         try {
             const [roster, result] = await Promise.all([api('/register'), api('').catch(e => ({error:e.message}))]);
             if (run !== epoch) return;
+            if (authError(result.error)) return block(result.error);
             const latest = await deliveries();
             if (run !== epoch) return;
             register = roster;
@@ -179,10 +194,7 @@
             } else startEdit();
         } catch (e) {
             if (run !== epoch) return;
-            register = {entries:[], history:[]};
-            mode = 'blocked';
-            error = e.message;
-            draw();
+            block(e.message);
         }
     }
     function payload() {
@@ -220,6 +232,7 @@
                 update();
             } catch(e) {
                 if (run === epoch) {
+                    if (authError(e.message)) return block(e.message);
                     update();
                     notice(e.message);
                     if (e.message === 'STALE') view.querySelector('[data-total]').innerHTML=warning('STALE')+button('retry',t('retry'));
@@ -486,6 +499,7 @@
                 }
             }
         } catch(err) {
+            if (authError(err.message)) return block(err.message);
             notice(err.message);
             if (['STALE','ISSUED','UNFINISHED','AMBIGUOUS'].includes(err.message)) {
                 view.querySelector('[data-total]').innerHTML=warning(err.message)+button('retry',t('retry'));
