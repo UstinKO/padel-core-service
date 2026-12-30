@@ -6,13 +6,15 @@ import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDelivery;
 
+import java.util.Optional;
+
 import static com.padle.core.application.vouchers.VoucherAwards.Document;
 import static com.padle.core.application.vouchers.VoucherLog.*;
 
 public final class VoucherChannels {
     public record Settings(boolean telegram, boolean reminders, boolean email) {}
-    public record Contact(Long chat, String phone, String email) {
-        static final Contact NONE = new Contact(null, null, null);
+    public record Contact(Optional<Long> chat, String phone, String email) {
+        static final Contact NONE = new Contact(Optional.empty(), null, null);
     }
     public record Result(State state, Long messageId, boolean blocked) {}
     public interface Messages { String reminder(Document document); }
@@ -54,9 +56,9 @@ public final class VoucherChannels {
         String digits = phone == null ? "" : phone.replaceAll("[ ()+.-]", "");
         boolean privateBot = settings.telegram() && api.available() && access.allowsEvent(tournament)
                 && access.allowsPlayer(player) && preference != PlayerTelegramConnections.Preference.WHATSAPP;
-        Long chat = privateBot ? connections.connection(player).filter(c -> c.enabled() && c.playerId() == player
+        Optional<Long> chat = privateBot ? connections.connection(player).filter(c -> c.enabled() && c.playerId() == player
                 && c.chatId() > 0 && c.chatId() == c.userId()).map(PlayerTelegramConnections.Connection::chatId)
-                .orElse(null) : null;
+                : Optional.empty();
         String email = person.email();
         boolean permitted = settings.email() && settings.reminders() && person.emailConfirmado() && email != null
                 && email.matches("[^\\s@,;<>]+@[^\\s@,;<>]+[.][^\\s@,;<>]+") && log.permitted(player, email);
@@ -71,7 +73,7 @@ public final class VoucherChannels {
             return new Result(State.SENT, null, false);
         }
         var sent = telegram.sendPersonal(doc.snapshot().podium().tournament(), doc.line().winner().playerId(),
-                recipient.chat(), body, png);
+                recipient.chat().orElseThrow(), body, png);
         return switch (sent.state()) {
             case "SENT" -> new Result(sent.messageId() == null ? State.UNKNOWN : State.SENT, sent.messageId(), false);
             case "BLOCKED" -> new Result(State.FAILED, null, true);

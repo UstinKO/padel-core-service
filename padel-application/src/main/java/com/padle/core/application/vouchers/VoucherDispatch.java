@@ -3,6 +3,7 @@ package com.padle.core.application.vouchers;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -35,7 +36,7 @@ public class VoucherDispatch {
     public Report report(long tournament) {
         var options = vouchers.register(tournament).entries().stream().filter(e -> !e.revoked() && !e.used()).map(e -> {
             var contact = channels.contact(tournament, e.document().line().winner().playerId());
-            return new Options(e.document().code(), contact.chat() != null, contact.phone() != null);
+            return new Options(e.document().code(), contact.chat().isPresent(), contact.phone() != null);
         }).toList();
         return new Report(options, log.list(tournament), channels.settings().telegram(), channels.settings().reminders());
     }
@@ -63,7 +64,7 @@ public class VoucherDispatch {
             if (attempts.stream().anyMatch(a -> a.request().equals(command.request()))) return false;
             require(command.attempts() == attempts.size() && entry.revision() == command.revision(), STALE);
             require(attempts.stream().noneMatch(a -> a.state() == State.SENT || a.state() == State.UNKNOWN), ISSUED);
-            require(channels.contact(tournament, entry.document().line().winner().playerId()).chat() != null, INVALID);
+            require(channels.contact(tournament, entry.document().line().winner().playerId()).chat().isPresent(), INVALID);
             log.start(code, Purpose.DOCUMENT, Channel.TELEGRAM, command.request(), actor);
             return true;
         });
@@ -84,14 +85,14 @@ public class VoucherDispatch {
         if (!channels.settings().reminders()) return;
         for (var due : log.due(OffsetDateTime.now(clock))) {
             var request = UUID.randomUUID();
-            var plan = boundary.isolated(() -> claim(due, request));
-            if (plan != null) submit(due, request, plan.channel(), null, plan.previous());
+            boundary.isolated(() -> claim(due, request))
+                    .ifPresent(plan -> submit(due, request, plan.channel(), null, plan.previous()));
         }
     }
 
     private record Plan(Channel channel, int previous) {}
 
-    private Plan claim(Due due, UUID request) {
+    private Optional<Plan> claim(Due due, UUID request) {
         Entry entry;
         try {
             entry = vouchers.deliverable(due.tournament(), due.code());
@@ -100,23 +101,23 @@ public class VoucherDispatch {
             if (stale.reason != NOT_FOUND && (past.isEmpty() || past.get(0).retryAt() != null)) {
                 recordSkip(due, request, State.SKIPPED);
             }
-            return null;
+            return Optional.empty();
         }
         var prior = attempts(due.tournament(), due.code(), Purpose.REMINDER);
         if (!prior.isEmpty()) {
             var latest = prior.get(0);
             if ((latest.state() != State.FAILED && latest.state() != State.FALLBACK) || latest.retryAt() == null
-                    || latest.retryAt().isAfter(OffsetDateTime.now(clock))) return null;
+                    || latest.retryAt().isAfter(OffsetDateTime.now(clock))) return Optional.empty();
         }
         var contact = channels.contact(due.tournament(), entry.document().line().winner().playerId());
         boolean fallback = !prior.isEmpty() && prior.get(0).state() == State.FALLBACK;
-        var decision = next(entry, vouchers.today(entry.document().snapshot().podium()), contact.chat() != null,
+        var decision = next(entry, vouchers.today(entry.document().snapshot().podium()), contact.chat().isPresent(),
                 contact.email() != null, fallback ? Outcome.FAILED : Outcome.PENDING, Outcome.PENDING);
         if (decision == Next.UNDELIVERABLE) recordSkip(due, request, State.UNDELIVERABLE);
-        if (decision != Next.TELEGRAM && decision != Next.EMAIL) return null;
+        if (decision != Next.TELEGRAM && decision != Next.EMAIL) return Optional.empty();
         var channel = decision == Next.TELEGRAM ? Channel.TELEGRAM : Channel.EMAIL;
         log.start(due.code(), Purpose.REMINDER, channel, request, null);
-        return new Plan(channel, prior.size());
+        return Optional.of(new Plan(channel, prior.size()));
     }
 
     private void recordSkip(Due due, UUID request, State state) {
@@ -132,7 +133,7 @@ public class VoucherDispatch {
                 var doc = entry.document();
                 var recipient = channels.contact(due.tournament(), doc.line().winner().playerId());
                 if (manual != null) require(entry.revision() == manual.revision(), STALE);
-                if (channel == Channel.TELEGRAM && recipient.chat() == null || channel == Channel.EMAIL && recipient.email() == null) {
+                if (channel == Channel.TELEGRAM && recipient.chat().isEmpty() || channel == Channel.EMAIL && recipient.email() == null) {
                     finish(request, channel, new VoucherChannels.Result(State.FAILED, null, true), manual, previous);
                     return null;
                 }

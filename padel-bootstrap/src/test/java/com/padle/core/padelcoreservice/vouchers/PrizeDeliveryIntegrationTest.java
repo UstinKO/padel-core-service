@@ -98,13 +98,19 @@ class PrizeDeliveryIntegrationTest {
         mvc.perform(get(url+"/deliveries").with(user(admin))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.botEnabled").value(false)).andExpect(jsonPath("$.remindersEnabled").value(false));
         for (String path : List.of("/register", "/deliveries", "/zip", "/"+UUID.randomUUID()+"/png")) {
-            mvc.perform(get(url+path).with(user(other))).andExpect(status().isForbidden());
+            mvc.perform(get(url+path).with(user(other)).accept("application/json"))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(get(url+path).with(user(other))).andExpect(redirectedUrl("/error/403"));
         }
+        mvc.perform(get(url+"/register").accept("application/json"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_REQUIRED"));
         String action = url+"/"+UUID.randomUUID()+"/telegram";
         mvc.perform(post(action).with(user(admin)).contentType("application/json").content("{}"))
                 .andExpect(redirectedUrl("/error/403"));
-        mvc.perform(post(action).with(user(other)).with(csrf()).contentType("application/json").content("{}"))
-                .andExpect(status().isForbidden());
+        mvc.perform(post(action).with(user(admin)).accept("application/json").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        mvc.perform(post(action).with(user(other)).with(csrf()).accept("application/json").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test
