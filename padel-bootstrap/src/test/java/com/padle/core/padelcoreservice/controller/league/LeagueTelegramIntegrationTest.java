@@ -234,14 +234,14 @@ class LeagueTelegramIntegrationTest {
         var photo = new MockMultipartFile("photo", "match.jpg", "image/jpeg", jpeg.toByteArray());
 
         mvc.perform(multipart("/api/league/telegram/days/photo").file(requestPart).file(malformed)
-                        .header(LeagueTelegramIdentity.HEADER, token))
+                        .header(LeagueTelegramController.SESSION_HEADER, token))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("photo"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_day", Integer.class)).isZero();
 
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(multipart("/api/league/telegram/days/photo").file(requestPart).file(photo)
                             .file(new MockMultipartFile("caption", "", "text/plain", "После игры".getBytes(StandardCharsets.UTF_8)))
-                            .header(LeagueTelegramIdentity.HEADER, token))
+                            .header(LeagueTelegramController.SESSION_HEADER, token))
                     .andExpect(status().isOk()).andExpect(jsonPath("$[0].score.a").value(6));
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(1);

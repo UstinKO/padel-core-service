@@ -1,7 +1,7 @@
 package com.padle.core.padelcoreservice.controller.league;
 
 import com.padle.core.application.league.LeagueAnnouncements.Photo;
-import com.padle.core.padelcoreservice.controller.league.LeagueService.Rejected;
+import com.padle.core.application.league.LeagueService.Rejected;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;

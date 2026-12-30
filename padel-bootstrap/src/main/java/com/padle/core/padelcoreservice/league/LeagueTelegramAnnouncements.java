@@ -49,6 +49,7 @@ public class LeagueTelegramAnnouncements implements LeagueService.PublishedGames
         this.scorekeeperId = scorekeeperId;
     }
 
+    @Override
     public void enqueue(UUID dayId, Integer league, List<HistoryGame> games, List<Player> roster, Photo photo) {
         settings.destination(league).or(this::privateDestination).ifPresent(destination -> {
             var message = format(league, games, roster);

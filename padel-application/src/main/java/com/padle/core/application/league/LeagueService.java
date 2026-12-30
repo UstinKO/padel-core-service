@@ -38,7 +38,7 @@ public class LeagueService {
     private static final int MAX_MANUAL_RATING = 1_000_000;
     private static final Pattern TELEGRAM_HANDLE = Pattern.compile("[A-Za-z0-9_]{1,32}");
     public interface PublishedGames {
-        void enqueue(UUID dayId, Integer league, List<HistoryGame> games, List<Player> roster);
+        void enqueue(UUID dayId, Integer league, List<HistoryGame> games, List<Player> roster, Photo photo);
     }
 
     private final LeagueStore store;
