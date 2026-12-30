@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: community-league-telegram-photo-v1
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE community_league_telegram
+                ADD COLUMN photo_jpeg BYTEA,
+                ADD COLUMN photo_caption VARCHAR(160),
+                ADD CONSTRAINT community_league_telegram_photo_caption_check
+                  CHECK (photo_jpeg IS NOT NULL OR photo_caption IS NULL);

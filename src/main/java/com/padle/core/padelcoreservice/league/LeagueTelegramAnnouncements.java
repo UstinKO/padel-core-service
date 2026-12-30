@@ -2,6 +2,7 @@ package com.padle.core.padelcoreservice.league;
 
 import com.padle.core.application.league.LeagueAnnouncements;
 import com.padle.core.application.league.LeagueAnnouncements.Destination;
+import com.padle.core.application.league.LeagueAnnouncements.Photo;
 import com.padle.core.application.league.LeagueStore.Player;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.padelcoreservice.config.LeagueTelegramProperties;
@@ -47,10 +48,10 @@ public class LeagueTelegramAnnouncements {
         this.scorekeeperId = scorekeeperId;
     }
 
-    public void enqueue(UUID dayId, Integer league, List<HistoryGame> games, List<Player> roster) {
+    public void enqueue(UUID dayId, Integer league, List<HistoryGame> games, List<Player> roster, Photo photo) {
         settings.destination(league).or(this::privateDestination).ifPresent(destination -> {
             var message = format(league, games, roster);
-            queue.enqueue(dayId, destination, league, message.text(), message.html());
+            queue.enqueue(dayId, destination, league, message.text(), message.html(), photo);
         });
     }
 

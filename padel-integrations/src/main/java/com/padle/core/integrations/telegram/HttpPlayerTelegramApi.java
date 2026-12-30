@@ -3,10 +3,12 @@ package com.padle.core.integrations.telegram;
 import com.padle.core.application.telegram.PlayerTelegramApi;
 import com.padle.core.integrations.telegram.TelegramBotJson.Acknowledge;
 import com.padle.core.integrations.telegram.TelegramBotJson.ApiResponse;
+import com.padle.core.integrations.telegram.TelegramBotJson.AttachedPhoto;
 import com.padle.core.integrations.telegram.TelegramBotJson.EditKeyboard;
 import com.padle.core.integrations.telegram.TelegramBotJson.EditRich;
 import com.padle.core.integrations.telegram.TelegramBotJson.Keyboard;
 import com.padle.core.integrations.telegram.TelegramBotJson.RichMessage;
+import com.padle.core.integrations.telegram.TelegramBotJson.RichMessageMedia;
 import com.padle.core.integrations.telegram.TelegramBotJson.Send;
 import com.padle.core.integrations.telegram.TelegramBotJson.SendRich;
 import java.net.URI;
@@ -14,13 +16,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HtmlUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 public class HttpPlayerTelegramApi implements PlayerTelegramApi {
+    private static final JsonMapper PHOTO_JSON = new JsonMapper();
     private final boolean enabled;
     private final String botToken;
     private final RestTemplate http;
@@ -86,6 +95,37 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
         return sendText(chatId, threadId, text, keyboard, List.of());
     }
 
+    public Result sendRichWithPhoto(long chatId, Integer threadId, String text, String html,
+                                    byte[] jpeg, String caption, List<List<Button>> buttons) {
+        String figure = "<figure><img src=\"tg://photo?id=match-photo\"/>"
+                + (caption == null ? "" : "<figcaption>" + HtmlUtils.htmlEscape(caption) + "</figcaption>")
+                + "</figure>";
+        var photo = new AttachedPhoto("photo", "attach://match_photo");
+        var message = new RichMessage(figure + html, List.of(new RichMessageMedia("match-photo", photo)));
+        var parts = new LinkedMultiValueMap<String, Object>();
+        parts.add("chat_id", Long.toString(chatId));
+        if (threadId != null) parts.add("message_thread_id", threadId.toString());
+        var jsonHeaders = new HttpHeaders();
+        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+        parts.add("rich_message", new HttpEntity<>(PHOTO_JSON.writeValueAsBytes(message), jsonHeaders));
+        parts.add("reply_markup", new HttpEntity<>(PHOTO_JSON.writeValueAsBytes(Keyboard.from(buttons)), jsonHeaders));
+        var photoHeaders = new HttpHeaders();
+        photoHeaders.setContentType(MediaType.IMAGE_JPEG);
+        photoHeaders.setContentDisposition(ContentDisposition.formData().name("match_photo").filename("match.jpg").build());
+        parts.add("match_photo", new HttpEntity<>(jpeg, photoHeaders));
+        var requestHeaders = new HttpHeaders();
+        requestHeaders.setContentType(MediaType.MULTIPART_FORM_DATA);
+        try {
+            var response = postEntity("sendRichMessage", new HttpEntity<>(parts, requestHeaders));
+            if (response == null || response.ok() || !formatRejected(response.errorCode())) return sendResult(response);
+        } catch (HttpStatusCodeException exception) {
+            if (!formatRejected(exception.getStatusCode().value())) return rejectedSend(exception);
+        } catch (RestClientException exception) {
+            return new Result("UNKNOWN", null);
+        }
+        return sendRich(chatId, threadId, text, html, buttons);
+    }
+
     public Result editRich(long chatId, long messageId, String text, String html, List<List<Button>> buttons) {
         var keyboard = Keyboard.from(buttons);
         if (html != null) {
@@ -125,7 +165,11 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
     }
 
     private ApiResponse<TelegramBotJson.Message> post(String method, Object body) {
-        return http.exchange(url(method), HttpMethod.POST, new HttpEntity<>(body),
+        return postEntity(method, new HttpEntity<>(body));
+    }
+
+    private ApiResponse<TelegramBotJson.Message> postEntity(String method, HttpEntity<?> entity) {
+        return http.exchange(url(method), HttpMethod.POST, entity,
                 new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody();
     }
 
