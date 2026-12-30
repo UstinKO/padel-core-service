@@ -12,6 +12,7 @@ public interface ResultStandingsMapper {
     @Mapping(target = "position", source = "rank")
     @Mapping(target = "played", source = "gamesPlayed")
     @Mapping(target = "draws", ignore = true)
+    @Mapping(target = "pointDifference", ignore = true)
     @Mapping(target = "courtBonus", source = "bonusPoints")
     @Mapping(target = "adjustment", source = "additionalPoints.total")
     @Mapping(target = "totalPoints", source = "totalPoints")

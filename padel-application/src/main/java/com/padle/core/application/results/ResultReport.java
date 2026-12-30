@@ -19,8 +19,8 @@ public record ResultReport(Event tournament, List<Participant> participants, Lis
                          String teamIds, String teamNumbers, String partnerIds, Boolean registrationActive) {}
     public record Participant(Person person, Standing standing, Integer finalPlace, String reachedStage) {}
     public record Standing(Integer position, Integer played, Integer wins, Integer losses, Integer draws,
-                           Long matchPoints, Long courtBonus, Long adjustment, Long totalPoints, String unit) {
-        public static final Standing EMPTY = new Standing(null, null, null, null, null, null, null, null, null, null);
+                           Long matchPoints, Long courtBonus, Long adjustment, Long totalPoints, String unit, Integer pointDifference) {
+        public static final Standing EMPTY = new Standing(null, null, null, null, null, null, null, null, null, null, null);
     }
     public record Game(String source, long id, Long resultId, long tournamentId, Integer round, String stage,
                        String court, Long team1Id, String team1Players, String team1Names,

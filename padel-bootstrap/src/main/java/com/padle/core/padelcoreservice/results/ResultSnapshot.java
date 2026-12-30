@@ -66,6 +66,6 @@ public class ResultSnapshot implements ResultReport.Reader, ResultReportBuilder.
         var places=ranking.getFinalRanking().stream().collect(Collectors.toMap(row->row.teamId(),row->row.position()));
         return ranking.getRanking().stream().collect(Collectors.toMap(row->row.getId(),row->new Standing(
                 places.get(row.getId()),row.getMatchesPlayed(),row.getMatchesWon(),row.getMatchesLost(),row.getMatchesDrawn(),
-                Long.valueOf(row.getPointsScored()),null,null,Long.valueOf(row.getTotalScore()),ranking.getScoringMode().name().equals("SETS")?"GAMES":"POINTS")));
+                Long.valueOf(row.getPointsScored()),null,null,Long.valueOf(row.getTotalScore()),ranking.getScoringMode().name().equals("SETS")?"GAMES":"POINTS",null)));
     }
 }
