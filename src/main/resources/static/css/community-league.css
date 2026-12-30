@@ -74,7 +74,7 @@
 .selection p, .game-header, .empty { color: var(--color-text-light); }
 .empty { padding: var(--league-row-padding); }
 
-.standings, .game, .league-summary {
+.standings, .game, .league-summary, .league-about-card {
     border: 1px solid var(--color-border);
     border-radius: var(--border-radius-lg);
     background: var(--color-white);
@@ -163,6 +163,28 @@ details.league-help[open] summary::after { transform: translateY(.12rem) rotate(
 .league-help button { margin-top: .5rem; }
 #league-connect-status:not(:empty) { margin-top: .55rem; color: var(--league-accent-text); }
 .selection.with-membership-message { min-height: 0; padding-block: .35rem; }
+
+.league-about { display: grid; gap: .75rem; }
+.league-about-card {
+    display: grid;
+    gap: .55rem;
+    padding: var(--league-row-padding);
+}
+.league-about-card :where(h2, h3, p, dl, dd, ul) { margin: 0; }
+.league-about-card h2 { font-size: 1.15rem; }
+.league-about-card h3 { font-size: 1rem; }
+.league-about-example {
+    padding: .65rem .75rem;
+    border-radius: var(--border-radius-md);
+    background: var(--league-accent-soft);
+    color: var(--league-accent-text);
+    font-weight: 650;
+}
+.league-about-list { list-style: disc; padding-inline-start: 1.25rem; }
+.league-about-list li + li { margin-top: .35rem; }
+.league-about-games dt { font-weight: 700; }
+.league-about-games dd + dt { margin-top: .65rem; }
+.league-about-proposal { color: var(--color-text-light); font-size: var(--font-size-sm); }
 
 #period { margin-block: var(--spacing-sm); align-items: flex-end; }
 .game, .league-summary { margin-block: .8rem; padding: var(--league-row-padding); }
