@@ -1,6 +1,7 @@
 package com.padle.core.web.admin;
 
 import com.padle.core.application.vouchers.VoucherService;
+import com.padle.core.application.vouchers.VoucherDispatch;
 import com.padle.core.application.vouchers.VoucherService.Context;
 import com.padle.core.application.vouchers.VoucherService.Register;
 import com.padle.core.application.vouchers.VoucherService.Review;
@@ -33,6 +34,7 @@ import static com.padle.core.application.vouchers.VoucherAwards.*;
 public class PrizeVoucherController {
     private final AdminTournamentAccess access;
     private final VoucherService service;
+    private final VoucherDispatch delivery;
 
     @GetMapping
     public ResponseEntity<Context> context(@PathVariable long id, @AuthenticationPrincipal Owner owner) {
@@ -58,6 +60,40 @@ public class PrizeVoucherController {
                                           @RequestBody Confirmation confirmation) {
         access.assertCanManageTournament(owner, id);
         return response(service.issue(id, owner.getId(), confirmation));
+    }
+
+    @PostMapping("/{code}/replacement/preview")
+    public ResponseEntity<Review> replacement(@PathVariable long id, @PathVariable UUID code,
+                                               @AuthenticationPrincipal Owner owner, @RequestBody Draft draft) {
+        access.assertCanManageTournament(owner, id);
+        return response(service.reviewReplacement(id, code, draft));
+    }
+
+    @PostMapping("/{code}/replacement")
+    public ResponseEntity<Register> replace(@PathVariable long id, @PathVariable UUID code,
+                                             @AuthenticationPrincipal Owner owner, @RequestBody Confirmation command) {
+        access.assertCanManageTournament(owner, id);
+        return response(service.replace(id, owner.getId(), code, command));
+    }
+
+    @GetMapping("/deliveries")
+    public ResponseEntity<VoucherDispatch.Report> deliveries(@PathVariable long id, @AuthenticationPrincipal Owner owner) {
+        access.assertCanManageTournament(owner, id);
+        return response(delivery.report(id));
+    }
+
+    @PostMapping("/{code}/telegram")
+    public ResponseEntity<VoucherDispatch.Report> telegram(@PathVariable long id, @PathVariable UUID code,
+            @AuthenticationPrincipal Owner owner, @RequestBody VoucherDispatch.Command command) {
+        access.assertCanManageTournament(owner, id);
+        return response(delivery.send(id, owner.getId(), code, command));
+    }
+
+    @PostMapping("/{code}/whatsapp")
+    public ResponseEntity<VoucherDispatch.Chat> whatsapp(@PathVariable long id, @PathVariable UUID code,
+            @AuthenticationPrincipal Owner owner, @RequestBody VoucherDispatch.Command command) {
+        access.assertCanManageTournament(owner, id);
+        return response(delivery.whatsapp(id, owner.getId(), code, command));
     }
 
     @PostMapping("/{code}/history")

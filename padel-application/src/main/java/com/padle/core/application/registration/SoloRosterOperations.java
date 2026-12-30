@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Журнал команд организатора над одиночными заявками одного турнира. */
+/** Журнал команд организатора над составом одного турнира. */
 public interface SoloRosterOperations {
     Optional<Saved> find(long tournamentId, UUID requestId);
 
@@ -13,7 +13,20 @@ public interface SoloRosterOperations {
 
     List<History> history(long tournamentId);
 
-    enum Action { ADD, PAIR, REMOVE }
+    enum Action {
+        ADD, PAIR, REMOVE, REPLACE, WITHDRAW, REPORTED_EXIT, CANCEL_PAIR, REPORTED_PAIR, SPLIT;
+
+        public boolean fullPair() {
+            return switch (this) {
+                case ADD, PAIR, REMOVE -> false;
+                default -> true;
+            };
+        }
+
+        public boolean cancelsPair() {
+            return this == CANCEL_PAIR || this == REPORTED_PAIR;
+        }
+    }
 
     record Saved(String hash, String result) {}
 

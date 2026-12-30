@@ -1,6 +1,8 @@
 package com.padle.core.application.telegram;
 
 import com.padle.core.application.identity.AccountOperationRejected;
+import com.padle.core.application.league.LeagueOperations;
+import java.time.Instant;
 import com.padle.core.application.receipts.ReceiptStorage;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -59,13 +61,32 @@ public class PlayerTelegramBotActions implements PlayerTelegramPolling.UpdateHan
     private final Receipts receipts;
     private final Onboarding onboarding;
     private final Menu menu;
+    private final LeagueTelegramLinks leagueEntry;
+    private final LeagueOperations leagueOperations;
 
     @Override
     public void handle(Update update) {
         Optional.ofNullable(update.message()).filter(message -> privateChat(message.chat(), message.from()))
                 .ifPresent(message -> command(update.updateId(), message));
-        Optional.ofNullable(update.callback()).filter(callback -> callback.message() != null)
-                .filter(callback -> privateChat(callback.message().chat(), callback.from())).ifPresent(this::confirm);
+        Optional.ofNullable(update.callback()).filter(c -> c.message() != null).ifPresent(callback -> {
+            if (privateChat(callback.message().chat(), callback.from())) {
+                confirm(callback);
+            } else if (callback.data()!=null && callback.data().startsWith("lo:")) {
+                leagueVote(update.updateId(), callback);
+            }
+        });
+    }
+
+    private void leagueVote(long updateId, Callback callback) {
+        String[] fields = callback.data().split(":", -1);
+        if (fields.length!=3 || (!fields[1].equals("j") && !fields[1].equals("x"))) return;
+        try {
+            var response = leagueOperations.vote(updateId,callback,UUID.fromString(fields[2]),
+                    fields[1].equals("j"),Instant.now());
+            api.acknowledge(callback.id(),response);
+        } catch (IllegalArgumentException malformed) {
+            // Кнопка не соответствует ни одному настоящему опросу.
+        }
     }
 
     private boolean privateChat(Chat chat, User user) {
@@ -74,6 +95,16 @@ public class PlayerTelegramBotActions implements PlayerTelegramPolling.UpdateHan
 
     private void command(long updateId, Message message) {
         String text = Optional.ofNullable(message.text()).orElse("").strip();
+        if (text.equals("/league")) {
+            var locale = store.byUser(message.from().id()).flatMap(c -> players.player(c.playerId()))
+                    .map(p -> p.locale()).orElseGet(() -> PlayerTelegramOnboarding.language(message.from().languageCode()));
+            var buttons = leagueEntry.buttons(locale).toList();
+            if (!buttons.isEmpty()) {
+                delivery.replyToPublicCommand("league-menu:" + updateId, message.chat().id(),
+                        messages.text("menu.league", locale), buttons);
+            }
+            return;
+        }
         if (access.pilot() && !text.equals("/stop") && !text.startsWith("/start ") && store.byUser(message.from().id())
                 .filter(c -> access.allowsPlayer(c.playerId())).isEmpty()) {
             return;
@@ -117,7 +148,8 @@ public class PlayerTelegramBotActions implements PlayerTelegramPolling.UpdateHan
     }
 
     private void reply(long updateId, Message message, String key, Locale locale) {
-        delivery.sendOnce("reply:" + updateId, null, null, message.chat().id(), messages.text(key, locale), List.of());
+        delivery.sendOnce("reply:" + updateId, null, null, message.chat().id(), messages.text(key, locale),
+                key.equals("help") || key.equals("linked") ? leagueEntry.buttons(locale).toList() : List.of());
     }
 
     private void confirm(Callback callback) {

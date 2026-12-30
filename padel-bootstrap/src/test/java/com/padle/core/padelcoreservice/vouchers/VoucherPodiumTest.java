@@ -57,6 +57,12 @@ class VoucherPodiumTest {
     }
 
     @Test
+    void leftChampion() {
+        var winners = read(data("AMERICANO_TEAMS", "FINAL", "FINALIZADO", 1, false)).winners();
+        assertThat(winners).extracting(Winner::playerId).containsExactly(1L, 2L, 3L, 4L);
+    }
+
+    @Test
     void tableAndPlacementUseOfficialOrder() {
         when(rankings.circleTeams(1)).thenReturn(Map.of(11L, rank(2), 12L, rank(1)));
         for (var stage : List.of("ROUND_ROBIN", "PLACEMENT_1")) {

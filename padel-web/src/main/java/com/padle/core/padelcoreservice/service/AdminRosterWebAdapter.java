@@ -86,7 +86,9 @@ class AdminRosterWebAdapter implements AdminRosterMoves, SoloRosterActions {
 
     @Override
     public SoloRoster.Result apply(long tournamentId, Authentication authentication, Command command) {
-        return soloRoster.apply(tournamentId, owner(authentication), command);
+        var actor = owner(authentication);
+        access.assertCanManageTournament(actor, tournamentId);
+        return soloRoster.apply(tournamentId, actor, command);
     }
 
     private static Owner owner(Authentication authentication) {

@@ -7,6 +7,7 @@ assert.equal(origin.hostname, '127.0.0.1');
 const output = 'target/telegram-browser-qa';
 await mkdir(output, { recursive: true });
 const labels = { ru: ['Развернуть', 'Свернуть'], es: ['Expandir', 'Contraer'], en: ['Expand', 'Collapse'] };
+const declineHeadings = { ru: 'Отказались', es: 'No pueden asistir', en: 'Declined' };
 const checks = [], errors = [], writes = [];
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_CHROMIUM_PATH });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
@@ -190,6 +191,19 @@ try {
             assert.equal(await isOpen(), true);
             await visit(secondId, language);
             assert.equal(await isOpen(), false);
+            const declines = panel.locator('[data-tg-declines]');
+            assert.equal(await declines.isVisible(), true);
+            assert.match(await declines.locator('h3').innerText(), new RegExp(declineHeadings[language]));
+            const expectedDeclines = account.role === 'SUPER_ADMIN' ? 1 : 0;
+            assert.equal(Number(await declines.locator('[data-tg-declines-count]').innerText()), expectedDeclines);
+            assert.equal(await declines.locator('[data-tg-declines-empty]').isVisible(), expectedDeclines === 0);
+            if (expectedDeclines) {
+                const reply = declines.locator('[data-tg-declines-list] li');
+                assert.equal(await reply.locator('strong').innerText(), 'Telegram declined');
+                assert.match(await reply.locator('time').innerText(), /10:42/);
+                assert.ok(!(await panel.locator('[data-tg-participants]').textContent()).includes('Telegram declined'));
+            }
+            await fits(320);
             await visit(eventId, language);
             assert.equal(await isOpen(), true);
             await heading.click(); await stored();

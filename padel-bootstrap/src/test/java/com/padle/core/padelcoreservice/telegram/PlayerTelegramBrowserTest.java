@@ -16,6 +16,8 @@ import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import org.junit.jupiter.api.BeforeEach;
 import com.padle.core.padelcoreservice.model.enums.*;
 import com.padle.core.application.registration.RegistrationStatus;
+import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.TournamentStatus;
 import com.padle.core.application.tournament.TournamentType;
@@ -71,6 +73,7 @@ class PlayerTelegramBrowserTest {
     @Autowired PlayerRepository players;
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
+    @Autowired ParticipationRequestStore requests;
     @Autowired ClubRepository clubs;
     @Autowired PlayerTelegramAccess telegramAccess;
     @Autowired PlayerTelegramConnections store;
@@ -133,11 +136,26 @@ class PlayerTelegramBrowserTest {
                         var tournament = event(club, owner, 32);
                         roster.forEach(player -> registrations.saveAndFlush(TournamentRegistration.builder()
                                 .tournament(tournament).player(player).status(RegistrationStatus.CONFIRMED).build()));
+                        if (i == 1) {
+                            tournament.setTipo(TournamentType.PADEL_CLINIC);
+                            tournaments.saveAndFlush(tournament);
+                            if (role == OwnerRole.SUPER_ADMIN) {
+                                seedClinicDecline(tournament, player("declined", suffix, password, 550));
+                            }
+                        }
                         return tournament.getId();
                     }).toList();
                     return new DisclosureAccount(owner.getEmail(), role.name(), owner.getId(), eventIds);
                 }).toList();
         return new DisclosureFixture("http://127.0.0.1:" + port, password, accounts);
+    }
+
+    private void seedClinicDecline(Tournament tournament, PlayerPadel player) {
+        var row = registrations.saveAndFlush(TournamentRegistration.builder().tournament(tournament).player(player)
+                .status(RegistrationStatus.CANCELLED).isActive(false).build());
+        var time = OffsetDateTime.parse("2027-01-08T13:42:00Z");
+        var request = requests.open(row.getId(), null, ParticipationRequestStore.Trigger.ORGANIZER, time).orElseThrow();
+        requests.respond(request, ParticipationStatus.DECLINED, player.getId(), time);
     }
 
     @Test void browsersPersistPreferencesAcrossDevicesAndHonorSiteLanguage() throws Exception {

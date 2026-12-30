@@ -33,7 +33,12 @@ public final class VoucherAwards {
     public record Line(Winner winner, BigDecimal amount, String language, boolean remainder) {}
     public record Preview(Podium podium, Draft prizes, LocalDate issued, LocalDate expires, List<Line> lines, BigDecimal total) {}
     public record Confirmation(Draft draft, String version, UUID request, boolean replace) {}
-    public record Document(UUID code, UUID request, Preview snapshot, Line line, String terms, String template) {}
+    public record Document(UUID code, UUID request, Preview snapshot, Line line, String terms, String template,
+                           UUID replaces) {
+        public Document(UUID code, UUID request, Preview snapshot, Line line, String terms, String template) {
+            this(code, request, snapshot, line, terms, template, null);
+        }
+    }
     public record Entry(Document document, boolean revoked, boolean used, int revision) {}
     public record Change(Action action, int revision, LocalDate date, String reason) {}
     public record Audit(UUID code, long actor, Action action, LocalDate date, String reason, String recorded) {}

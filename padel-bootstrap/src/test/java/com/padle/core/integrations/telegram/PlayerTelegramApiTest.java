@@ -16,7 +16,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class PlayerTelegramApiTest {
     private MockRestServiceServer server;
-    private PlayerTelegramApi api;
+    private HttpPlayerTelegramApi api;
     @BeforeEach void setup() {
         var rest = new RestTemplate();
         server = MockRestServiceServer.bindTo(rest).build();
@@ -46,6 +46,24 @@ class PlayerTelegramApiTest {
         var result = api.send(123, "Fixture", List.of());
         assertThat(result.state()).isEqualTo("SENT");
         assertThat(result.messageId()).isEqualTo(456L);
+        server.verify();
+    }
+
+    @Test void usesTheSameTopicForPlainFallbackOnlyAfterAnExplicitRichMessageRejection() {
+        server.expect(requestTo("https://api.telegram.org/botfixture-token/sendRichMessage"))
+                .andExpect(jsonPath("$.message_thread_id").value(33))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        server.expect(requestTo("https://api.telegram.org/botfixture-token/sendMessage"))
+                .andExpect(jsonPath("$.message_thread_id").value(33))
+                .andExpect(jsonPath("$.text").value("Fixture"))
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":456}}", MediaType.APPLICATION_JSON));
+        assertThat(api.sendRich(-123, 33, "Fixture", "<table></table>", List.of()).state()).isEqualTo("SENT");
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://api.telegram.org/botfixture-token/sendRichMessage"))
+                .andRespond(request -> { throw new ResourceAccessException("fixture timeout"); });
+        assertThat(api.sendRich(-123, 33, "Fixture", "<table></table>", List.of()).state()).isEqualTo("UNKNOWN");
         server.verify();
     }
     @Test void boldEntitiesPreserveEmojiOffsetsAndLiteralSpecialCharacters() {

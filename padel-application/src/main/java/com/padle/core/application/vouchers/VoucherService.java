@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -62,16 +63,24 @@ public class VoucherService {
                 .map(t -> t.ownerId() != null && templates.enabled(t.ownerId())).orElse(false);
     }
 
-    private LocalDate today(Podium podium) {
+    public LocalDate today(Podium podium) {
         return LocalDate.now(clock.withZone(ZoneId.of(podium.zone())));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Review review(long tournament, Draft draft) {
-        var preview = prepare(tournament, draft);
+        return render(prepare(tournament, draft), null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Review reviewReplacement(long tournament, UUID original, Draft draft) {
+        return render(replacement(prepare(tournament, draft), original, store.list(tournament)), original);
+    }
+
+    private Review render(Preview preview, UUID original) {
         var images = preview.lines().stream().map(line -> renderer.render(
                 new Document(null, null, preview, line, renderer.terms(line.language()), TEMPLATE))).toList();
-        return new Review(preview, version(preview), images);
+        return new Review(preview, version(preview, original), images);
     }
 
     private Preview prepare(long tournament, Draft draft) {
@@ -80,11 +89,33 @@ public class VoucherService {
         return calculate(podium, draft, today(podium));
     }
 
-    private String version(Preview preview) {
+    // Награда принадлежит месту и позиции в паре. Получателя заново определяет проведение.
+    private Preview replacement(Preview preview, UUID original, List<Entry> previous) {
+        var old = previous.stream().filter(e -> e.document().code().equals(original)).findFirst()
+                .orElseThrow(() -> new Rejected(NOT_FOUND));
+        require(old.revoked() && !old.used() && previous.stream().noneMatch(e -> original.equals(e.document().replaces())), STALE);
+        var snapshot = old.document().snapshot();
+        require(!preview.expires().isBefore(snapshot.expires()), INVALID);
+        int index = snapshot.podium().winners().indexOf(old.document().line().winner());
+        require(index >= 0 && preview.podium().winners().size() == snapshot.podium().winners().size(), AMBIGUOUS);
+        var winner = preview.podium().winners().get(index);
+        var line = preview.lines().stream().filter(l -> l.winner().equals(winner)).findFirst()
+                .orElseThrow(() -> new Rejected(INVALID));
+        for (var entry : previous) {
+            if (entry.revoked()) continue;
+            var other = entry.document().line().winner();
+            require(!other.slot().equals(winner.slot()) && (winner.playerId() == null ||
+                    !winner.playerId().equals(other.playerId())), ISSUED);
+            require(entry.document().snapshot().podium().winners().indexOf(other) != index, ISSUED);
+        }
+        return new Preview(preview.podium(), preview.prizes(), preview.issued(), preview.expires(), List.of(line), line.amount());
+    }
+
+    private String version(Preview preview, UUID original) {
         try {
             var hash = MessageDigest.getInstance("SHA-256");
             var rules = preview.lines().stream().map(line -> renderer.terms(line.language())).toList();
-            return HexFormat.of().formatHex(hash.digest((TEMPLATE + preview + rules).getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(hash.digest((TEMPLATE + preview + rules + (original == null ? "" : original)).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException missing) {
             throw new IllegalStateException(missing);
         }
@@ -92,26 +123,57 @@ public class VoucherService {
 
     @Transactional
     public Register issue(long tournament, long actor, Confirmation confirmation) {
+        return issue(tournament, actor, confirmation, null);
+    }
+
+    @Transactional
+    public Register replace(long tournament, long actor, UUID original, Confirmation confirmation) {
+        require(original != null && confirmation != null && confirmation.replace(), INVALID);
+        return issue(tournament, actor, confirmation, original);
+    }
+
+    private Register issue(long tournament, long actor, Confirmation confirmation, UUID original) {
         require(confirmation != null && confirmation.request() != null, INVALID);
         snapshots.lockTournament(tournament).orElseThrow(() -> new Rejected(NOT_FOUND));
         var previous = store.list(tournament);
         var retry = previous.stream().filter(e -> e.document().request().equals(confirmation.request())).findFirst();
         if (retry.isPresent()) {
-            require(version(retry.orElseThrow().document().snapshot()).equals(confirmation.version()), STALE);
+            var saved = retry.orElseThrow().document();
+            require(Objects.equals(saved.replaces(), original) && saved.snapshot().prizes().equals(confirmation.draft())
+                    && version(saved.snapshot(), original).equals(confirmation.version()), STALE);
             return register(tournament);
         }
-        require(previous.stream().allMatch(Entry::revoked), ISSUED);
-        require(previous.isEmpty() || confirmation.replace(), ISSUED);
+        if (original == null) {
+            require(previous.stream().allMatch(Entry::revoked), ISSUED);
+            require(previous.isEmpty() || confirmation.replace(), ISSUED);
+        }
         var preview = prepare(tournament, confirmation.draft());
+        if (original != null) preview = replacement(preview, original, previous);
+        else for (var prior : previous) require(!preview.expires().isBefore(prior.document().snapshot().expires()), INVALID);
         require(!preview.lines().isEmpty(), INVALID);
-        require(version(preview).equals(confirmation.version()), STALE);
+        require(version(preview, original).equals(confirmation.version()), STALE);
         for (var line : preview.lines()) {
             var doc = new Document(UUID.randomUUID(), confirmation.request(), preview, line,
-                    renderer.terms(line.language()), TEMPLATE);
+                    renderer.terms(line.language()), TEMPLATE, original);
             store.insert(doc, renderer.render(doc), reminder(preview.issued(), preview.expires()));
             store.record(doc.code(), actor, new Change(Action.ISSUE, 0, preview.issued(), ""));
         }
         return register(tournament);
+    }
+
+    public Entry deliverable(long tournament, UUID code) {
+        snapshots.lockTournament(tournament).orElseThrow(() -> new Rejected(NOT_FOUND));
+        var entry = store.list(tournament).stream().filter(e -> e.document().code().equals(code))
+                .findFirst().orElseThrow(() -> new Rejected(NOT_FOUND));
+        var snapshot = entry.document().snapshot();
+        require(!entry.revoked() && !entry.used() && !today(snapshot.podium()).isAfter(snapshot.expires()), STALE);
+        require(allowed(tournament), TEMPLATE_DENIED);
+        var podium = results.read(tournament);
+        var recipient = entry.document().line().winner();
+        require(podium.winners().stream().anyMatch(w -> w.place() == recipient.place()
+                && w.slot().equals(recipient.slot()) && Objects.equals(w.playerId(), recipient.playerId())
+                && w.name().equals(recipient.name())), STALE);
+        return entry;
     }
 
     @Transactional(readOnly = true)
