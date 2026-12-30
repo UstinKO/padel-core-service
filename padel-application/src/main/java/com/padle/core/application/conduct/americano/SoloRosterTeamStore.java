@@ -19,7 +19,8 @@ public interface SoloRosterTeamStore {
 
     void updateState(long teamId, State state);
 
-    record Team(Long id, Long player1Id, Long player2Id, String player2Name, Boolean attended, LocalDateTime readyAt) {}
+    record Team(Long id, Long player1Id, Long player2Id, String player2Name, Boolean attended, LocalDateTime readyAt,
+                AmericanoPlayerStatus status, Integer matchesPlayed, Integer totalScore, LocalDateTime waitingStoppedAt) {}
 
     record Match(Long id, Long team1Id, Long team2Id, List<Long> playerIds, AmericanoRoundStatus status,
                  LocalDateTime updatedAt, boolean started) {}

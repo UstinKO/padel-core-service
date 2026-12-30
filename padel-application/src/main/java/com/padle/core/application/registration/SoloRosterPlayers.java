@@ -22,6 +22,9 @@ public class SoloRosterPlayers {
     private final PlayerProfileManagement service;
 
     public List<Profile> search(String query) {
+        if (query.strip().matches("#[0-9]{1,18}")) {
+            return profiles.findById(Long.parseLong(query.strip().substring(1))).filter(Profile::activo).stream().toList();
+        }
         return directory.rosterCandidates(query.strip(), query.replaceAll("\\D", ""), telegram(query));
     }
 
