@@ -45,7 +45,9 @@ public class VoucherDispatch {
         validate(command);
         return boundary.isolated(() -> {
             var entry = vouchers.deliverable(tournament, code);
-            require(entry.revision() == command.revision(), STALE);
+            var documents = attempts(tournament, code, Purpose.DOCUMENT);
+            require(entry.revision() == command.revision() && documents.size() == command.attempts(), STALE);
+            require(documents.stream().noneMatch(a -> a.state() == State.UNKNOWN), ISSUED);
             var contact = channels.contact(tournament, entry.document().line().winner().playerId());
             require(contact.phone() != null, INVALID);
             if (attempts(tournament, code, Purpose.WHATSAPP).stream().noneMatch(a -> a.request().equals(command.request()))) {

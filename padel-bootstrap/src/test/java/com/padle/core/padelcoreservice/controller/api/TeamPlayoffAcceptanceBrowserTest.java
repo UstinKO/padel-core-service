@@ -1,5 +1,9 @@
 package com.padle.core.padelcoreservice.controller.api;
 
+import com.padle.core.application.vouchers.VoucherLog;
+import com.padle.core.application.vouchers.VoucherService;
+import com.padle.core.application.vouchers.VoucherStore;
+import com.padle.core.padelcoreservice.results.ResultExportFixtures;
 import com.padle.core.application.tournament.GenderFormat;
 import com.padle.core.application.tournament.Modalidad;
 import com.padle.core.application.tournament.Nivel;
@@ -20,6 +24,7 @@ import com.padle.core.persistence.tournament.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,9 +44,11 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @EnabledIfSystemProperty(named = "browser.qa", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "prizes.delivery.telegram-enabled=false", "prizes.delivery.reminders-enabled=false", "prizes.delivery.email-enabled=false",
         "server.address=127.0.0.1", "app.scheduling.enabled=false", "recaptcha.enabled=false",
         "app.security.whitelisted-ips=127.0.0.1",
         "spring.datasource.url=${PLAYOFF_QA_DB_URL:jdbc:postgresql://${BROWSER_QA_DB_HOST:localhost}:5432/padel_browser_qa}",
@@ -65,6 +72,7 @@ class TeamPlayoffAcceptanceBrowserTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @MockitoBean EmailService email;
+    @MockitoBean VoucherStore.Templates templates;
     @MockitoBean TournamentNotificationService notifications;
 
     record Scenario(long event, int pairs, int courts, String email, String role, long lastQualification, long early) {}
@@ -100,6 +108,47 @@ class TeamPlayoffAcceptanceBrowserTest {
                 assertThat(service.qualificationSchedulingState(scenario.event()).teams()).allMatch(team -> "finished".equals(team.state()));
             }));
             verifyNoInteractions(email, notifications);
+        } finally {
+            Files.deleteIfExists(input);
+        }
+    }
+
+    record PrizeFixture(String baseUrl, String email, String password, long pairs, long king) {}
+
+    @Test
+    void issuePrizesFromFinishedEvents(@Autowired ResultExportFixtures fixtures, @Autowired JdbcTemplate jdbc,
+                                       @Autowired VoucherLog log, @Autowired VoucherService vouchers) throws Exception {
+        var password = UUID.randomUUID().toString();
+        var organizer = fixtures.account(OwnerRole.ORGANIZER, password);
+        when(templates.enabled(organizer.getId())).thenReturn(true);
+        var pairs = fixtures.sample("PLAYOFF", organizer).event().getId();
+        var king = fixtures.sample("KING", organizer);
+        var singles = king.event().getId();
+        jdbc.update("""
+                UPDATE king_of_court_player_stats_db SET total_points=23 WHERE player_id=? AND
+                tournament_king_id IN (SELECT id FROM tournament_king_of_court_db WHERE tournament_id=?)
+                """, king.players().get(2).getId(), singles);
+        var fixture = new PrizeFixture("http://127.0.0.1:" + port, organizer.getEmail(), password, pairs, singles);
+        runPrizeBrowser(fixture);
+        assertThat(vouchers.register(pairs).entries()).hasSize(5).filteredOn(e -> !e.revoked()).hasSize(4);
+        assertThat(vouchers.register(singles).entries()).hasSize(2);
+        assertThat(log.list(pairs)).isEmpty();
+        assertThat(log.list(singles)).isEmpty();
+        verifyNoInteractions(email, notifications);
+    }
+
+    private void runPrizeBrowser(PrizeFixture fixture) throws Exception {
+        var input = Files.createTempFile("prize-vouchers-", ".json");
+        var output = Path.of("target/prize-vouchers-browser.log");
+        Files.createDirectories(output.getParent());
+        try {
+            Files.writeString(input, json.writeValueAsString(fixture));
+            var process = new ProcessBuilder("node", "tests/browser/prize-vouchers.browser.mjs", input.toString())
+                    .redirectErrorStream(true).redirectOutput(output.toFile()).start();
+            boolean finished = process.waitFor(150, TimeUnit.SECONDS);
+            if (!finished) process.destroyForcibly();
+            assertThat(finished).as("Приёмка выдачи призов завершилась вовремя").isTrue();
+            assertThat(process.exitValue()).as(Files.readString(output)).isZero();
         } finally {
             Files.deleteIfExists(input);
         }

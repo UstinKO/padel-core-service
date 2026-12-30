@@ -65,9 +65,20 @@ public class VoucherPodium {
     private List<Winner> singles(Inputs data, Map<Long, Standing> standings) {
         return IntStream.rangeClosed(1, 2).mapToObj(place -> {
             long id = unique(standings, place);
+            var ranked = standings.get(id);
+            boolean king = "KING_OF_COURT".equals(data.event().format());
+            require(ranked.totalPoints() != null && standings.values().stream()
+                    .filter(other -> tied(ranked, other, king)).count() == 1, AMBIGUOUS);
             require(data.matches().stream().anyMatch(m -> m.first().contains(id) || m.second().contains(id)), AMBIGUOUS);
             return player(data, "p" + id, place, id);
         }).toList();
+    }
+
+    // Рейтинг нумерует и равные строки. Проверяем равенство, не пересчитывая места.
+    private boolean tied(Standing a, Standing b, boolean king) {
+        if (!Objects.equals(a.totalPoints(), b.totalPoints())) return false;
+        return king || Objects.equals(a.wins(), b.wins())
+                && Objects.equals(a.pointDifference(), b.pointDifference()) && Objects.equals(a.losses(), b.losses());
     }
 
     private long unique(Map<Long, Standing> standings, int place) {

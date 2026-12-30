@@ -45,7 +45,11 @@ class VoucherPodiumTest {
     }
 
     private Standing rank(int position) {
-        return new Standing(position, 1, 1, 0, 0, 3L, 0L, 0L, 3L, "POINTS");
+        return rank(position, 10L - position, 1);
+    }
+
+    private Standing rank(int position, long score, int difference) {
+        return new Standing(position, 1, 1, 0, 0, score, 0L, 0L, score, "POINTS", difference);
     }
 
     @Test
@@ -80,6 +84,22 @@ class VoucherPodiumTest {
                 .extracting(Winner::playerId).containsExactly(2L, 3L);
         assertThat(read(data("AMERICANO", "ROUND", "FINALIZADO", 6, false)).winners())
                 .extracting(Winner::playerId).containsExactly(3L, 2L);
+    }
+
+    @Test
+    void sequentialNumbersAloneDoNotResolveTies() {
+        var king = data("KING_OF_COURT", "ROUND", "FINALIZADO", 6, false);
+        when(rankings.king(9)).thenReturn(Map.of(1L, rank(1, 9, 1), 2L, rank(2, 9, 3)))
+                .thenReturn(Map.of(1L, rank(1), 2L, rank(2), 3L, rank(3, 8, 0)));
+        assertThatThrownBy(() -> read(king)).hasMessage("AMBIGUOUS");
+        assertThatThrownBy(() -> read(king)).hasMessage("AMBIGUOUS");
+        var individual = data("AMERICANO", "ROUND", "FINALIZADO", 6, false);
+        when(rankings.americanoInitialized(1)).thenReturn(true);
+        when(rankings.americano(1, AmericanoFinalOrder.WINS_DESC))
+                .thenReturn(Map.of(1L, rank(1), 2L, rank(2, 9, 1)))
+                .thenReturn(Map.of(1L, rank(1), 2L, rank(2, 9, 0)));
+        assertThatThrownBy(() -> read(individual)).hasMessage("AMBIGUOUS");
+        assertThat(read(individual).winners()).extracting(Winner::playerId).containsExactly(1L, 2L);
     }
 
     @Test

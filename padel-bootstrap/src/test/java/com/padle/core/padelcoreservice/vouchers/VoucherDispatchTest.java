@@ -126,6 +126,16 @@ class VoucherDispatchTest {
     }
 
     @Test
+    void uncertainTelegramResultBlocksEvenAnAlreadyOpenManualChatForm() {
+        when(telegram.sendPersonal(2, 4, 18, "¡Bravo!", png)).thenThrow(new IllegalStateException("timeout"));
+        var dispatch = dispatcher(now);
+        dispatch.send(2, 8, code, command(0));
+        assertThatThrownBy(() -> dispatch.whatsapp(2, 8, code, command(0))).hasMessage("STALE");
+        assertThatThrownBy(() -> dispatch.whatsapp(2, 8, code, command(1))).hasMessage("ISSUED");
+        assertThat(history).extracting(Attempt::state).containsExactly(State.UNKNOWN);
+    }
+
+    @Test
     void unknownDeliveryIsNeverRepeatedAcrossRestarts() {
         when(telegram.sendPersonal(2,4,18,"notice",null)).thenThrow(new IllegalStateException("timeout"));
         dispatcher(now).scheduled();

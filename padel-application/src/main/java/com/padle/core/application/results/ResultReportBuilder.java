@@ -76,7 +76,7 @@ public final class ResultReportBuilder {
         return playerStandings(teams,byTeam);
     }
 
-    private Standing place(int position) { return new Standing(position,null,null,null,null,null,null,null,null,null); }
+    private Standing place(int position) { return new Standing(position,null,null,null,null,null,null,null,null,null,null); }
 
     private Map<Long,Standing> playerStandings(List<Team> teams, Map<Long,Standing> byTeam) {
         var links=teams.stream().filter(team->byTeam.containsKey(team.id()))
