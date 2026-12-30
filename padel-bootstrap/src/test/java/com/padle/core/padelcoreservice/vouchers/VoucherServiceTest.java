@@ -115,4 +115,38 @@ class VoucherServiceTest {
         assertThatThrownBy(() -> service.reviewReplacement(5,first,draft)).hasMessage("STALE");
         verify(store).insert(any(), any(), any());
     }
+
+    @Test
+    void reviewAndIssueKeepSameInstructionsForEachLanguage() {
+        var service = service();
+        var review = service.review(5,draft);
+        assertThat(review.instructions()).hasSize(2);
+        assertThat(review.instructions().get(0)).contains("Срок действия — 3 месяца");
+        assertThat(review.instructions().get(1)).contains("Vigencia de 3 meses", "cualquier producto", "calcule el costo");
+        service.issue(5,7,new Confirmation(draft,review.version(),UUID.randomUUID(),false));
+        var docs = org.mockito.ArgumentCaptor.forClass(Document.class);
+        verify(store,times(2)).insert(docs.capture(),any(),any());
+        assertThat(docs.getAllValues()).extracting(Document::orderingText).containsExactlyElementsOf(review.instructions());
+        for (var doc : docs.getAllValues()) {
+            assertThat(doc.terms().lines().count()).isEqualTo(4);
+            assertThat(doc.terms()).contains("DNI", "9:00", "17:00", "Bonpland 2436");
+            assertThat(doc.instructions()).contains("https://www.sixtypadel.com",
+                    "https://listado.mercadolibre.com.ar/tienda/hws-hollywood-store/#global_position=1",
+                    "https://wa.me/5491128070554", "https://maps.app.goo.gl/2doiKJ8amZK6aY6QA?g_st=ipc",
+                    "+54 9 11 2807-0554", "Bonpland 2436", "9:00", "17:00", "DNI")
+                    .doesNotContain("{0}", "enviame tu", "mandame tu");
+        }
+    }
+
+    @Test
+    void customExpiryOmitsThreeMonthsAndOldDocumentsKeepOriginalTerms() {
+        var draftWithOverride = new Draft(prize, prize, draft.expires().plusDays(3), List.of("es","en"));
+        var review = service().review(5,draftWithOverride);
+        assertThat(review.instructions().get(0)).doesNotContain("3 meses");
+        assertThat(review.instructions().get(1)).contains("first name, last name and DNI", "combine", "WhatsApp")
+                .doesNotContain("3 months");
+        var old = new Document(UUID.randomUUID(), UUID.randomUUID(),review.preview(),review.preview().lines().get(0),
+                "v1 terms", "SIXTY-HWS-v1");
+        assertThat(old.orderingText()).isEqualTo("v1 terms");
+    }
 }

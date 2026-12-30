@@ -52,6 +52,8 @@ test.skipIf(!existsSync(chrome) && !(process.env.CI && process.platform === 'lin
         const entries = winners.map((winner, i) => ({
           document: {
             code: 'v' + i,
+            instructions:
+              'Sixty / HWS Hollywood Store\nhttps://listado.mercadolibre.com.ar/tienda/hws-hollywood-store/#global_position=1\nBonpland 2436 · 9:00 a 17:00',
             snapshot,
             line: { winner, amount: i < 2 ? 125000 : 75000, language: lang },
           },
@@ -107,6 +109,10 @@ test.skipIf(!existsSync(chrome) && !(process.env.CI && process.platform === 'lin
         await page.addScriptTag({ content: resource('static/js/prize-vouchers.js') });
         await page.locator('#pv-open').click();
         await page.locator('[data-pick="s3"]').click();
+        await page.locator('[data-action="dni"]').click();
+        const text = await page.locator('[data-message]').inputValue();
+        expect(text).toContain('Bonpland 2436');
+        expect(text).toContain('DNI');
         await page.locator('[data-action="telegram"]').click();
         await page.locator('[data-action="send"]').waitFor();
         expect(await page.locator('[data-detail] h3').first().textContent()).toBe('Pedro');

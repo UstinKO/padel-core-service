@@ -33,7 +33,9 @@ async function mount(issued = false, revoked = false) {
     lines: [line],
     total: 125000,
   };
-  const doc = { code: 'code-1', snapshot, line };
+  const instructions =
+    'HWS Hollywood Store\nhttps://www.sixtypadel.com\nhttps://listado.mercadolibre.com.ar/tienda/hws-hollywood-store/#global_position=1\nhttps://wa.me/5491128070554\nhttps://maps.app.goo.gl/2doiKJ8amZK6aY6QA?g_st=ipc\nBonpland 2436 · 9:00 a 17:00';
+  const doc = { code: 'code-1', snapshot, line, instructions };
   const entries = [{ document: doc, revision: 1, used: false, revoked }];
   const history = [{ code: 'code-1', action: 'ISSUE', date: '2027-01-10', actor: 1, reason: '' }];
   const attempts: Record<string, unknown>[] = [];
@@ -102,6 +104,7 @@ async function mount(issued = false, revoked = false) {
           : [];
       return Response.json({
         images: ['AA=='],
+        instructions: [instructions],
         version: 'v1',
         preview: { podium, issued: '2027-01-10', expires, lines, total: lines[0]?.amount ?? 0 },
       });
@@ -214,4 +217,45 @@ test('При потере сессии панель убирает докуме�
   expect(request).toHaveBeenCalledTimes(1);
   expect(ui.queryByRole('img')).toBeNull();
   expect(panel.querySelector('[data-content]')?.textContent).not.toContain('Mario');
+});
+
+test('Текст содержит адреса партнёра и добавляет просьбу о DNI только по выбору', async () => {
+  const { ui, bodies, panel } = await mount(true);
+  const text = () => ui.getByRole('textbox') as HTMLTextAreaElement;
+  const start = text().value;
+  expect(start).toContain('¡Felicitaciones');
+  expect(start).toContain('primer puesto');
+  expect(start).toContain('125.000 ARS');
+  expect(start).toContain('10/04/2027');
+  expect(start).toContain('https://wa.me/5491128070554');
+  expect(start).toContain('Bonpland 2436');
+  expect(start).not.toContain('enviá tu número de DNI');
+  ui.getByRole('button', { name: 'Добавить просьбу о DNI' }).click();
+  expect(text().value).toContain(
+    'enviá tu número de DNI al organizador del torneo por mensaje privado',
+  );
+  ui.getByRole('button', { name: 'Убрать просьбу о DNI' }).click();
+  expect(text().value).toBe(start);
+  ui.getByRole('button', { name: 'Подготовить WhatsApp' }).click();
+  const chat = await ui.findByRole('link', { name: 'Открыть WhatsApp' });
+  expect(new URL(chat.getAttribute('href')!).searchParams.get('text')).toBe(start);
+  ui.getByRole('button', { name: 'Добавить просьбу о DNI' }).click();
+  expect(panel.querySelector('[data-chat]')).toBeNull();
+  const confirmed = text().value;
+  ui.getByRole('button', { name: 'Отправить в Telegram' }).click();
+  ui.getByRole('button', { name: 'Отправить PNG и поздравление' }).click();
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toMatchObject({ text: confirmed });
+});
+
+test('Инструкцию можно восстановить, при превышении лимита текст не обрезается', async () => {
+  const { ui, bodies } = await mount(true);
+  const area = ui.getByRole('textbox') as HTMLTextAreaElement;
+  const start = area.value;
+  fireEvent.input(area, { target: { value: 'x'.repeat(1000) } });
+  ui.getByRole('button', { name: 'Добавить просьбу о DNI' }).click();
+  expect(area.value).toHaveLength(1000);
+  ui.getByRole('button', { name: 'Вернуть шаблон' }).click();
+  expect(area.value).toBe(start);
+  expect(bodies).toHaveLength(0);
 });

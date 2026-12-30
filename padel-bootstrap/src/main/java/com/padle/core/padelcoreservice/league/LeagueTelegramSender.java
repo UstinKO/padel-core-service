@@ -44,6 +44,10 @@ public class LeagueTelegramSender {
     public PlayerTelegramApi.Result send(Destination destination, Dispatch item, Optional<URI> link, String button) {
         var buttons = link.map(uri -> List.of(List.of(PlayerTelegramApi.Button.link(button, uri.toString()))))
                 .orElseGet(List::of);
+        if (item.photo() != null) {
+            return api.sendRichWithPhoto(destination.chatId(), destination.threadId(), item.text(), item.richHtml(),
+                    item.photo().jpeg(), item.photo().caption(), buttons);
+        }
         return api.sendRich(destination.chatId(), destination.threadId(), item.text(), item.richHtml(), buttons);
     }
 }

@@ -69,3 +69,7 @@
 #pv .panel>.panel{background:var(--soft);box-shadow:none}
 #pv [data-chat]{background:var(--pine);color:white}
 @media(max-width:480px){#pv .actions>*{flex:1 1 140px}#pv .actions{gap:8px}#pv .panel>.panel{padding:12px}}
+#pv .message-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#pv .message-tools button{font-size:13px;min-height:38px;padding:8px 10px}
+#pv .message-tools .over-limit{color:#9d251f;font-weight:700}
+#pv textarea[data-message]{overflow-wrap:anywhere;line-height:1.45;min-height:210px}

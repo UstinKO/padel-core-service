@@ -153,6 +153,10 @@
 .legend-card     { background: #ede9fe; border: 1px solid #c4b5fd; }
 
 /* Таблица */
+.container.payments-container {
+    max-width: 96rem;
+}
+
 .table-container {
     background: white;
     border-radius: 0.5rem;
@@ -164,12 +168,11 @@
 .payments-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 860px;
 }
 
 .payments-table th {
     background: #f1f5f9;
-    padding: 0.28rem 0.4rem;
+    padding: 0.5rem 0.32rem;
     font-weight: 600;
     font-size: 0.72rem;
     color: #475569;
@@ -181,7 +184,8 @@
 .payments-table th i { color: #667eea; }
 
 .payments-table td {
-    padding: 0.18rem 0.4rem;
+    height: 2.75rem;
+    padding: 0.2rem 0.32rem;
     border-bottom: 1px solid #e2e8f0;
     vertical-align: middle;
     font-size: 0.78rem;
@@ -224,13 +228,13 @@ tr.reserve-row {
 }
 tr.reserve-row:hover { background-color: #fef3c7 !important; }
 
-/* Ячейка игрока — однострочная */
+/* Имя и контакт остаются доступны при любом наборе отметок. */
 .player-info-line {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    overflow: hidden;
-    white-space: nowrap;
+    gap: 0.12rem 0.4rem;
+    flex-wrap: wrap;
+    min-width: 18rem;
 }
 
 .pi-icon {
@@ -243,10 +247,24 @@ tr.reserve-row:hover { background-color: #fef3c7 !important; }
     font-weight: 600;
     font-size: 0.78rem;
     color: #0f172a;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 150px;
-    flex-shrink: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    margin: 0;
+}
+
+.payments-table .player-info-line .solo-tag,
+.payments-table .player-info-line .pair-presence {
+    font-size: .71rem;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.payments-table .player-info-line .solo-tag { padding: .08rem .34rem; }
+
+.payments-table .player-info-line .playing-side-info {
+    font-size: .71rem;
+    color: #52637a;
+    white-space: nowrap;
 }
 
 .contact-link {
@@ -316,7 +334,7 @@ tr.reserve-row:hover { background-color: #fef3c7 !important; }
 }
 
 /* Выравнивание */
-.cell-center { text-align: center; }
+.payments-table .cell-center { text-align: center; }
 
 /* Чекбокс */
 .checkbox-wrapper {
@@ -352,8 +370,45 @@ tr.reserve-row:hover { background-color: #fef3c7 !important; }
 
 select.form-control-sm { cursor: pointer; }
 
-.amount-input   { width: 70px; }
-.currency-select { width: 60px; }
+/* У списков сохраняется естественная ширина самой длинной опции текущего языка. */
+.payments-table .form-control-sm {
+    min-height: 2rem;
+    font: inherit;
+    padding: .25rem .36rem;
+}
+
+.payments-table select.form-control-sm { width: auto; }
+.payments-table .amount-input { width: 5rem; }
+.payments-table .currency-select { min-width: 4.1rem; }
+.payments-table .status-select { min-width: 8.65rem; }
+.payments-table .method-select { min-width: 11.25rem; }
+.payments-table .transaction-input { width: 3.25rem; }
+.payments-table .notes-column { width: 16%; }
+.payments-table .notes-input { min-width: 10rem; }
+
+.payments-table .transaction-input:focus {
+    position: relative;
+    z-index: 1;
+    width: 12rem;
+    margin-right: -8.75rem;
+}
+
+.payments-table .pair-roster-cell {
+    width: 1%;
+    white-space: nowrap;
+    text-align: center;
+    background: #f8fafc;
+    border-left: 1px solid #dbe2ec;
+    padding-inline: .65rem;
+}
+
+.payments-table td.pair-roster-cell { background: #fff; }
+.payments-table .pair-roster-cell[hidden] { display: none; }
+
+@media (pointer: coarse) {
+    .payments-table .form-control-sm { min-height: 2.75rem; }
+    .payments-table .checkbox-wrapper input { width: 1.2rem; height: 1.2rem; }
+}
 
 /* Кнопки */
 .action-buttons {

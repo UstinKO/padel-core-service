@@ -14,10 +14,13 @@ import com.padle.core.application.league.LeagueTelegramMembership.Status;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -63,6 +66,16 @@ public class LeagueTelegramController {
     @PostMapping("/api/league/telegram/days")
     public ResponseEntity<List<HistoryGame>> publish(HttpServletRequest request, @RequestBody Publication publication) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.publish(actor(request), publication));
+    }
+
+    @PostMapping(path = "/api/league/telegram/days/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<List<HistoryGame>> publishWithPhoto(HttpServletRequest request,
+            @RequestPart Publication publication, @RequestPart MultipartFile photo,
+            @RequestPart(required = false) String caption) {
+        var author = actor(request);
+        if (author.id() == null && !author.admin()) throw new Rejected("forbidden");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(league.publish(author, publication, LeaguePublicationPhoto.read(photo, caption)));
     }
 
     @PostMapping("/api/league/telegram/games/{id}/review")

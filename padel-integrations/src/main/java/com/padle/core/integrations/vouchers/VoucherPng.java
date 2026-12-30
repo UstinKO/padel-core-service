@@ -37,7 +37,19 @@ public class VoucherPng implements VoucherStore.Renderer {
 
     @Override
     public String terms(String language) {
-        return text("shop", language) + "\n" + text("contact", language) + "\n" + text("pickup", language);
+        return String.join("\n", text("shop", language), text("contact", language),
+                text("pickup", language), text("personal", language));
+    }
+
+    @Override
+    public String instructions(String language, boolean threeMonths) {
+        String text = messages.getMessage("prize.order.instructions", new Object[] {
+                "https://www.sixtypadel.com",
+                "https://listado.mercadolibre.com.ar/tienda/hws-hollywood-store/#global_position=1",
+                "https://wa.me/5491128070554",
+                "https://maps.app.goo.gl/2doiKJ8amZK6aY6QA?g_st=ipc"
+        }, Locale.forLanguageTag(language));
+        return threeMonths ? text + " " + text("duration", language) : text;
     }
 
     @Override
@@ -86,10 +98,10 @@ public class VoucherPng implements VoucherStore.Renderer {
         g.setColor(PAPER);
         g.fillRect(0, 583, 1440, 317);
         g.setColor(INK);
-        int y = 654;
+        int y = 636;
         for (String rule : doc.terms().lines().toList()) {
-            draw(g, rule, 64, y, 1310, 34);
-            y += 52;
+            draw(g, rule, 64, y, 1310, 33);
+            y += 47;
         }
         draw(g, doc.code() == null ? text("draft", lang) : "№ " + doc.code(), 64, 850, 950, 30);
         draw(g, DATE.format(doc.snapshot().issued()), 1120, 850, 266, 30);

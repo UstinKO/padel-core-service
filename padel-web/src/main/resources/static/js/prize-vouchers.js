@@ -8,7 +8,7 @@
     const t = key => Object.hasOwn(tr,key) ? tr[key] : tr.failed;
     const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
         ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-    const money = n => new Intl.NumberFormat(({ru:'ru-RU',en:'en-US',es:'es-AR'})[document.documentElement.lang] || 'es-AR', {maximumFractionDigits:2}).format(n) + ' ARS';
+    const money = (n,lang=document.documentElement.lang) => new Intl.NumberFormat(({ru:'ru-RU',en:'en-US',es:'es-AR'})[lang] || 'es-AR', {maximumFractionDigits:2}).format(n) + ' ARS';
     const date = d => d.split('-').reverse().join('.');
     const trophy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2q0 5 6 5M18 5h4v2q0 5-6 5M12 14v6M7 21h10"/></svg>';
     const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
@@ -97,6 +97,7 @@
         const code = entry.document.code;
         const text = view.querySelector('[data-message]').value.trim();
         if (!text) { notice('required'); return; }
+        if (text.length > 1024) { notice('messageLimit'); return; }
         const run = ++epoch;
         busy=true;
         view.inert=true;
@@ -142,6 +143,7 @@
         if (pick() < 0) selected = lines()[0]?.winner.slot;
     }
     function startEdit(original) {
+        messages.clear();
         replacement=original;
         draft = {first:initial(), second:initial(), expires:context.expires,
             languages:context.podium.winners.map(p => p.language)};
@@ -280,13 +282,25 @@
     }
     function greeting(line, snapshot) {
         const {winner,language} = line;
-        const key = winner.slot+'-'+language;
-        const values = {name:winner.name,place:winner.place,event:snapshot.podium.name,
-            amount:money(line.amount),date:date(snapshot.expires)};
-        const pattern = t('greet'+language[0].toUpperCase()+language[1]);
-        const original = pattern.replace(/%(\w+)%/g, (_,key) => values[key]);
+        const key = [winner.slot,winner.playerId,language].join('-');
+        const place = language==='es' ? t(winner.place===1?'firstEs':'secondEs') : winner.place;
+        const values = {name:winner.name,place,event:snapshot.podium.name,amount:money(line.amount,language),
+            date:language==='es' ? date(snapshot.expires).replaceAll('.','/') : date(snapshot.expires)};
+        const locale = language[0].toUpperCase()+language[1];
+        const pattern = t('greet'+locale);
+        const doc = isIssued() ? active()[pick()]?.document : null;
+        const instructions = doc ? doc.instructions || doc.terms : review?.instructions?.[pick()];
+        const greetingText = pattern.replace(/%(\w+)%/g, (_,key) => values[key]);
+        const original = [greetingText,instructions].filter(Boolean).join('\n\n');
         const saved = messages.get(key);
-        return saved?.original === original ? saved : {key,original,text:original};
+        return saved?.original === original ? saved : {key,original,text:original,request:t('dni'+locale)};
+    }
+    function messageControls(message) {
+        const included = message.text.includes(message.request);
+        return '<div class="message-tools"><div class="actions">'+
+            button('dni',t(included?'removeDni':'askDni'))+
+            (message.text!==message.original?button('restoreMessage',t('restoreMessage')):'')+
+            '</div><small class="'+(message.text.length>1024?'over-limit':'')+'">'+message.text.length+' / 1024</small></div>';
     }
     function detail(waiting) {
         const index = pick();
@@ -304,7 +318,8 @@
             '<img class="preview" alt="'+t('VOUCHER')+'" src="'+escape(image)+'">'+
             (isIssued()? '<small class="cut">№ '+escape(doc.code)+
                 (doc.replaces?' · '+t('source')+' № '+escape(doc.replaces.slice(0,8)):'')+'</small>':'')+
-            '<label>'+t('message')+'<textarea data-message maxlength="1024">'+escape(message.text)+'</textarea></label>'+
+            '<label>'+t('message')+'<textarea data-message lang="'+escape(lang)+'" rows="10" maxlength="1024">'+
+            escape(message.text)+'</textarea></label><div data-message-tools>'+messageControls(message)+'</div>'+
             (isIssued()? '<div class="actions">'+download('/'+doc.code+'/png',t('download'))+button('copy',t('copy'))+'</div>'+
                 delivery(entry)+usage(entry) : '<small>'+reminder(snapshot)+'</small>');
     }
@@ -394,6 +409,7 @@
         if (el.hasAttribute('data-message')) {
             const msg = greeting(lines()[pick()],data());
             messages.set(msg.key,{...msg,text:el.value});
+            view.querySelector('[data-message-tools]').innerHTML=messageControls(messages.get(msg.key));
             if (prepared) {
                 prepared=undefined;
                 const link=view.querySelector('[data-chat]');
@@ -461,6 +477,20 @@
                 return;
             }
             switch(key) {
+                case 'dni':
+                case 'restoreMessage': {
+                    const area=view.querySelector('[data-message]');
+                    const msg=greeting(lines()[pick()],data());
+                    const included=area.value.includes(msg.request);
+                    const next = key==='restoreMessage' ? msg.original : included ?
+                        area.value.replace(msg.request,'').trimEnd() : [area.value.trimEnd(),msg.request].filter(Boolean).join('\n\n');
+                    if (next.length>1024 && key==='dni' && !included) { notice('messageLimit'); break; }
+                    area.value=next;
+                    area.dispatchEvent(new Event('input',{bubbles:true}));
+                    area.focus();
+                    area.scrollTop=key==='dni' && !included ? area.scrollHeight : 0;
+                    break;
+                }
                 case 'telegram':
                     confirming=true;
                     action=undefined;

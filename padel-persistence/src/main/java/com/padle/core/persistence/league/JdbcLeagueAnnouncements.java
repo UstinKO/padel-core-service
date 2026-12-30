@@ -16,11 +16,13 @@ public class JdbcLeagueAnnouncements implements LeagueAnnouncements {
     }
 
     @Override
-    public void enqueue(UUID dayId, Destination destination, Integer league, String text, String richHtml) {
+    public void enqueue(UUID dayId, Destination destination, Integer league, String text, String richHtml, Photo photo) {
         jdbc.update("""
-                INSERT INTO community_league_telegram (day_id, position, chat_id, message, thread_id, league, rich_html)
-                VALUES (?, 1, ?, ?, ?, ?, ?)
-                """, dayId, destination.chatId(), text, destination.threadId(), league, richHtml);
+                INSERT INTO community_league_telegram
+                  (day_id, position, chat_id, message, thread_id, league, rich_html, photo_jpeg, photo_caption)
+                VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)
+                """, dayId, destination.chatId(), text, destination.threadId(), league, richHtml,
+                photo == null ? null : photo.jpeg(), photo == null ? null : photo.caption());
     }
 
     @Override
@@ -32,9 +34,14 @@ public class JdbcLeagueAnnouncements implements LeagueAnnouncements {
                     ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1
                 )
                 UPDATE community_league_telegram AS item SET state = 'SENDING', attempted_at = now()
-                FROM next WHERE item.id = next.id RETURNING item.id, item.message, item.rich_html, item.league
-                """, (rs, row) -> new Dispatch(rs.getLong("id"), rs.getString("message"), rs.getString("rich_html"),
-                        rs.getObject("league", Integer.class)), destination.chatId(), destination.threadId())
+                FROM next WHERE item.id = next.id
+                RETURNING item.id, item.message, item.rich_html, item.league, item.photo_jpeg, item.photo_caption
+                """, (rs, row) -> {
+                    byte[] jpeg = rs.getBytes("photo_jpeg");
+                    Photo photo = jpeg == null ? null : new Photo(jpeg, rs.getString("photo_caption"));
+                    return new Dispatch(rs.getLong("id"), rs.getString("message"), rs.getString("rich_html"),
+                            rs.getObject("league", Integer.class), photo);
+                }, destination.chatId(), destination.threadId())
                 .stream().findFirst();
     }
 

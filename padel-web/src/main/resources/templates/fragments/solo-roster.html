@@ -14,20 +14,45 @@
     <details class="solo-archive"><summary th:text="#{solo.ui.archive}"></summary><div id="solo-cancelled" class="solo-list"></div><ol id="solo-history"></ol></details>
     </div>
 </details>
+<div id="solo-extra" class="solo-actions"></div>
+<details id="solo-departures" class="solo-roster" hidden>
+    <summary class="solo-summary"><h2><span th:text="#{solo.ui.departures}"></span> <span id="solo-total"></span></h2></summary>
+    <div id="solo-records" class="solo-list"></div>
+</details>
 <dialog id="solo-dialog" class="solo-dialog" aria-labelledby="solo-dialog-title">
     <div class="solo-header"><h2 id="solo-dialog-title"></h2><button type="button" class="solo-close" data-roster-close th:aria-label="#{solo.ui.close}">×</button></div>
     <p class="solo-event" th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}"></p>
     <p id="solo-source"></p>
     <p id="solo-error" class="solo-error" role="alert"></p>
+    <a id="solo-conduct" hidden th:href="${tournament.tipo != null and tournament.tipo.name() == 'AMERICANO_TEAMS' ? '/tournaments/team-playoff/admin/' + tournament.id : '/tournaments/team-americano/admin/' + tournament.id}" th:text="#{solo.ui.conduct}"></a>
+    <button id="solo-refresh" class="btn btn-outline" type="button" hidden th:text="#{solo.ui.conflict}"></button>
     <form id="solo-form">
+        <div id="solo-pair" hidden>
+            <label for="solo-action" th:text="#{solo.ui.operation}"></label>
+            <select id="solo-action">
+                <option value="REPLACE" th:text="#{solo.ui.action_REPLACE}"></option>
+                <option value="WITHDRAW" th:text="#{solo.ui.action_WITHDRAW}"></option>
+                <option value="CANCEL_PAIR" th:text="#{solo.ui.action_CANCEL_PAIR}"></option>
+                <option value="SPLIT" th:text="#{solo.ui.action_SPLIT}"></option>
+            </select>
+            <p id="solo-started" class="solo-warning" hidden th:text="#{solo.ui.started}"></p>
+            <div id="solo-member-field"><label id="solo-member-label" for="solo-member"></label><select id="solo-member"></select></div>
+            <div id="solo-reason-field" hidden>
+                <label for="solo-reason" th:text="#{solo.ui.reason}"></label>
+                <select id="solo-reason">
+                    <option value="reported" th:text="#{solo.ui.reported}"></option>
+                    <option value="owner" th:text="#{solo.ui.initiated}"></option>
+                </select>
+            </div>
+        </div>
         <div id="solo-picker">
             <label for="solo-mode" th:text="#{solo.ui.source}"></label>
             <select id="solo-mode"><option value="search" th:text="#{solo.ui.searchMode}"></option><option value="single" th:text="#{solo.ui.merge}"></option><option value="guest" th:text="#{solo.ui.guestMode}"></option></select>
             <div id="solo-search-pane"><label for="solo-search" th:text="#{solo.ui.search}"></label><input id="solo-search" type="search" autocomplete="off" maxlength="100" aria-controls="solo-search-results"><div id="solo-search-results" class="solo-search-results" aria-live="polite"></div><p id="solo-selected"></p></div>
             <div id="solo-single-pane" hidden><label for="solo-single" th:text="#{solo.ui.selectSingle}"></label><select id="solo-single" aria-describedby="solo-single-selected"></select><p id="solo-single-selected" class="solo-event" aria-live="polite"></p></div>
             <div id="solo-guest-pane" class="solo-guest" hidden>
-                <label for="solo-first" th:text="#{solo.ui.first}"></label><input id="solo-first" autocomplete="given-name" maxlength="100">
-                <label for="solo-last" th:text="#{solo.ui.last}"></label><input id="solo-last" autocomplete="family-name" maxlength="100">
+                <label for="solo-first" th:text="#{solo.ui.first}"></label><input id="solo-first" data-player-name="nombre" autocomplete="given-name" maxlength="100">
+                <label for="solo-last" th:text="#{solo.ui.last}"></label><input id="solo-last" data-player-name="apellido" autocomplete="family-name" maxlength="100">
                 <label for="solo-phone" th:text="#{solo.ui.phone}"></label><input id="solo-phone" type="tel" autocomplete="tel" maxlength="30">
                 <label for="solo-side" th:text="#{playingSide.label}"></label><select id="solo-side"><th:block th:replace="~{fragments/playing-side :: options(null)}"></th:block></select><small th:text="#{playingSide.hint}"></small>
                 <label for="solo-telegram" th:text="#{solo.ui.telegram}"></label><input id="solo-telegram" autocomplete="off" maxlength="33">
@@ -40,6 +65,7 @@
     <section id="solo-preview" aria-live="polite" hidden>
         <h3 th:text="#{solo.ui.reviewTitle}"></h3><div id="solo-preview-people" class="solo-list"></div>
         <p><strong th:text="#{solo.ui.result}"></strong> <span id="solo-result"></span></p>
+        <div id="solo-impact" class="pair-impact" hidden></div>
         <p id="solo-preview-note" th:text="#{solo.ui.preserve}"></p>
         <label id="solo-level-warning" class="solo-warning" hidden><input id="solo-override" type="checkbox"><span th:text="#{solo.ui.override}"></span></label>
         <div class="solo-actions"><button id="solo-confirm" type="button" class="btn btn-primary" th:text="#{solo.ui.confirm}"></button><button id="solo-back" type="button" class="btn btn-outline" th:text="#{solo.ui.back}"></button></div>
@@ -47,6 +73,47 @@
 </dialog>
 <script th:inline="javascript">
 window.soloRosterMessages = {
+    manage: /*[[#{solo.ui.manage}]]*/ '',
+    action_REPLACE: /*[[#{solo.ui.action_REPLACE}]]*/ '',
+    action_WITHDRAW: /*[[#{solo.ui.action_WITHDRAW}]]*/ '',
+    action_CANCEL_PAIR: /*[[#{solo.ui.action_CANCEL_PAIR}]]*/ '',
+    action_SPLIT: /*[[#{solo.ui.action_SPLIT}]]*/ '',
+    leave: /*[[#{solo.ui.leave}]]*/ '',
+    keep: /*[[#{solo.ui.keep}]]*/ '',
+    reported: /*[[#{solo.ui.reported}]]*/ '',
+    initiated: /*[[#{solo.ui.initiated}]]*/ '',
+    NO_SHOW: /*[[#{solo.ui.NO_SHOW}]]*/ '',
+    PLAYER: /*[[#{solo.ui.PLAYER}]]*/ '',
+    OWNER: /*[[#{solo.ui.OWNER}]]*/ '',
+    SYSTEM: /*[[#{solo.ui.SYSTEM}]]*/ '',
+    UNKNOWN: /*[[#{solo.ui.UNKNOWN}]]*/ '',
+    leaveNote: /*[[#{solo.ui.leaveNote}]]*/ '',
+    retainedTerms: /*[[#{solo.ui.retainedTerms}]]*/ '',
+    lateCharge: /*[[#{solo.ui.lateCharge}]]*/ '',
+    bookingPaid: /*[[#{solo.ui.bookingPaid}]]*/ '',
+    reservePaid: /*[[#{solo.ui.reservePaid}]]*/ '',
+    noNewCharge: /*[[#{solo.ui.noNewCharge}]]*/ '',
+    splitNote: /*[[#{solo.ui.splitNote}]]*/ '',
+    replaceNote: /*[[#{solo.ui.replaceNote}]]*/ '',
+    cancelNote: /*[[#{solo.ui.cancelNote}]]*/ '',
+    release: /*[[#{solo.ui.release}]]*/ '',
+    reuse: /*[[#{solo.ui.reuse}]]*/ '',
+    reviewMoney: /*[[#{solo.ui.reviewMoney}]]*/ '',
+    prior: /*[[#{solo.ui.prior}]]*/ '',
+    freeUntil: /*[[#{solo.ui.freeUntil}]]*/ '',
+    obligation: /*[[#{solo.ui.obligation}]]*/ '',
+    paid: /*[[#{solo.ui.paid}]]*/ '',
+    due: /*[[#{solo.ui.due}]]*/ '',
+    refund: /*[[#{solo.ui.refund}]]*/ '',
+    notify: /*[[#{solo.ui.notify}]]*/ '',
+    request: /*[[#{solo.ui.request}]]*/ '',
+    queue: /*[[#{solo.ui.queue}]]*/ '',
+    PARTICIPANT_WITHDRAWAL: /*[[#{registration.cancellation.reason.PARTICIPANT_WITHDRAWAL}]]*/ '',
+    PAIR_WITHDRAWAL: /*[[#{registration.cancellation.reason.PAIR_WITHDRAWAL}]]*/ '',
+    ORGANIZER_REMOVAL: /*[[#{registration.cancellation.reason.ORGANIZER_REMOVAL}]]*/ '',
+    PLAYER_DEACTIVATED: /*[[#{registration.cancellation.reason.PLAYER_DEACTIVATED}]]*/ '',
+    PARTICIPANT_REPLACED: /*[[#{registration.cancellation.reason.PARTICIPANT_REPLACED}]]*/ '',
+    LEGACY_UNKNOWN: /*[[#{registration.cancellation.reason.LEGACY_UNKNOWN}]]*/ '',
     title: /*[[#{solo.ui.title}]]*/ '',
     description: /*[[#{solo.ui.description}]]*/ '',
     add: /*[[#{solo.ui.add}]]*/ '',
@@ -75,6 +142,7 @@ window.soloRosterMessages = {
     back: /*[[#{solo.ui.back}]]*/ '',
     main: /*[[#{solo.ui.main}]]*/ '',
     reserve: /*[[#{solo.ui.reserve}]]*/ '',
+    needsPartner: /*[[#{solo.ui.needsPartner}]]*/ '',
     cancelled: /*[[#{solo.ui.cancelled}]]*/ '',
     newPlayer: /*[[#{solo.ui.newPlayer}]]*/ '',
     invited: /*[[#{solo.ui.invited}]]*/ '',
