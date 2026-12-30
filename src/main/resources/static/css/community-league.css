@@ -184,7 +184,6 @@ details.league-help[open] summary::after { transform: translateY(.12rem) rotate(
 .league-about-list li + li { margin-top: .35rem; }
 .league-about-games dt { font-weight: 700; }
 .league-about-games dd + dt { margin-top: .65rem; }
-.league-about-proposal { color: var(--color-text-light); font-size: var(--font-size-sm); }
 
 #period { margin-block: var(--spacing-sm); align-items: flex-end; }
 .game, .league-summary { margin-block: .8rem; padding: var(--league-row-padding); }

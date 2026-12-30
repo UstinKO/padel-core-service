@@ -88,6 +88,19 @@
     </section>
     <section id="about" class="league-about" th:aria-label="#{league.about}" hidden>
         <article class="league-about-card">
+            <h2 th:text="#{league.about.matchFormat}">Cómo se juegan los partidos</h2>
+            <p th:text="#{league.about.matchTime}"></p>
+            <p th:text="#{league.about.matchRotation}"></p>
+            <p th:text="#{league.about.matchFixedPairs}"></p>
+            <h3 th:text="#{league.about.games}">Cómo se arman los partidos</h3>
+            <dl class="league-about-games">
+                <dt th:text="#{league.about.booking}"></dt>
+                <dd th:text="#{league.about.bookingText}"></dd>
+                <dt th:text="#{league.about.ownGame}"></dt>
+                <dd th:text="#{league.about.ownGameText}"></dd>
+            </dl>
+        </article>
+        <article class="league-about-card">
             <h2 th:text="#{league.about.rating}">Cómo se calculan los puntos</h2>
             <p th:text="#{league.about.ratingIntro}"></p>
             <p class="league-about-example" th:text="#{league.about.ratingExample}"></p>
@@ -100,18 +113,15 @@
             </ul>
         </article>
         <article class="league-about-card">
-            <h2 th:text="#{league.about.games}">Cómo se arman los partidos</h2>
+            <h2 th:text="#{league.about.qualifying}">Clasificación mensual</h2>
             <dl class="league-about-games">
-                <dt th:text="#{league.about.booking}"></dt>
-                <dd th:text="#{league.about.bookingText}"></dd>
-                <dt th:text="#{league.about.ownGame}"></dt>
-                <dd th:text="#{league.about.ownGameText}"></dd>
+                <dt th:text="#{league.about.qualifyingEligibility}"></dt>
+                <dd th:text="#{league.about.qualifyingEligibilityText}"></dd>
+                <dt th:text="#{league.about.qualifyingPlayers}"></dt>
+                <dd th:text="#{league.about.qualifyingPlayersText}"></dd>
+                <dt th:text="#{league.about.qualifyingResult}"></dt>
+                <dd th:text="#{league.about.qualifyingResultText}"></dd>
             </dl>
-        </article>
-        <article class="league-about-card">
-            <h2 th:text="#{league.about.qualifying}">Clasificación para ascender</h2>
-            <p class="league-about-proposal" th:text="#{league.about.qualifyingProposal}"></p>
-            <p th:text="#{league.about.qualifyingText}"></p>
         </article>
     </section>
     <section id="roster" hidden aria-labelledby="roster-title">
