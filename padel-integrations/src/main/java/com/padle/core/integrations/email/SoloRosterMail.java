@@ -30,6 +30,15 @@ public final class SoloRosterMail implements SoloRosterCommands.Notices {
     }
 
     @Override
+    public void updated(PairRegistration row, TournamentCard event) {
+        var player = row.getPlayer();
+        if (player.isGuestAccount() || player.email() == null || player.email().isBlank()) return;
+        String partner = row.getPartner() == null ? "" : row.getPartner().getNombreCompleto();
+        afterCommit.accept(() -> mail.sendRosterUpdate(player.email(), player.nombre(), event.fields().nombre(),
+                partner, row.isConfirmed(), player.locale()));
+    }
+
+    @Override
     public void removed(PairRegistration row, TournamentCard event) {
         var player = row.getPlayer();
         var fields = event.fields();

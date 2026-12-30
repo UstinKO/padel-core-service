@@ -532,6 +532,15 @@ public class EmailService implements ReminderMail {
     }
 
     @Async
+    public void sendRosterUpdate(String to, String name, String event, String partner, boolean main, Locale locale) {
+        String key = partner.isBlank() ? "email.roster.single" : "email.roster.pair";
+        var context = Map.<String, Object>of("eventName", TournamentLevelText.eventName(event, messageSource, locale),
+                "partnerName", name, "notice", messageSource.getMessage(key, new Object[]{partner}, locale)
+                        + " " + messageSource.getMessage(main ? "solo.ui.main" : "solo.ui.reserve", null, locale));
+        sendPairPolicyEmail(to, "PAIR_ROSTER", "email.roster.subject", event, "email/guest-partner-notice", locale, context);
+    }
+
+    @Async
     public void sendPartnerReplacedEmail(String to, PairReplacementNotices.Notice notice, Locale locale) {
         var context = new HashMap<String, Object>();
         context.put("notice", notice);

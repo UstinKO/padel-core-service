@@ -782,7 +782,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     askForRegistrationLevel(tournamentId);
                 } else {
                     window.trackClarityRegistrationError?.(tournamentId, 'registration_rejected');
-                    showInfoMessage(data.message || t('details.error.process'), 'error');
+                    showInfoMessage(data.fieldErrors?.[0]?.message || data.message || data.detail || t('details.error.process'), 'error');
                     submitPartnerBtn.disabled = false;
                     submitPartnerBtn.innerHTML = `<i class="fas fa-check-circle"></i> <span id="submitPartnerBtnText">${t('details.mode.register_pair')}</span>`;
                 }
@@ -798,6 +798,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             let isValid = true;
             if (!existingUserId) {
+                if (window.PlayerNames && !window.PlayerNames.validate(document.getElementById('partnerFirstName'), document.getElementById('partnerLastName'))) isValid = false;
                 if (!firstName) { document.getElementById('partnerFirstName').classList.add('is-invalid'); isValid = false; }
                 if (!lastName)  { document.getElementById('partnerLastName').classList.add('is-invalid');  isValid = false; }
                 const phoneRegex = /^\+?[0-9\s\-\(\)]{8,20}$/;
@@ -946,7 +947,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 btn.disabled = false;
                 btn.innerHTML = `<i class="fas fa-handshake"></i> ${t('details.proposal.btn')}`;
-                alert(data.message || 'Error al enviar la propuesta');
+                alert(data.fieldErrors?.[0]?.message || data.message || data.detail || 'Error al enviar la propuesta');
             }
         } catch (e) {
             btn.disabled = false;

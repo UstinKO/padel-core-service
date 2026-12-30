@@ -1,0 +1,38 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.116-voucher-delivery
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE UNIQUE INDEX prize_replacement ON prize_vouchers ((document->>'replaces'));
+              CREATE INDEX prize_due ON prize_vouchers(reminder_on) WHERE NOT revoked AND NOT used;
+              CREATE TABLE prize_delivery_attempts (
+                id BIGSERIAL PRIMARY KEY,
+                code UUID NOT NULL REFERENCES prize_vouchers(code),
+                purpose TEXT NOT NULL CHECK (purpose IN ('DOCUMENT','REMINDER','WHATSAPP')),
+                channel TEXT NOT NULL CHECK (channel IN ('TELEGRAM','EMAIL','WHATSAPP','NONE')),
+                state TEXT NOT NULL CHECK (state IN ('UNKNOWN','SENT','FAILED','FALLBACK','UNDELIVERABLE','PREPARED','SKIPPED')),
+                request_id UUID NOT NULL UNIQUE,
+                actor_id BIGINT REFERENCES owners_db(id),
+                started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+                finished_at TIMESTAMPTZ,
+                retry_at TIMESTAMPTZ,
+                message_id BIGINT
+              );
+              CREATE UNIQUE INDEX prize_delivery_once ON prize_delivery_attempts(code,purpose)
+                WHERE state IN ('SENT','UNKNOWN');
+              CREATE INDEX prize_delivery_log ON prize_delivery_attempts(code,purpose,id DESC);
+              CREATE TABLE prize_email_permissions (
+                player_id BIGINT PRIMARY KEY REFERENCES player_padel_db(id),
+                email TEXT NOT NULL,
+                granted_at TIMESTAMPTZ NOT NULL,
+                revoked_at TIMESTAMPTZ
+              );
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE prize_email_permissions;
+              DROP TABLE prize_delivery_attempts;
+              DROP INDEX prize_due;
+              DROP INDEX prize_replacement;

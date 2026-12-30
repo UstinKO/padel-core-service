@@ -1,6 +1,8 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.PairTournamentRegistration;
+import com.padle.core.application.registration.ManagedPairs;
+import com.padle.core.application.registration.RosterParticipants;
 import com.padle.core.application.registration.SoloRoster;
 import com.padle.core.application.registration.SoloRosterCommands;
 import com.padle.core.application.registration.SoloRosterPlayers;
@@ -12,7 +14,7 @@ import org.springframework.context.annotation.Import;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
-@Import({SoloRosterCommands.class, SoloRosterPlayers.class})
+@Import({SoloRosterCommands.class, SoloRosterPlayers.class, ManagedPairs.class, RosterParticipants.class})
 class SoloRosterConfiguration {
     @Bean
     SoloRosterCommands.OperationJson soloRosterOperationJson(ObjectMapper json) {

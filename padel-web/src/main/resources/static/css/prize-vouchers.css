@@ -65,3 +65,7 @@
 #pv .close{width:42px;min-width:42px;font-size:23px;padding:0;line-height:1}
 #pv .success{background:#eaf5cd;padding:10px 12px;border-radius:10px}
 @media(max-width:820px){#pv{width:calc(100% - 12px);border-radius:16px}#pv .grid{grid-template-columns:minmax(0,1fr);padding:0 14px 12px}#pv .head,#pv .summary,#pv .single{padding:18px 14px}#pv .panel{padding:15px;gap:12px}#pv .summary .primary{width:100%}#pv .summary .hint{max-width:none}#pv .stack{gap:10px}#pv .status{padding-inline:15px}#pv .inputs input,#pv input,#pv textarea,#pv select{font-size:16px}#pv .summary strong{font-size:23px}#pv .tag{font-size:11px}#pv .list b{font-size:13px}#pv .inputs select{padding-inline:6px}#pv .grid{gap:10px}#pv .head p{font-size:13px}}
+#pv .panel b,#pv .panel p,#pv .panel h3,#pv .actions>*{max-width:100%;overflow-wrap:anywhere}
+#pv .panel>.panel{background:var(--soft);box-shadow:none}
+#pv [data-chat]{background:var(--pine);color:white}
+@media(max-width:480px){#pv .actions>*{flex:1 1 140px}#pv .actions{gap:8px}#pv .panel>.panel{padding:12px}}

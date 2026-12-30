@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 public class PlayerTelegramOnboarding implements PlayerTelegramBotActions.Onboarding {
     public record Review(String state, String playerName, String botUrl) {}
@@ -26,17 +27,18 @@ public class PlayerTelegramOnboarding implements PlayerTelegramBotActions.Onboar
     private final TelegramText messages;
     private final PlayerProfiles players;
     private final PlayerTelegramAccess access;
+    private final LeagueTelegramLinks leagueEntry;
     private final boolean enabled;
     private final String baseUrl;
 
     public PlayerTelegramOnboarding(PlayerTelegramLinks links, PlayerTelegramConnections connections,
             PlayerTelegramOnboardingStore requests, PlayerTelegramDeliveryStore deliveries, PlayerTelegramDelivery delivery,
-            TelegramText messages, PlayerProfiles players, PlayerTelegramAccess access,
+            TelegramText messages, PlayerProfiles players, PlayerTelegramAccess access, LeagueTelegramLinks leagueEntry,
             boolean enabled,
             String baseUrl) {
         this.links=links; this.connections=connections; this.requests=requests; this.delivery=delivery;
         this.messages=messages; this.players=players; this.enabled=enabled;
-        this.access=access; this.deliveries=deliveries;
+        this.access=access; this.deliveries=deliveries; this.leagueEntry=leagueEntry;
         this.baseUrl=baseUrl.replaceAll("/+$", "");
     }
 
@@ -60,7 +62,7 @@ public class PlayerTelegramOnboarding implements PlayerTelegramBotActions.Onboar
             String preferred = connected.orElseThrow().preferredLocale();
             Locale connectedLocale = Locale.forLanguageTag(preferred != null && Set.of("es", "ru", "en").contains(preferred) ? preferred : "es");
             delivery.sendOnce("reply:"+updateId, null, null, user.id(),
-                    messages.text("onboarding.connected", connectedLocale), List.of());
+                    messages.text("onboarding.connected", connectedLocale), leagueEntry.buttons(connectedLocale).toList());
             return;
         }
         byte[] bytes=new byte[24];
@@ -68,9 +70,10 @@ public class PlayerTelegramOnboarding implements PlayerTelegramBotActions.Onboar
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         requests.issue(UUID.randomUUID(), user.id(), TelegramMenuSession.hash(token),
                 OffsetDateTime.now().plusMinutes(10), locale.getLanguage());
-        delivery.sendOnce("reply:"+updateId, null, null, user.id(), messages.text("onboarding.welcome", locale),
-                List.of(List.of(Button.link(messages.text("onboarding.open", locale),
-                        baseUrl+"/telegram/connect#token="+token))));
+        var connect = Stream.of(List.of(Button.link(messages.text("onboarding.open", locale),
+                baseUrl + "/telegram/connect#token=" + token)));
+        delivery.sendOnce("reply:" + updateId, null, null, user.id(), messages.text("onboarding.welcome", locale),
+                Stream.concat(connect, leagueEntry.buttons(locale)).toList());
     }
 
     public Review review(String token, TelegramPlayer player) {

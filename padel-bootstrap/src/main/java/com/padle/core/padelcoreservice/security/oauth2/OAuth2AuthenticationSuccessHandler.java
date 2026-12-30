@@ -34,6 +34,12 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
 
+        if (authentication.getPrincipal() instanceof PendingPlayerName) {
+            response.setHeader("Cache-Control", "no-store");
+            getRedirectStrategy().sendRedirect(request, response, "/players/oauth2/name");
+            return;
+        }
+
         PlayerPrincipal player = (OAuth2PlayerPrincipal) authentication.getPrincipal();
 
         log.info("OAuth2 login exitoso para: {} (ID: {})", player.getEmail(), player.getId());

@@ -34,11 +34,81 @@
     function download(path, label) {
         return '<a download href="'+escape(url+path)+'">'+label+'</a>';
     }
-    function delivery() {
-        return '<small>'+t('unavailable')+' · '+t('manual')+'</small>';
+    async function deliveries() {
+        try {
+            return await api('/deliveries');
+        } catch {
+            return {options:[],history:[],unavailable:true};
+        }
+    }
+    const attempts = (code,purpose) => report.history.filter(a=>a.code===code && a.purpose===purpose);
+    function delivery(entry) {
+        const {code, line, snapshot} = entry.document;
+        if (report.unavailable) return warning('failed');
+        const available = report.options.find(o=>o.code===code);
+        const last = attempts(code,'DOCUMENT')[0];
+        const manual = attempts(code,'WHATSAPP')[0];
+        const botLocked = last && ['UNKNOWN','SENT'].includes(last.state);
+        const stale = !context?.enabled || context.today > snapshot.expires || entry.used ||
+            !context.podium.winners.some(w=>w.slot===line.winner.slot && w.playerId===line.winner.playerId &&
+                w.place===line.winner.place && w.name===line.winner.name);
+        const state = last ? t(last.state) : !report.botEnabled ? t('unavailable') :
+            !available?.telegram ? t('noBot') : t('notSent');
+        const title = '<div class="hint">'+t('TELEGRAM')+' · '+state+'</div>';
+        if (confirming) return title+'<div class="panel"><b>'+escape(line.winner.name)+'</b><p>'+t('checkSend')+
+            '</p><div class="actions">'+button('cancel',t('back'))+button('send',t('confirmSend'),'primary')+'</div></div>';
+        const bot = !stale && available?.telegram && !botLocked ? button('telegram',t('deliver'),'primary') : '';
+        const chat = !stale && available?.whatsapp && !['UNKNOWN'].includes(last?.state) ?
+            (prepared?.code===code ? '<a data-chat target="_blank" rel="noopener noreferrer" href="https://wa.me/'+prepared.phone+
+                '?text='+encodeURIComponent(prepared.text)+'">'+t('goChat')+'</a>' : button('whatsapp',t('viaChat'))) : '';
+        return title+(bot || chat ? '<div class="actions">'+bot+chat+'</div>':'')+
+            (chat ? '<small>'+t('manual')+'</small>':'')+(manual ? '<small>WhatsApp · '+t('PREPARED')+'</small>':'');
+    }
+
+    function deliveryLog() {
+        if (!report.history.length) return '';
+        return '<details class="panel"><summary>'+t('log')+' · '+report.history.length+'</summary><div class="history">'+
+            report.history.map(a=>{
+                const doc = register.entries.find(e=>e.document.code===a.code)?.document;
+                const channel = a.channel==='NONE'||a.channel===a.purpose ? '' : ' · '+t(a.channel);
+                return '<div><b>'+escape(doc?.line.winner.name)+' · '+t(a.purpose)+channel+'</b><small>'+
+                    escape(new Date(a.started).toLocaleString())+' · № '+escape(a.code.slice(0,8))+
+                    (a.actor ? ' · #'+escape(a.actor):'')+'</small>'+t(a.state)+
+                    (a.retryAt ? '<small>'+t('later')+' · '+escape(new Date(a.retryAt).toLocaleString())+'</small>':'')+'</div>';
+            }).join('')+'</div></details>';
+    }
+
+    async function dispatch(channel) {
+        const entry = active()[pick()];
+        const code = entry.document.code;
+        const text = view.querySelector('[data-message]').value.trim();
+        if (!text) { notice('required'); return; }
+        const run = ++epoch;
+        busy=true;
+        view.inert=true;
+        notice('busy');
+        try {
+            const response = await api('/'+code+'/'+channel,{request:crypto.randomUUID(),revision:entry.revision,
+                attempts:attempts(code,'DOCUMENT').length,text,confirmed:true});
+            if (run !== epoch) return;
+            if (channel==='whatsapp') {
+                if (!/^[1-9][0-9]{7,14}$/.test(response.phone)) throw Error('failed');
+                prepared={code,phone:response.phone,text};
+                report=await deliveries();
+            } else report=response;
+            if (run !== epoch) return;
+            confirming=false;
+            draw();
+            notice();
+            view.querySelector('[data-chat]')?.focus();
+        } finally {
+            busy=false;
+            view.inert=false;
+        }
     }
     function close() { root.close(); }
     let context, register, draft, review, mode, error, request, timer, selected, action;
+    let report, replacement, prepared, confirming;
     let epoch = 0, busy = false, messages = new Map();
     const active = () => register.entries.filter(e => !e.revoked);
     const hasHistory = () => register.history.length > 0;
@@ -57,10 +127,20 @@
     function syncSelection() {
         if (pick() < 0) selected = lines()[0]?.winner.slot;
     }
-    function startEdit() {
+    function startEdit(original) {
+        replacement=original;
         draft = {first:initial(), second:initial(), expires:context.expires,
             languages:context.podium.winners.map(p => p.language)};
         if (!paired()) draft.first.basis = draft.second.basis = 'PERSON';
+        if (original) {
+            const {line,snapshot} = original;
+            const placeKey = line.winner.place === 1 ? 'first' : 'second';
+            draft[placeKey] = {kind:'VOUCHER',basis:'PERSON',amount:String(line.amount),extra:''};
+            draft.expires = snapshot.expires > context.today ? snapshot.expires : context.expires;
+            const index = snapshot.podium.winners.findIndex(w=>w.slot===line.winner.slot);
+            if (context.podium.winners[index]?.playerId===line.winner.playerId) draft.languages[index]=line.language;
+            selected=context.podium.winners[index]?.slot;
+        }
         mode = 'edit';
         review = undefined;
         request = undefined;
@@ -71,6 +151,7 @@
         const run = ++epoch;
         clearTimeout(timer);
         messages.clear();
+        prepared = confirming = replacement = undefined;
         context = review = action = error = selected = undefined;
         busy = false;
         notice();
@@ -79,7 +160,10 @@
         try {
             const [roster, result] = await Promise.all([api('/register'), api('').catch(e => ({error:e.message}))]);
             if (run !== epoch) return;
+            const latest = await deliveries();
+            if (run !== epoch) return;
             register = roster;
+            report = latest;
             if (result.error) error = result.error;
             else {
                 context = result;
@@ -114,6 +198,11 @@
         const body = payload();
         const invalid = [body.first,body.second].some(p => p.amount !== null &&
             (!/^\d{1,12}(\.\d{1,2})?$/.test(p.amount) || Number(p.amount) <= 0));
+        if (replacement && body.expires < replacement.snapshot.expires) {
+            update();
+            notice('shorten');
+            return;
+        }
         if (invalid || !body.expires || body.expires <= context.today) {
             update();
             notice('INVALID');
@@ -122,7 +211,7 @@
         update(true);
         timer = setTimeout(async () => {
             try {
-                const result = await api('/preview', body);
+                const result = await api(replacement ? '/'+replacement.code+'/replacement/preview' : '/preview', body);
                 if (run !== epoch) return;
                 if (JSON.stringify(result.preview.podium.winners) !== JSON.stringify(context.podium.winners)
                     || result.preview.podium.revision !== context.podium.revision) throw Error('STALE');
@@ -145,13 +234,13 @@
         const cash = ['VOUCHER','CASH'].includes(p.kind);
         const extra = key+'Extra';
         return '<section class="panel"><div class="bar"><div class="row"><span class="medal '+key+'">'+trophy+
-            '</span><h3>'+t(key)+'</h3></div>'+(isEditing() ?
+            '</span><h3>'+t(key)+'</h3></div>'+(!replacement && isEditing() ?
                 '<select aria-label="'+t(key)+'" data-field="'+key+'.kind">'+options(['VOUCHER','CASH','OTHER','NONE'],p.kind)+'</select>' :
                 '<span class="tag">'+t(p.kind)+'</span>')+'</div>'+
             (isEditing() && cash ? '<div class="inputs"><label>'+t('amount')+'<input inputmode="decimal" autocomplete="off" maxlength="20" data-field="'+key+'.amount" value="'+escape(p.amount)+'"></label>'+
-                (paired()?'<select aria-label="'+t('TEAM')+' / '+t('PERSON')+'" data-field="'+key+'.basis">'+options(['TEAM','PERSON'],p.basis)+'</select>':'')+'</div>' : '')+
+                (paired() && !replacement?'<select aria-label="'+t('TEAM')+' / '+t('PERSON')+'" data-field="'+key+'.basis">'+options(['TEAM','PERSON'],p.basis)+'</select>':'')+'</div>' : '')+
             '<div data-place="'+idx+'"></div>'+
-            (isEditing() && p.kind !== 'NONE' ? '<details class="extra" '+(p.extra || p.kind === 'OTHER'?'open':'')+'><summary>'+t(p.kind === 'OTHER'?'OTHER':'extras')+'</summary><input aria-label="'+t('extras')+'" id="'+extra+'" data-field="'+key+'.extra" maxlength="160" placeholder="'+t('eg')+'" value="'+escape(p.extra)+'"></details>' :
+            (isEditing() && !replacement && p.kind !== 'NONE' ? '<details class="extra" '+(p.extra || p.kind === 'OTHER'?'open':'')+'><summary>'+t(p.kind === 'OTHER'?'OTHER':'extras')+'</summary><input aria-label="'+t('extras')+'" id="'+extra+'" data-field="'+key+'.extra" maxlength="160" placeholder="'+t('eg')+'" value="'+escape(p.extra)+'"></details>' :
                 (p.extra && p.kind !== 'NONE' ? '<p class="cut">'+escape(p.extra)+'</p>' : ''))+'</section>';
     }
     function choices(place) {
@@ -174,7 +263,7 @@
         };
         const day = shift(snapshot.expires,-1);
         return snapshot.expires > shift(snapshot.issued,1) && day > snapshot.issued ?
-            t('remind')+' · '+date(day)+'<br>'+t('plan') : t('short');
+            t('remind')+' · '+date(day)+'<br>'+t(report.remindersEnabled?'plan':'automaticOff') : t('short');
     }
     function greeting(line, snapshot) {
         const {winner,language} = line;
@@ -200,16 +289,19 @@
             (isEditing() ? '<select data-lang aria-label="'+t('language')+'">'+options(['es','ru','en'],lang,k=>k.toUpperCase())+'</select>' :
                 '<span class="tag">'+lang.toUpperCase()+'</span>')+'</div>'+
             '<img class="preview" alt="'+t('VOUCHER')+'" src="'+escape(image)+'">'+
-            (isIssued()? '<small class="cut">№ '+escape(doc.code)+'</small>':'')+
+            (isIssued()? '<small class="cut">№ '+escape(doc.code)+
+                (doc.replaces?' · '+t('source')+' № '+escape(doc.replaces.slice(0,8)):'')+'</small>':'')+
             '<label>'+t('message')+'<textarea data-message maxlength="1024">'+escape(message.text)+'</textarea></label>'+
             (isIssued()? '<div class="actions">'+download('/'+doc.code+'/png',t('download'))+button('copy',t('copy'))+'</div>'+
-                delivery(entry,message.text)+usage(entry) : '<small>'+reminder(snapshot)+'</small>');
+                delivery(entry)+usage(entry) : '<small>'+reminder(snapshot)+'</small>');
     }
     function usage(entry) {
         const now = context?.today;
         const snapshot = entry.document.snapshot;
         const expired = now && now > snapshot.expires;
-        const extra = expired ? ' · '+t('expired') : (!entry.used ? ' · '+reminder(snapshot):'');
+        const sent = attempts(entry.document.code,'REMINDER')[0];
+        const extra = (expired ? ' · '+t('expired') : '')+(sent?' · '+t('REMINDER')+' · '+t(sent.state):
+            !expired && !entry.used ? ' · '+reminder(snapshot):'');
         if (action) return '<div class="panel"><h3>'+t(action)+'</h3>'+
             (action === 'USED'? '<label>'+t('usedDate')+'<input data-used type="date" min="'+snapshot.issued+'" max="'+
             (expired ? snapshot.expires : now || snapshot.expires)+'" value="'+(expired?snapshot.expires:now || '')+'"></label>':'')+
@@ -217,6 +309,17 @@
             button('cancel',t('back'))+button('save',t(action),'primary')+'</div></div>';
         return '<div class="hint">'+t('usage')+' · '+t(entry.used?'used':'unknown')+extra+'</div><div class="actions">'+
             (entry.used?button('CORRECT',t('CORRECT')):button('USED',t('USED'))+button('VOID',t('VOID'),'danger'))+'</div>';
+    }
+    function replacements() {
+        if (error || !context) return '';
+        return register.entries.filter(entry=>{
+            if (!entry.revoked || register.entries.some(e=>e.document.replaces===entry.document.code)) return false;
+            const original=entry.document;
+            const index=original.snapshot.podium.winners.findIndex(w=>w.slot===original.line.winner.slot);
+            return !active().some(e=>e.document.snapshot.podium.winners.findIndex(w=>w.slot===e.document.line.winner.slot)===index);
+        }).map(({document:doc})=>'<section class="panel"><small>'+t('voided')+' · № '+escape(doc.code.slice(0,8))+
+            '</small><div class="bar"><b>'+escape(doc.line.winner.name)+'</b>'+button('one-'+doc.code,t('one'))+
+            '</div></section>').join('');
     }
     function history() {
         if (!hasHistory()) return '';
@@ -230,15 +333,18 @@
     function draw() {
         const snap = active()[0]?.document.snapshot;
         const event = snap?.podium || context?.podium;
-        const stale = snap && context && (snap.podium.revision !== context.podium.revision ||
-            JSON.stringify(snap.podium.winners) !== JSON.stringify(context.podium.winners));
+        const stale = isIssued() && context && active().some(({document:doc}) =>
+            doc.snapshot.podium.revision !== context.podium.revision ||
+            JSON.stringify(doc.snapshot.podium.winners) !== JSON.stringify(context.podium.winners));
         let left = '', right = '';
         if (isIssued()) {
             left = [1,2].map(place=>'<section class="panel"><h3>'+t(place===1?'first':'second')+
-                '</h3><div data-place="'+place+'"></div></section>').join('')+history();
+                '</h3><div data-place="'+place+'"></div></section>').join('')+replacements()+history()+deliveryLog();
             if (!snap && !error) left += button('replace',t('replace'),'primary');
         } else if (mode !== 'blocked') {
-            left = prizePanel('first')+prizePanel('second')+'<section class="panel"><div class="bar"><div><small>'+
+            left = (replacement ? '<section class="panel"><b>'+t('replacement')+' · № '+escape(replacement.code.slice(0,8))+
+                '</b><p>'+t('singleNote')+'</p>'+button('retry',t('back'))+'</section>'+
+                prizePanel(replacement.line.winner.place===1?'first':'second') : prizePanel('first')+prizePanel('second'))+'<section class="panel"><div class="bar"><div><small>'+
                 t('template')+'</small><b>Sixty / HWS</b></div><label>'+t('date')+(isEditing()?
                 '<input class="date" data-expires type="date" value="'+draft.expires+'" min="'+context.today+'">':
                 '<b class="date">'+date(draft.expires)+'</b>')+'</label></div></section>';
@@ -262,10 +368,10 @@
             block.innerHTML = waiting ? '<small>'+t('busy')+'</small>' : choices(Number(block.dataset.place));
         }
         view.querySelector('[data-detail]').innerHTML = detail(waiting);
-        const label = isEditing()?'review':(hasHistory()?'approveReplace':'confirm');
+        const label = isEditing()?(replacement?'checkOne':'review'):(hasHistory()?'approveReplace':'confirm');
         view.querySelector('[data-total]').innerHTML = '<div class="totals"><div><small>'+t('total')+'</small><strong>'+
             (waiting?'…':money(total))+'</strong></div><div><small>'+t('count')+'</small><strong>'+count+
-            '</strong></div></div><div class="hint">'+t(isEditing()?'noCash':isIssued()?'unavailable':'note')+
+            '</strong></div></div><div class="hint">'+t(isEditing()?'noCash':isIssued()?'sendNote':'note')+
             '</div>'+(isIssued()?button('retry',t('retry')):button('advance',t(label)+arrow,'primary'));
         const advance = view.querySelector('[data-action="advance"]');
         if (advance) advance.disabled = !count || waiting || busy;
@@ -275,6 +381,11 @@
         if (el.hasAttribute('data-message')) {
             const msg = greeting(lines()[pick()],data());
             messages.set(msg.key,{...msg,text:el.value});
+            if (prepared) {
+                prepared=undefined;
+                const link=view.querySelector('[data-chat]');
+                if (link) link.outerHTML=button('whatsapp',t('viaChat'));
+            }
         }
         if (el.dataset.field && el.tagName === 'INPUT') {
             const [key,field] = el.dataset.field.split('.');
@@ -303,6 +414,9 @@
             const saved = await api(path,body);
             if (run !== epoch) return;
             register=saved;
+            report=await deliveries();
+            if (run !== epoch) return;
+            confirming=prepared=replacement=undefined;
             mode='issued';
             action=undefined;
             syncSelection();
@@ -321,13 +435,27 @@
         notice();
         try {
             if (btn.dataset.pick) {
+                confirming=prepared=undefined;
                 selected=btn.dataset.pick;
                 action=undefined;
                 update();
                 if (matchMedia('(max-width:820px)').matches) view.querySelector('[data-detail]').scrollIntoView({block:'start'});
                 return;
             }
+            if (key?.startsWith('one-')) {
+                const original=register.entries.find(e=>e.document.code===key.slice(4) && e.revoked);
+                if (original) {startEdit(original.document); root.scrollTop=0;}
+                return;
+            }
             switch(key) {
+                case 'telegram':
+                    confirming=true;
+                    action=undefined;
+                    update();
+                    view.querySelector('[data-action="send"]').focus();
+                    break;
+                case 'send': if (confirming) await dispatch('telegram'); break;
+                case 'whatsapp': await dispatch('whatsapp'); break;
                 case 'close': close(); break;
                 case 'retry': await open(); break;
                 case 'replace': startEdit(); break;
@@ -338,10 +466,10 @@
                         mode='review'; draw(); root.scrollTop=0; break;
                     }
                     request ||= crypto.randomUUID();
-                    await submit('/issue',{draft:payload(),version:review.version,request,replace:hasHistory()});
+                    await submit(replacement ? '/'+replacement.code+'/replacement':'/issue',{draft:payload(),version:review.version,request,replace:hasHistory()});
                     break;
-                case 'VOID': case 'USED': case 'CORRECT': action=key; update(); view.querySelector('[data-reason]').focus(); break;
-                case 'cancel': action=undefined; update(); break;
+                case 'VOID': case 'USED': case 'CORRECT': confirming=prepared=undefined; action=key; update(); view.querySelector('[data-reason]').focus(); break;
+                case 'cancel': confirming=action=undefined; update(); break;
                 case 'save': {
                     const entry = active()[pick()];
                     const reason = view.querySelector('[data-reason]');

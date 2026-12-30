@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -68,6 +70,12 @@ public class SoloRosterController {
     public Result apply(@PathVariable long eventId, Authentication authentication,
                         @RequestBody @Valid Request request) {
         return actions.apply(eventId, authentication, request.toCommand());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ProblemDetail> policy(ResponseStatusException error, Locale locale) {
+        if (!"PAIR_PAYMENT_REVIEW_REQUIRED".equals(error.getReason())) throw error;
+        return problem(new SoloRosterException("pair.roster.review"), locale);
     }
 
     @ExceptionHandler(SoloRosterException.class)

@@ -86,4 +86,33 @@ class VoucherServiceTest {
         assertThatThrownBy(() -> service.review(5, draft)).hasMessage("TEMPLATE_DENIED");
         verifyNoInteractions(store);
     }
+
+    @Test
+    void replacementPreservesOtherAwardAndRechecksSource() {
+        var service = service();
+        var snapshot = service.review(5, draft).preview();
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID(), batch = UUID.randomUUID();
+        var original = new Document(first, batch, snapshot, snapshot.lines().get(0), "", "v1");
+        var other = new Document(second, batch, snapshot, snapshot.lines().get(1), "", "v1");
+        var revoked = new Entry(original, true, false, 2);
+        var active = new Entry(other, false, false, 1);
+        when(store.list(5)).thenReturn(List.of(active, revoked));
+        assertThatThrownBy(() -> service.reviewReplacement(5, second, draft)).hasMessage("STALE");
+        var shortTerm = new Draft(prize, prize, draft.expires().minusDays(1), draft.languages());
+        assertThatThrownBy(() -> service.reviewReplacement(5, first, shortTerm)).hasMessage("INVALID");
+        var review = service.reviewReplacement(5, first, draft);
+        assertThat(review.preview().lines()).containsExactly(original.line());
+        assertThat(review.images()).hasSize(1);
+        var command = new Confirmation(draft, review.version(), UUID.randomUUID(), true);
+        service.replace(5,7,first,command);
+        var result = org.mockito.ArgumentCaptor.forClass(Document.class);
+        verify(store).insert(result.capture(), any(), any());
+        assertThat(result.getValue().replaces()).isEqualTo(first);
+        assertThat(result.getValue().code()).isNotIn(first,second);
+        verify(store, never()).record(eq(second),anyLong(),any());
+        when(store.list(5)).thenReturn(List.of(active, revoked, new Entry(result.getValue(),false,false,1)));
+        service.replace(5,7,first,command);
+        assertThatThrownBy(() -> service.reviewReplacement(5,first,draft)).hasMessage("STALE");
+        verify(store).insert(any(), any(), any());
+    }
 }

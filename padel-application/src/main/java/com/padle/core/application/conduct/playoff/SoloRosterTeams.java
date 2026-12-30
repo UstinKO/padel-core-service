@@ -34,14 +34,11 @@ public class SoloRosterTeams {
     private final BracketMatchLookup brackets;
 
     public void guard(long tournamentId, List<Long> playerIds) {
-        if (store.hasLockedRound(tournamentId)) {
-            throw new SoloRosterException("solo.error.stage");
-        }
         var bracketMatches = brackets.findParticipantsByTournamentId(tournamentId);
         var affectedMatches = bracketMatches.stream().filter(match -> match.includesAny(playerIds))
                 .map(match -> "#" + match.id()).toList();
         if (!affectedMatches.isEmpty()) throw new SoloRosterException("solo.error.matches", String.join(", ", affectedMatches));
-        if (!bracketMatches.isEmpty()) throw new SoloRosterException("solo.error.stage");
+
 
         var teamIds = involved(tournamentId, playerIds).stream().map(Team::id).toList();
         var blocked = store.matches(tournamentId).stream()
@@ -49,6 +46,9 @@ public class SoloRosterTeams {
                         || match.playerIds().stream().anyMatch(playerIds::contains))
                 .map(match -> "#" + match.id()).toList();
         if (!blocked.isEmpty()) throw new SoloRosterException("solo.error.matches", String.join(", ", blocked));
+        if (!bracketMatches.isEmpty() || store.hasLockedRound(tournamentId)) {
+            throw new SoloRosterException("solo.error.stage");
+        }
     }
 
     public boolean imported(long tournamentId) {

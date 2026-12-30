@@ -716,6 +716,10 @@ GET/HEAD `/api/public/events/{eventId}/live` и `/api/public/king-of-court/{king
 [Маршруты, детали реализации, бюджеты и проверки](../frontend/README.md#lfpt-0911-пользовательские-live-экраны-ui-v2). Production URL и SUPER_ADMIN-защита preview сохранены; отдельный контур #904 и физические устройства не входят в этот результат.
 
 
+### Управление составом в оплатах — LFPT-2166
+
+Вход в padel-web — SoloRosterController и AdminRosterWebAdapter. В padel-application SoloRosterCommands проверяет версию и повтор команды, ManagedPairs применяет изменения через PairRosterChanges, PairMembershipCommand и SoloRosterTeams. RosterParticipants читает историю регистрационных циклов через JdbcRegistrationCancellationHistory в padel-persistence. [Действия и ограничения](../docs/endpoints/payments.md#управление-готовыми-парами-lfpt-2166).
+
 ### История отмен — LFPT-0900
 
 Мягкая отмена использует RegistrationCancellationService/CancellationHistoryRepository: отдельное событие, участники и cancellationVersion. История сохраняется при повторной записи; batch-чтение для своего игрока или управляемого турнира проходит проверку доступа. Существующие сроки, PairTerms, оплата и очередь сохраняются. [Модель, права, повтор и ограничения старых запросов](../docs/endpoints/registration-cancellation.md). Два optional поля старых путей: If-Registration-Version для player cancel/cancel-double и comment для организаторской отмены. REST-кабинет #902 использует собственную историю отмен игрока.
@@ -884,8 +888,24 @@ Callback `m:p` проходит прежние проверки сессии, и
 
 Административные шаблоны `templates/admin/**` и связанные фрагменты, стили и скрипты панели поставляются библиотекой padel-web. [Карта переезда](../docs/modular-monolith/admin-migration.md).
 
+Латиница профиля: PlayerNameRules/PlayerNamePolicy — application/identity;
+ConfiguredPlayerNamePolicy — bootstrap; JpaPlayerProfiles — persistence;
+PlayerProfileManagement — гости и административная правка. PendingPlayerName не является PLAYER,
+OAuthPlayerNameController завершает вход прежним обработчиком. Флаг
+PLAYER_LATIN_NAMES_ENABLED выключен до UI #2094; перенос #2095 не запускается.
+Контракт: docs/endpoints/player-names.md.
+
+### Приватная инвентаризация имён (LFPT-2105)
+PlayerNameInventory/PlayerNameInventoryReport находятся в application/identity,
+JdbcPlayerNameInventory — persistence/identity, PlayerNameInventoryController — web/identity.
+GET /api/admin/players/name-inventory доступен только SUPER_ADMIN, читает два источника
+в read-only REPEATABLE_READ. Никакого применения партии или production-переименования.
+Контракт: docs/endpoints/player-name-inventory.md; источники: docs/player-name-projections.md.
+
 ## Персональные призы
 
 PrizeVoucherController в web проверяет AdminTournamentAccess. VoucherPodium в application использует ResultExportSource, Rankings и ConductVersions. Выдача в VoucherService использует блокировку ConductSnapshots, JdbcVoucherStore и VoucherPng. Миграция v1.115 в persistence. [Закрытые маршруты](../docs/endpoints/prize-vouchers.md).
+
+VoucherDispatch в application использует VoucherChannels, общий лимит PlayerTelegramDelivery и EmailDelivery. В persistence JdbcVoucherLog и v1.116 сохраняют попытки и разрешения. VoucherReminderJobs создаётся только при отдельном включении. [Замена и доставка](../docs/endpoints/prize-vouchers.md#замена-и-доставка).
 
 Интерфейс выдачи в admin/tournaments/details.html подключает fragments/prize-vouchers, static/js/prize-vouchers.js и static/css/prize-vouchers.css только для завершённых поддерживаемых турниров. Переводы prize.ui в messages_es, messages_ru и messages_en. Проверки PrizeVoucherTemplateTest и frontend/src/test/prize-vouchers.test.ts.

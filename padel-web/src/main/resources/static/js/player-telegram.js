@@ -148,7 +148,29 @@
             catch { /* Ограничение хранилища не блокирует управление оплатами. */ }
         });
         const base = '/api/admin/tournaments/' + encodeURIComponent(admin.dataset.tournamentId) + '/telegram';
+        const declinesPanel = admin.querySelector('[data-tg-declines]');
+        const renderDeclines = ({ declines = [], timeZone }) => {
+            if (!declinesPanel) return;
+            const formatter = new Intl.DateTimeFormat(document.documentElement.lang || 'es', {
+                dateStyle: 'medium', timeStyle: 'short', timeZone
+            });
+            const entries = declines.map(reply => {
+                const item = document.createElement('li');
+                const name = document.createElement('strong');
+                name.textContent = reply.name;
+                const time = document.createElement('time');
+                time.dateTime = reply.respondedAt;
+                time.textContent = formatter.format(new Date(reply.respondedAt));
+                item.append(name, time);
+                return item;
+            });
+            declinesPanel.querySelector('[data-tg-declines-list]').replaceChildren(...entries);
+            declinesPanel.querySelector('[data-tg-declines-count]').textContent = String(entries.length);
+            declinesPanel.querySelector('[data-tg-declines-empty]').hidden = entries.length > 0;
+            declinesPanel.hidden = false;
+        };
         const render = summary => {
+            renderDeclines(summary);
             const rows = summary.participants;
             const confirmed = rows.filter(row => row.response === 'CONFIRMED').length;
             admin.querySelector('[data-tg-total]').textContent = String(rows.length);

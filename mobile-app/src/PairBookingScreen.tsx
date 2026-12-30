@@ -12,6 +12,8 @@ import { pairTermsCopy } from './pairTerms';
 import PairTermsSummary from './PairTermsSummary';
 import { pairCopy } from './pairCopy';
 import { messages } from './copy';
+import { latinName, playerNameCopy } from './playerNames';
+import { usePlayerNames } from './usePlayerNames';
 import { colors as c } from './theme';
 
 type Mode = 'partner' | 'search' | 'later' | null;
@@ -22,9 +24,12 @@ export default function PairBookingScreen({ tournamentId, booking, language, pro
   onClose: () => void; onMyEvents: () => void;
 }) {
   const t = pairCopy[language];
+  const latinNames = usePlayerNames();
+  const nameError = (value: string) => latinNames && !latinName(value) ? playerNameCopy[language] : '';
   const [snapshot, setSnapshot] = useState<PairSnapshot | null>(null);
   const [receipt, setReceipt] = useState<PairReceipt | null>(null);
   const [error, setError] = useState<AuthError | null>(null);
+  const serverNameError = (field: string) => error instanceof PlayerRequestError ? error.fieldErrors.find(value => value.field === field)?.message : '';
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true);
   const [accepted, setAccepted] = useState(false); const [uncertain, setUncertain] = useState(false);
   const [uncertainChecked, setUncertainChecked] = useState(false);
@@ -130,7 +135,7 @@ export default function PairBookingScreen({ tournamentId, booking, language, pro
   async function external(url: string) { try { await Linking.openURL(url); } catch { setError(new AuthError('UNAVAILABLE')); } }
   function partnerPayload(): PartnerPayload | null {
     if (selected) return { isExistingUser: true, existingUserId: selected.id, nombre: selected.nombre, apellido: selected.apellido };
-    if (partnerTab === 'new' && firstName.trim() && lastName.trim() && whatsapp.trim()) return { isExistingUser: false, nombre: firstName.trim(), apellido: lastName.trim(), telefono: whatsapp.trim(), ...(newTelegram.trim() ? { telegramUsername: newTelegram.trim() } : {}) };
+    if (!nameError(firstName) && !nameError(lastName) && partnerTab === 'new' && firstName.trim() && lastName.trim() && whatsapp.trim()) return { isExistingUser: false, nombre: firstName.trim(), apellido: lastName.trim(), telefono: whatsapp.trim(), ...(newTelegram.trim() ? { telegramUsername: newTelegram.trim() } : {}) };
     return null;
   }
   function submitPartner() {
@@ -191,8 +196,11 @@ export default function PairBookingScreen({ tournamentId, booking, language, pro
         </TouchableOpacity>)}
       </>}
       {partnerTab === 'new' && <>
-        <Text style={s.label}>{t.firstName}</Text><TextInput accessibilityLabel={t.firstName} value={firstName} onChangeText={value => { setSelected(null); setFirstName(value); searchNewPartnerField('firstName', value); }} editable={!busy} style={s.input} />
-        <Text style={s.label}>{t.lastName}</Text><TextInput accessibilityLabel={t.lastName} value={lastName} onChangeText={value => { setSelected(null); setLastName(value); searchNewPartnerField('lastName', value); }} editable={!busy} style={s.input} />
+        {latinNames && <Text style={s.body}>{playerNameCopy[language]}</Text>}
+        <Text style={s.label}>{t.firstName}</Text><TextInput autoCorrect={false} maxLength={100} accessibilityLabel={t.firstName} value={firstName} onChangeText={value => { setSelected(null); setFirstName(value); setError(null); searchNewPartnerField('firstName', value); }} editable={!busy} style={s.input} />
+        {!!(nameError(firstName) || serverNameError('nombre')) && <Text accessibilityRole="alert" style={s.error}>{nameError(firstName) || serverNameError('nombre')}</Text>}
+        <Text style={s.label}>{t.lastName}</Text><TextInput autoCorrect={false} maxLength={100} accessibilityLabel={t.lastName} value={lastName} onChangeText={value => { setSelected(null); setLastName(value); setError(null); searchNewPartnerField('lastName', value); }} editable={!busy} style={s.input} />
+        {!!(nameError(lastName) || serverNameError('apellido')) && <Text accessibilityRole="alert" style={s.error}>{nameError(lastName) || serverNameError('apellido')}</Text>}
         <Text style={s.label}>{t.whatsapp}</Text><TextInput accessibilityLabel={t.whatsapp} keyboardType="phone-pad" value={whatsapp} onChangeText={value => { setSelected(null); setWhatsapp(value); searchNewPartnerField('whatsapp', value); }} editable={!busy} style={s.input} placeholder="+54…" />
         <Text style={s.label}>{t.telegramOptional}</Text><TextInput accessibilityLabel={t.telegramOptional} autoCapitalize="none" autoCorrect={false} value={newTelegram} onChangeText={value => { setSelected(null); setNewTelegram(value); searchNewPartnerField('telegram', value); }} editable={!busy} style={s.input} placeholder="@username" />
         {newPartnerSearchError && <Text style={s.error}>{t.searchError}</Text>}
