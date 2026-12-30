@@ -219,6 +219,7 @@
             if (paymentForm) paymentForm.querySelectorAll('tr[data-registration-id]').forEach(row => {
                 row.classList.toggle('receipt-filtered-out', onlyPending && !waitingIds.has(row.dataset.registrationId));
             });
+            paymentForm?.dispatchEvent(new Event('payment-rows-filtered'));
             rowButtons.forEach(button => {
                 const own = ownReceipts(button.dataset.receiptRegistration);
                 button.hidden = own.length === 0;
