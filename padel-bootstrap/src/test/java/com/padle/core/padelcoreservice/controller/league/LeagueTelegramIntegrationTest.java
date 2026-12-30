@@ -21,8 +21,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.MessageSource;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,9 @@ import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -46,6 +51,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -205,6 +211,57 @@ class LeagueTelegramIntegrationTest {
                 .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":1002}}", APPLICATION_JSON));
         privateAnnouncements.deliverNext();
         privateAnnouncements.deliverNext();
+        server.verify();
+        assertThat(jdbc.queryForObject("SELECT state FROM community_league_telegram", String.class)).isEqualTo("SENT");
+    }
+
+    @Test
+    void preservesOnePhotoNotificationWhenTheSamePublicationIsRetried() throws Exception {
+        var author = linkedAccount(10101);
+        jdbc.update("INSERT INTO community_league_snapshot VALUES (true, now() - interval '1 day', 'photo-fixture')");
+        jdbc.update("""
+                INSERT INTO community_league_player (ref, label, league, baseline, archived, account_id)
+                VALUES ('D1', 'A', 1, 500, false, ?), ('D2', 'B', 1, 500, false, null),
+                       ('D3', 'C', 1, 500, false, null), ('D4', 'D', 1, 500, false, null)
+                """, author.getId());
+        String token = session(10101);
+        var id = UUID.randomUUID();
+        var publication = new Publication(id, null, List.of(new Score(List.of("D1", "D2", "D3", "D4"), 6, 2)), 1);
+        var requestPart = new MockMultipartFile("publication", "", "application/json", json.writeValueAsBytes(publication));
+        var malformed = new MockMultipartFile("photo", "bad.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        var jpeg = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", jpeg);
+        var photo = new MockMultipartFile("photo", "match.jpg", "image/jpeg", jpeg.toByteArray());
+
+        mvc.perform(multipart("/api/league/telegram/days/photo").file(requestPart).file(malformed)
+                        .header(LeagueTelegramController.SESSION_HEADER, token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("photo"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_day", Integer.class)).isZero();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(multipart("/api/league/telegram/days/photo").file(requestPart).file(photo)
+                            .file(new MockMultipartFile("caption", "", "text/plain", "После игры".getBytes(StandardCharsets.UTF_8)))
+                            .header(LeagueTelegramController.SESSION_HEADER, token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].score.a").value(6));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_game", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM community_league_telegram", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT photo_caption FROM community_league_telegram", String.class))
+                .isEqualTo("После игры");
+        assertThat(jdbc.queryForObject("SELECT octet_length(photo_jpeg) FROM community_league_telegram", Integer.class))
+                .isPositive();
+
+        MockRestServiceServer server = MockRestServiceServer.bindTo(telegram).build();
+        server.expect(requestTo("https://api.telegram.org/botleague-test-fixture/sendRichMessage"))
+                .andExpect(request -> {
+                    assertThat(request.getHeaders().getContentType()).matches(MediaType.MULTIPART_FORM_DATA::isCompatibleWith);
+                    assertThat(((MockClientHttpRequest) request).getBodyAsString())
+                            .contains("name=\"match_photo\"","attach://match_photo",
+                                    "tg://photo?id=match-photo","<figcaption>После игры</figcaption>","<b>6:2</b>");
+                })
+                .andRespond(withSuccess("{\"ok\":true,\"result\":{\"message_id\":1003}}", APPLICATION_JSON));
+        announcements.deliverNext();
+        announcements.deliverNext();
         server.verify();
         assertThat(jdbc.queryForObject("SELECT state FROM community_league_telegram", String.class)).isEqualTo("SENT");
     }

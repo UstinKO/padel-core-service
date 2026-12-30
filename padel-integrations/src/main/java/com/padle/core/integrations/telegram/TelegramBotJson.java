@@ -59,7 +59,13 @@ final class TelegramBotJson {
                 @JsonProperty("message_thread_id") @JsonInclude(JsonInclude.Include.NON_NULL) Integer threadId, String text,
                 @JsonProperty("reply_markup") Keyboard keyboard,
                 @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PlayerTelegramApi.Entity> entities) {}
-    record RichMessage(String html) {}
+    record RichMessage(String html, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RichMessageMedia> media) {
+        RichMessage(String html) {
+            this(html, List.of());
+        }
+    }
+    record RichMessageMedia(String id, AttachedPhoto media) {}
+    record AttachedPhoto(String type, String media) {}
     record SendRich(@JsonProperty("chat_id") long chatId,
                     @JsonProperty("message_thread_id") @JsonInclude(JsonInclude.Include.NON_NULL) Integer threadId,
                     @JsonProperty("rich_message") RichMessage message, @JsonProperty("reply_markup") Keyboard keyboard) {}
