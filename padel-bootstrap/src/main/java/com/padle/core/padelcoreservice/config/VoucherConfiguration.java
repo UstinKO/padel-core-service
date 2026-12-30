@@ -62,7 +62,7 @@ public class VoucherConfiguration {
                             doc.line().winner().name(), doc.line().amount().toPlainString(),
                             doc.snapshot().expires().toString(), doc.code().toString()
                     }, locale);
-                    return text + "\n" + doc.terms();
+                    return text + "\n\n" + doc.orderingText();
                 });
     }
 

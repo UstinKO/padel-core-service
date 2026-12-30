@@ -21,6 +21,7 @@ public interface VoucherStore {
     }
     interface Renderer {
         String terms(String language);
+        String instructions(String language, boolean threeMonths);
         byte[] render(Document document);
     }
 

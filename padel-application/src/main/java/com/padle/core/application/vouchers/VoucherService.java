@@ -27,7 +27,7 @@ import static com.padle.core.application.vouchers.VoucherAwards.*;
 import static com.padle.core.application.vouchers.VoucherAwards.Failure.*;
 
 public class VoucherService {
-    private static final String TEMPLATE = "SIXTY-HWS-v1";
+    private static final String TEMPLATE = "SIXTY-HWS-v2";
     private final VoucherPodium results;
     private final VoucherStore store;
     private final Renderer renderer;
@@ -48,7 +48,7 @@ public class VoucherService {
     }
 
     public record Context(Podium podium, LocalDate today, LocalDate expires, boolean enabled) {}
-    public record Review(Preview preview, String version, List<byte[]> images) {}
+    public record Review(Preview preview, String version, List<byte[]> images, List<String> instructions) {}
     public record Register(List<Entry> entries, List<Audit> history) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -80,7 +80,12 @@ public class VoucherService {
     private Review render(Preview preview, UUID original) {
         var images = preview.lines().stream().map(line -> renderer.render(
                 new Document(null, null, preview, line, renderer.terms(line.language()), TEMPLATE))).toList();
-        return new Review(preview, version(preview, original), images);
+        return new Review(preview, version(preview, original), images, instructions(preview));
+    }
+
+    private List<String> instructions(Preview preview) {
+        boolean standard = preview.expires().equals(preview.issued().plusMonths(3));
+        return preview.lines().stream().map(line -> renderer.instructions(line.language(), standard)).toList();
     }
 
     private Preview prepare(long tournament, Draft draft) {
@@ -115,7 +120,7 @@ public class VoucherService {
         try {
             var hash = MessageDigest.getInstance("SHA-256");
             var rules = preview.lines().stream().map(line -> renderer.terms(line.language())).toList();
-            return HexFormat.of().formatHex(hash.digest((TEMPLATE + preview + rules + (original == null ? "" : original)).getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(hash.digest((TEMPLATE + preview + rules + instructions(preview) + (original == null ? "" : original)).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException missing) {
             throw new IllegalStateException(missing);
         }
@@ -152,9 +157,11 @@ public class VoucherService {
         else for (var prior : previous) require(!preview.expires().isBefore(prior.document().snapshot().expires()), INVALID);
         require(!preview.lines().isEmpty(), INVALID);
         require(version(preview, original).equals(confirmation.version()), STALE);
-        for (var line : preview.lines()) {
+        var instructions = instructions(preview);
+        for (int index = 0; index < preview.lines().size(); index++) {
+            var line = preview.lines().get(index);
             var doc = new Document(UUID.randomUUID(), confirmation.request(), preview, line,
-                    renderer.terms(line.language()), TEMPLATE, original);
+                    renderer.terms(line.language()), TEMPLATE, original, instructions.get(index));
             store.insert(doc, renderer.render(doc), reminder(preview.issued(), preview.expires()));
             store.record(doc.code(), actor, new Change(Action.ISSUE, 0, preview.issued(), ""));
         }

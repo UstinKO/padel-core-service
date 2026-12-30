@@ -34,9 +34,13 @@ public final class VoucherAwards {
     public record Preview(Podium podium, Draft prizes, LocalDate issued, LocalDate expires, List<Line> lines, BigDecimal total) {}
     public record Confirmation(Draft draft, String version, UUID request, boolean replace) {}
     public record Document(UUID code, UUID request, Preview snapshot, Line line, String terms, String template,
-                           UUID replaces) {
+                           UUID replaces, String instructions) {
         public Document(UUID code, UUID request, Preview snapshot, Line line, String terms, String template) {
-            this(code, request, snapshot, line, terms, template, null);
+            this(code, request, snapshot, line, terms, template, null, null);
+        }
+
+        public String orderingText() {
+            return instructions == null || instructions.isBlank() ? terms : instructions;
         }
     }
     public record Entry(Document document, boolean revoked, boolean used, int revision) {}

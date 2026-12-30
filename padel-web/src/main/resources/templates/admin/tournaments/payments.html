@@ -27,7 +27,7 @@
 <header th:replace="~{fragments/admin-header :: header(#{admin.payments.title})}"></header>
 
 <main class="admin-main">
-    <div class="container">
+    <div class="container payments-container">
         <div class="payment-management">
 
             <div class="page-header">
@@ -327,9 +327,10 @@
                         <tr>
                             <th>#</th>
                             <th th:text="#{admin.payments.col.contact}">Jugador / Contacto</th>
-                            <th th:title="#{admin.payments.col.confirmed_title}"><i class="fas fa-phone-alt"></i></th>
-                            <th>
-                                <span th:text="#{admin.payments.attended.label}">Presencia del equipo</span>
+                            <th class="cell-center" th:title="#{admin.payments.col.confirmed_title}"
+                                th:text="#{admin.payments.col.confirmed_short}">Conf.</th>
+                            <th class="cell-center" th:title="#{admin.payments.attended.label}">
+                                <span th:text="#{admin.payments.col.attended_short}">Asist.</span>
                                 <th:block th:if="${pairedHelp}"><button th:replace="~{fragments/action-help :: help('attendance')}"></button></th:block><th:block th:if="${individualHelp}"><button th:replace="~{fragments/action-help :: help('individual-attendance')}"></button></th:block><th:block th:unless="${pairedHelp or individualHelp}"><button type="button" class="info-tip" tabindex="0"
                                         th:aria-label="#{admin.payments.attended.tooltip}"
                                         th:title="#{admin.payments.attended.tooltip}"
@@ -341,8 +342,9 @@
                             <th th:text="#{admin.payments.col.currency}">Mon.</th>
                             <th th:text="#{admin.common.col.status}">Estado</th>
                             <th th:text="#{admin.payments.col.method}">Método</th>
-                            <th th:text="#{admin.payments.col.transaction}">Transacción</th>
-                            <th th:text="#{admin.payments.col.notes}">Notas</th>
+                            <th th:title="#{admin.payments.col.transaction}" th:aria-label="#{admin.payments.col.transaction}">ID</th>
+                            <th class="notes-column" th:text="#{admin.payments.col.notes}">Notas</th>
+                            <th scope="col" class="pair-roster-cell" hidden th:text="#{admin.common.col.actions}">Acciones</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -377,13 +379,13 @@
                                 <span class="position-badge" th:text="${player.position}">1</span>
                             </td>
 
-                            <!-- Jugador + contacto (однострочно) -->
+                            <!-- Jugador + contacto -->
                             <td>
                                 <div class="player-info-line">
                                     <i th:if="${player.partnerRow}"
                                        class="fas fa-user-friends pi-icon"
                                        title="Compañero no registrado"></i>
-                                    <span class="player-name" th:text="${player.playerName}">Juan Pérez</span>
+                                    <span class="player-name" th:text="${player.playerName}" th:title="${player.playerName}">Juan Pérez</span>
                                     <button th:if="${!player.partnerRow}" type="button" hidden
                                             class="receipt-row-link" th:data-receipt-registration="${player.registrationId}"
                                             aria-haspopup="dialog" aria-controls="receipt-review-dialog"></button>
@@ -513,7 +515,9 @@
                                 <input type="text"
                                        th:name="'payments[' + ${iterStat.index} + '].transactionId'"
                                        th:value="${player.transactionId}"
-                                       class="form-control-sm"
+                                       class="form-control-sm transaction-input"
+                                       th:aria-label="#{admin.payments.col.transaction}"
+                                       th:title="#{admin.payments.col.transaction}"
                                        placeholder="ID" />
                             </td>
 
@@ -522,8 +526,9 @@
                                 <input type="text"
                                        th:name="'payments[' + ${iterStat.index} + '].notes'"
                                        th:value="${player.notes}"
-                                       class="form-control-sm"
-                                       placeholder="Notas..." />
+                                       class="form-control-sm notes-input"
+                                       th:aria-label="#{admin.payments.col.notes}"
+                                       th:placeholder="#{admin.payments.col.notes}" />
                             </td>
                         </tr>
 

@@ -16,6 +16,12 @@ const fixed = byId('fixed');
 const fixedPair = byId('fixed-pair');
 const add = byId('add');
 const publicationLeague = byId('publication-league');
+const photoInput = byId('league-photo-file');
+const photoPreview = byId('league-photo-preview');
+const photoPick = byId('league-photo-pick');
+const photoRemove = byId('league-photo-remove');
+const photoCaption = byId('league-photo-caption');
+const photoStatus = byId('league-photo-status');
 const language = document.documentElement.lang;
 const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
 const combinations = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
@@ -31,6 +37,8 @@ let rotatingDraft = [];
 let fixedDraft = [];
 let lastPairing = 0;
 let submission;
+let publicationPhoto;
+let photoSelection = 0;
 let moderationAction;
 let rosterEdit;
 let rosterDelegate;
@@ -67,12 +75,16 @@ async function request(path = '', body) {
     }
     if (body) {
         options.method = 'POST';
-        options.headers['Content-Type'] = 'application/json';
         if (!telegramMode) {
             options.headers[document.querySelector('meta[name="_csrf_header"]').content] =
                 document.querySelector('meta[name="_csrf"]').content;
         }
-        options.body = JSON.stringify(body);
+        if (body instanceof FormData) {
+            options.body = body;
+        } else {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
     }
     const response = await fetch(apiPath + path, options);
     if (!response.ok) {
@@ -208,6 +220,7 @@ function togglePlayer(ref) {
     fixed.checked = false;
     fixedPair.replaceChildren(...pairingOptions());
     publicationLeague.replaceChildren();
+    resetPhoto();
     byId('entry-error').textContent = '';
     renderScores();
     entry.showModal();
@@ -384,10 +397,88 @@ async function saving(event, errorId, save) {
     }
 }
 
+function setPhoto(photo) {
+    publicationPhoto = photo?.jpeg;
+    if (photo) photoPreview.src = photo.preview;
+    else photoPreview.removeAttribute('src');
+    photoPreview.hidden = !photo;
+    photoRemove.hidden = !photo;
+    byId('league-photo-caption-label').hidden = !photo;
+    photoPick.textContent = photo ? words.photoReplace : words.photoAdd;
+}
+
+function resetPhoto() {
+    photoSelection++;
+    photoInput.value = '';
+    photoCaption.value = '';
+    photoStatus.textContent = '';
+    photoPick.disabled = false;
+    setPhoto(undefined);
+}
+
+function photoDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+    });
+}
+
+async function preparePhoto(file) {
+    const image = new Image();
+    image.src = await photoDataUrl(file);
+    await image.decode();
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d', {alpha:false});
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .83));
+    if (!jpeg || jpeg.type !== 'image/jpeg' || jpeg.size > 2 * 1024 * 1024) throw Error(words.photo);
+    return {jpeg, preview:await photoDataUrl(jpeg)};
+}
+
+photoPick.addEventListener('click', () => photoInput.click());
+photoRemove.addEventListener('click', () => { resetPhoto(); photoPick.focus(); });
+photoInput.addEventListener('change', async () => {
+    const file = photoInput.files[0];
+    if (!file) return;
+    photoInput.value = '';
+    const choice = ++photoSelection;
+    photoPick.disabled = true;
+    photoStatus.textContent = words.photoPreparing;
+    try {
+        const photo = await preparePhoto(file);
+        if (choice !== photoSelection) return;
+        setPhoto(photo);
+        photoStatus.textContent = '';
+    } catch {
+        if (choice === photoSelection) photoStatus.textContent = words.photo;
+    } finally {
+        if (choice === photoSelection) photoPick.disabled = false;
+    }
+});
+
 byId('confirmation-form').addEventListener('submit', event => saving(event, 'confirmation-error', async () => {
+    if (photoPick.disabled) return;
     const playedLocalAt = byId('league-played-at').value || null;
-    const games = await request('/days', { ...submission, league: Number(publicationLeague.value), playedLocalAt });
+    const publication = { ...submission, league: Number(publicationLeague.value), playedLocalAt };
+    let games;
+    if (publicationPhoto) {
+        const body = new FormData();
+        body.append('publication', new Blob([JSON.stringify(publication)], {type:'application/json'}));
+        body.append('photo', publicationPhoto, 'match.jpg');
+        body.append('caption', photoCaption.value);
+        games = await request('/days/photo', body);
+    } else {
+        games = await request('/days', publication);
+    }
     confirmation.close();
+    resetPhoto();
     submission = undefined;
     selected.clear();
     renderRanking();

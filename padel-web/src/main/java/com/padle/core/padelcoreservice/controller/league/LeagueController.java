@@ -17,9 +17,12 @@ import com.padle.core.padelcoreservice.model.Owner;
 import com.padle.core.padelcoreservice.security.PlayerPrincipal;
 import com.padle.core.padelcoreservice.util.SecurityUtils;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -50,6 +53,16 @@ public class LeagueController {
     @PostMapping("/api/league/days")
     public ResponseEntity<List<HistoryGame>> publish(Authentication user, @RequestBody Publication publication) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(league.publish(actor(user), publication));
+    }
+
+    @PostMapping(path = "/api/league/days/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<List<HistoryGame>> publishWithPhoto(Authentication user,
+            @RequestPart Publication publication, @RequestPart MultipartFile photo,
+            @RequestPart(required = false) String caption) {
+        var author = actor(user);
+        if (author.id() == null && !author.admin()) throw new Rejected("forbidden");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(league.publish(author, publication, LeaguePublicationPhoto.read(photo, caption)));
     }
 
     @PostMapping("/api/league/games/{id}/review")
