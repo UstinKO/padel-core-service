@@ -379,3 +379,6 @@ databaseChangeLog:
   - include:
       file: versions/community-league-operations.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/community-league-telegram-photo.yaml
+      relativeToChangelogFile: true

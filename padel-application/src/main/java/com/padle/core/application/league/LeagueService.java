@@ -1,5 +1,6 @@
 package com.padle.core.application.league;
 
+import com.padle.core.application.league.LeagueAnnouncements.Photo;
 import com.padle.core.application.identity.PlayerDirectory;
 import com.padle.core.application.identity.PlayerProfiles;
 import com.padle.core.application.identity.PlayerProfiles.Profile;
@@ -89,6 +90,11 @@ public class LeagueService {
 
     @Transactional
     public List<HistoryGame> publish(Actor actor, Publication request) {
+        return publish(actor, request, null);
+    }
+
+    @Transactional
+    public List<HistoryGame> publish(Actor actor, Publication request, Photo photo) {
         require(allowsScoreEntry(actor) && (actor.id() != null || actor.admin()), "forbidden");
         Instant cutoff = lock();
         String publisherKey = actor.id() == null ? "admin:" + actor.name() : "player:" + actor.id();
@@ -136,7 +142,7 @@ public class LeagueService {
         replay(players);
         var published = receipt(store.liveGames().stream().filter(game -> request.id().equals(game.dayId())).toList(),
                 players, actor);
-        announcements.enqueue(request.id(), publicationLeague, published, players);
+        announcements.enqueue(request.id(), publicationLeague, published, players, photo);
         return published;
     }
 

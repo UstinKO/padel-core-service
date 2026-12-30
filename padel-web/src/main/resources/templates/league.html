@@ -24,6 +24,8 @@
     <nav class="league-tabs league-sections" th:aria-label="#{league.title}">
         <button type="button" data-panel="ranking" aria-pressed="true" th:text="#{league.rating}">Ranking</button>
         <button type="button" data-panel="history" aria-pressed="false" th:text="#{league.history}">Partidos</button>
+        <button type="button" data-panel="about" aria-pressed="false" aria-controls="about"
+                th:text="#{league.about}">Sobre la liga</button>
         <button type="button" data-panel="roster" aria-pressed="false" hidden
                 th:text="#{league.roster.title}">Jugadores</button>
         <button type="button" th:if="${leagueOperations == true}" data-panel="operations" aria-pressed="false" hidden
@@ -83,6 +85,44 @@
         <div id="receipt" hidden></div>
         <div id="games"></div>
         <button type="button" id="more" hidden th:text="#{league.more}">Ver más</button>
+    </section>
+    <section id="about" class="league-about" th:aria-label="#{league.about}" hidden>
+        <article class="league-about-card">
+            <h2 th:text="#{league.about.matchFormat}">Cómo se juegan los partidos</h2>
+            <p th:text="#{league.about.matchTime}"></p>
+            <p th:text="#{league.about.matchRotation}"></p>
+            <p th:text="#{league.about.matchFixedPairs}"></p>
+            <h3 th:text="#{league.about.games}">Cómo se arman los partidos</h3>
+            <dl class="league-about-games">
+                <dt th:text="#{league.about.booking}"></dt>
+                <dd th:text="#{league.about.bookingText}"></dd>
+                <dt th:text="#{league.about.ownGame}"></dt>
+                <dd th:text="#{league.about.ownGameText}"></dd>
+            </dl>
+        </article>
+        <article class="league-about-card">
+            <h2 th:text="#{league.about.rating}">Cómo se calculan los puntos</h2>
+            <p th:text="#{league.about.ratingIntro}"></p>
+            <p class="league-about-example" th:text="#{league.about.ratingExample}"></p>
+            <h3 th:text="#{league.about.unfinished}">Sets incompletos</h3>
+            <p th:text="#{league.about.unfinishedIntro}"></p>
+            <ul class="league-about-list">
+                <li th:text="#{league.about.unfinishedWin}"></li>
+                <li th:text="#{league.about.unfinishedLow}"></li>
+                <li th:text="#{league.about.unfinishedDraw}"></li>
+            </ul>
+        </article>
+        <article class="league-about-card">
+            <h2 th:text="#{league.about.qualifying}">Clasificación mensual</h2>
+            <dl class="league-about-games">
+                <dt th:text="#{league.about.qualifyingEligibility}"></dt>
+                <dd th:text="#{league.about.qualifyingEligibilityText}"></dd>
+                <dt th:text="#{league.about.qualifyingPlayers}"></dt>
+                <dd th:text="#{league.about.qualifyingPlayersText}"></dd>
+                <dt th:text="#{league.about.qualifyingResult}"></dt>
+                <dd th:text="#{league.about.qualifyingResultText}"></dd>
+            </dl>
+        </article>
     </section>
     <section id="roster" hidden aria-labelledby="roster-title">
         <div class="roster-heading">
@@ -264,6 +304,19 @@
     <dialog id="confirmation">
         <form id="confirmation-form">
             <h2 tabindex="-1" th:text="#{league.review}">Revisar</h2>
+            <div class="league-photo">
+                <img id="league-photo-preview" th:alt="#{league.photoPreview}" hidden>
+                <div class="league-controls">
+                    <button type="button" id="league-photo-pick" th:text="#{league.photoAdd}">Agregar foto</button>
+                    <button type="button" id="league-photo-remove" th:text="#{league.photoRemove}" hidden>Quitar foto</button>
+                </div>
+                <input type="file" id="league-photo-file" accept="image/*" th:aria-label="#{league.photoAdd}" hidden>
+                <label id="league-photo-caption-label" hidden>
+                    <span th:text="#{league.photoCaption}">Texto de la foto (opcional)</span>
+                    <input id="league-photo-caption" type="text" maxlength="160">
+                </label>
+                <p id="league-photo-status" role="status"></p>
+            </div>
             <div id="preview"></div>
             <label id="publication-league-label" hidden>
                 <span th:text="#{league.publicationLeague}">Liga de publicación</span>
@@ -345,6 +398,8 @@
          th:attr="data-select=#{league.select},data-read-only=#{league.readOnly},data-empty=#{league.empty},data-title=#{league.title},
          data-no-history=#{league.noHistory},data-own-match=#{league.ownMatch},
          data-membership-pending=#{league.membershipPending},data-membership-reopen=#{league.membershipReopen},
+         data-photo-add=#{league.photoAdd},data-photo-replace=#{league.photoReplace},
+         data-photo-preparing=#{league.photoPreparing},data-photo=#{league.error.photo},
          data-telegram-session=#{league.telegramSession},data-load=#{league.load},data-score=#{league.error.score},data-players=#{league.error.players},
          data-account=#{league.error.account},data-date=#{league.error.date},data-forbidden=#{league.error.forbidden},
          data-publication-league=#{league.error.publicationLeague},
