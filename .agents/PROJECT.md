@@ -901,3 +901,9 @@ JdbcPlayerNameInventory — persistence/identity, PlayerNameInventoryController 
 GET /api/admin/players/name-inventory доступен только SUPER_ADMIN, читает два источника
 в read-only REPEATABLE_READ. Никакого применения партии или production-переименования.
 Контракт: docs/endpoints/player-name-inventory.md; источники: docs/player-name-projections.md.
+
+## Персональные призы
+
+PrizeVoucherController в web проверяет AdminTournamentAccess. VoucherPodium в application использует ResultExportSource, Rankings и ConductVersions. Выдача в VoucherService использует блокировку ConductSnapshots, JdbcVoucherStore и VoucherPng. Миграция v1.115 в persistence. [Закрытые маршруты](../docs/endpoints/prize-vouchers.md).
+
+VoucherDispatch в application использует VoucherChannels, общий лимит PlayerTelegramDelivery и EmailDelivery. В persistence JdbcVoucherLog и v1.116 сохраняют попытки и разрешения. VoucherReminderJobs создаётся только при отдельном включении. [Замена и доставка](../docs/endpoints/prize-vouchers.md#замена-и-доставка).

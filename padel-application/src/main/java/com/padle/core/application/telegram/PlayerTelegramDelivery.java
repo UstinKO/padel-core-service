@@ -11,6 +11,9 @@ public interface PlayerTelegramDelivery {
     void sendOnce(String key, Long tournamentId, Long registrationId, long chatId, String text,
                   List<List<PlayerTelegramApi.Button>> buttons, List<PlayerTelegramApi.Entity> entities);
 
+    /** Для сценариев со своим журналом попыток. Использует общий лимит бота. */
+    PlayerTelegramApi.Result sendPersonal(long tournament, long player, long chat, String text, byte[] attachment);
+
     interface Access {
         boolean pilot();
         boolean allowsPlayer(Long playerId);
