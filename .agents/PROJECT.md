@@ -907,3 +907,5 @@ GET /api/admin/players/name-inventory доступен только SUPER_ADMIN,
 PrizeVoucherController в web проверяет AdminTournamentAccess. VoucherPodium в application использует ResultExportSource, Rankings и ConductVersions. Выдача в VoucherService использует блокировку ConductSnapshots, JdbcVoucherStore и VoucherPng. Миграция v1.115 в persistence. [Закрытые маршруты](../docs/endpoints/prize-vouchers.md).
 
 VoucherDispatch в application использует VoucherChannels, общий лимит PlayerTelegramDelivery и EmailDelivery. В persistence JdbcVoucherLog и v1.116 сохраняют попытки и разрешения. VoucherReminderJobs создаётся только при отдельном включении. [Замена и доставка](../docs/endpoints/prize-vouchers.md#замена-и-доставка).
+
+Интерфейс выдачи в admin/tournaments/details.html подключает fragments/prize-vouchers, static/js/prize-vouchers.js и static/css/prize-vouchers.css только для завершённых поддерживаемых турниров. Переводы prize.ui в messages_es, messages_ru и messages_en. Проверки PrizeVoucherTemplateTest и frontend/src/test/prize-vouchers.test.ts.
