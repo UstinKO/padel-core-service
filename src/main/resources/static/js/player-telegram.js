@@ -148,7 +148,7 @@
             catch { /* Ограничение хранилища не блокирует управление оплатами. */ }
         });
         const base = '/api/admin/tournaments/' + encodeURIComponent(admin.dataset.tournamentId) + '/telegram';
-        const declinesPanel = admin.querySelector('[data-tg-declines]');
+        const declinesPanel = document.querySelector('[data-tg-declines]');
         const renderDeclines = ({ declines = [], timeZone }) => {
             if (!declinesPanel) return;
             const formatter = new Intl.DateTimeFormat(document.documentElement.lang || 'es', {

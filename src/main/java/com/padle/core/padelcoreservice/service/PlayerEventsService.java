@@ -10,7 +10,6 @@ import com.padle.core.padelcoreservice.exception.AccountException;
 import com.padle.core.padelcoreservice.mapper.PlayerEventsMapper;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
-import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.application.registration.PlayerEventRegistrations;
 import com.padle.core.application.registration.PlayerEventRegistrations.ActivePayment;
 import com.padle.core.application.registration.PlayerEventRegistrations.Registration;
@@ -125,38 +124,32 @@ public class PlayerEventsService {
 
     @Transactional
     public void withdrawTelegram(long playerId, long registrationId, long version, long expectedStart) {
-        var row = lockOwned(playerId, registrationId);
-        if (mapper.startsAt(row.tournament()).toEpochSecond() != expectedStart) {
+        if (!declineOwnTelegram(playerId, registrationId, version, expectedStart)) {
             throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
         }
-        requireAction(row, version, Action.WITHDRAW);
-        if (Boolean.TRUE.equals(row.isDoubleRegistration())
-                && !registrations.hasActivePairPartner(row.tournament().id(), row.id())) {
-            throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
-        }
-        registrationService.cancelRegistration(row.tournament().id(), playerId, null, version);
     }
 
     @Transactional
-    public boolean declineClinicTelegram(long playerId, long registrationId, long version, long expectedStart) {
+    public boolean declineOwnTelegram(long playerId, long registrationId, long version, long expectedStart) {
         var row = lockOwned(playerId, registrationId);
         var event = row.tournament();
         var start = mapper.startsAt(event);
-        if (event.tipo() != TournamentType.PADEL_CLINIC || event.modalidad() != Modalidad.INDIVIDUAL
-                || row.status() != RegistrationStatus.CONFIRMED || !Objects.equals(row.cancellationVersion(), version)
-                || !upcoming(row, start) || start.toEpochSecond() != expectedStart) {
+        if (!Objects.equals(row.cancellationVersion(), version) || !upcoming(row, start)
+                || start.toEpochSecond() != expectedStart) {
             throw notFound();
         }
-        var request = requests.findCurrent(registrationId)
-                .filter(value -> value.trigger() == ParticipationRequestStore.Trigger.ORGANIZER
-                        && value.registrationVersion() == version
-                        && (value.status() == ParticipationStatus.PENDING || value.status() == ParticipationStatus.CONFIRMED))
-                .orElseThrow(PlayerEventsService::notFound);
+        if (Boolean.TRUE.equals(row.isDoubleRegistration())
+                && !registrations.hasActivePairPartner(event.id(), registrationId)) {
+            throw new AccountException(HttpStatus.CONFLICT, "PLAYER_EVENT_ACTION_UNAVAILABLE");
+        }
         if (!availableActions(row).contains(Action.WITHDRAW)) {
             return false;
         }
+        var request = requests.findCurrent(registrationId).filter(value ->
+                value.status() == ParticipationStatus.PENDING || value.status() == ParticipationStatus.CONFIRMED);
         registrationService.cancelRegistration(event.id(), playerId, null, version);
-        requests.respond(request.id(), ParticipationStatus.DECLINED, playerId, OffsetDateTime.now());
+        cancellationHistory.recordTelegramWithdrawal(registrationId, version + 1, playerId);
+        request.ifPresent(value -> requests.respond(value.id(), ParticipationStatus.DECLINED, playerId, OffsetDateTime.now()));
         return true;
     }
 

@@ -23,8 +23,8 @@ page.on('pageerror', error => errors.push(String(error)));
 page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
 page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
 const panel = page.locator('[data-tg-admin]');
-const disclosure = panel.locator('details');
-const heading = panel.locator('summary');
+const disclosure = panel.locator('[data-tg-disclosure]');
+const heading = disclosure.locator('summary');
 const isOpen = () => disclosure.evaluate(el => el.open);
 // Событие toggle сохраняет выбор отдельной задачей; перед навигацией дожидаемся записи.
 const stored = async () => {
@@ -77,7 +77,7 @@ try {
             assert.equal(await panel.locator('[data-tg-total]').textContent(), '20');
             assert.equal(await panel.locator('[data-tg-participants]').isVisible(), false);
             assert.equal(await panel.locator('[data-tg-request]').isVisible(), true);
-            assert.equal(await panel.locator('.telegram-disclosure-expand').innerText(), labels[language][0]);
+            assert.equal(await disclosure.locator('.telegram-disclosure-expand').innerText(), labels[language][0]);
             for (const width of [1440, 390, 320]) {
                 await fits(width);
                 assert.ok((await panel.boundingBox()).height < 560, 'Panel too tall: ' + width + 'px, ' + (await panel.boundingBox()).height + 'px');
@@ -96,7 +96,7 @@ try {
             const writeCount = writes.length;
             await heading.click(); await stored();
             assert.equal(await isOpen(), true);
-            assert.equal(await panel.locator('.telegram-disclosure-collapse').innerText(), labels[language][1]);
+            assert.equal(await disclosure.locator('.telegram-disclosure-collapse').innerText(), labels[language][1]);
             assert.equal(await panel.locator('[data-tg-summary]').isVisible(), account.role === 'SUPER_ADMIN');
             for (const width of [1440, 390, 320]) {
                 await fits(width);
@@ -191,11 +191,14 @@ try {
             assert.equal(await isOpen(), true);
             await visit(secondId, language);
             assert.equal(await isOpen(), false);
-            const declines = panel.locator('[data-tg-declines]');
+            const declines = page.locator('[data-tg-declines]');
             assert.equal(await declines.isVisible(), true);
             assert.match(await declines.locator('h3').innerText(), new RegExp(declineHeadings[language]));
             const expectedDeclines = account.role === 'SUPER_ADMIN' ? 1 : 0;
             assert.equal(Number(await declines.locator('[data-tg-declines-count]').innerText()), expectedDeclines);
+            assert.equal(await declines.evaluate(el => el.open), false);
+            await declines.locator('summary').click();
+            assert.equal(await declines.evaluate(el => el.open), true);
             assert.equal(await declines.locator('[data-tg-declines-empty]').isVisible(), expectedDeclines === 0);
             if (expectedDeclines) {
                 const reply = declines.locator('[data-tg-declines-list] li');
@@ -204,8 +207,22 @@ try {
                 assert.ok(!(await panel.locator('[data-tg-participants]').textContent()).includes('Telegram declined'));
             }
             await fits(320);
+            assert.ok(await declines.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+                'Список отказов выходит за мобильную панель');
             await visit(eventId, language);
             assert.equal(await isOpen(), true);
+            assert.equal(await declines.isVisible(), true);
+            assert.equal(Number(await declines.locator('[data-tg-declines-count]').innerText()), expectedDeclines);
+            assert.equal(await declines.evaluate(el => el.open), false);
+            await declines.locator('summary').click();
+            assert.equal(await declines.evaluate(el => el.open), true);
+            assert.equal(await declines.locator('[data-tg-declines-empty]').isVisible(), expectedDeclines === 0);
+            if (expectedDeclines) {
+                const reply = declines.locator('[data-tg-declines-list] li');
+                assert.equal(await reply.locator('strong').innerText(), 'Telegram withdrawal');
+                assert.ok(Number.isFinite(Date.parse(await reply.locator('time').getAttribute('datetime'))));
+                assert.ok(!(await panel.locator('[data-tg-participants]').textContent()).includes('Telegram withdrawal'));
+            }
             await heading.click(); await stored();
             record(`${account.role} / ${language}: сводка, клавиатура, 320/390/1440, черновик, запросы и сохранение состояния`);
         }

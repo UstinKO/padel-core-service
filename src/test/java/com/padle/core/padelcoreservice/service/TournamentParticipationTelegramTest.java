@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.PlayerEventRegistrations;
 import com.padle.core.application.registration.PlayerEventRegistrations.Event;
 import com.padle.core.application.registration.PlayerEventRegistrations.ReviewRegistration;
@@ -40,7 +41,7 @@ class TournamentParticipationTelegramTest {
     private final TournamentParticipationService service = new TournamentParticipationService(requests, tournaments,
             registrations, mock(TournamentService.class), terms,
             mock(TournamentAccessService.class), mock(ParticipationRequests.class),
-            new PlayerParticipationReviews(requests, eventRegistrations));
+            new PlayerParticipationReviews(requests, eventRegistrations), mock(RegistrationCancellationHistory.class));
     private final PlayerPadel player = PlayerPadel.builder().id(42L).email("fixture@gmail.com").build();
     private Tournament tournament;
     private TournamentRegistration registration;
