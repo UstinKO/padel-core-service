@@ -15,6 +15,8 @@ import com.padle.core.persistence.clubs.Club;
 import com.padle.core.padelcoreservice.config.PlayerTelegramProperties;
 import org.junit.jupiter.api.BeforeEach;
 import com.padle.core.padelcoreservice.model.enums.*;
+import com.padle.core.application.registration.CancellationHistory;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationStatus;
@@ -40,6 +42,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -74,6 +77,7 @@ class PlayerTelegramBrowserTest {
     @Autowired TournamentRepository tournaments;
     @Autowired TournamentRegistrationRepository registrations;
     @Autowired ParticipationRequestStore requests;
+    @Autowired RegistrationCancellationHistory cancellationHistory;
     @Autowired ClubRepository clubs;
     @Autowired PlayerTelegramAccess telegramAccess;
     @Autowired PlayerTelegramConnections store;
@@ -142,12 +146,27 @@ class PlayerTelegramBrowserTest {
                             if (role == OwnerRole.SUPER_ADMIN) {
                                 seedClinicDecline(tournament, player("declined", suffix, password, 550));
                             }
+                        } else if (role == OwnerRole.SUPER_ADMIN) {
+                            seedTelegramDecline(tournament, player("withdrawal", suffix, password, 551));
                         }
                         return tournament.getId();
                     }).toList();
                     return new DisclosureAccount(owner.getEmail(), role.name(), owner.getId(), eventIds);
                 }).toList();
         return new DisclosureFixture("http://127.0.0.1:" + port, password, accounts);
+    }
+
+    private void seedTelegramDecline(Tournament tournament, PlayerPadel player) {
+        var row = registrations.saveAndFlush(TournamentRegistration.builder().tournament(tournament).player(player)
+                .status(RegistrationStatus.CANCELLED).isActive(false).cancellationVersion(1L).build());
+        var eventId = UUID.randomUUID();
+        var now = LocalDateTime.now();
+        cancellationHistory.insert(new RegistrationCancellationHistory.Event(eventId, tournament.getId(), now,
+                CancellationHistory.ActorKind.PLAYER, player.getId(), CancellationHistory.Scope.PARTICIPANT,
+                CancellationHistory.Reason.PARTICIPANT_WITHDRAWAL, CancellationHistory.Channel.ACCOUNT, null));
+        cancellationHistory.member(eventId, new RegistrationCancellationHistory.Member(row.getId(), 1L,
+                player.getId(), RegistrationStatus.CONFIRMED, now.minusDays(1), null, null));
+        cancellationHistory.recordTelegramWithdrawal(row.getId(), 1L, player.getId());
     }
 
     private void seedClinicDecline(Tournament tournament, PlayerPadel player) {
