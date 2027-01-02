@@ -191,7 +191,7 @@ try {
             assert.equal(await isOpen(), true);
             await visit(secondId, language);
             assert.equal(await isOpen(), false);
-            const declines = panel.locator('[data-tg-declines]');
+            const declines = page.locator('[data-tg-declines]');
             assert.equal(await declines.isVisible(), true);
             assert.match(await declines.locator('h3').innerText(), new RegExp(declineHeadings[language]));
             const expectedDeclines = account.role === 'SUPER_ADMIN' ? 1 : 0;
@@ -207,6 +207,8 @@ try {
                 assert.ok(!(await panel.locator('[data-tg-participants]').textContent()).includes('Telegram declined'));
             }
             await fits(320);
+            assert.ok(await declines.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+                'Список отказов выходит за мобильную панель');
             await visit(eventId, language);
             assert.equal(await isOpen(), true);
             assert.equal(await declines.isVisible(), true);
