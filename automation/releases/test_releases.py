@@ -14,6 +14,10 @@ from transaction import Releases, RollbackFailure, atomic
 
 
 class ArtifactTest(unittest.TestCase):
+    def test_release_uses_the_committed_expo_site(self):
+        root = Path(__file__).resolve().parents[2]
+        self.assertTrue((root / artifact.EXPO_DIRECTORY / 'index.html').is_file())
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

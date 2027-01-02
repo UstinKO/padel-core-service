@@ -382,3 +382,9 @@ databaseChangeLog:
   - include:
       file: versions/community-league-telegram-photo.yaml
       relativeToChangelogFile: true
+  - include:
+      file: versions/v1.115-prize-vouchers.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: versions/v1.116-voucher-delivery.yaml
+      relativeToChangelogFile: true

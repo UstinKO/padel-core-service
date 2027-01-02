@@ -46,14 +46,15 @@ class CandidateLayoutTest(unittest.TestCase):
 
     def test_full_regime_for_each_historical_structure(self):
         self.assertEqual("legacy", self.select())
-        for value in ("split", "web", "current"):
+        for value in ("split", "web", "integrations", "current"):
             with self.subTest(value=value):
                 self.prepare(value)
                 self.assertEqual(value, self.select())
 
     def test_deleted_module_does_not_downgrade_regime(self):
         for value, marker in (("web", "padel-web/pom.xml"),
-                              ("current", "padel-integrations/pom.xml")):
+                              ("integrations", "padel-integrations/pom.xml"),
+                              ("current", candidate.MAIN_CLASS)):
             with self.subTest(value=value):
                 self.prepare(value)
                 (self.source / marker).unlink()
@@ -62,7 +63,7 @@ class CandidateLayoutTest(unittest.TestCase):
                     self.select()
 
     def test_missing_checker_or_build_script_is_an_error(self):
-        for value in ("split", "web", "current"):
+        for value in ("split", "web", "integrations", "current"):
             for name in candidate.REQUIRED[value]:
                 if name.endswith("pom.xml"):
                     continue
@@ -88,8 +89,8 @@ class CandidateLayoutTest(unittest.TestCase):
     def test_aggregate_accepts_only_one_successful_full_regime(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/verify-candidate.yml").read_text()
         script = textwrap.dedent(workflow.rsplit("        run: |\n", 1)[1])
-        jobs = ("CURRENT", "WEB", "SPLIT", "PREVIOUS")
-        for value, chosen in zip(("current", "web", "split", "legacy"), jobs):
+        jobs = ("CURRENT", "INTEGRATIONS", "WEB", "SPLIT", "PREVIOUS")
+        for value, chosen in zip(("current", "integrations", "web", "split", "legacy"), jobs):
             state = {name: "success" if name == chosen else "skipped" for name in jobs}
             def result(changes):
                 return subprocess.run(["bash", "-c", script], capture_output=True,
@@ -108,16 +109,17 @@ class CandidateLayoutTest(unittest.TestCase):
         self.assertIn("ref: ${{ github.workflow_sha }}", workflow)
         self.assertIn("python3 ci-control/.github/bin/candidate_layout.py --source candidate", workflow)
         for field in ("package_id", "bundle_sha256", "runner_sha256"):
-            for job in ("current", "web", "split", "previous"):
+            for job in ("current", "integrations", "web", "split", "previous"):
                 self.assertIn(f"jobs.{job}.outputs.{field}", workflow)
-        for revision in ("2c8a50231e0b928e00cc9da41e6b407e3de9017e",
+        for revision in ("22ccdd78fc5aa48d7886220255243690f31fa584",
+                         "2c8a50231e0b928e00cc9da41e6b407e3de9017e",
                          "edfd44095400f801fb08b448aceb675fb0b434d3",
                          "19595037c82359cea0fc41999234736709c1293b"):
             self.assertIn("pr-check.yml@" + revision, workflow)
-        self.assertIn("current/success/skipped/skipped/skipped", workflow)
-        self.assertIn("web/skipped/success/skipped/skipped", workflow)
-        self.assertIn("split/skipped/skipped/success/skipped", workflow)
-        self.assertIn("legacy/skipped/skipped/skipped/success", workflow)
+        for layout, position in (("current", 0), ("integrations", 1), ("web", 2), ("split", 3), ("legacy", 4)):
+            statuses = ["skipped"] * 5
+            statuses[position] = "success"
+            self.assertIn("/".join([layout, *statuses]), workflow)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,8 @@ Maven устанавливает собственные Node/pnpm автомат
 ## Локальная разработка
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm dev
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend dev
 ```
 
 Vite проксирует `/api` на `http://127.0.0.1:8080`. Приложение использует `BrowserRouter`; в preview basename определяется как `/preview`.
@@ -21,9 +21,9 @@ Vite проксирует `/api` на `http://127.0.0.1:8080`. Приложен�
 ## Проверки
 
 ```bash
-pnpm check
-pnpm exec playwright install chromium
-pnpm test:e2e
+pnpm --dir frontend check
+pnpm --dir frontend exec playwright install chromium
+pnpm --dir frontend test:e2e
 ```
 
 `pnpm check` запускает Prettier, ESLint, typecheck, Vitest, production build и size-limit. Playwright проверяет shell в desktop и mobile viewport; API сессии в изолированном smoke-тесте перехватывается типизированным ответом. Backend routing/RBAC проверяются интеграционными тестами LFPT-0826.
@@ -39,7 +39,7 @@ pnpm test:e2e
 
 ## Maven
 
-Обычный `./mvnw package` собирает frontend и включает `static/web/**` в jar. Для локальной backend-итерации сборку можно пропустить:
+Из корня репозитория `./mvnw package` запускает Vite через `padel-bootstrap/pom.xml`. Vite пишет результат в `target/generated-resources/frontend/static/web/`. Bootstrap включает его в исполняемый JAR под `static/web/**`. При локальной работе только с Java доступна быстрая сборка.
 
 ```bash
 ./mvnw -Dskip.frontend=true package
@@ -47,7 +47,7 @@ pnpm test:e2e
 
 ## Главная и каталог
 
-Закрытые маршруты `/preview/` и `/preview/torneos` используют `/api/public/home`, `/api/public/catalog` и `/api/public/clubs` из #898. Фильтры и пагинация сохраняются в query URL, сортировка и вместимость поступают с сервера. Время отображается в зоне Буэнос-Айреса. Карточка ведёт на действующую `/torneo/{id}`. Служебный фундамент доступен на `/preview/foundation`, компоненты — `/preview/components`.
+Закрытые маршруты `/preview/` и `/preview/torneos` используют `/api/public/home`, `/api/public/catalog` и `/api/public/clubs` из #898. Фильтры и пагинация сохраняются в query URL, сортировка и вместимость поступают с сервера. Время отображается в зоне Буэнос-Айреса. В закрытом каталоге карточка открывает `/preview/torneo/{id}`. Служебный фундамент доступен на `/preview/foundation`, компоненты — `/preview/components`.
 
 `pnpm test:e2e` проверяет desktop/mobile, три языка, URL/reload/back, загрузку, ошибку, retry, пустой ответ и отсутствие overflow. Тестовые данные находятся только в e2e/unit-тестах; production-код не использует fixtures.
 

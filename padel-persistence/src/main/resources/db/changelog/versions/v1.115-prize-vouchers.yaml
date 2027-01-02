@@ -1,0 +1,36 @@
+databaseChangeLog:
+  - changeSet:
+      id: v1.115-prize-vouchers
+      author: codex
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE prize_vouchers (
+                code UUID PRIMARY KEY,
+                tournament_id BIGINT NOT NULL REFERENCES tournaments_db(id),
+                request_id UUID NOT NULL,
+                slot TEXT NOT NULL,
+                document JSONB NOT NULL,
+                png BYTEA NOT NULL,
+                reminder_on DATE,
+                revoked BOOLEAN NOT NULL DEFAULT FALSE,
+                used BOOLEAN NOT NULL DEFAULT FALSE,
+                revision INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(tournament_id, request_id, slot)
+              );
+              CREATE UNIQUE INDEX prize_vouchers_active ON prize_vouchers(tournament_id, slot) WHERE NOT revoked;
+              CREATE TABLE prize_voucher_history (
+                id BIGSERIAL PRIMARY KEY,
+                code UUID NOT NULL REFERENCES prize_vouchers(code),
+                actor_id BIGINT NOT NULL REFERENCES owners_db(id),
+                action TEXT NOT NULL CHECK (action IN ('ISSUE','VOID','USED','CORRECT')),
+                effective_on DATE NOT NULL,
+                reason TEXT NOT NULL,
+                recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+              );
+              CREATE INDEX prize_history_by_code ON prize_voucher_history(code, id);
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE prize_voucher_history;
+              DROP TABLE prize_vouchers;

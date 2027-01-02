@@ -240,6 +240,13 @@ async function publicLiveChange(admin, participant, scenario) {
     report.push({public:true,liveChange:true,totalUpdated:true,expandedPreserved:true,privateNoteAbsent:true});
 }
 try {
+    const openPage = await browser.newPage();
+    const response = await openPage.goto(new URL('/tournaments/americano/' + fixture.openAmericano, fixture.baseUrl).href);
+    assert.equal(response.status(), 200);
+    await openPage.locator('#public-americano-ranking').waitFor({state: 'attached'});
+    assert.equal(await openPage.locator('#public-americano-ranking [data-ranking-toggle]').count(), 0);
+    await openPage.locator('footer').waitFor({state: 'attached'});
+    await openPage.close();
     for(const language of ['ru','es','en']) {
         const {context,page,errors}=await login(fixture.accounts[0],language);
         for(const width of [320,390,768,1440,1920]) for(const king of [true,false]) await verify(page,fixture.clubEvents,king,language,width);

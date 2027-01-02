@@ -1,0 +1,56 @@
+package com.padle.core.web.rating;
+
+import com.padle.core.application.elo.EloPilotFeedback.Source;
+import com.padle.core.application.elo.EloPilotFeedback.Topic;
+import com.padle.core.application.elo.EloPilotFeedbackService;
+import com.padle.core.web.admin.RatingFeedbackHeaders;
+import com.padle.core.web.player.AuthenticatedPlayerIdentity;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+@Controller
+@ConditionalOnProperty(name = "app.rating.pilot.feedback-enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class EloPilotFeedbackController {
+    public record Submission(@NotNull UUID requestKey, @NotNull Source source, @NotNull Topic topic,
+                             @NotBlank @Size(max = 2000) String message) { }
+
+    private final ObjectProvider<EloPilotAudience> audience;
+    private final RatingFeedbackHeaders access;
+    private final AuthenticatedPlayerIdentity identity;
+    private final EloPilotFeedbackService feedback;
+
+    @PostMapping("/api/rating/feedback")
+    @ResponseBody
+    public ResponseEntity<Void> submit(@Valid @ModelAttribute Submission submission, BindingResult validation,
+                                       Authentication authentication, HttpServletResponse response) {
+        if (audience.stream().noneMatch(pilot -> pilot.allows(authentication))) {
+            throw new AccessDeniedException("Нет доступа к пилоту Elo");
+        }
+        access.protectResponse(response);
+        if (validation.hasErrors()) {
+            return ResponseEntity.badRequest().build();
+        }
+        var player = identity.find(authentication)
+                .orElseThrow(() -> new AccessDeniedException("Нет доступа к пилоту Elo"));
+        feedback.submit(player.id(), player.name().strip(), submission.requestKey(),
+                submission.source(), submission.topic(), submission.message().strip());
+        return ResponseEntity.noContent().build();
+    }
+
+}

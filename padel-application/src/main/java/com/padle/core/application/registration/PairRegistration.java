@@ -117,6 +117,18 @@ public class PairRegistration {
                 .map(second -> first.isAfter(second) ? first : second));
     }
 
+    public boolean isActivePartnerOf(PairRegistration registration) {
+        return !getId().equals(registration.getId())
+                && Boolean.TRUE.equals(getIsActive()) && Boolean.TRUE.equals(getIsDoubleRegistration())
+                && (registration.getPairBookingId() != null
+                        ? registration.getPairBookingId().equals(getPairBookingId())
+                        : (registration.getMainPlayerId() != null
+                            && Objects.equals(getMainPlayerId(), registration.getMainPlayerId()))
+                            || Optional.ofNullable(getPartner())
+                                    .map(partner -> partner.id().equals(registration.getPlayer().id()))
+                                    .orElse(false));
+    }
+
     public boolean hasAcceptedPairTerms() {
         return pairBookingId != null && pairBookedBy != null && terms != null && terms.acceptedAt() != null
                 && terms.version() != null && terms.version() > 0 && Objects.equals(pairBookedBy, terms.acceptedBy());

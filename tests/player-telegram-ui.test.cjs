@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const fragment = fs.readFileSync('src/main/resources/templates/fragments/player-telegram.html', 'utf8');
-const source = fs.readFileSync('src/main/resources/static/js/player-telegram.js', 'utf8');
-const csrf = fs.readFileSync('src/main/resources/static/js/csrf.js', 'utf8');
+const fragment = fs.readFileSync('padel-web/src/main/resources/templates/fragments/player-telegram.html', 'utf8');
+const source = fs.readFileSync('padel-web/src/main/resources/static/js/player-telegram.js', 'utf8');
+const csrf = fs.readFileSync('padel-web/src/main/resources/static/js/csrf.js', 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 async function fixture(kind, handler, options = {}) {
     const dom = new JSDOM(fragment, { url: 'https://onepadel.example.test/perfil', runScripts: 'outside-only' });
@@ -73,6 +73,7 @@ test('admin displays escaped names, missing connections and uncertain deliveries
         { name: 'Fixture Two', response: 'CONFIRMED', connected: true, delivery: 'SENT' }
     ] }));
     assert.equal(f.panel.querySelectorAll('img').length, 0);
+    assert.equal(f.panel.querySelector('[data-tg-total]').closest('details'), null);
     assert.equal(f.panel.querySelector('[data-tg-total]').textContent, '2');
     assert.equal(f.panel.querySelector('[data-tg-confirmed]').textContent, '1');
     assert.equal(f.panel.querySelector('[data-tg-missing]').textContent, '1');
@@ -84,7 +85,7 @@ test('an uncertain admin mutation is not retried automatically or by a double cl
         if (options.method === 'POST') throw new Error('fixture network interruption');
         return response({ participants: [] });
     });
-    const button = f.panel.querySelector('[data-tg-request]');
+    const button = f.panel.querySelector('[data-tg-summary]');
     button.click(); button.click();
     await settle(); await settle();
     assert.equal(f.calls.filter(c => c.options.method === 'POST').length, 1);
@@ -225,8 +226,10 @@ test('eligible profile is shown only after a successful eligibility read', async
 });
 
 async function toggleAdmin(f) {
-    f.panel.querySelector('summary').click();
-    await new Promise(resolve => f.dom.window.setTimeout(resolve, 0));
+    const disclosure = f.panel.querySelector('[data-tg-disclosure]');
+    const toggled = new Promise(resolve => disclosure.addEventListener('toggle', resolve, { once: true }));
+    disclosure.querySelector('summary').click();
+    await toggled;
 }
 
 test('admin disclosure starts closed, keeps counters and never submits or requests on toggle', async () => {
@@ -236,8 +239,8 @@ test('admin disclosure starts closed, keeps counters and never submits or reques
     ] }));
     const disclosure = f.panel.querySelector('details');
     assert.equal(disclosure.open, false);
-    assert.equal(f.panel.querySelector('summary [data-tg-total]').textContent, '2');
-    assert.equal(f.panel.querySelector('summary [data-tg-confirmed]').textContent, '1');
+    assert.equal(f.panel.querySelector('[data-tg-total]').textContent, '2');
+    assert.equal(f.panel.querySelector('[data-tg-confirmed]').textContent, '1');
     const form = f.dom.window.document.createElement('form');
     form.innerHTML = '<input name="amount" value="123.45"><input name="attended" type="checkbox" checked><textarea name="notes">Draft payment</textarea>';
     f.dom.window.document.body.append(form);
@@ -279,18 +282,19 @@ test('admin disclosure persists both states and isolates users and tournaments',
 test('admin can collapse during a request and see success without reopening', async () => {
     let finish;
     const f = await fixture('admin', async (url, options) => options.method === 'POST'
-        ? new Promise(resolve => { finish = resolve; }) : response({ participants: [] }));
+        ? new Promise(resolve => { finish = resolve; })
+        : response({ participants: [{ name: 'Fixture', response: 'CONFIRMED', connected: true }] }));
     await toggleAdmin(f);
-    const button = f.panel.querySelector('[data-tg-request]');
+    const button = f.panel.querySelector('[data-tg-summary]');
     button.click(); button.click();
     assert.equal(button.disabled, true);
     await toggleAdmin(f);
     assert.equal(f.panel.querySelector('details').open, false);
-    finish(response({ participants: [{ name: 'Updated', response: 'CONFIRMED', connected: true }] }));
+    finish(response({}));
     await settle(); await settle();
     assert.equal(f.panel.querySelector('details').open, false);
     assert.equal(f.panel.querySelector('[data-tg-status]').closest('details'), null);
-    assert.equal(f.panel.querySelector('[data-tg-status]').textContent, 'Processed');
+    assert.equal(f.panel.querySelector('[data-tg-status]').textContent, 'Summary requested');
     assert.equal(f.panel.querySelector('[data-tg-confirmed]').textContent, '1');
     assert.equal(f.calls.filter(call => call.options.method === 'POST').length, 1);
     f.dom.window.close();

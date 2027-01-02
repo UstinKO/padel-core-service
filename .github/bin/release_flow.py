@@ -58,13 +58,19 @@ def active_branch(today):
 
 
 def weekly_pair(today, source=None):
+    from release_calendar import HOLIDAY_RELEASE_DAY, HOLIDAY_SOURCE_DAY, holiday_schedule
+
     if source is None:
+        if holiday_schedule(today):
+            return branch(HOLIDAY_SOURCE_DAY), branch(HOLIDAY_RELEASE_DAY)
         friday = today - timedelta(days=(today.weekday() - 4) % 7)
         source_day = friday + timedelta(days=3)
     else:
         source_day, _ = source_version(source)
         if source != branch(source_day):
             raise ValueError("Укажите недельную релизную ветку в каноническом формате")
+    if source_day == HOLIDAY_SOURCE_DAY:
+        return branch(source_day), branch(HOLIDAY_RELEASE_DAY)
     return branch(source_day), branch(source_day + timedelta(days=7))
 
 

@@ -14,7 +14,7 @@ before(async () => {
         res.setHeader('Cache-Control', 'no-store');
         if (url.pathname === '/js/analytics-traffic.js') {
             res.setHeader('Content-Type', 'text/javascript');
-            res.end(await readFile(new URL('../src/main/resources/static/js/analytics-traffic.js', import.meta.url)));
+            res.end(await readFile(new URL('../padel-web/src/main/resources/static/js/analytics-traffic.js', import.meta.url)));
         } else {
             const name = url.pathname.slice(1) || 'visitor';
             if (!['visitor', 'internal', 'test', 'missing', 'disabled'].includes(name)) {

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const reportScript = await readFile(new URL('../src/main/resources/static/js/registration-sources.js', import.meta.url), 'utf8');
-const marketingScript = await readFile(new URL('../src/main/resources/static/js/meta-marketing.js', import.meta.url), 'utf8');
+const reportScript = await readFile(new URL('../padel-web/src/main/resources/static/js/registration-sources.js', import.meta.url), 'utf8');
+const marketingScript = await readFile(new URL('../padel-web/src/main/resources/static/js/meta-marketing.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 class Element {
     children = []; hidden = false; textContent = ''; dataset = {}; attributes = {}; handlers = {};

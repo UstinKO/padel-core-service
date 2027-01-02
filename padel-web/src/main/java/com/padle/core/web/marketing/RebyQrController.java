@@ -1,6 +1,13 @@
 package com.padle.core.web.marketing;
 
+import com.padle.core.application.marketing.QrStats;
+import com.padle.core.application.marketing.QrSummary;
+import com.padle.core.application.marketing.RebyQrActions;
+import com.padle.core.padelcoreservice.exception.InvalidQrPeriodException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.time.LocalDate;
+import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -9,10 +16,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.URI;
-import java.time.LocalDate;
-import java.util.Map;
 
 @RestController
 public class RebyQrController {
@@ -49,7 +52,11 @@ public class RebyQrController {
     public ResponseEntity<QrStats> report(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(stats.stats(from, to));
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(stats.stats(from, to));
+        } catch (RebyQrActions.InvalidPeriod failure) {
+            throw new InvalidQrPeriodException();
+        }
     }
     @GetMapping("/api/admin/marketing/qr-summary")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -57,6 +64,10 @@ public class RebyQrController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "all") String source) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(stats.summary(from, to, source));
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(stats.summary(from, to, source));
+        } catch (RebyQrActions.InvalidPeriod failure) {
+            throw new InvalidQrPeriodException();
+        }
     }
 }

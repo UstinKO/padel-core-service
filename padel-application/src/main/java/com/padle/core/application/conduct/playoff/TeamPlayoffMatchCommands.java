@@ -11,7 +11,7 @@ import com.padle.core.application.conduct.playoff.TeamPlayoffState.RoundDraft;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.RoundState;
 import com.padle.core.application.conduct.playoff.TeamPlayoffState.TeamState;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.padelcoreservice.service.americano.EarlyPlayoffSeeding;
+import com.padle.core.engines.playoff.EarlyPlayoffSeeding;
 
 import java.time.LocalDateTime;
 import java.util.List;

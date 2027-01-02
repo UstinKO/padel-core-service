@@ -1,4 +1,2 @@
-# Переходные зависимости из JAR fcefef37 после переноса JDBC-сессий.
-# Каждая строка задаёт класс bootstrap и точные допустимые цели.
-service/PlayerService com/padle/core/persistence/identity/PlayerPadel com/padle/core/persistence/identity/PlayerPadel$PlayerPadelBuilder com/padle/core/persistence/identity/PlayerRepository com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/Tournament com/padle/core/persistence/tournament/TournamentRegistration com/padle/core/persistence/tournament/TournamentRegistrationRepository com/padle/core/persistence/tournament/TournamentStorageMapper
-service/TournamentService com/padle/core/persistence/identity/PlayerPadel com/padle/core/persistence/tournament/RegistrationSnapshotMapper com/padle/core/persistence/tournament/Tournament com/padle/core/persistence/tournament/TournamentRegistration com/padle/core/persistence/tournament/TournamentRegistrationRepository com/padle/core/persistence/tournament/TournamentRepository org/springframework/data/jpa/repository/JpaRepository
+# Каждая запись задаёт класс bootstrap и точные допустимые цели хранения.
+# После LFPT-2118 переходные зависимости отсутствуют.

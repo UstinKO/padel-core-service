@@ -52,7 +52,10 @@ await writeFile(
   resolve(directory, 'television-tv.js'),
   '/*!\n' + licenses.join('\n') + '\n*/\n' + compiled.code + '\n',
 );
-const css = await readFile(resolve(root, 'src/main/resources/static/css/television.css'), 'utf8');
+const css = await readFile(
+  resolve(root, 'padel-web/src/main/resources/static/css/television.css'),
+  'utf8',
+);
 if (css.includes('var(--tv-')) {
   throw new Error('Оформление TV должно работать без CSS-переменных');
 }

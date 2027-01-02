@@ -40,9 +40,9 @@
 | `service.TournamentService` | `identity` → `PlayerPadel`. `tournament` → `RegistrationSnapshotMapper`, `Tournament`, `TournamentRegistration`, `TournamentRegistrationRepository`, `TournamentRepository`. `org.springframework.data.jpa.repository.JpaRepository` | 7 | Bootstrap, координатор совместимых операций отмены, перемещения состава и продвижения парного резерва. Сохраняет блокировку карточки турнира, чтение управляемых сущностей, запись порядка пары, создание снимка отмены и подготовку уведомления в действующих транзакциях. Прямая байткод-ссылка на `JpaRepository` возникает из `registrationRepository::getReferenceById` в `pairMembers`. | `RegistrationCancellationIntegrationTest`, `DoubleTournamentRegistrationReserveTest`, `TournamentServiceDoublesWaitlistPairTest` |
 | **Всего принято** | | **19** | | |
 
-Позднее [LFPT-2012](../../specs/features/LFPT-2012-player-email-confirmation-boundary.md) сняла обе зависимости `LegacyPlayerMapper` от `PlayerPadel`. Актуальный перечень проверяет [реестр](../../.github/bin/persistence-bridges.txt).
+Позднее [LFPT-2012](../../specs/done/LFPT-2012-player-email-confirmation-boundary.md) сняла обе зависимости `LegacyPlayerMapper` от `PlayerPadel`. Актуальный перечень проверяет [реестр](../../.github/bin/persistence-bridges.txt).
 
-[LFPT-2013](../../specs/features/LFPT-2013-guest-partner-notice-boundary.md) сняла две зависимости адаптера `LegacyGuestPartnerNotice` от типов хранения.
+[LFPT-2013](../../specs/done/LFPT-2013-guest-partner-notice-boundary.md) сняла две зависимости адаптера `LegacyGuestPartnerNotice` от типов хранения.
 
 ## Проверка границы
 

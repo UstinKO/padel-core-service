@@ -15,17 +15,17 @@ JAVA_ROOTS = (
     "padel-tournament-engines/", "padel-web/",
 )
 WEB_RESOURCES = (
-    "src/main/resources/templates/", "src/main/resources/static/",
     "padel-web/src/main/resources/templates/", "padel-web/src/main/resources/static/",
+    "padel-web/src/test/js/",
 )
 
 
 def path_scopes(path):
-    if path.startswith(("mobile-app/", "src/main/resources/static/app/")):
+    if path.startswith(("mobile-app/", "padel-bootstrap/src/main/resources/static/app/")):
         return {"frontend", "mobile"}
-    if path.startswith(("frontend/", *WEB_RESOURCES)) and not path.startswith(
-        "src/main/resources/templates/email/"
-    ):
+    if path.startswith("padel-web/src/main/resources/i18n/"):
+        return {"backend", "frontend", "web"}
+    if path.startswith(("frontend/", *WEB_RESOURCES)):
         return {"frontend", "web"}
     if path.startswith("docs/frontend-react/contract/") and path.endswith(".md"):
         return {"docs"}
@@ -37,7 +37,7 @@ def path_scopes(path):
         return {"contract", "automation"}
     if path == "pom.xml" or path.startswith(".mvn/") or path in ("mvnw", "mvnw.cmd"):
         return {"backend", "contract"}
-    if path.startswith(JAVA_ROOTS) or path.startswith(("src/main/", "src/test/")):
+    if path.startswith(JAVA_ROOTS):
         return {"backend"}
     if path.startswith(("docs/", "specs/", ".agents/")) and path.endswith(".md"):
         return {"docs"}

@@ -37,9 +37,9 @@ def fingerprints(revision, image):
             scopes = ("automation",)
         elif path.startswith(b"frontend/e2e/"):
             scopes = ("frontend", "automation")
-        elif re.fullmatch(rb"(?:padel-[^/]+/)?src/main/java/.+\.java", path):
+        elif re.fullmatch(rb"padel-[^/]+/src/main/java/.+\.java", path):
             scopes = ("backend", "browser", "preview", "automation")
-        elif re.fullmatch(rb"(?:padel-[^/]+/)?src/test/java/.+\.java", path):
+        elif re.fullmatch(rb"padel-[^/]+/src/test/java/.+\.java", path):
             scopes = ("backend", "browser", "automation")
         for scope in scopes:
             digests[scope].update(entry + b"\0")

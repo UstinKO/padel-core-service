@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta name="app-profile" th:content="${@environment.getActiveProfiles().length > 0
+        ? @environment.getActiveProfiles()[0]
+        : 'default'}">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title th:text="'Gestionar Pagos - ' + ${@eventLevelText.eventName(tournament.nombre, #locale)} + ' - 1-Padel Admin'">Gestionar Pagos - 1-Padel Admin</title>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" th:href="@{/images/2.svg}">
+    <link rel="alternate icon" th:href="@{/images/favicon.ico}">
+    <link rel="apple-touch-icon" th:href="@{/images/apple-touch-icon.png}">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <link rel="stylesheet" th:href="@{/css/payment-management.css}">
+    <link rel="stylesheet" th:href="@{/css/payment-receipts.css}">
+    <link rel="stylesheet" th:href="@{/css/payment-attendance.css}">
+    <link rel="stylesheet" th:href="@{/css/team-playoff-player-search.css}">
+    <link rel="stylesheet" th:href="@{/css/solo-roster.css}">
+    <script th:src="@{/js/csrf.js}" defer></script>
+    <link rel="stylesheet" th:href="@{/css/cancha-site-booking.css}">
+</head>
+<body th:with="individualHelp=${tournament.tipo != null and (tournament.tipo.name() == 'KING_OF_COURT' or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad != null and tournament.modalidad.name() == 'INDIVIDUAL'))}, pairedHelp=${tournament.tipo != null and (tournament.tipo.name() == 'AMERICANO_TEAMS' or (tournament.tipo.name() == 'AMERICANO' and tournament.modalidad != null and tournament.modalidad.name() == 'DOBLES'))}">
+<header th:replace="~{fragments/admin-header :: header(#{admin.payments.title})}"></header>
+
+<main class="admin-main">
+    <div class="container payments-container">
+        <div class="payment-management">
+
+            <div class="page-header">
+                <h1>
+                    <i class="fas fa-credit-card"></i>
+                    <span th:text="#{admin.payments.heading}">Gestionar Pagos y Asistencia</span>
+                </h1>
+                <div class="tournament-info">
+                    <i class="fas fa-trophy"></i>
+                    <span th:text="${@eventLevelText.eventName(tournament.nombre, #locale)}">Torneo</span>
+                </div>
+                <a th:if="${@environment.getProperty('app.analytics.meta.enabled') == 'true'}"
+                   th:href="@{/admin/marketing/export.csv(tournamentId=${tournament.id})}"
+                   class="btn btn-secondary" th:text="#{admin.payments.marketing.export}">Exportar atribución publicitaria</a>
+            </div>
+
+            <div th:if="${successMessage}" class="alert alert-success">
+                <i class="fas fa-check-circle"></i>
+                <span th:text="${successMessage}">Operación exitosa</span>
+            </div>
+            <div th:if="${errorMessage}" class="alert alert-danger">
+                <i class="fas fa-exclamation-circle"></i>
+                <span th:text="${errorMessage}">Error en la operación</span>
+            </div>
+
+            <dialog th:if="${attendanceReview != null and !#lists.isEmpty(attendanceReview)}"
+                    id="attendance-review" class="attendance-review" aria-labelledby="attendance-review-title"
+                    aria-describedby="attendance-review-description" data-attendance-review>
+                <h2 id="attendance-review-title" th:text="#{admin.payments.presence.review_title}"></h2>
+                <p id="attendance-review-description" th:text="#{admin.payments.presence.review_description}"></p>
+                <form method="post" th:action="@{/admin/tournaments/{id}/payments/attendance(id=${tournament.id})}">
+                    <div class="attendance-review-players">
+                        <label th:each="candidate, stat : ${attendanceReview}" class="attendance-review-player">
+                            <input type="hidden" th:name="|choices[${stat.index}].registrationId|" th:value="${candidate.registrationId}">
+                            <input type="hidden" th:name="|choices[${stat.index}].partnerRow|" th:value="${candidate.partnerRow}">
+                            <input type="hidden" th:name="|choices[${stat.index}].bookingId|" th:value="${candidate.bookingId}">
+                            <input type="checkbox" th:name="|choices[${stat.index}].arrived|" value="true">
+                            <span th:text="${candidate.playerName}"></span>
+                        </label>
+                    </div>
+                    <p th:text="#{admin.payments.presence.review_hint}"></p>
+                    <div class="attendance-review-actions">
+                        <button type="submit" class="btn btn-primary" th:text="#{admin.payments.presence.confirm}"></button>
+                        <button type="button" class="btn btn-secondary" data-attendance-dismiss
+                                th:text="#{admin.payments.presence.not_yet}"></button>
+                    </div>
+                </form>
+            </dialog>
+
+            <section th:if="${legacyBookers != null and !#lists.isEmpty(legacyBookers)}">
+                <h2 th:text="#{admin.pair_settlement.legacy_title}"></h2>
+                <form method="post" th:action="@{/admin/tournaments/{id}/payments/pair-booker(id=${tournament.id})}">
+                    <label for="legacy-booker" th:text="#{admin.pair_settlement.legacy_booker}"></label>
+                    <select id="legacy-booker" name="playerId" required>
+                        <option value=""></option>
+                        <option th:each="booker : ${legacyBookers}" th:value="${booker.playerId}"
+                                th:text="|${booker.playerName} — ${booker.participants}|"></option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary" th:text="#{admin.pair_settlement.legacy_verify}"></button>
+                </form>
+            </section>
+
+            <section th:if="${pairSettlements != null and (!#lists.isEmpty(pairSettlements) or !#lists.isEmpty(noShowPairs))}">
+                <h2 th:text="#{admin.pair_settlement.title}"></h2>
+                <form th:if="${!#lists.isEmpty(noShowPairs)}" method="post"
+                      th:action="@{/admin/tournaments/{id}/payments/pair-no-show(id=${tournament.id})}">
+                    <label for="no-show-pair" th:text="#{admin.pair_settlement.no_show}"></label>
+                    <select id="no-show-pair" name="bookingId" required>
+                        <option value=""></option>
+                        <option th:each="pair : ${noShowPairs}" th:value="${pair.bookingId}" th:text="${pair.participants}"></option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary" th:text="#{admin.pair_settlement.record_no_show}"></button>
+                </form>
+                <article th:each="entry : ${pairSettlements}" style="padding:.75rem 0;">
+                    <strong th:text="${entry.participants != null ? entry.participants : entry.bookingId}"></strong>
+                    <span th:if="${entry.noShow}" th:text="#{admin.pair_settlement.no_show}"></span>
+                    <div th:text="#{email.pair_terms.due(${entry.due}, ${entry.currency})}"></div>
+                    <div th:text="#{email.pair_terms.refund(${entry.refund}, ${entry.currency})}"></div>
+                    <div th:if="${entry.replacementBookingId != null}" th:text="#{admin.pair_settlement.saved}"></div>
+                    <form th:if="${entry.replacementBookingId == null and !entry.noShow and !#lists.isEmpty(replacementPairs)}"
+                          method="post" th:action="@{/admin/tournaments/{id}/payments/pair-replacement(id=${tournament.id})}">
+                        <input type="hidden" name="bookingId" th:value="${entry.bookingId}">
+                        <label th:for="|replacement-${entry.bookingId}|" th:text="#{admin.pair_settlement.replacement}"></label>
+                        <select th:id="|replacement-${entry.bookingId}|" name="replacementId" required>
+                            <option value=""></option>
+                            <option th:each="pair : ${replacementPairs}" th:value="${pair.bookingId}" th:text="${pair.participants}"></option>
+                        </select>
+                        <button type="submit" class="btn btn-secondary" th:text="#{admin.pair_settlement.record_replacement}"></button>
+                    </form>
+                </article>
+            </section>
+
+            <th:block th:replace="~{fragments/player-telegram :: admin}"></th:block>
+
+            <!-- Статистика -->
+            <div class="summary-stats" th:if="${players != null and not #lists.isEmpty(players)}">
+                <div class="stat-item">
+                    <span class="stat-label">Total</span>
+                    <span class="stat-value" th:text="${#lists.size(players.?[!partnerRow])}">0</span>
+                </div>
+                <div class="stat-item stat-success">
+                    <span class="stat-label" th:text="#{admin.payments.stat.paid}">Pagados</span>
+                    <span class="stat-value" th:text="${#lists.size(players.?[paymentStatus != null and paymentStatus.name() == 'PAID'])}">0</span>
+                </div>
+                <div class="stat-item stat-danger">
+                    <span class="stat-label" th:text="#{admin.payments.stat.unpaid}">Sin pago</span>
+                    <span class="stat-value" th:text="${#lists.size(players.?[!partnerRow and (paymentStatus == null or paymentStatus.name() == 'PENDING')])}">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label" th:text="#{admin.payments.stat.attended}">Asistieron</span>
+                    <span class="stat-value" th:text="${#lists.size(players.?[attended == true])}">0</span>
+                </div>
+                <!-- ARS -->
+                <div class="stat-item stat-money"
+                     th:if="${#lists.size(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and amount > 0 and (currency == null or currency == 'ARS')]) > 0}">
+                    <span class="stat-label">ARS</span>
+                    <span class="stat-value"
+                          th:text="'$ ' + ${#aggregates.sum(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and (currency == null or currency == 'ARS')].![amount != null ? amount : 0])}">0</span>
+                </div>
+                <!-- USD -->
+                <div class="stat-item stat-money"
+                     th:if="${#lists.size(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and amount > 0 and currency == 'USD']) > 0}">
+                    <span class="stat-label">USD</span>
+                    <span class="stat-value"
+                          th:text="'$ ' + ${#aggregates.sum(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and currency == 'USD'].![amount != null ? amount : 0])}">0</span>
+                </div>
+                <!-- USDT -->
+                <div class="stat-item stat-money"
+                     th:if="${#lists.size(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and amount > 0 and currency == 'USDT']) > 0}">
+                    <span class="stat-label">USDT</span>
+                    <span class="stat-value"
+                          th:text="${#aggregates.sum(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and currency == 'USDT'].![amount != null ? amount : 0])}">0</span>
+                </div>
+                <!-- EUR -->
+                <div class="stat-item stat-money"
+                     th:if="${#lists.size(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and amount > 0 and currency == 'EUR']) > 0}">
+                    <span class="stat-label">EUR</span>
+                    <span class="stat-value"
+                          th:text="'€ ' + ${#aggregates.sum(players.?[paymentStatus != null and paymentStatus.name() == 'PAID' and amount != null and currency == 'EUR'].![amount != null ? amount : 0])}">0</span>
+                </div>
+            </div>
+
+            <!--/* Разбивка суммы по способу оплаты */-->
+            <div class="payment-breakdown" th:if="${paymentBreakdown != null and not #lists.isEmpty(paymentBreakdown)}">
+                <span class="breakdown-title" th:text="#{admin.payments.breakdown.title}">Desglose por método de pago</span>
+                <div class="breakdown-currency" th:each="breakdown : ${paymentBreakdown}">
+                    <span class="breakdown-currency-total">
+                        <strong th:text="${breakdown.currency}">ARS</strong>
+                        <span th:text="'— ' + #{admin.payments.breakdown.total} + ': ' + ${breakdown.total} + ' ' + ${breakdown.currency}">— total: 0</span>
+                    </span>
+                    <span class="breakdown-method" th:each="m : ${breakdown.byMethod}">
+                        <span th:if="${m.method != null}" th:text="#{__${'enum.paymentMethod.' + m.method.name()}__}">Método</span>
+                        <span th:unless="${m.method != null}" th:text="#{admin.payments.breakdown.no_method}">Sin método</span>
+                        <span th:text="': ' + ${m.amount} + ' ' + ${breakdown.currency}">: 0</span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Легенда цветов -->
+            <div class="payment-legend">
+                <span class="legend-title" th:text="#{admin.payments.legend.title}">Color por método:</span>
+                <span class="legend-item legend-cash"><i class="fas fa-money-bill-wave"></i> <span th:text="#{admin.payments.legend.cash}">Efectivo</span></span>
+                <span class="legend-item legend-transfer"><i class="fas fa-university"></i> <span th:text="#{admin.payments.legend.transfer}">Transferencia</span></span>
+                <span class="legend-item legend-crypto"><i class="fas fa-coins"></i> <span th:text="#{admin.payments.legend.crypto}">Crypto</span></span>
+                <span class="legend-item legend-card"><i class="fas fa-credit-card"></i> <span th:text="#{admin.payments.legend.card}">Tarjeta</span></span>
+            </div>
+
+            <!--/* Добавление пары вручную прямо со страницы оплат — та же форма
+                 поиска-или-создания игрока, что на странице Team Playoff;
+                 видна только для форматов, где вообще применим Team Playoff. */-->
+            <div class="team-playoff-add-form" th:if="${tournament.tipo != null and tournament.tipo.name() == 'AMERICANO_TEAMS'}"
+                 style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:1.5rem;overflow:hidden">
+                <div style="padding:.85rem 1.5rem;background:#1e293b;color:#fff">
+                    <button type="button" class="btn-sm btn-success" onclick="toggleManualAddTeamForm()">
+                        <i class="fas fa-plus"></i>
+                        <span th:text="#{admin.payments.btn.add_team_manual}">+ Agregar pareja manualmente</span>
+                    </button><button th:replace="~{fragments/action-help :: help('add-pair')}"></button>
+                    <button type="button" class="btn-sm btn-success" data-roster-action="ADD" th:text="#{solo.ui.add}"></button>
+                </div>
+                <div id="manualAddTeamForm" style="display:none;border-top:1px solid #e2e8f0">
+                    <div class="add-team-form">
+                        <h4 style="margin:0 0 1rem;font-size:.95rem;color:#1e293b">
+                            <i class="fas fa-user-plus" style="color:#FF6B35"></i>
+                            <span th:text="#{admin.playoff.form.new_team}">Nuevo Equipo</span>
+                        </h4>
+                        <form id="manualAddTeamFormEl"
+                              th:action="@{'/tournaments/team-playoff/admin/' + ${tournament.id} + '/teams/add'}"
+                              method="post">
+                            <input type="hidden" name="returnTo" value="payments">
+                            <div class="form-row">
+                                <div class="form-group player-slot" data-slot="1">
+                                    <label th:text="#{admin.playoff.form.player1}">Jugador 1 *</label>
+                                    <div class="player-search-wrap">
+                                        <input type="text" class="form-control player-search-input"
+                                               th:placeholder="#{admin.playoff.form.search_placeholder}" autocomplete="off">
+                                        <div class="player-search-results"></div>
+                                    </div>
+                                    <div class="player-selected-card" style="display:none">
+                                        <span class="player-selected-name"></span>
+                                        <button type="button" class="player-clear-btn"
+                                                th:aria-label="#{admin.playoff.form.clear_selection}">&times;</button>
+                                    </div>
+                                    <div class="player-new-fields" style="display:none">
+                                        <input type="text" name="player1Nombre" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_nombre}" data-player-name="nombre">
+                                        <input type="text" name="player1Apellido" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_apellido}" data-player-name="apellido">
+                                        <input type="text" name="player1Telefono" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_telefono}">
+                                    </div>
+                                    <button type="button" class="player-toggle-mode-btn"
+                                            th:data-label-new="#{admin.playoff.form.new_player}"
+                                            th:data-label-search="#{admin.playoff.form.use_existing}"
+                                            th:text="#{admin.playoff.form.new_player}">+ Nuevo jugador</button>
+                                    <input type="hidden" name="player1Id" class="player-id-field">
+                                </div>
+                                <div class="form-group player-slot" data-slot="2">
+                                    <label th:text="#{admin.playoff.form.player2}">Jugador 2 *</label>
+                                    <div class="player-search-wrap">
+                                        <input type="text" class="form-control player-search-input"
+                                               th:placeholder="#{admin.playoff.form.search_placeholder}" autocomplete="off">
+                                        <div class="player-search-results"></div>
+                                    </div>
+                                    <div class="player-selected-card" style="display:none">
+                                        <span class="player-selected-name"></span>
+                                        <button type="button" class="player-clear-btn"
+                                                th:aria-label="#{admin.playoff.form.clear_selection}">&times;</button>
+                                    </div>
+                                    <div class="player-new-fields" style="display:none">
+                                        <input type="text" name="player2Nombre" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_nombre}" data-player-name="nombre">
+                                        <input type="text" name="player2Apellido" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_apellido}" data-player-name="apellido">
+                                        <input type="text" name="player2Telefono" class="form-control"
+                                               th:placeholder="#{admin.playoff.form.new_player_telefono}">
+                                    </div>
+                                    <button type="button" class="player-toggle-mode-btn"
+                                            th:data-label-new="#{admin.playoff.form.new_player}"
+                                            th:data-label-search="#{admin.playoff.form.use_existing}"
+                                            th:text="#{admin.playoff.form.new_player}">+ Nuevo jugador</button>
+                                    <input type="hidden" name="player2Id" class="player-id-field">
+                                </div>
+                            </div>
+                            <div class="form-row-3">
+                                <div class="form-group">
+                                    <label th:text="#{admin.playoff.form.reg_source}">Origen de registro</label>
+                                    <select name="registrationSource" class="form-control">
+                                        <option value="" th:text="#{admin.playoff.form.source_none}">— ninguno —</option>
+                                        <option value="WEBSITE">Web</option>
+                                        <option value="WHATSAPP">WhatsApp</option>
+                                        <option value="WALK_IN">Walk-in</option>
+                                        <option value="ADMIN_MANUAL">Admin manual</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="display:flex;align-items:center;gap:.5rem;padding-top:1.5rem">
+                                    <input type="checkbox" name="hasPaid" value="true" id="manualHasPaidNew">
+                                    <label for="manualHasPaidNew" style="margin:0;cursor:pointer" th:text="#{admin.playoff.form.paid}">Pagó</label>
+                                </div>
+                                <div class="form-group" style="display:flex;align-items:center;gap:.5rem;padding-top:1.5rem">
+                                    <input type="checkbox" name="attended" value="true" id="manualAttendedNew">
+                                    <label for="manualAttendedNew" style="margin:0;cursor:pointer" th:text="#{admin.playoff.form.attended}">Asistió</label>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label th:text="#{admin.playoff.form.comment}">Comentario del admin</label>
+                                <input type="text" name="adminComment" class="form-control"
+                                       th:placeholder="#{admin.playoff.form.placeholder.comment}">
+                            </div>
+                            <div class="btn-row">
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    <i class="fas fa-save"></i>
+                                    <span th:text="#{admin.playoff.btn.save_team}">Guardar equipo</span>
+                                </button>
+                                <button type="button" class="btn btn-outline btn-sm"
+                                        onclick="toggleManualAddTeamForm()"
+                                        th:text="#{admin.playoff.btn.cancel_form}">Cancelar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <th:block th:replace="~{fragments/solo-roster :: roster}"></th:block>
+
+            <!-- Форма -->
+            <div th:if="${@environment.getProperty('telegram.players.receipts.enabled') == 'true'}">
+                <section th:replace="~{fragments/payment-receipts :: receipts}"></section>
+            </div>
+
+            <form th:action="@{'/admin/tournaments/' + ${tournament.id} + '/payments/save'}"
+                  method="post"
+                  id="paymentForm">
+
+                <div class="table-container">
+                    <table class="payments-table">
+                        <thead>
+                        <tr>
+                            <th>#</th>
+                            <th th:text="#{admin.payments.col.contact}">Jugador / Contacto</th>
+                            <th class="cell-center" th:title="#{admin.payments.col.confirmed_title}"
+                                th:text="#{admin.payments.col.confirmed_short}">Conf.</th>
+                            <th class="cell-center" th:title="#{admin.payments.attended.label}">
+                                <span th:text="#{admin.payments.col.attended_short}">Asist.</span>
+                                <th:block th:if="${pairedHelp}"><button th:replace="~{fragments/action-help :: help('attendance')}"></button></th:block><th:block th:if="${individualHelp}"><button th:replace="~{fragments/action-help :: help('individual-attendance')}"></button></th:block><th:block th:unless="${pairedHelp or individualHelp}"><button type="button" class="info-tip" tabindex="0"
+                                        th:aria-label="#{admin.payments.attended.tooltip}"
+                                        th:title="#{admin.payments.attended.tooltip}"
+                                        th:attr="data-tip=#{admin.payments.attended.tooltip}">
+                                    <i class="fas fa-info-circle"></i>
+                                </button></th:block>
+                            </th>
+                            <th><span th:text="#{admin.payments.col.amount}">Monto</span><th:block th:if="${pairedHelp or individualHelp}"><button th:replace="~{fragments/action-help :: help('payment')}"></button></th:block></th>
+                            <th th:text="#{admin.payments.col.currency}">Mon.</th>
+                            <th th:text="#{admin.common.col.status}">Estado</th>
+                            <th th:text="#{admin.payments.col.method}">Método</th>
+                            <th th:title="#{admin.payments.col.transaction}" th:aria-label="#{admin.payments.col.transaction}">ID</th>
+                            <th class="notes-column" th:text="#{admin.payments.col.notes}">Notas</th>
+                            <th scope="col" class="pair-roster-cell" hidden th:text="#{admin.common.col.actions}">Acciones</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="player, iterStat : ${players}"
+                            th:data-registration-id="${player.registrationId}"
+                            th:classappend="${(player.partnerRow ? 'partner-row' : ('pm-' + (player.paymentMethod != null ? #strings.toLowerCase(player.paymentMethod.name()) : 'none'))) + (player.reserve ? ' reserve-row' : '')}">
+
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].registrationId'"
+                                   th:value="${player.registrationId}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].paymentId'"
+                                   th:value="${player.paymentId}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].hasPayment'"
+                                   th:value="${player.hasPayment}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].partnerRow'"
+                                   th:value="${player.partnerRow}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalAttended'"
+                                   th:value="${player.attended == true}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalParticipationConfirmed'"
+                                   th:value="${player.participationConfirmed == true}" />
+                            <input type="hidden"
+                                   th:name="'payments[' + ${iterStat.index} + '].originalPairBookingId'"
+                                   th:value="${player.pairBookingId}" />
+
+                            <!-- Posición -->
+                            <td>
+                                <span class="position-badge" th:text="${player.position}">1</span>
+                            </td>
+
+                            <!-- Jugador + contacto -->
+                            <td>
+                                <div class="player-info-line">
+                                    <i th:if="${player.partnerRow}"
+                                       class="fas fa-user-friends pi-icon"
+                                       title="Compañero no registrado"></i>
+                                    <span class="player-name" th:text="${player.playerName}" th:title="${player.playerName}">Juan Pérez</span>
+                                    <button th:if="${!player.partnerRow}" type="button" hidden
+                                            class="receipt-row-link" th:data-receipt-registration="${player.registrationId}"
+                                            aria-haspopup="dialog" aria-controls="receipt-review-dialog"></button>
+                                    <span th:if="${player.solo}" class="solo-tag"
+                                          th:text="${player.registrationStatus == 'SOLO_SEARCH'} ? #{solo.ui.looking} : (${player.registrationStatus == 'SOLO_ADD_LATER'} ? #{solo.ui.later} : #{solo.ui.needsPartner})"></span>
+                                    <small th:replace="~{fragments/playing-side :: info(${player.playerLevel}, ${player.playerPlayingSide}, true)}"></small>
+                                    <!--/* Резерв (WAITLIST) — плашка вместо полного скрытия строки */-->
+                                    <span th:if="${player.reserve}" class="badge-in-tournament"
+                                          style="background:#fff3cd;color:#92400e;"
+                                          th:title="#{admin.payments.badge.reserve_title}">
+                                        <i class="fas fa-clock"></i>
+                                        <span th:text="#{admin.payments.badge.reserve}">Reserva</span>
+                                    </span>
+                                    <!-- Telegram (приоритет) -->
+                                    <a th:if="${!player.partnerRow and player.telegramUsername != null and !player.telegramUsername.isEmpty()}"
+                                       th:href="'https://t.me/' + ${#strings.replace(player.telegramUsername, '@', '')}"
+                                       target="_blank" rel="noopener noreferrer"
+                                       class="contact-link tg-link"
+                                       th:text="${#strings.startsWith(player.telegramUsername, '@') ? player.telegramUsername : '@' + player.telegramUsername}">
+                                    </a>
+                                    <!-- Телефон если нет Telegram -->
+                                    <a th:if="${!player.partnerRow and (player.telegramUsername == null or player.telegramUsername.isEmpty()) and player.playerPhone != null and !player.playerPhone.isEmpty()}"
+                                       th:href="'https://wa.me/' + ${player.playerPhone.replaceAll('[^0-9]', '')}"
+                                       target="_blank" rel="noopener noreferrer"
+                                       class="contact-link wa-link"
+                                       th:text="${player.playerPhone}">
+                                    </a>
+                                    <!-- Телефон партнёра -->
+                                    <a th:if="${player.partnerRow and player.partnerPhone != null and !player.partnerPhone.isEmpty()}"
+                                       th:href="'https://wa.me/' + ${player.partnerPhone.replaceAll('[^0-9]', '')}"
+                                       target="_blank" rel="noopener noreferrer"
+                                       class="contact-link wa-link"
+                                       th:text="${player.partnerPhone}">
+                                    </a>
+                                    <span th:if="${player.partnerRow}" class="companion-badge">+</span>
+
+                                    <!-- T18: Team Playoff — добавить пару в турнир прямо со страницы оплат -->
+                                    <button type="submit" th:if="${player.canAddToTeamPlayoff}"
+                                            th:formaction="@{'/admin/tournaments/' + ${tournament.id} + '/payments/add-team'}"
+                                            formmethod="post"
+                                            name="registrationId" th:value="${player.registrationId}"
+                                            class="btn-add-team"
+                                            th:title="#{admin.payments.btn.add_team_title}">
+                                        <i class="fas fa-user-plus"></i>
+                                        <span th:text="#{admin.payments.btn.add_team}">Agregar equipo</span>
+                                    </button><th:block th:if="${player.canAddToTeamPlayoff}"><button th:replace="~{fragments/action-help :: help('include')}"></button></th:block>
+                                    <span th:if="${player.alreadyInTeamPlayoff}" class="badge-in-tournament"
+                                          th:title="#{admin.payments.badge.in_tournament_title}">
+                                        <i class="fas fa-check-circle"></i>
+                                        <span th:text="#{admin.payments.badge.in_tournament}">En el torneo</span>
+                                    </span>
+                                    <span th:if="${player.pairPresence != null}" class="pair-presence"
+                                          th:text="#{__${'admin.payments.presence.' + player.pairPresence}__}"></span>
+                                </div>
+                            </td>
+
+                            <!-- Confirmó -->
+                            <td class="cell-center">
+                                <div class="checkbox-wrapper" th:if="${!player.partnerRow}">
+                                    <input type="checkbox"
+                                           th:name="'payments[' + ${iterStat.index} + '].participationConfirmed'"
+                                           value="true"
+                                           th:checked="${player.participationConfirmed}" />
+                                </div>
+                            </td>
+
+                            <!-- Asistió -->
+                            <td class="cell-center">
+                                <div class="checkbox-wrapper">
+                                    <input type="checkbox"
+                                           th:name="'payments[' + ${iterStat.index} + '].attended'"
+                                           value="true"
+                                           th:checked="${player.attended}" />
+                                </div>
+                            </td>
+
+                            <!-- Monto -->
+                            <td>
+                                <input type="number"
+                                       th:name="'payments[' + ${iterStat.index} + '].amount'"
+                                       th:value="${player.amount}"
+                                       class="form-control-sm amount-input"
+                                       step="0.01"
+                                       min="0"
+                                       placeholder="0" />
+                            </td>
+
+                            <!-- Moneda -->
+                            <td>
+                                <select th:name="'payments[' + ${iterStat.index} + '].currency'"
+                                        class="form-control-sm currency-select">
+                                    <option value="ARS" th:selected="${player.currency == 'ARS' or player.currency == null}">ARS</option>
+                                    <option value="USD" th:selected="${player.currency == 'USD'}">USD</option>
+                                    <option value="EUR" th:selected="${player.currency == 'EUR'}">EUR</option>
+                                    <option value="USDT" th:selected="${player.currency == 'USDT'}">USDT</option>
+                                </select>
+                            </td>
+
+                            <!-- Estado -->
+                            <td>
+                                <select th:name="'payments[' + ${iterStat.index} + '].paymentStatus'"
+                                        class="form-control-sm status-select">
+                                    <option value="">—</option>
+                                    <option th:each="status : ${paymentStatuses}"
+                                            th:value="${status.name()}"
+                                            th:text="#{__${'enum.paymentStatus.' + status.name()}__}"
+                                            th:selected="${player.paymentStatus != null and player.paymentStatus.name() == status.name()}">
+                                    </option>
+                                </select>
+                            </td>
+
+                            <!-- Método -->
+                            <td>
+                                <select th:name="'payments[' + ${iterStat.index} + '].paymentMethod'"
+                                        class="form-control-sm method-select">
+                                    <option value="">—</option>
+                                    <option th:each="method : ${paymentMethods}"
+                                            th:value="${method.name()}"
+                                            th:text="#{__${'enum.paymentMethod.' + method.name()}__}"
+                                            th:selected="${player.paymentMethod != null and player.paymentMethod.name() == method.name()}">
+                                    </option>
+                                </select>
+                            </td>
+
+                            <!-- ID transacción -->
+                            <td>
+                                <input type="text"
+                                       th:name="'payments[' + ${iterStat.index} + '].transactionId'"
+                                       th:value="${player.transactionId}"
+                                       class="form-control-sm transaction-input"
+                                       th:aria-label="#{admin.payments.col.transaction}"
+                                       th:title="#{admin.payments.col.transaction}"
+                                       placeholder="ID" />
+                            </td>
+
+                            <!-- Notas -->
+                            <td>
+                                <input type="text"
+                                       th:name="'payments[' + ${iterStat.index} + '].notes'"
+                                       th:value="${player.notes}"
+                                       class="form-control-sm notes-input"
+                                       th:aria-label="#{admin.payments.col.notes}"
+                                       th:placeholder="#{admin.payments.col.notes}" />
+                            </td>
+                        </tr>
+
+                        <tr th:unless="${players != null and not #lists.isEmpty(players)}">
+                            <td colspan="10" class="empty-state-cell">
+                                <div class="admin-empty">
+                                    <i class="fas fa-users"></i>
+                                    <h3 th:text="#{admin.payments.empty.title}">No hay jugadores inscritos</h3>
+                                    <p th:text="#{admin.payments.empty.text}">No hay jugadores inscritos en este torneo</p>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="action-buttons">
+                    <a th:href="@{'/admin/tournaments/' + ${tournament.id}}" class="btn btn-outline">
+                        <i class="fas fa-arrow-left"></i>
+                        <span th:text="#{admin.payments.btn.back}">Volver al Torneo</span>
+                    </a>
+                    <button type="submit" class="btn btn-primary" th:if="${players != null and not #lists.isEmpty(players)}">
+                        <i class="fas fa-save"></i>
+                        <span th:text="#{admin.payments.btn.save_changes}">Guardar Cambios</span>
+                    </button><th:block th:if="${(pairedHelp or individualHelp) and players != null and not #lists.isEmpty(players)}"><button th:replace="~{fragments/action-help :: help('save')}"></button></th:block>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/admin-footer :: footer}"></footer>
+<script th:src="@{/js/team-playoff-player-search.js}"></script>
+<script th:inline="javascript">
+    function toggleManualAddTeamForm() {
+        const f = document.getElementById('manualAddTeamForm');
+        f.style.display = f.style.display === 'none' ? 'block' : 'none';
+    }
+
+    // Та же форма поиска-или-создания игрока, что и на странице Team Playoff —
+    // логика в общем static/js/team-playoff-player-search.js.
+    (function () {
+        const formEl = document.getElementById('manualAddTeamFormEl');
+        if (!formEl) return;
+        const tournamentId = /*[[${tournament.id}]]*/ 0;
+        initTeamPlayoffAddForm('/tournaments/team-playoff/admin/' + tournamentId + '/players/search', {
+            formEl: formEl,
+            noResults: /*[[#{admin.playoff.form.no_results}]]*/ '',
+            searchError: /*[[#{admin.playoff.form.search_error}]]*/ '',
+            playerRequired: /*[[#{admin.playoff.form.player_required}]]*/ ''
+        }, function (message) { alert(message); });
+    })();
+
+    // Подсказка у отметки явки — видна по наведению/фокусу (CSS :hover/:focus) и
+    // по нажатию на телефоне (JS-тоггл класса .open, т.к. :focus на кнопке ведёт себя не везде
+    // одинаково в мобильных браузерах); закрывается кликом в любом другом месте страницы.
+    document.querySelectorAll('.info-tip').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            document.querySelectorAll('.info-tip.open').forEach(function (other) {
+                if (other !== btn) other.classList.remove('open');
+            });
+            btn.classList.toggle('open');
+        });
+    });
+    document.addEventListener('click', function () {
+        document.querySelectorAll('.info-tip.open').forEach(function (btn) { btn.classList.remove('open'); });
+    });
+</script>
+<script th:src="@{/js/payment-management.js}"></script>
+<script th:src="@{/js/payment-receipts.js}"></script>
+<script th:src="@{/js/payment-attendance.js}"></script>
+<th:block th:replace="~{fragments/playing-side :: assets}"></th:block>
+<th:block th:replace="~{fragments/player-telegram :: assets}"></th:block>
+<div hidden th:if="${tournament.tipo.name() == 'CANCHA_ABIERTA' and tournament.modalidad.name() != 'DOBLES'}" th:attr="data-cancha-owner-prices=${tournament.id}"></div>
+<th:block th:replace="~{fragments/cancha-site-booking :: strings}"></th:block>
+<script th:src="@{/js/cancha-booking-common.js}"></script>
+<script th:src="@{/js/cancha-personal-prices.js}"></script>
+<script th:src="@{/js/player-name-policy.js}" th:data-latin-names-enabled="${latinPlayerNamesEnabled}" defer></script>
+</body>
+</html>

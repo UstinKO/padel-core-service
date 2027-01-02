@@ -8,9 +8,9 @@
         <!-- 3.5.16 → 4.1.2 (LFPT-0726): у Boot 3.5 закончилась OSS-поддержка, исправления Spring 6.2 /
              Security 6.5 / Data 2025.0 / Micrometer 1.15 больше не выходят. Boot 4.1 даёт Spring Framework 7.0,
              Security 7.1, Data 2026.0, Hibernate 7.4, Jackson 3.1, Tomcat 11, Micrometer 1.17.
-             Версии Tomcat, Jackson, Thymeleaf, PostgreSQL JDBC, Logback, Log4j, json-smart, commons-lang3,
+             Версии Jackson, Thymeleaf, PostgreSQL JDBC, Logback, Log4j, json-smart, commons-lang3,
              AssertJ, Liquibase теперь берутся из BOM Boot — ручные пины LFPT-0725 не нужны. -->
-        <version>4.1.2</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
     <groupId>com.padle.core</groupId>
@@ -28,13 +28,12 @@
         <jjwt.version>0.13.0</jjwt.version>
         <!-- Apache POI: 5.3.0 → 5.4.0 для исправления CVE в OOXML парсинге -->
         <poi.version>5.4.0</poi.version>
-        <!-- Новее, чем в BOM Boot 4.1.2 (LFPT-0726): Jackson 3.1.7 → 3.2.4, Logback 1.5.38 → 1.6.5 -->
-        <jackson-bom.version>3.2.4</jackson-bom.version>
-        <!-- BOM Jackson 2 в Boot импортируется раньше и задаёт jackson-annotations (общие для Jackson 2 и 3):
-             поднимаем вместе, иначе Jackson 3.2 получает аннотации 2.21 (NoClassDefFoundError JsonApplyView).
-             Самого Jackson 2 на classpath нет — см. enforcer. -->
-        <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
-        <logback.version>1.6.5</logback.version>
+        <jackson-bom.version>3.3.1</jackson-bom.version>
+        <!-- BOM Jackson 2 импортируется первым и задаёт jackson-annotations, общие для Jackson 2 и 3.
+             Core и Databind Jackson 2 запрещены в Maven Enforcer. -->
+        <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
+        <logback.version>1.6.10</logback.version>
+        <commons-codec.version>1.23.0</commons-codec.version>
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <frontend.node.version>v24.12.0</frontend.node.version>
         <frontend.pnpm.version>v11.25.0</frontend.pnpm.version>
@@ -74,11 +73,11 @@
                                         <!-- Запрещаем уязвимые версии AssertJ -->
                                         <exclude>org.assertj:assertj-core:(,3.27.7)</exclude>
                                         <!-- Запрещаем уязвимые версии Tomcat -->
-                                        <exclude>org.apache.tomcat.embed:tomcat-embed-core:(,11.0.25)</exclude>
+                                        <exclude>org.apache.tomcat.embed:tomcat-embed-core:(,11.0.30)</exclude>
                                         <!-- Запрещаем уязвимые версии PostgreSQL JDBC -->
-                                        <exclude>org.postgresql:postgresql:(,42.7.12)</exclude>
-                                        <!-- Запрещаем уязвимые версии Thymeleaf (CVE-2026-41901) -->
-                                        <exclude>org.thymeleaf:thymeleaf:(,3.1.5.RELEASE)</exclude>
+                                        <exclude>org.postgresql:postgresql:(,42.7.15)</exclude>
+                                        <!-- Запрещаем уязвимые версии Thymeleaf -->
+                                        <exclude>org.thymeleaf:thymeleaf:(,3.1.7.RELEASE)</exclude>
                                         <!-- Jackson 2 не нужен: в Boot 4 используется Jackson 3 (tools.jackson) -->
                                         <exclude>com.fasterxml.jackson.core:jackson-core</exclude>
                                         <exclude>com.fasterxml.jackson.core:jackson-databind</exclude>
@@ -155,6 +154,12 @@
                 <groupId>org.apache.poi</groupId>
                 <artifactId>poi-ooxml</artifactId>
                 <version>${poi.version}</version>
+            </dependency>
+            <!-- Mockito использует Objenesis в нескольких модулях. -->
+            <dependency>
+                <groupId>org.objenesis</groupId>
+                <artifactId>objenesis</artifactId>
+                <version>3.6</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

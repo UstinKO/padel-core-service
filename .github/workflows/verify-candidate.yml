@@ -13,11 +13,11 @@ on:
         type: boolean
     outputs:
       package_id:
-        value: ${{ jobs.current.outputs.package_id || jobs.web.outputs.package_id || jobs.split.outputs.package_id || jobs.previous.outputs.package_id }}
+        value: ${{ jobs.current.outputs.package_id || jobs.integrations.outputs.package_id || jobs.web.outputs.package_id || jobs.split.outputs.package_id || jobs.previous.outputs.package_id }}
       bundle_sha256:
-        value: ${{ jobs.current.outputs.bundle_sha256 || jobs.web.outputs.bundle_sha256 || jobs.split.outputs.bundle_sha256 || jobs.previous.outputs.bundle_sha256 }}
+        value: ${{ jobs.current.outputs.bundle_sha256 || jobs.integrations.outputs.bundle_sha256 || jobs.web.outputs.bundle_sha256 || jobs.split.outputs.bundle_sha256 || jobs.previous.outputs.bundle_sha256 }}
       runner_sha256:
-        value: ${{ jobs.current.outputs.runner_sha256 || jobs.web.outputs.runner_sha256 || jobs.split.outputs.runner_sha256 || jobs.previous.outputs.runner_sha256 }}
+        value: ${{ jobs.current.outputs.runner_sha256 || jobs.integrations.outputs.runner_sha256 || jobs.web.outputs.runner_sha256 || jobs.split.outputs.runner_sha256 || jobs.previous.outputs.runner_sha256 }}
 
 jobs:
   version:
@@ -49,6 +49,15 @@ jobs:
       merge_pr: ${{ inputs.merge_pr }}
       release_pr: ${{ inputs.release_pr }}
       release_package: ${{ inputs.release_package }}
+  integrations:
+    needs: version
+    if: needs.version.outputs.layout == 'integrations'
+    uses: UstinKO/padel-core-service/.github/workflows/pr-check.yml@22ccdd78fc5aa48d7886220255243690f31fa584
+    with:
+      ref: ${{ inputs.ref }}
+      merge_pr: ${{ inputs.merge_pr }}
+      release_pr: ${{ inputs.release_pr }}
+      release_package: ${{ inputs.release_package }}
   web:
     needs: version
     if: needs.version.outputs.layout == 'web'
@@ -75,7 +84,7 @@ jobs:
       ref: ${{ inputs.ref }}
       release_package: ${{ inputs.release_package }}
   result:
-    needs: [version, current, web, split, previous]
+    needs: [version, current, integrations, web, split, previous]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -83,12 +92,13 @@ jobs:
           VERSION: ${{ needs.version.result }}
           LAYOUT: ${{ needs.version.outputs.layout }}
           CURRENT: ${{ needs.current.result }}
+          INTEGRATIONS: ${{ needs.integrations.result }}
           WEB: ${{ needs.web.result }}
           SPLIT: ${{ needs.split.result }}
           PREVIOUS: ${{ needs.previous.result }}
         run: |
           [[ "$VERSION" == success ]] || exit 1
-          case "$LAYOUT/$CURRENT/$WEB/$SPLIT/$PREVIOUS" in
-            current/success/skipped/skipped/skipped|web/skipped/success/skipped/skipped|split/skipped/skipped/success/skipped|legacy/skipped/skipped/skipped/success) ;;
+          case "$LAYOUT/$CURRENT/$INTEGRATIONS/$WEB/$SPLIT/$PREVIOUS" in
+            current/success/skipped/skipped/skipped/skipped|integrations/skipped/success/skipped/skipped/skipped|web/skipped/skipped/success/skipped/skipped|split/skipped/skipped/skipped/success/skipped|legacy/skipped/skipped/skipped/skipped/success) ;;
             *) exit 1 ;;
           esac

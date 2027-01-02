@@ -7,8 +7,8 @@ set -euo pipefail
 T="$(cd "$(dirname "$0")" && pwd)"
 OUT="${OUT:-$(mktemp -d)}"
 cp "$T"/*.py "$OUT"/
-python3 "$OUT/ctrl.py" src/main/java/com/padle/core/padelcoreservice/controller "$OUT/ctrl.json"
-python3 "$OUT/tpl.py" src/main/resources "$OUT/tpl.json"
+python3 "$OUT/ctrl.py" padel-web/src/main/java "$OUT/ctrl.json"
+python3 "$OUT/tpl.py" padel-web/src/main/resources "$OUT/tpl.json"
 python3 "$OUT/gen_screens.py" "$OUT" docs/frontend-react/contract/screens.md
 python3 "$OUT/gen_api.py" "$OUT" "$OUT/api-existing.md"
 echo "screens.md обновлён; таблица API: $OUT/api-existing.md"

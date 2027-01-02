@@ -4,11 +4,11 @@ import { createServer } from 'node:http';
 import test, { before, after } from 'node:test';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
-const scripts = new URL('../src/main/resources/static/js/', import.meta.url);
+const scripts = new URL('../padel-web/src/main/resources/static/js/', import.meta.url);
 let browser;
 let server;
 let origin;
-const tournamentTemplate = await readFile(new URL('../src/main/resources/templates/tournament-details.html', import.meta.url), 'utf8');
+const tournamentTemplate = await readFile(new URL('../padel-web/src/main/resources/templates/tournament-details.html', import.meta.url), 'utf8');
 const levelDialog = tournamentTemplate.match(/<dialog[^>]+id="registrationLevelDialog"[\s\S]*?<\/dialog>/)[0]
     .replace('</select>', '<option value="C7">C7</option></select>');
 

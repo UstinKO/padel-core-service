@@ -12,12 +12,15 @@ class RoutingTest(unittest.TestCase):
         examples = {
             "padel-persistence/src/main/resources/db/changelog/db.yaml": {"backend"},
             "padel-web/src/main/java/Controller.java": {"backend"},
-            "src/main/resources/templates/email/letter.html": {"backend"},
+            "src/main/resources/templates/email/letter.html": set(scope.ALL),
+            "padel-web/src/main/resources/i18n/messages_ru.properties": {"backend", "frontend", "web"},
+            "padel-web/src/test/js/contact-fields.test.cjs": {"frontend", "web"},
+            "padel-bootstrap/src/main/resources/application.yml": {"backend"},
             "padel-integrations/src/main/resources/templates/email/letter.html": {"backend"},
             "padel-web/src/main/resources/templates/clubs/view.html": {"frontend", "web"},
             "frontend/e2e/mobile.spec.ts": {"frontend", "web"},
             "mobile-app/package.json": {"frontend", "mobile"},
-            "src/main/resources/static/app/assets/site.js": {"frontend", "mobile"},
+            "padel-bootstrap/src/main/resources/static/app/assets/site.js": {"frontend", "mobile"},
             "docs/weekly-releases.md": {"docs"},
             "specs/features/feature.md": {"docs"},
             "docs/frontend-react/contract/openapi.json": {"contract"},
@@ -68,12 +71,12 @@ class CandidateTest(unittest.TestCase):
         self.git("config", "commit.gpgsign", "false")
         self.git("config", "core.hooksPath", "/dev/null")
         self.doc = self.write("docs/old.md", "same")
-        self.write("src/main/java/Gone.java", "remove")
+        self.write("padel-bootstrap/src/main/java/Gone.java", "remove")
         self.initial = self.commit("initial")
         self.git("switch", "-c", "candidate")
         target = self.write("frontend/new\nname.ts", "same")
         self.doc.unlink()
-        (Path(self.repo.name) / "src/main/java/Gone.java").unlink()
+        (Path(self.repo.name) / "padel-bootstrap/src/main/java/Gone.java").unlink()
         self.head = self.commit("move and delete")
         self.git("switch", "base")
         self.write("base.txt", "base change")
@@ -95,7 +98,7 @@ class CandidateTest(unittest.TestCase):
 
     def test_diff_includes_both_sides_of_rename_and_deletion(self):
         paths = scope.changed_paths(self.base, self.head, self.merge)
-        self.assertEqual({"docs/old.md", self.moved, "src/main/java/Gone.java"}, set(paths))
+        self.assertEqual({"docs/old.md", self.moved, "padel-bootstrap/src/main/java/Gone.java"}, set(paths))
         self.assertEqual({"backend", "frontend", "web", "docs"}, scope.select(paths))
 
     def test_changed_base_and_wrong_head_rejected(self):

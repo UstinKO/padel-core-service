@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -78,6 +79,34 @@ public class HttpPlayerTelegramApi implements PlayerTelegramApi {
     @Override
     public Result send(long chatId, String text, List<List<Button>> buttons, List<Entity> entities) {
         return sendText(chatId, null, text, Keyboard.from(buttons), entities);
+    }
+
+    @Override
+    public Result sendPng(long chatId, String caption, byte[] png) {
+        if (!available() || chatId <= 0 || caption == null || caption.isBlank()
+                || caption.length() > 1024 || png == null || png.length == 0) {
+            return new Result("FAILED", null);
+        }
+        var file = new ByteArrayResource(png) {
+            @Override
+            public String getFilename() {
+                return "1-Padel.png";
+            }
+        };
+        var body = new LinkedMultiValueMap<String, Object>();
+        body.add("chat_id", Long.toString(chatId));
+        body.add("caption", caption);
+        body.add("document", file);
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        try {
+            return sendResult(http.exchange(url("sendDocument"), HttpMethod.POST, new HttpEntity<>(body, headers),
+                    new ParameterizedTypeReference<ApiResponse<TelegramBotJson.Message>>() {}).getBody());
+        } catch (HttpStatusCodeException exception) {
+            return rejectedSend(exception);
+        } catch (RestClientException exception) {
+            return new Result("UNKNOWN", null);
+        }
     }
 
     public Result sendRich(long chatId, Integer threadId, String text, String html, List<List<Button>> buttons) {

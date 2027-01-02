@@ -1,5 +1,7 @@
 package com.padle.core.persistence.tournament;
 
+import com.padle.core.application.registration.RegistrationStatus;
+
 import com.padle.core.application.identity.PlayerProfiles.Profile;
 import com.padle.core.application.registration.PairRegistration;
 import com.padle.core.application.registration.PairRegistrations;
@@ -53,6 +55,43 @@ public class JpaPairRegistrations implements PairRegistrations {
     public List<PairRegistration> orderedRoster(long tournamentId) {
         return rows.findByTournamentIdOrderByPositionAscWaitlistPositionAsc(tournamentId)
                 .stream().map(pairs::snapshot).toList();
+    }
+
+    @Override
+    public List<PairRegistration> reservePairs(long tournamentId) {
+        return rows.findByTournamentIdAndStatusAndPartnerIsNotNullOrderByWaitlistPositionAsc(tournamentId, RegistrationStatus.WAITLIST)
+                .stream().map(pairs::snapshot).toList();
+    }
+
+    @Override
+    public List<PairRegistration> confirmedInPositionOrder(long tournamentId) {
+        return rows.findByTournamentIdAndStatusOrderByPositionAsc(tournamentId, RegistrationStatus.CONFIRMED)
+                .stream().map(pairs::snapshot).toList();
+    }
+
+    @Override
+    public List<PairRegistration> activeDoublesForPlayer(long playerId) {
+        return rows.findActiveDoubleRegistrationsByPlayerId(playerId).stream().map(pairs::snapshot).toList();
+    }
+
+    @Override
+    public void setStatus(long registrationId, RegistrationStatus status) {
+        rows.getReferenceById(registrationId).setStatus(status);
+    }
+
+    @Override
+    public void setPosition(long registrationId, int position) {
+        rows.getReferenceById(registrationId).setPosition(position);
+    }
+
+    @Override
+    public void setWaitlistPosition(long registrationId, int position) {
+        rows.getReferenceById(registrationId).setWaitlistPosition(position);
+    }
+
+    @Override
+    public void flushChanges() {
+        rows.flush();
     }
 
     @Override

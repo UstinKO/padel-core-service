@@ -47,6 +47,8 @@ jobs:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Проверить размещение исходников Maven
+        run: python3 .github/bin/check_module_sources.py
       - name: Подключить изолированную PostgreSQL
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

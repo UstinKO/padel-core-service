@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const source = await readFile(new URL('../src/main/resources/static/js/admin-session.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../padel-web/src/main/resources/static/js/admin-session.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture(initialReplies=[], monitor=true) {
     const calls=[], events={}, actions={}, replies=[...initialReplies];

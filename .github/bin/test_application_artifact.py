@@ -61,7 +61,7 @@ class ApplicationArtifactTest(unittest.TestCase):
                     artifact.check_archive(self.archive(directory, dependency=reference.encode()))
 
     def test_neighbors_suffix_private_nested_and_generic_array_backdoors_are_rejected(self):
-        names = [artifact.ENGINE_PREFIX + 'RoundRobinRules',
+        names = [artifact.ENGINE_PREFIX + 'EarlyPlayoffSeeding', artifact.ENGINE_PREFIX + 'RoundRobinRules',
                  artifact.ENGINE_PREFIX + 'RoundRobinPointsStandingsEngineBackdoor',
                  artifact.ENGINE_PREFIX + 'RoundRobinSetStandingsEngine$Meetings',
                  'com/padle/core/persistence/conduct/americano/AmericanoTeam',

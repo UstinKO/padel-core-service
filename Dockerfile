@@ -23,7 +23,6 @@ COPY padel-application ./padel-application
 COPY padel-persistence ./padel-persistence
 COPY padel-web ./padel-web
 COPY padel-integrations ./padel-integrations
-COPY src ./src
 RUN mvn clean package -DskipTests
 
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readState, commonUrl, safeReturn, monthDays, shiftMonth, dayEvents, extraCount,
-    visibleEvents, calendarQuery, homeCalendarState} from '../src/main/resources/static/js/public-event-calendar-state.mjs';
+    visibleEvents, calendarQuery, homeCalendarState} from '../padel-web/src/main/resources/static/js/public-event-calendar-state.mjs';
 for (const [month, length] of [['2027-02',28],['2026-11',42],['2026-04',35]]) {
     test(`Сетка ${month}: ${length} дней`, () => assert.equal(monthDays(month).length,length));
 }

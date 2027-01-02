@@ -10,7 +10,7 @@ SUPER_ADMIN/ADMIN видят все записи; остальные дейст�
 При неверном месяце тело ответа содержит код `INVALID_CALENDAR_MONTH`, заголовок
 сохраняет `Cache-Control: no-store`. Адаптер bootstrap передаёт действующую сессию
 организатора в `AdminCalendarService` для расчёта календаря и области видимости.
-[Граница веб-адаптера](../../specs/features/LFPT-2065-admin-calendar-web.md)
+[Граница веб-адаптера](../../specs/done/LFPT-2065-admin-calendar-web.md)
 
 ## Интерфейс
 
@@ -24,4 +24,4 @@ SUPER_ADMIN/ADMIN видят все записи; остальные дейст�
 
 Календарь принимает organizerId, событие содержит organizer {id, name}, ответ — organizers только по доступным мероприятиям до фильтров. Название берётся из Owner.organizationName, не из клуба/редактора. Новая nullable колонка v1.86 не заполняет старые данные автоматически. GET /api/admin/organizers/organizations — accountId и accounts {id, accountName, organizationName} доступных для переименования аккаунтов; PUT /api/admin/organizers/{id}/organization — {name}, до 120 символов, пробелы по краям удаляются, пустое значение очищает поле. SUPER_ADMIN редактирует любой аккаунт, остальные служебные роли — только свой, CSRF обязателен. В ответах нет контактов.
 
-Календарь сохраняет прежнюю область видимости по организатору. Правила управления событием и выбором площадки принадлежат `TournamentAdministration` в `padel-application`. `TournamentAccessService` связывает проверку с ресурсом и действующей сессией. [Граница управления мероприятием](../../specs/features/LFPT-1925-admin-tournament-management.md)
+Календарь сохраняет прежнюю область видимости по организатору. Правила управления событием и выбором площадки принадлежат `TournamentAdministration` в `padel-application`. `TournamentAccessService` связывает проверку с ресурсом и действующей сессией. [Граница управления мероприятием](../../specs/done/LFPT-1925-admin-tournament-management.md)

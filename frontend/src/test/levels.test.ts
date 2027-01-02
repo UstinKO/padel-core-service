@@ -8,7 +8,9 @@ import ru from '../i18n/ru.json';
 const window: { PadelLevels: { matches: (event: string | null, selected: string) => boolean } } = {
   PadelLevels: { matches: () => false },
 };
-runInNewContext(readFileSync('../src/main/resources/static/js/level-utils.js', 'utf8'), { window });
+runInNewContext(readFileSync('../padel-web/src/main/resources/static/js/level-utils.js', 'utf8'), {
+  window,
+});
 
 describe('legacy level filters and translations', () => {
   it('matches C3 and either endpoint of C4/C3 without matching C5 or SUMA', () => {

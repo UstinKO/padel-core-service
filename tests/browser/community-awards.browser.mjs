@@ -214,4 +214,3 @@ try {
  }
  await writeFile('target/community-awards-qa/browser.json',JSON.stringify(checks));
 } finally {await browser.close();}
-

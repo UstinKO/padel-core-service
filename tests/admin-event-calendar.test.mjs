@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {monthDays,shiftMonth,eventsOnDay} from '../src/main/resources/static/js/admin-event-calendar-dates.mjs';
+import {monthDays,shiftMonth,eventsOnDay} from '../padel-web/src/main/resources/static/js/admin-event-calendar-dates.mjs';
 
 for (const [month,length] of [['2026-02',28],['2040-02',29],['2026-04',30],['2026-12',31]]) {
     test(`Полный месяц ${month}, с понедельника`, () => {

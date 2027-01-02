@@ -21,6 +21,21 @@ public interface PairRegistrations {
 
     List<PairRegistration> orderedRoster(long tournamentId);
 
+    List<PairRegistration> reservePairs(long tournamentId);
+
+    List<PairRegistration> confirmedInPositionOrder(long tournamentId);
+
+    List<PairRegistration> activeDoublesForPlayer(long playerId);
+
+    void setStatus(long registrationId, RegistrationStatus status);
+
+    void setPosition(long registrationId, int position);
+
+    void setWaitlistPosition(long registrationId, int position);
+
+    /** Синхронизирует места с хранилищем перед подсчётом слотов и после присвоения позиций. */
+    void flushChanges();
+
     List<View> lookingForPartner(long tournamentId);
 
     Optional<PairRegistration> byInvitation(String token);
