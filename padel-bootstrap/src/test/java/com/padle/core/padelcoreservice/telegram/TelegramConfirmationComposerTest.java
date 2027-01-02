@@ -93,7 +93,7 @@ class TelegramConfirmationComposerTest {
 
     private Event event() {
         return new Event(event.getId(), event.getNombre(), event.getClubId(), event.getFechaHoraInicioCompleta(),
-                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado(), false);
+                event.getTimeZone(), event.getIsActive(), Boolean.TRUE.equals(event.getTestTournament()), event.getEstado(), false, false);
     }
 
     private Registration registration() {

@@ -35,6 +35,7 @@ public class TournamentParticipation {
     private final Decline decline;
     private final PairBookingTerms pairTerms;
     private final ParticipationReviews reviews;
+    private final RegistrationCancellationHistory cancellationHistory;
 
     private record RequestContext(Request request, View row) {
         boolean canActFor(long actorId) {
@@ -122,6 +123,7 @@ public class TournamentParticipation {
             throw new ParticipationFailure(ParticipationFailure.Reason.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
         answer(locked, actorId, Decision.DECLINE, false);
+        cancellationHistory.recordTelegramWithdrawal(entry.row().id(), entry.row().cancellationVersion() + 1, actorId);
     }
 
     @Transactional

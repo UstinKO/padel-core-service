@@ -4,7 +4,6 @@ import com.padle.core.application.clubs.ClubDetails;
 import com.padle.core.application.clubs.InternalClubReadPort;
 import com.padle.core.application.receipts.ReceiptData.RegistrationRef;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
-import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.telegram.PlayerTelegramApi.Button;
 import com.padle.core.application.telegram.PlayerTelegramConnections.Connection;
@@ -26,7 +25,7 @@ public class TelegramNotifications implements PlayerTelegramScheduler.Notificati
     private final InternalClubReadPort clubReads;
     public interface Participation {
         Optional<Request> current(Registration row);
-        Optional<Registration> organizerRegistration(UUID requestId);
+        Optional<Registration> registrationForRequest(UUID requestId);
         Optional<Long> recipient(Registration row, Optional<Request> request);
     }
 
@@ -42,7 +41,7 @@ public class TelegramNotifications implements PlayerTelegramScheduler.Notificati
     private final PlayerTelegramAccess access;
     private final ReceiptButtons receipts;
     private final String baseUrl;
-    private final LongPredicate clinicCancellationAllowed;
+    private final LongPredicate menuAllowed;
 
     @Transactional(readOnly = true)
     public void send(long registrationId, boolean reminder) {
@@ -111,6 +110,9 @@ public class TelegramNotifications implements PlayerTelegramScheduler.Notificati
         String text = messages.text(reminder ? "reminder" : "request", player.locale(), row.player().name(),
                 messages.eventName(tournament.name(), player.locale()), when,
                 club.map(ClubDetails::name).orElse(""), club.map(ClubDetails::address).orElse(""));
+        if (!reminder && row.event().pairEvent() && row.player().id() == player.id() && menuAllowed.test(player.id())) {
+            text += "\n\n" + messages.text("menu.pairDeclineHint", player.locale());
+        }
         if (reminder && !receiptButtons(row, player).isEmpty()) {
             text += "\n\n" + messages.text("receipt.instruction", player.locale());
         }
@@ -134,14 +136,14 @@ public class TelegramNotifications implements PlayerTelegramScheduler.Notificati
         delivery.sendOnce(deliveryKey(row, player, reminder), row.event().id(), row.id(), connection.chatId(), text, buttons);
     }
 
-    public Optional<Button> clinicDeclineButton(UUID requestId, long playerId, long userId, long expectedStart, Locale locale) {
-        return participation.organizerRegistration(requestId)
+    public Optional<Button> declineButton(UUID requestId, long playerId, long userId, long expectedStart, Locale locale) {
+        return participation.registrationForRequest(requestId)
                 .filter(row -> row.active() && row.confirmed() && row.event().startsAt().getEpochSecond() == expectedStart)
-                .flatMap(row -> clinicDeclineButton(row, playerId, userId, locale));
+                .flatMap(row -> declineButton(row, playerId, userId, locale));
     }
 
-    private Optional<Button> clinicDeclineButton(Registration row, long playerId, long userId, Locale locale) {
-        if (!row.event().individualClinic() || row.player().id() != playerId || !clinicCancellationAllowed.test(playerId)) {
+    private Optional<Button> declineButton(Registration row, long playerId, long userId, Locale locale) {
+        if (row.player().id() != playerId || !menuAllowed.test(playerId)) {
             return Optional.empty();
         }
         return connections.generation(userId).map(TelegramMenuSession::id)
@@ -152,8 +154,7 @@ public class TelegramNotifications implements PlayerTelegramScheduler.Notificati
     private List<List<Button>> buttons(Registration row, Player player, long userId,
                                        Optional<Request> pending, List<List<Button>> receiptButtons) {
         var locale = player.locale();
-        var decline = pending.filter(request -> request.trigger() == Trigger.ORGANIZER)
-                .flatMap(request -> clinicDeclineButton(row, player.id(), userId, locale))
+        var decline = pending.flatMap(request -> declineButton(row, player.id(), userId, locale))
                 .orElseGet(() -> Button.link(messages.text("cancel", locale), baseUrl + "/players/dashboard"));
         var links = List.of(Button.link(messages.text("view", locale), baseUrl + "/torneo/" + row.event().id()), decline);
         var original = pending.map(request -> List.of(

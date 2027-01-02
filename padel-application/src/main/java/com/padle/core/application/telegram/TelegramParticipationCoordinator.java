@@ -5,6 +5,7 @@ import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.registration.ParticipationStatus;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.telegram.PlayerTelegramConnections.Connection;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore.Delivery;
 import com.padle.core.application.telegram.TelegramParticipationData.Registration;
@@ -26,6 +27,7 @@ public class TelegramParticipationCoordinator implements PlayerTelegramScheduler
     private final PlayerTelegramConnections store;
     private final PlayerTelegramDeliveryStore deliveryStore;
     private final PlayerTelegramAccess telegramAccess;
+    private final RegistrationCancellationHistory cancellationHistory;
 
     @Transactional
     public List<Long> request(long tournamentId, OwnerAccount owner) {
@@ -83,8 +85,8 @@ public class TelegramParticipationCoordinator implements PlayerTelegramScheduler
                     request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
                     connected, state, preferences.getOrDefault(row.player().id(), PlayerTelegramConnections.Preference.UNSPECIFIED));
         }).toList();
-        var declines = tournament.individualClinic() && telegramAccess.allowsEvent(tournamentId)
-                ? requests.organizerDeclines(tournamentId).stream()
+        var declines = telegramAccess.allowsEvent(tournamentId)
+                ? cancellationHistory.telegramDeclines(tournamentId, tournament.individualClinic()).stream()
                         .filter(reply -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(reply.playerId()))
                         .map(reply -> new TelegramParticipationSummary.Decline(reply.name(), reply.respondedAt()))
                         .toList()
@@ -93,8 +95,8 @@ public class TelegramParticipationCoordinator implements PlayerTelegramScheduler
     }
 
     @Override
-    public Optional<Registration> organizerRegistration(UUID requestId) {
-        return requests.findById(requestId).filter(request -> request.trigger() == Trigger.ORGANIZER)
+    public Optional<Registration> registrationForRequest(UUID requestId) {
+        return requests.findById(requestId)
                 .flatMap(request -> data.registration(request.registrationId())
                         .filter(row -> request.sameCycle(row.version(), false)));
     }

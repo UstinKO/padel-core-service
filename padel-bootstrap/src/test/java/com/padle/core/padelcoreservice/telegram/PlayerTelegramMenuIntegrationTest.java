@@ -58,6 +58,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -189,9 +190,14 @@ class PlayerTelegramMenuIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"false", "true"})
-    void manualClinicRequestCancelsOnlyAfterConfirmationAndAppearsInOrganizerHistory(boolean confirmFirst) {
-        var row = clinicRow();
+    @CsvSource({
+            "PADEL_CLINIC, false", "PADEL_CLINIC, true", "CANCHA_ABIERTA, false",
+            "KING_OF_COURT, true", "AMERICANO, false"
+    })
+    void manualRequestCancelsOnlyAfterConfirmationAndAppearsInOrganizerHistory(TournamentType type, boolean confirmFirst) {
+        var row = row("ru");
+        row.getTournament().setTipo(type);
+        tournaments.saveAndFlush(row.getTournament());
         long eventId = row.getTournament().getId();
         connect(row.getPlayer());
         coordinator.prepare(eventId);
@@ -201,7 +207,7 @@ class PlayerTelegramMenuIntegrationTest {
         if (confirmFirst) {
             participation.confirmTelegram(request.id(), row.getPlayer().getId(), start);
         }
-        String decline = clinicDeclineButton(row);
+        String decline = declineButton(row);
         click(decline);
         assertThat(last().text()).contains("Fixture event", "Fixture club", "UTC-03:00");
         assertThat(row.getIsActive()).isTrue();
@@ -234,7 +240,7 @@ class PlayerTelegramMenuIntegrationTest {
         when(contact.url()).thenReturn(java.util.Optional.of("https://t.me/fixture_organizer"));
         connect(row.getPlayer());
         coordinator.prepare(eventId);
-        String decline = clinicDeclineButton(row);
+        String decline = declineButton(row);
         click(decline);
         String cancel = buttonStarting("m:y:").callbackData();
         row.getTournament().setDeadlineCancelacion(LocalDateTime.now().minusMinutes(1));
@@ -250,12 +256,12 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(requests.organizerDeclines(eventId)).isEmpty();
     }
 
-    private String clinicDeclineButton(TournamentRegistration row) {
+    private String declineButton(TournamentRegistration row) {
         var request = requests.findCurrent(row.getId()).orElseThrow();
         long start = row.getTournament().getFechaHoraInicioCompleta()
                 .atZone(ZoneId.of(row.getTournament().getTimeZone())).toEpochSecond();
         var player = row.getPlayer();
-        return notifications.clinicDeclineButton(request.id(), player.getId(), userId, start, player.getLocale())
+        return notifications.declineButton(request.id(), player.getId(), userId, start, player.getLocale())
                 .orElseThrow().callbackData();
     }
 
@@ -342,8 +348,9 @@ class PlayerTelegramMenuIntegrationTest {
         requests.open(row.getId(), null, ParticipationRequestStore.Trigger.RESERVE, OffsetDateTime.now());
         var request = requests.findCurrent(row.getId()).orElseThrow();
         assertThat(request.trigger()).isEqualTo(ParticipationRequestStore.Trigger.RESERVE);
-        row.getTournament().setFechaInicio(LocalDate.now());
-        row.getTournament().setHoraInicio(LocalTime.now().plusMinutes(30));
+        var start = ZonedDateTime.now(ZoneId.of(row.getTournament().getTimeZone())).plusMinutes(30);
+        row.getTournament().setFechaInicio(start.toLocalDate());
+        row.getTournament().setHoraInicio(start.toLocalTime());
         tournaments.saveAndFlush(row.getTournament());
         connect(row.getPlayer());
         click("m:events:0");
@@ -365,6 +372,37 @@ class PlayerTelegramMenuIntegrationTest {
         assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
         assertThat(partner.needsReplacementInMain()).isTrue();
         assertThat(payments.findByRegistrationId(row.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMERICANO, false", "AMERICANO_TEAMS, true"})
+    void manualPairRequestCancelsOnlyThePlayerAndListsTheirDecline(TournamentType type, boolean confirmFirst) {
+        var row = pair("ru", RegistrationStatus.CONFIRMED);
+        var event = row.getTournament();
+        event.setTipo(type);
+        tournaments.saveAndFlush(event);
+        long partnerId = row.getPartner().getId();
+        connect(row.getPlayer());
+        coordinator.prepare(event.getId());
+        var request = requests.findCurrent(row.getId()).orElseThrow();
+        if (confirmFirst) {
+            long start = event.getFechaHoraInicioCompleta().atZone(ZoneId.of(event.getTimeZone())).toEpochSecond();
+            participation.confirmTelegram(request.id(), row.getPlayer().getId(), start);
+        }
+
+        click(declineButton(row));
+        assertThat(last().text()).containsIgnoringCase("напарник").contains("на сайте", "Fixture club");
+        assertThat(row.getIsActive()).isTrue();
+        click(buttonStarting("m:y:").callbackData());
+        assertThat(row.isCancelled()).isTrue();
+        var partner = registrations.findByTournamentIdAndPlayerId(event.getId(), partnerId).orElseThrow();
+        assertThat(partner.getIsActive()).isTrue();
+        assertThat(partner.getStatus()).isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(partner.needsReplacementInMain()).isTrue();
+
+        var owner = Owner.builder().id(event.getOwnerId()).role(OwnerRole.ORGANIZER).build();
+        assertThat(coordinator.summary(event.getId(), owner).declines()).singleElement()
+                .satisfies(reply -> assertThat(reply.name()).isEqualTo(row.getPlayer().getNombreCompleto()));
     }
 
     @Test void incompletePairShowsReplacementAndCannotUseAnOldWithdrawalToRemoveTheLastPlayer() {
