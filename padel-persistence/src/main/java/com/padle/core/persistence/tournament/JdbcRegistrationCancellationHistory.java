@@ -71,6 +71,45 @@ public class JdbcRegistrationCancellationHistory implements RegistrationCancella
     }
 
     @Override
+    public void recordTelegramWithdrawal(long registrationId, long cancelledVersion, long playerId) {
+        int changed = jdbc.sql("""
+                UPDATE registration_cancellations e SET channel='TELEGRAM'
+                  FROM registration_cancellation_members m
+                 WHERE m.event_id=e.id AND m.registration_id=:registration AND m.version=:version
+                   AND m.player_id=:player AND e.actor_kind='PLAYER' AND e.actor_id=:player
+                   AND e.scope='PARTICIPANT' AND e.reason_code='PARTICIPANT_WITHDRAWAL' AND e.channel='ACCOUNT'
+                """).param("registration", registrationId).param("version", cancelledVersion)
+                .param("player", playerId).update();
+        if (changed != 1) {
+            throw new IllegalStateException("Личная отмена из Telegram не найдена в истории");
+        }
+    }
+
+    @Override
+    public List<TelegramDecline> telegramDeclines(long tournamentId, boolean includeLegacyClinicReplies) {
+        return jdbc.sql("""
+                SELECT p.id AS player_id, concat_ws(' ', p.nombre, p.apellido) AS name,
+                       e.recorded_at AT TIME ZONE current_setting('TimeZone') AS responded_at
+                  FROM registration_cancellations e JOIN registration_cancellation_members m ON m.event_id=e.id
+                  JOIN player_padel_db p ON p.id=m.player_id
+                 WHERE e.tournament_id=:tournament AND e.channel='TELEGRAM'
+                 UNION ALL
+                SELECT p.id, concat_ws(' ', p.nombre, p.apellido), q.responded_at
+                  FROM participation_requests_db q JOIN tournament_registrations_db r ON r.id=q.registration_id
+                  JOIN player_padel_db p ON p.id=r.player_id
+                 WHERE :includeLegacy AND r.tournament_id=:tournament AND q.trigger_kind='ORGANIZER'
+                   AND q.participation_status='DECLINED' AND q.responded_at IS NOT NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM registration_cancellation_members m
+                       JOIN registration_cancellations e ON e.id=m.event_id
+                       WHERE m.registration_id=r.id AND m.version=q.registration_version+1 AND e.channel='TELEGRAM'
+                   )
+                 ORDER BY responded_at DESC, player_id
+                """).param("tournament", tournamentId).param("includeLegacy", includeLegacyClinicReplies)
+                .query(TelegramDecline.class).list();
+    }
+
+    @Override
     public void saveReceipt(UUID eventId, ReceiptKey key, String body) {
         int changed = jdbc.sql("""
                 UPDATE registration_cancellations SET receipt_actor=:actor,receipt_registration=:row,

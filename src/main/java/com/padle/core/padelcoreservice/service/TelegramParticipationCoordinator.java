@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.model.Owner;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.ParticipationRequestStore.Request;
 import com.padle.core.application.telegram.TelegramParticipationData;
 import com.padle.core.application.telegram.TelegramParticipationData.Registration;
@@ -31,6 +32,7 @@ public class TelegramParticipationCoordinator {
     private final TournamentAccessService access;
     private final PlayerTelegramStore store;
     private final PlayerTelegramAccess telegramAccess;
+    private final RegistrationCancellationHistory cancellationHistory;
 
     @Transactional
     public List<Long> request(long tournamentId, Owner owner) {
@@ -88,8 +90,8 @@ public class TelegramParticipationCoordinator {
                     request.map(Request::status).orElse(ParticipationStatus.NOT_REQUIRED).name(),
                     connected, state, preferences.getOrDefault(row.player().id(), ContactPreference.UNSPECIFIED));
         }).toList();
-        var declines = tournament.individualClinic() && telegramAccess.allowsEvent(tournamentId)
-                ? requests.organizerDeclines(tournamentId).stream()
+        var declines = telegramAccess.allowsEvent(tournamentId)
+                ? cancellationHistory.telegramDeclines(tournamentId, tournament.individualClinic()).stream()
                         .filter(reply -> !telegramAccess.pilot() || telegramAccess.allowsPlayer(reply.playerId()))
                         .map(reply -> new Decline(reply.name(), reply.respondedAt()))
                         .toList()
@@ -97,8 +99,8 @@ public class TelegramParticipationCoordinator {
         return new Summary(tournamentId, tournament.name(), participants, tournament.timeZone(), declines);
     }
 
-    public Optional<Registration> organizerRegistration(UUID requestId) {
-        return requests.findById(requestId).filter(request -> request.trigger() == Trigger.ORGANIZER)
+    public Optional<Registration> registrationForRequest(UUID requestId) {
+        return requests.findById(requestId)
                 .flatMap(request -> data.registration(request.registrationId())
                         .filter(row -> request.sameCycle(row.version(), false)));
     }

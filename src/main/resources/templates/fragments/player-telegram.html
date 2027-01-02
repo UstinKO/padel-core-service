@@ -77,8 +77,7 @@
         <button type="button" class="btn btn-outline" data-tg-request th:text="#{telegram.ui.request}"></button>
         <a class="btn btn-outline" th:href="@{/admin/tournaments/{id}/telegram/messages(id=${tournament.id})} + '#message-history'" th:text="#{telegram.contact.history}"></a>
     </div>
-    <section class="telegram-declines" data-tg-declines hidden aria-labelledby="telegram-declines-heading"
-             th:if="${tournament.tipo != null and tournament.tipo.name() == 'PADEL_CLINIC' and tournament.modalidad != null and tournament.modalidad.name() == 'INDIVIDUAL'}">
+    <section class="telegram-declines" data-tg-declines hidden aria-labelledby="telegram-declines-heading">
         <h3 id="telegram-declines-heading"><span th:text="#{telegram.ui.declines}"></span>
             <span class="telegram-declines-count" data-tg-declines-count>0</span></h3>
         <p class="telegram-note" data-tg-declines-empty th:text="#{telegram.ui.declinesEmpty}"></p>

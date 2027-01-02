@@ -206,6 +206,15 @@ try {
             await fits(320);
             await visit(eventId, language);
             assert.equal(await isOpen(), true);
+            assert.equal(await declines.isVisible(), true);
+            assert.equal(Number(await declines.locator('[data-tg-declines-count]').innerText()), expectedDeclines);
+            assert.equal(await declines.locator('[data-tg-declines-empty]').isVisible(), expectedDeclines === 0);
+            if (expectedDeclines) {
+                const reply = declines.locator('[data-tg-declines-list] li');
+                assert.equal(await reply.locator('strong').innerText(), 'Telegram withdrawal');
+                assert.ok(Number.isFinite(Date.parse(await reply.locator('time').getAttribute('datetime'))));
+                assert.ok(!(await panel.locator('[data-tg-participants]').textContent()).includes('Telegram withdrawal'));
+            }
             await heading.click(); await stored();
             record(`${account.role} / ${language}: сводка, клавиатура, 320/390/1440, черновик, запросы и сохранение состояния`);
         }

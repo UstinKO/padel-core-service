@@ -7,6 +7,7 @@ import com.padle.core.application.registration.CancellationHistory.Reason;
 import com.padle.core.application.registration.CancellationHistory.Scope;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,12 @@ public interface RegistrationCancellationHistory {
     List<Entry> forPlayer(long playerId, Collection<Long> tournamentIds);
 
     List<Entry> forManager(long tournamentId);
+
+    void recordTelegramWithdrawal(long registrationId, long cancelledVersion, long playerId);
+
+    List<TelegramDecline> telegramDeclines(long tournamentId, boolean includeLegacyClinicReplies);
+
+    record TelegramDecline(long playerId, String name, OffsetDateTime respondedAt) {}
 
     void saveReceipt(UUID eventId, ReceiptKey key, String body);
 

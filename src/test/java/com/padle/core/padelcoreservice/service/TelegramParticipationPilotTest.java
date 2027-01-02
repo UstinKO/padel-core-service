@@ -1,5 +1,6 @@
 package com.padle.core.padelcoreservice.service;
 
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.ParticipationRequestStore;
 import com.padle.core.application.registration.ParticipationRequestStore.Trigger;
 import com.padle.core.application.telegram.TelegramParticipationData;
@@ -26,7 +27,7 @@ class TelegramParticipationPilotTest {
     private final TournamentAccessService access = mock(TournamentAccessService.class);
     private final TelegramParticipationCoordinator service = new TelegramParticipationCoordinator(data, requests, access,
             mock(PlayerTelegramStore.class), new PlayerTelegramAccess(new PlayerTelegramProperties(true, "OnePadelTestBot", true, 24, 3,
-                    null, null, false, "fixture-token", true, 42L, 10L)));
+                    null, null, false, "fixture-token", true, 42L, 10L)), mock(RegistrationCancellationHistory.class));
 
     @Test void manualAndAutomaticRequestsCannotTouchAnotherEvent() {
         assertThat(service.prepare(11L)).isEmpty();
@@ -38,7 +39,7 @@ class TelegramParticipationPilotTest {
 
     @Test void pilotEventWithOtherParticipantsCreatesARequestOnlyForTheTester() {
         var event = new Event(10L, "Fixture", 1L, LocalDateTime.now().plusDays(1), "UTC", true, false,
-                TournamentStatus.REGISTRO_ABIERTO, false);
+                TournamentStatus.REGISTRO_ABIERTO, false, false);
         var tester = row(20L, 42L, event);
         var outsider = row(21L, 99L, event);
         when(data.lockEvent(10L)).thenReturn(Optional.of(event));

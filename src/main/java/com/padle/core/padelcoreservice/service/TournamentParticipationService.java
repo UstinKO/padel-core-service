@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.padelcoreservice.dto.ParticipationDtos.Decision;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.registration.PlayerParticipation.RequestSummary;
 import com.padle.core.application.registration.PlayerParticipation.Review;
 import com.padle.core.padelcoreservice.exception.AccountException;
@@ -39,6 +40,7 @@ public class TournamentParticipationService {
     private final TournamentAccessService access;
     private final ParticipationRequests participationRequests;
     private final PlayerParticipationReviews reviews;
+    private final RegistrationCancellationHistory cancellationHistory;
 
     private record RequestContext(Request request, View row) {
         boolean canActFor(long actorId) {
@@ -126,6 +128,7 @@ public class TournamentParticipationService {
             throw new AccountException(HttpStatus.CONFLICT, "PARTICIPATION_RESPONSE_UNAVAILABLE");
         }
         answer(locked, actorId, Decision.DECLINE, false);
+        cancellationHistory.recordTelegramWithdrawal(entry.row().id(), entry.request().registrationVersion() + 1, actorId);
     }
 
     @Transactional

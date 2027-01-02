@@ -9,7 +9,6 @@ import com.padle.core.application.registration.ParticipationStatus;
 import com.padle.core.application.registration.RegistrationStatus;
 import com.padle.core.application.telegram.TelegramPlayer;
 import com.padle.core.application.tournament.TournamentStatus;
-import com.padle.core.application.tournament.TournamentType;
 import com.padle.core.padelcoreservice.config.PlayerTelegramMenuProperties;
 import com.padle.core.application.registration.PlayerEventOverview.ParticipationAction;
 import com.padle.core.application.registration.PlayerEventOverview.Action;
@@ -160,8 +159,8 @@ public class PlayerTelegramMenu {
             case "n" -> decline(key, callback, player, entry);
             case "w" -> withdrawalPrompt(key, callback.from().id(), player, entry, session);
             case "x" -> withdraw(key, callback, player, entry);
-            case "q" -> clinicDeclinePrompt(key, callback, player, entry, session);
-            case "y" -> clinicDecline(key, callback, player, entry);
+            case "q" -> requestDeclinePrompt(key, callback, player, entry, session);
+            case "y" -> requestDecline(key, callback, player, entry);
             case "k" -> {
                 api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), List.of());
                 card(key, player, callback.from().id(), entry, session);
@@ -268,12 +267,12 @@ public class PlayerTelegramMenu {
                 .filter(row -> row.availableActions().contains(ParticipationAction.CONFIRM))
                 .map(row -> List.of(Button.action(messages.text("confirm", locale), data("c", entry, session))));
         var decline = canDecline(entry) ? Stream.of(List.of(partner
-                ? Button.action(messages.text("menu.decline", locale), data("d", entry, session))
+                ? Button.action(messages.text("cancel", locale), data("d", entry, session))
                 : Button.link(messages.text("menu.declineSite", locale), accountUrl()))) : Stream.<List<Button>>empty();
         boolean canWithdraw = participationOpen(entry) && entry.availableActions().contains(Action.WITHDRAW) && !canDecline(entry)
                 && (entry.mode() != Mode.PAIR || partner);
         var withdrawal = canWithdraw
-                ? Stream.of(List.of(Button.action(messages.text("menu.withdraw", locale), data("w", entry, session))))
+                ? Stream.of(List.of(Button.action(messages.text("cancel", locale), data("w", entry, session))))
                 : Stream.<List<Button>>empty();
         var pair = participationOpen(entry) && entry.availableActions().contains(Action.CANCEL_PAIR)
                 ? Stream.of(List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())))
@@ -361,41 +360,70 @@ public class PlayerTelegramMenu {
         withdrawn(key, callback, player, entry);
     }
 
-    private void clinicDeclinePrompt(String key, Callback callback, TelegramPlayer player, Entry entry, String session) {
-        if (entry.event().type() != TournamentType.PADEL_CLINIC || entry.mode() != Mode.INDIVIDUAL
-                || entry.registrationStatus() != RegistrationStatus.CONFIRMED || !participationOpen(entry)) {
-            throw unavailable();
-        }
+    private void requestDeclinePrompt(String key, Callback callback, TelegramPlayer player, Entry entry, String session) {
         long userId = callback.from().id();
-        if (!entry.availableActions().contains(Action.WITHDRAW)) {
-            clinicCancellationClosed(key, userId, player.locale());
+        var locale = player.locale();
+        if (requiresPairSite(player, entry)) {
+            pairCancellationSite(key, userId, locale);
             return;
         }
-        var locale = player.locale();
-        send(key, userId, messages.text("menu.clinicDeclinePrompt", locale,
-                messages.eventName(entry.event().name(), locale), entry.event().startsAt().format(DATE),
-                Objects.requireNonNullElse(entry.event().clubName(), "—")), List.of(
-                List.of(Button.action(messages.text("menu.withdrawYes", locale), data("y", entry, session))),
-                List.of(Button.action(messages.text("menu.keep", locale), data("k", entry, session)))));
+        if (!participationOpen(entry) || (!canDecline(entry) && !entry.availableActions().contains(Action.WITHDRAW))) {
+            cancellationClosed(key, userId, locale);
+            return;
+        }
+        var eventName = messages.eventName(entry.event().name(), locale);
+        var date = entry.event().startsAt().format(DATE);
+        var club = Objects.requireNonNullElse(entry.event().clubName(), "—");
+        var confirm = Button.action(messages.text("menu.withdrawYes", locale), data("y", entry, session));
+        var keep = Button.action(messages.text("menu.keep", locale), data("k", entry, session));
+        if (entry.mode() == Mode.PAIR) {
+            var text = messages.text(withdrawalPromptKey(entry), locale, eventName) + "\n"
+                    + date + " · " + club + "\n\n" + messages.text("menu.pairDeclineHint", locale);
+            var website = Button.link(messages.text("menu.cancelPair", locale), accountUrl());
+            send(key, userId, text, List.of(List.of(confirm), List.of(website), List.of(keep)));
+            return;
+        }
+        send(key, userId, messages.text("menu.requestDeclinePrompt", locale, eventName, date, club),
+                List.of(List.of(confirm), List.of(keep)));
     }
 
-    private void clinicDecline(String key, Callback callback, TelegramPlayer player, Entry entry) {
-        if (events.declineClinicTelegram(player.id(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond())) {
+    private void requestDecline(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        if (requiresPairSite(player, entry)) {
+            pairCancellationSite(key, callback.from().id(), player.locale());
+        } else if (canDecline(entry)) {
+            decline(key, callback, player, entry);
+        } else if (events.declineOwnTelegram(player.id(), entry.registrationId(), entry.version(), entry.event().startsAt().toEpochSecond())) {
             withdrawn(key, callback, player, entry);
         } else {
-            clinicCancellationClosed(key, callback.from().id(), player.locale());
+            cancellationClosed(key, callback.from().id(), player.locale());
         }
     }
 
-    private void clinicCancellationClosed(String key, long userId, Locale locale) {
+    private boolean requiresPairSite(TelegramPlayer player, Entry entry) {
+        return entry.mode() == Mode.PAIR && !hasPartner(player, entry);
+    }
+
+    private void pairCancellationSite(String key, long userId, Locale locale) {
+        send(key, userId, messages.text("menu.lastPairCancellation", locale), List.of(
+                List.of(Button.link(messages.text("menu.cancelPair", locale), accountUrl())),
+                back(locale).get(0)));
+    }
+
+    private void cancellationClosed(String key, long userId, Locale locale) {
         var buttons = Stream.concat(contactButtons(locale), back(locale).stream()).toList();
         send(key, userId, messages.text("menu.cancellationClosed", locale), buttons);
     }
 
     private void withdrawn(String key, Callback callback, TelegramPlayer player, Entry entry) {
+        var locale = player.locale();
+        var messageKey = entry.mode() != Mode.PAIR ? "menu.withdrawn"
+                : entry.registrationStatus() == RegistrationStatus.WAITLIST ? "menu.withdrawnReserve" : "menu.withdrawnPair";
+        var text = messages.text(messageKey, locale, messages.eventName(entry.event().name(), locale));
+        if (entry.mode() == Mode.PAIR) {
+            text += "\n\n" + messages.text("menu.notifyPartnerAfterWithdrawal", locale);
+        }
         send("menu-withdrawn:" + player.id() + ":" + entry.registrationId() + ":" + entry.version(),
-                callback.from().id(), messages.text(entry.mode() == Mode.PAIR ? "menu.withdrawnPair" : "menu.withdrawn", player.locale(),
-                        messages.eventName(entry.event().name(), player.locale())), back(player.locale()));
+                callback.from().id(), text, back(locale));
         api.editKeyboard(callback.message().chat().id(), callback.message().messageId(), back(player.locale()));
     }
 

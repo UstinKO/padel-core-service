@@ -59,6 +59,7 @@ public class JpaTelegramParticipationData implements TelegramParticipationData {
         return new Event(tournament.getId(), tournament.getNombre(), tournament.getClubId(),
                 tournament.getFechaHoraInicioCompleta(), tournament.getTimeZone(), Boolean.TRUE.equals(tournament.getIsActive()),
                 Boolean.TRUE.equals(tournament.getTestTournament()), tournament.getEstado(),
-                tournament.getTipo() == TournamentType.PADEL_CLINIC && tournament.getModalidad() == Modalidad.INDIVIDUAL);
+                tournament.getTipo() == TournamentType.PADEL_CLINIC && tournament.getModalidad() == Modalidad.INDIVIDUAL,
+                tournament.getModalidad() == Modalidad.DOBLES);
     }
 }
