@@ -77,12 +77,19 @@
         <button type="button" class="btn btn-outline" data-tg-request th:text="#{telegram.ui.request}"></button>
         <a class="btn btn-outline" th:href="@{/admin/tournaments/{id}/telegram/messages(id=${tournament.id})} + '#message-history'" th:text="#{telegram.contact.history}"></a>
     </div>
-    <section class="telegram-declines" data-tg-declines hidden aria-labelledby="telegram-declines-heading">
-        <h3 id="telegram-declines-heading"><span th:text="#{telegram.ui.declines}"></span>
-            <span class="telegram-declines-count" data-tg-declines-count>0</span></h3>
+    <details class="telegram-disclosure telegram-declines" data-tg-declines hidden>
+        <summary class="telegram-disclosure-heading">
+            <h3><span th:text="#{telegram.ui.declines}"></span>
+                <span class="telegram-declines-count" data-tg-declines-count>0</span></h3>
+            <span class="telegram-disclosure-action">
+                <span class="telegram-disclosure-arrow" aria-hidden="true"></span>
+                <span class="telegram-disclosure-expand" th:text="#{telegram.ui.expand}"></span>
+                <span class="telegram-disclosure-collapse" th:text="#{telegram.ui.collapse}"></span>
+            </span>
+        </summary>
         <p class="telegram-note" data-tg-declines-empty th:text="#{telegram.ui.declinesEmpty}"></p>
         <ul class="telegram-participants" data-tg-declines-list aria-live="polite"></ul>
-    </section>
+    </details>
     <details class="telegram-disclosure" data-tg-disclosure th:attr="data-preference-user-id=${#authentication.principal.id}">
         <summary class="telegram-disclosure-heading">
             <h3 th:text="#{telegram.contact.responses}"></h3>
