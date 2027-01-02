@@ -1,5 +1,5 @@
 import {readState, commonUrl, filterKeys, dateValue, addDays, shiftMonth, monthDays,
-    dayEvents, extraCount, visibleEvents, calendarQuery} from './public-event-calendar-state.mjs';
+    dayEvents, extraCount, visibleEvents, calendarQuery, levelText, calendarEntryLabel} from './public-event-calendar-state.mjs';
 
 const root = document.getElementById('publicCalendar');
 const $ = id => document.getElementById(id);
@@ -15,11 +15,6 @@ const dateText = (day, options) => new Intl.DateTimeFormat(locale, {...options, 
 function countText(count) {
     const rule = new Intl.PluralRules(locale).select(count);
     return tr(`events_${rule === 'one' ? 'one' : rule === 'few' ? 'few' : 'many'}`, count);
-}
-function levelText(value, short = false) {
-    if (value === 'TODOS') return tr('all_levels');
-    if (value === 'PRINCIPIANTES') return tr('beginner');
-    return (value || '').replace('SUMA_', 'SUMA ').replaceAll('_', '/');
 }
 function saveState(push = false) {
     const url = commonUrl(state);
@@ -86,7 +81,7 @@ function personalError() {
 function renderFilters() {
     const facets = feed.facets;
     const options = {
-        level: facets.levels.map(value => [value, levelText(value)]),
+        level: facets.levels.map(value => [value, levelText(value, tr)]),
         format: [['TOURNAMENTS', tr('tournaments')], ['AMERICANO_ALL', tr('americano_all')],
             ...facets.formats.map(value => [value, tr(`format.${value}`)])],
         gender: facets.genders.map(value => [value, tr(`gender.${value}`)]),
@@ -128,7 +123,7 @@ function card(event) {
     const path = `/torneo/${Number(event.id)}?publicCalendarReturn=${encodeURIComponent(back)}`;
     const personal = own.get(event.id);
     return `<article class="pc-card">
-        <div class="pc-badges"><span class="pc-badge">${escape(levelText(event.level))}</span>
+        <div class="pc-badges"><span class="pc-badge">${escape(levelText(event.level, tr))}</span>
             <span class="pc-badge">${escape(tr(`gender.${event.gender}`))}</span></div>
         <h3>${escape(title)}</h3>
         <p><span class="pc-meta">${escape(tr('club'))}:</span> ${escape(event.club?.name || '—')}</p>
@@ -148,7 +143,7 @@ function renderCalendar(events) {
         return `<button type="button" class="pc-day${day.startsWith(state.month) ? '' : ' pc-out'}${day === feed.today ? ' pc-today' : ''}"
             data-day="${day}" aria-label="${escape(label)}" aria-pressed="${day === state.day}" tabindex="${day === state.day ? 0 : -1}">
             <span class="pc-number">${Number(day.slice(-2))}</span>
-            ${rows.slice(0,3).map(event => `<span class="pc-short">${escape((event.time || '').slice(0,5))} · ${escape(levelText(event.level, true))}</span>`).join('')}
+            ${rows.slice(0,3).map(event => `<span class="pc-short">${escape((event.time || '').slice(0,5))} · ${escape(calendarEntryLabel(event, tr))}</span>`).join('')}
             ${extra ? `<span class="pc-more">${escape(tr('more', extra))}</span>` : ''}
             ${rows.length ? `<span class="pc-mobile-count" aria-hidden="true">${rows.length}</span>` : ''}
         </button>`;

@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {checkBookingSettings} from './cancha-booking-settings.mjs';
 import {checkSiteBooking} from './cancha-site-booking.mjs';
+import {checkPublicCalendarFormatLabel} from './public-calendar-format-label.mjs';
 const fixture = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const base = new URL(fixture.baseUrl);
 assert.equal(base.hostname, '127.0.0.1');
@@ -47,6 +48,7 @@ async function save(page) {
     return Number(new URL(page.url()).pathname.split('/').at(-1));
 }
 try {
+    await checkPublicCalendarFormatLabel(browser,base,output);
     for(const [index,account] of fixture.accounts.entries()) {
         const context=await browser.newContext({viewport:{width:[1440,390,320][index],height:1000}});
         await context.route('**/*',route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort());

@@ -25,8 +25,8 @@
 .pc .pc-weekdays { text-align:center; color:#64748b; font-size:13px; padding-bottom:8px; }
 .pc .pc-weekdays span { padding:4px 0; }
 .pc .pc-weekdays span:nth-child(n+6) { color:#a64728; background:#fff8f3; border-radius:6px; font-weight:600; }
-.pc .pc-grid { gap:3px; }
-.pc .pc-day { min-width:0; border:1px solid #e2e8f0; background:#fff; height:136px; border-radius:7px; padding:7px; text-align:left; display:flex; flex-direction:column; align-items:stretch; gap:4px; color:#1e293b; }
+.pc .pc-grid { gap:3px; grid-auto-rows:1fr; }
+.pc .pc-day { min-width:0; border:1px solid #e2e8f0; background:#fff; min-height:136px; border-radius:7px; padding:7px; text-align:left; display:flex; flex-direction:column; align-items:stretch; gap:4px; color:#1e293b; }
 .pc .pc-day:nth-child(7n+6),.pc .pc-day:nth-child(7n) { background:#fff8f3; border-color:#f0dfd5; }
 .pc .pc-day:nth-child(7n+6):not(.pc-out):not(.pc-today) .pc-number,
 .pc .pc-day:nth-child(7n):not(.pc-out):not(.pc-today) .pc-number { color:#a64728; }
@@ -35,7 +35,7 @@
 .pc .pc-day[aria-pressed=true] { border:2px solid #ff6b35; padding:6px; background:#fff4ed; }
 .pc .pc-number { align-self:flex-start; display:flex; align-items:center; justify-content:center; width:26px; height:26px; font-weight:600; }
 .pc .pc-today .pc-number { border-radius:50%; background:#1e293b; color:white; }
-.pc .pc-short { font-size:12px; line-height:17px; white-space:nowrap; }
+.pc .pc-short { font-size:12px; line-height:17px; white-space:normal; overflow-wrap:anywhere; }
 .pc .pc-more { font-size:12px; color:#c2410c; font-weight:600; }
 .pc .pc-mobile-count { display:none; }
 .pc .pc-legend { display:none; color:#64748b; font-size:13px; margin:10px 0 0; }
@@ -59,7 +59,7 @@
  .pc .pc-filters { padding:12px; } .pc .pc-level { flex:1 0 110px; min-width:110px; } .pc .pc-extra-toggle { display:block; align-self:flex-end; }
  .pc .pc-extra { grid-template-columns:1fr 1fr; } .pc .pc-extra[data-collapsed=true] { display:none; }
  .pc .pc-mine { width:100%; margin-left:0; } .pc .pc-month { padding:8px; } .pc .pc-grid { gap:2px; }
- .pc .pc-day { height:66px; padding:4px; align-items:center; gap:2px; } .pc .pc-day[aria-pressed=true] { padding:3px; }
+ .pc .pc-day { height:66px; min-height:66px; padding:4px; align-items:center; gap:2px; } .pc .pc-day[aria-pressed=true] { padding:3px; }
  .pc .pc-number { align-self:center; width:24px; height:24px; font-size:14px; }
  .pc .pc-short,.pc .pc-more { display:none; } .pc .pc-mobile-count { display:block; font-size:12px; background:#f1f5f9; color:#475569; padding:1px 6px; border-radius:5px; }
  .pc .pc-legend { display:block; } .pc .pc-nav { gap:5px; } .pc .pc-nav h2 { font-size:17px; }
