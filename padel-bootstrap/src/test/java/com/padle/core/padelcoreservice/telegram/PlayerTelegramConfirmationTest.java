@@ -130,9 +130,9 @@ class PlayerTelegramConfirmationTest {
         verify(api).send(123L, "Участие в «Fixture event» подтверждено. Отлично, до встречи на корте!", List.of());
     }
 
-    @Test void clinicDeclineButtonRemainsAvailableAfterConfirming() {
+    @Test void declineButtonRemainsAvailableAfterConfirming() {
         var decline = Button.action("Не смогу", "m:q:7:0:sp:fixture");
-        when(notifications.clinicDeclineButton(requestId, 42L, 123L, start, player.locale()))
+        when(notifications.declineButton(requestId, 42L, 123L, start, player.locale()))
                 .thenReturn(Optional.of(decline));
         poller.handle(callback("clinic", 123L, start));
         verify(api).editKeyboard(123L, 8L, List.of(List.of(

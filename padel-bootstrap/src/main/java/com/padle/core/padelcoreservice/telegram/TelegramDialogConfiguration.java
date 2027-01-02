@@ -129,8 +129,8 @@ class TelegramDialogConfiguration {
         }
 
         @Override
-        public boolean declineClinic(long playerId, long id, long version, long start) {
-            return events.declineClinicTelegram(playerId, id, version, start);
+        public boolean declineOwn(long playerId, long id, long version, long start) {
+            return events.declineOwnTelegram(playerId, id, version, start);
         }
     }
 

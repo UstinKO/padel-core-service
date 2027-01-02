@@ -1,6 +1,7 @@
 package com.padle.core.padelcoreservice.service;
 
 import com.padle.core.application.registration.ParticipationRequestStore;
+import com.padle.core.application.registration.RegistrationCancellationHistory;
 import com.padle.core.application.telegram.PlayerTelegramAccess;
 import com.padle.core.application.telegram.PlayerTelegramConnections;
 import com.padle.core.application.telegram.PlayerTelegramDeliveryStore;
@@ -21,8 +22,8 @@ public class TelegramParticipationCoordinator extends com.padle.core.application
 
     public TelegramParticipationCoordinator(TelegramParticipationData data, ParticipationRequestStore requests,
             TelegramManagementAccess access, PlayerTelegramConnections connections, PlayerTelegramDeliveryStore deliveries,
-            PlayerTelegramAccess pilot, TelegramCampaignWebMapper mapper) {
-        super(data, requests, access, connections, deliveries, pilot);
+            PlayerTelegramAccess pilot, TelegramCampaignWebMapper mapper, RegistrationCancellationHistory cancellationHistory) {
+        super(data, requests, access, connections, deliveries, pilot, cancellationHistory);
         this.mapper = mapper;
     }
 
